@@ -2447,7 +2447,49 @@ test("a script's second helper job takes over its command, on the command's poin
   await ui.unmount()
 })
 
-test('one piece of work outside the list names its own beat; only several are "Other work"', async ($, on) => {
+test('an agent from an earlier list joins the not-yet-started point that shares a word with it, not a catch-all beat', async ($, on) => {
+  inProject(on)
+  on('tool.call', () => ({ result: {} }))
+  on('agent.spawn', () => ({ agentId: 'agent-1', model: 'test' }))
+  on('agent.list', () => ({ value: [agentRow({ id: 'agent-1', description: 'Library title match', type: 'general-purpose', status: 'running' })] }))
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  await $.tool.call({ tool: PLAN, scope: 'first_task', items: [{ content: 'Look at the apps', status: 'in_progress' }] })
+  await $.agent.spawn(spawnOf({ prompt: 'match', description: 'Library title match', subagentType: 'general-purpose' }))
+  // A new list, whose library point is not started yet: one shared word ("library") is enough to file the agent there.
+  await $.tool.call({
+    tool: PLAN,
+    scope: 'new_task',
+    items: [
+      { content: 'Read the checklist notes', status: 'completed' },
+      { content: 'Fix the remote keys', status: 'in_progress' },
+      { content: 'Fix Home in Library, play on', status: 'pending' },
+      { content: 'Update, test, install', status: 'pending' },
+    ],
+  })
+  const ui = await $.ui.mount({ ...BAND, surface: 'desktop' })
+  const drawn = await drawnText(ui)
+  expect(drawn).not.toContain('Other work')
+  expect(drawn).toContain('point 3')
+  await ui.unmount()
+})
+
+test('two pieces of work outside the list are two beats, each by its own name, never "Other work"', async ($, on) => {
+  inProject(on)
+  let n = 0
+  on('tool.call', (_, e) => (e.tool === 'Bash' ? { result: { stdout: '', stderr: '', interrupted: false, backgroundTaskId: `bg-${++n}` } } : { result: {} }))
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  await $.tool.call({ tool: 'Bash', command: 'python3 crunch.py', description: 'Crunch the numbers', run_in_background: true })
+  await $.tool.call({ tool: 'Bash', command: 'python3 sweep.py', description: 'Sweep the cache', run_in_background: true })
+  await $.tool.call({ tool: PLAN, scope: 'first_task', items: [{ content: 'Write the notes', status: 'in_progress' }, { content: 'Send them', status: 'pending' }] })
+  const ui = await $.ui.mount({ ...BAND, surface: 'desktop' })
+  const drawn = await drawnText(ui)
+  expect(drawn).toContain('Crunch the numbers')
+  expect(drawn).toContain('Sweep the cache')
+  expect(drawn).not.toContain('Other work')
+  await ui.unmount()
+})
+
+test('one piece of work outside the list names its own beat', async ($, on) => {
   inProject(on)
   on('tool.call', (_, e) => (e.tool === 'Bash' ? { result: { stdout: '', stderr: '', interrupted: false, backgroundTaskId: 'bg-crunch' } } : { result: {} }))
   await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })

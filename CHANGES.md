@@ -3,6 +3,13 @@
 Newest first, each entry dated. A version number can stay the same from one entry to the next, so an update goes by the
 date: the entries after the date a tool's copy was installed on a computer are new there.
 
+## 2026-11-29 · PulseWise: no more "Other work" beat (number unchanged)
+
+- **Work keeps its beat:** a job or agent left from an earlier list joins the point that shares a meaningful word with
+  it, even one not started yet; PulseWise checks again when the list changes or a point starts.
+- **Nothing is lumped together:** work that fits no point gets a beat of its own under its own name, and opening it
+  shows the same segments as its bar under Tracks.
+
 ## 2026-11-27 · PulseWise: bug hunts show their parts (number unchanged)
 
 - **A search for a cause gets parts:** the code it reads (files), the cause by name, the fix and its tests, so an opened

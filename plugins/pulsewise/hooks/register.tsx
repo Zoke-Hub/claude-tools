@@ -145,7 +145,6 @@ const TICKS_PER_LINE = 1
 const TOAST_AFTER_MS = 30_000
 // At most one taskbar flash in this long, however much finishes at once.
 const ATTENTION_GAP_MS = 10_000
-const OTHER = 'Other work'
 
 // The mod's name and its author's credit: a small dim caption at the right end of the band's button row, nowhere else.
 const CREDIT = 'PulseWise · by Zoke'
@@ -844,20 +843,10 @@ function mainSegs(m: Model, now: number, isWorking: boolean): Seg[] {
       badge: tasks.filter(t => t.state === 'running').length > 1 ? `${tasks.filter(t => t.state === 'running').length} at once` : undefined,
     }
   })
-  const others = otherTasks(m)
-  if (others.some(t => t.state === 'running')) {
-    const parts = others.map(t => taskSeg(t, now, m))
-    // One piece of work outside the list is named by its own name; several are "Other work".
-    const only = parts.length === 1 ? parts[0] : undefined
-    segs.push({
-      key: 'p:-1',
-      name: only ? only.name.replace(/^Agent:\s*/, '') : OTHER,
-      weight: Math.max(...parts.map(s => s.weight)),
-      fill: parts.reduce((a, s) => a + s.fill, 0) / parts.length,
-      state: 'running',
-      stripe: parts.some(s => s.stripe),
-      status: only ? only.status : `${parts.filter(s => s.state === 'running').length} running`,
-    })
+  // Work that fits no point is never lumped together: each running piece is a beat of its own, by its own name.
+  for (const t of otherTasks(m).filter(one => one.state === 'running')) {
+    const seg = taskSeg(t, now, m)
+    segs.push({ ...seg, name: seg.name.replace(/^Agent:\s*/, '') })
   }
   return segs
 }
@@ -907,7 +896,7 @@ function detailSegs(m: Model, key: string, now: number): Seg[] {
   const index = Number(key.slice(2))
   // A job that fills one of the point's sub-tasks is part of Claude's part (subFraction), not a part beside it.
   const filled = new Set(subViews(m, index).flatMap(v => (v.s && v.task ? [v.task.id] : [])))
-  const tasks = (index === -1 ? otherTasks(m) : pointTasks(m, index)).filter(t => !filled.has(t.id))
+  const tasks = pointTasks(m, index).filter(t => !filled.has(t.id))
   const single = tasks.length === 1 ? tasks[0] : undefined
   const p = m.points[index]
   const f = p ? ownFraction(m, index) : null
@@ -996,7 +985,7 @@ function lineItems(m: Model, now: number, isWorking: boolean, onlyClaude = false
     })
     if (!onlyClaude)
       for (const t of otherTasks(m).filter(one => one.state === 'running'))
-        items.push({ key: 'p:-1', text: `${OTHER}: ${t.name} · ${taskStatus(m, sourceOf(m, t), now)}` })
+        items.push({ key: `t:${t.id}`, text: `${t.name.replace(/^Agent:\s*/, '')} · ${taskStatus(m, sourceOf(m, t), now)}` })
   } else {
     if (!onlyClaude)
       for (const t of m.tasks.filter(one => one.state === 'running' && !one.coveredBy && !one.owner))
@@ -1186,7 +1175,7 @@ const fitLabel = (text: string, px: number, charPx = 6.1) => {
 
 /** A main-bar segment's label: its full text (for the hover box), and the number shown under the segment. */
 function mainLabel(s: Seg, w: number): { full: string; text: string } {
-  const number = s.key.startsWith('p:') && s.key !== 'p:-1' ? `${Number(s.key.slice(2)) + 1}` : ''
+  const number = s.key.startsWith('p:') ? `${Number(s.key.slice(2)) + 1}` : ''
   const full = `${number ? `${number}. ` : ''}${s.name}${s.badge ? ` · ${s.badge}` : ''}`
   // As much of the number and name as fits; the number alone where nothing more does. The hover box shows the rest.
   return { full, text: fitLabel(full, w) || number }
@@ -1804,6 +1793,33 @@ function matchingPoint(m: Model, name: string, at: number | null): number {
 }
 
 /**
+ * The point a job with none joins: the one matchingPoint finds, else the unfinished point whose name shares a telling
+ * word with it (a job started under an earlier list, or ahead of its point, is still doing that point's work); -1 for none.
+ */
+function leftoverPoint(m: Model, name: string): number {
+  const found = matchingPoint(m, name, null)
+  if (found >= 0) return found
+  const mine = taskWords(name)
+  let best = -1
+  let bestFit = 0
+  m.points.forEach((p, i) => {
+    if (p.state === 'done') return
+    const fit = nameFit(mine, nameWords(p.name))
+    if (fit > bestFit) {
+      best = i
+      bestFit = fit
+    }
+  })
+  return best
+}
+
+/** Running work with no point joins the point named like it (leftoverPoint), so it shows once, under that point. */
+function fileLeftovers(m: Model) {
+  for (const t of m.tasks)
+    if (t.point < 0 && t.state === 'running' && !t.owner && !t.coveredBy && !t.service) t.point = leftoverPoint(m, t.name)
+}
+
+/**
  * The unfinished points one of Claude's own steps belongs to, by its description: two telling words shared with the
  * point's name (a close match), or one that ties on its own (isTellingWord). Several can match when one step does
  * several points' work.
@@ -1905,7 +1921,7 @@ function pointFor(m: Model, name: string | null, at: number, job: string): numbe
   const running = atStart >= 0 ? atStart : bestOf(p => p.state === 'running')
   // A point started after `at` was ticked over to then (one whose matched steps came earlier counts as running at `at`).
   const late = m.points.findIndex((p, i) => isLateTicked(m, job, at, running, i, p.started))
-  return late >= 0 ? late : running
+  return late >= 0 ? late : running >= 0 ? running : leftoverPoint(m, job)
 }
 
 /**
@@ -1939,6 +1955,7 @@ function startPoint(m: Model, i: number, now: number) {
   p.ended = null
   p.startCall = p.startCall ?? m.calls ?? 0
   fileLateJobs(m, i, now)
+  fileLeftovers(m)
 }
 
 /**
@@ -2055,7 +2072,7 @@ function applyPlan(m: Model, input: Record<string, unknown>, now: number, fx: Ef
     const isSame = isSameList(old, named)
     if (!isSame) {
       // A new list: the one it replaces goes to the time log if it ran; finished work and its log go; work not ended
-      // (running, or quiet) stays as "other work".
+      // (running, or quiet) loses its point until fileLeftovers finds it one.
       logList(m, now, fx)
       m.list = newList(now)
       m.log = []
@@ -2084,7 +2101,7 @@ function applyPlan(m: Model, input: Record<string, unknown>, now: number, fx: Ef
       }
     })
     if (isSame) {
-      // Each task follows its point to its new place (gone with it, it becomes other work).
+      // Each task follows its point to its new place (gone with it, fileLeftovers finds it another).
       for (const t of m.tasks) {
         if (t.point < 0) continue
         const from = old[t.point]
@@ -2097,10 +2114,9 @@ function applyPlan(m: Model, input: Record<string, unknown>, now: number, fx: Ef
       })
     }
     m.points = points
-    // Work running as "other work" (from an earlier list, or started before its point was written) joins the point
-    // named like it, so it shows once, under that point.
-    for (const t of m.tasks)
-      if (t.point < 0 && t.state === 'running' && !t.owner && !t.coveredBy) t.point = matchingPoint(m, t.name, null)
+    // Work running with no point (from an earlier list, or started before its point was written) joins the point
+    // named like it, even one not started yet.
+    fileLeftovers(m)
   }
   if (input.advance === true) {
     const current = runningPoint(m)
@@ -4000,7 +4016,12 @@ export const register: Register = (on, options) => {
     const openPoint = openKey && openKey.startsWith('p:') ? Number(openKey.slice(2)) : null
     // Each job shows once: an opened beat's close-up holds all its work (Claude's part, its agents and commands), so
     // that beat's tracks leave the Tracks list while it is open, and come back when it closes.
-    const lanes = openPoint !== null ? allLanes.filter(lane => lane.point !== openPoint) : allLanes
+    const lanes =
+      openPoint !== null
+        ? allLanes.filter(lane => lane.point !== openPoint)
+        : openKey?.startsWith('t:')
+          ? allLanes.filter(lane => lane.key !== `l:${openKey.slice(2)}`)
+          : allLanes
     // An opened point's sub-tasks show only while it is open: as its close-up's segments, or as a list under it.
     const openSubs = openPoint !== null && openPoint >= 0 && m.points[openPoint]?.subs?.length ? (m.points[openPoint] as Point) : null
     // In the list: Claude's own sub-tasks, not the ones a job fills (those move in the close-up's bar).
@@ -4126,7 +4147,7 @@ export const register: Register = (on, options) => {
     const main = mainPicture(segs, share, openKey, null, width, pulseRight)
     // With a beat open, the readout follows it: its number and name, its status and its own %, and a close mark.
     const followed = openKey ? segs.find(s => s.key === openKey) : undefined
-    const readLine = followed ? `${followed.key.startsWith('p:') && followed.key !== 'p:-1' ? `${Number(followed.key.slice(2)) + 1}. ` : ''}${followed.name}: ${followed.status}` : ''
+    const readLine = followed ? `${followed.key.startsWith('p:') ? `${Number(followed.key.slice(2)) + 1}. ` : ''}${followed.name}: ${followed.status}` : ''
     const readRight = followed ? `${Math.round(Math.min(1, followed.fill) * 100)}%` : ''
     // The list's heading (what it is for) stays on its own line over the pulse the whole time. Under it, the readout
     // of an opened beat, else what runs now (nowLine).
