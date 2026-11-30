@@ -64,16 +64,15 @@ test('the ratio of real tokens to Folio\'s estimate is measured as each turn end
   expect(saved(files).real.ratio).toBe(2.3)
 })
 
-test('a Custom ceiling from an older version is moved onto the whole context with the chat\'s own sizes', async ($, on) => {
+test('a Custom ceiling from an older version stays as it was saved, and nothing is converted', async ($, on) => {
   const messages = talk(4)
   const files = seed(messages, 'auto')
   savedView({ ...saved(files), settings: { mode: 'auto', strategy: 'custom', customCeiling: 400_000 } }, files)
   const { clock } = await openChat($, on, files, messages, Promise.resolve(), { tokens: 200_000, fixed: 90_000 })
   await clock.advance(1000)
-  // It folded at 400k of work, so at about 400k + 90k of Claude Code's own part
-  // (+ no kept parts yet) of the whole context: the 500k stop.
-  expect(saved(files).settings).toMatchObject({ strategy: 'custom', customCeiling: 400_000, customReal: 500_000 })
-  expect(logged(files, 'custom-converted')[0]).toMatchObject({ old: 400_000, fixed: 90_000, ceiling: 500_000 })
+  // It is read onto the work a fold can take when used (settingsOf); the saved value is left alone.
+  expect(saved(files).settings).toMatchObject({ strategy: 'custom', customCeiling: 400_000 })
+  expect(saved(files).settings.customFold).toBeUndefined()
 })
 
 test('Automatic waits on a warm fold that frees too little for what it keeps, and says why in the log', async ($, on) => {

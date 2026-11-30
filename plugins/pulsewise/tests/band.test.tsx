@@ -3562,3 +3562,31 @@ test('a sub-task added midway goes before those not started; sending them all ag
   await ui.unmount()
 })
 
+
+test('work started early goes to the point that names its kind, and Claude is told to start that point', () => {
+  const t0 = 1_800_000_000_000
+  const point = (name: string, state: string) => ({ name, state, started: state === 'running' ? t0 - 60_000 : null, ended: null, count: null })
+  const m = {
+    points: [point('Build screens B1-B8', 'running'), point('Test, freeze and install t17', 'pending')],
+    tasks: [] as unknown[],
+    actions: [],
+    log: [],
+    side: [],
+    finishedAt: null,
+    phase: 'idle',
+    phaseAt: null,
+    turn: 0,
+    listTurn: -1,
+    closedJobs: {},
+    notes: [] as string[],
+  }
+  // Tests run early, while the build point runs: they belong to the test point all the same.
+  const tests = jobToTask(m as never, jobBody({ id: 'j-tests', name: 'Extension test suites', started: t0, updated: t0 }) as never)
+  expect(tests.point).toBe(1)
+  expect(m.notes.join('\n')).toContain('mark point 2 in progress now')
+  // Work of no named kind stays on the running point, with no note.
+  m.notes = []
+  const other = jobToTask(m as never, jobBody({ id: 'j-b3', name: 'Screen B3 layout', started: t0, updated: t0 }) as never)
+  expect(other.point).toBe(0)
+  expect(m.notes).toEqual([])
+})

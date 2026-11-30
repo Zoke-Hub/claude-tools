@@ -95,6 +95,8 @@ export function drawProgress(
 // The hover line is drawn over the resting line on the panel's own
 // background, in the same grey, so it reads as the line changing.
 const LINE_BACK = '#191919'
+// Columns a hover line runs past the width the bar was given, so it reaches the bar's real end.
+const HOVER_SLACK = 8
 
 // One bar with its hover line. Parts and marks are drawn in the order given;
 // `right` sits at the line's right end (a button). `hasPictures`: the surface
@@ -171,8 +173,10 @@ export function drawBar(
   // Each part's hover line belongs to a clear area laid over the bar, from
   // the bar's start to where that part ends. The areas are stacked with the
   // shortest on top, so the one under the pointer is the hovered part's own;
-  // its line starts exactly where the resting line does and covers it while
-  // it shows. They sit side by side in the tree, keeping it shallow.
+  // its line starts exactly where the resting line does and runs the bar's
+  // whole width, so it covers that line and what sits at its right (the
+  // strip's colour keys, the meter's saved figure) while it shows. They sit
+  // side by side in the tree, keeping it shallow.
   let reach = 0
   const areas = shown.flatMap(p => {
     reach += widthOf.get(p.key)!
@@ -180,7 +184,9 @@ export function drawBar(
 
     return [
       <Box key={`${name[0]}${p.key}`} position="absolute" top={0} left={0} width={`${reach}%`} height="100%">
-        <Box position="absolute" top={1} left={0} display="none" hover={{ display: 'flex' }} backgroundColor={LINE_BACK}>
+        {/* At least as wide as the whole bar (a percentage can't pass its area's width, and the bar can run a few
+            columns past `columns`), so it covers the line's right end too. */}
+        <Box position="absolute" top={1} left={0} width={columns + HOVER_SLACK} display="none" hover={{ display: 'flex' }} backgroundColor={LINE_BACK}>
           <Text size="caption" color={GREY} wrap="truncate-end">
             {p.tip}
           </Text>
@@ -189,12 +195,11 @@ export function drawBar(
     ]
   })
 
+  // The resting line comes first in the tree and shows under the bar
+  // (column-reverse): the panel paints a box only over what it draws before
+  // it, so the hover lines, drawn after, cover the resting line.
   return (
-    <Box flexDirection="column">
-      <Box position="relative" flexDirection="row" alignItems="center" height={1}>
-        {shown.map((p, i) => leaf(p, i === shown.length - 1))}
-        {areas.reverse()}
-      </Box>
+    <Box flexDirection="column-reverse">
       <Box flexDirection="row" justifyContent="space-between" alignItems="flex-start" gap="sm">
         <Box flexGrow={1} flexShrink={1} minWidth={0}>
           <Text size="caption" color={GREY}>
@@ -202,6 +207,10 @@ export function drawBar(
           </Text>
         </Box>
         {right}
+      </Box>
+      <Box position="relative" flexDirection="row" alignItems="center" height={1}>
+        {shown.map((p, i) => leaf(p, i === shown.length - 1))}
+        {areas.reverse()}
       </Box>
     </Box>
   )

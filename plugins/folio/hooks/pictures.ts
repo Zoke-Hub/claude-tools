@@ -120,11 +120,11 @@ export function contextParts(v: PickerView): Array<BarPart | BarMark> {
   // A work span's figure: its piece before the fold-back mark gives how much of that kind sits below the fold-back
   // line; its piece after the mark gives how much sits above the line in all, past the ceiling included, so the two
   // add up to the span's whole size.
-  const backLine = `the fold-back line (${shortTokens(settings.floor)})`
+  const backLine = `the fold-back line (${shortTokens(settings.foldFloor)})`
   const under = (n: number) => `${shortTokens(Math.round(n))} below ${backLine}`
   const above = (from: number, to: number) => `${shortTokens(Math.round(within(from, to, target, Infinity)))} above ${backLine}`
   const amount = (from: number, to: number, n: number, region: 0 | 1) => (region === 0 ? under(n) : above(from, to))
-  const roomLeft = `${shortTokens(Math.max(0, ceiling - work))} left before the fold at ${shortTokens(settings.ceiling)}`
+  const roomLeft = `${shortTokens(Math.max(0, ceiling - work))} left before the fold at ${shortTokens(settings.foldCeiling)}`
   const spans: Array<{ key: string; from: number; to: number; color: string; tip: (n: number, region: 0 | 1) => string }> = [
     { key: 'work', from: 0, to: plain, color: FULL, tip: (n, region) => `Work, word for word · ${amount(0, plain, n, region)} · counts toward the fold` },
     { key: 'trim', from: plain, to: plain + trimmed, color: TRIMMED, tip: (n, region) => `Tool calls, stripped · ${amount(plain, plain + trimmed, n, region)} · counts toward the fold` },

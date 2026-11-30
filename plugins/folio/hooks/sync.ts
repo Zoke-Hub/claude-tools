@@ -162,17 +162,23 @@ async function saveChunks($: EngineInterface, messages: readonly SessionMessage[
 
   const sizes = new Map(slices.map(s => [s.id, s]))
   // A chunk this mod did not fold that is gone from the chat was taken out by
-  // Claude Code's own compaction. A save before a compaction can run beside a
-  // sync, so a chunk the other has just added isn't added twice.
+  // Claude Code's own compaction, when one stood (engineCut); else the chat
+  // was reopened without it, and it reads as folded, so the history holds it.
+  // A save before a compaction can run beside a sync, so a chunk the other
+  // has just added isn't added twice.
   await change($, x => {
     const added = freeNumbers(x, fresh.filter(f => !x.chunks.some(c => c.id === f.id)))
+    const isGone = (c: ChunkRecord) => slices.length > 0 && !sizes.has(c.id) && isInChat(c)
+    const gone = x.engineCut === true ? 'compacted' : 'folded'
     let out: PickerView = {
       ...x,
+      // Read once: the first sync that sees the chat after the compaction settles it, parts gone or not.
+      engineCut: x.engineCut === true && slices.length === 0,
       privateCount: Object.keys(vault).length,
       nextPart: Math.max(x.nextPart, next, ...added.map(f => f.order + 1)),
       chunks: [...x.chunks, ...added].map((c): ChunkRecord => {
         const slice = sizes.get(c.id)
-        if (slice === undefined) return slices.length > 0 && isInChat(c) ? { ...c, status: 'compacted' } : c
+        if (slice === undefined) return isGone(c) ? { ...c, status: gone } : c
         if (c.status === 'folded') return c
         // A stripped part's calls are notes now: what it ran, its recap and
         // its plan stay as they were saved before the strip.

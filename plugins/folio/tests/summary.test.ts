@@ -169,7 +169,7 @@ test('in a small Watch chat summaries wait', async ($, on) => {
 
 test('past half the floor a Watch chat summarises as parts close', async ($, on) => {
   const messages = [...longTurn('first question'), ...longTurn('second question')]
-  const engine = stubEngine(on, { files: savedView({ chunks: [] }), messages, model: () => JSON.stringify(ANSWER), usage: { tokens: 130_000, fixed: 60_000 } })
+  const engine = stubEngine(on, { files: savedView({ chunks: [] }), messages, model: () => JSON.stringify(ANSWER), usage: { tokens: 230_000, fixed: 60_000 } })
   await start($)
   await turnEnds($, engine.clock)
   expect(engine.prompts).toHaveLength(1)

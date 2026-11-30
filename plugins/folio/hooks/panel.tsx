@@ -18,7 +18,7 @@ import { cappedBrief } from './brief'
 import type { BriefLines } from './brief'
 import { partNo, partNos, runs } from './fold'
 import { ACTIVITY_ICONS, ROOM, STEP_ICONS, checkboxSvg, chunkState, chunkTitle, contextParts, drawsOf, FIXED, FULL, heavyTextSvg, HIGH, insetSvg, KEPT, miniSvg, OVER, stripKey, stripParts, TRIMMED, WARN, ZIP_ICON } from './pictures'
-import { change, chunkOf, CUSTOM_MAX, CUSTOM_MIN, CUSTOM_STEP, EMPTY_VIEW, homeDir, sessionEpoch, pickSettings, settingsOf, STRATEGIES } from './store'
+import { change, chunkOf, CUSTOM_MAX, CUSTOM_MIN, CUSTOM_STEP, EMPTY_VIEW, foldableOf, homeDir, sessionEpoch, pickSettings, settingsOf, STRATEGIES } from './store'
 import type { Suggestion } from './suggest'
 import { suggestionsFor } from './suggest'
 import { matchWindow } from './window'
@@ -257,7 +257,7 @@ const GLIDE_LAYER = 1000
 // Under Saves to, before the default folder's path.
 const DEFAULT_LABEL = 'Default path: '
 // The Custom ceiling at which the slider's fill turns amber.
-const CUSTOM_HIGH = 650_000
+const CUSTOM_HIGH = 550_000
 const SLIDER_EMPTY = DIM
 const SLIDER_CLOSED = '#333333'
 // The slider's rounded ends, under the region's free ends (6.5 px: 1 px and
@@ -342,7 +342,7 @@ async function drawPanelBody($: EngineInterface, e: Parameters<EngineInterface['
   const sliderEnd = customTop < CUSTOM_MAX ? SLIDER_CLOSED : SLIDER_EMPTY
   const ceilingText = (
     <Text size="footnote" tabular>
-      {shortTokens(settings.ceiling)}
+      {shortTokens(settings.foldCeiling)}
     </Text>
   )
   const setStrategy = (strategy: Strategy) => () => {
@@ -355,13 +355,13 @@ async function drawPanelBody($: EngineInterface, e: Parameters<EngineInterface['
   }
   // A step of the Custom ceiling, kept within the slider's stops.
   const stepCeiling = (by: number) => () => {
-    const next = Math.max(CUSTOM_MIN, Math.min(customTop, settings.ceiling + by))
-    if (next === settings.ceiling) {
+    const next = Math.max(CUSTOM_MIN, Math.min(customTop, settings.foldCeiling + by))
+    if (next === settings.foldCeiling) {
       $.ui.toast(by < 0 ? `${shortTokens(CUSTOM_MIN)} is the lowest Custom ceiling.` : `${shortTokens(customTop)} is the highest this chat can take.`)
 
       return
     }
-    void pickSettings($, { customReal: next })
+    void pickSettings($, { customFold: next })
   }
   // Pressed once, it reads Folding… and takes no second press until Folio
   // confirms the fold or says why none ran; a second press that comes before
@@ -453,14 +453,31 @@ async function drawPanelBody($: EngineInterface, e: Parameters<EngineInterface['
 
   // In Watch the line under the strategies already says where Automatic would
   // fold, so the figures have a hover note only in Automatic.
-  const meterTip = v.settings.mode === 'auto' ? `Folds back to ${shortTokens(settings.floor)} when it reaches ${shortTokens(settings.ceiling)}` : null
+  const meterTip = v.settings.mode === 'auto' ? `Folds back to ${shortTokens(settings.foldFloor)} when it reaches ${shortTokens(settings.foldCeiling)}` : null
   const isKnown = v.context !== null || v.real.tokens !== null || context > 0
-  // Past the ceiling, the figure turns red.
-  const isOver = isKnown && context >= settings.ceiling
-  const figureText = isKnown ? `${shortTokens(context)} of ${shortTokens(settings.ceiling)}${isOver ? ', past the ceiling' : ''}` : 'Not measured yet'
+  // The figure is the work a fold can take; the whole context sits small at
+  // the row's right. Past the ceiling, the figure turns red.
+  const foldable = foldableOf(v, context)
+  const isOver = isKnown && foldable >= settings.foldCeiling
+  const figureText = isKnown ? `${shortTokens(foldable)} of ${shortTokens(settings.foldCeiling)} to fold${isOver ? ', past the ceiling' : ''}` : 'Not measured yet'
   // The heavy figures are wider than an average letter.
-  const figure = heavyTextSvg(isKnown ? shortTokens(context) : '—', 26, isKnown ? { text: `of ${shortTokens(settings.ceiling)}`, size: 15, gap: 7 } : undefined, 0.64, isOver ? OVER : undefined)
-  const bar = drawBar(elements, hasSvg, 'bar', contextParts(v), 'Hover for each part', barColumns)
+  const figure = heavyTextSvg(isKnown ? shortTokens(foldable) : '—', 26, isKnown ? { text: `of ${shortTokens(settings.foldCeiling)} to fold`, size: 15, gap: 7 } : undefined, 0.64, isOver ? OVER : undefined)
+  // Under the bar, at the right of its hover line: what Folio has kept out so far.
+  const saved = (
+    <Box key="folio-saved" position="relative" flexShrink={0}>
+      {v.savedTokens > 0 ? (
+        <Text size="caption" color="success" wrap="truncate-end">
+          {shortTokens(v.savedTokens)} saved so far
+        </Text>
+      ) : (
+        <Text size="caption" dimColor wrap="truncate-end">
+          Nothing saved yet
+        </Text>
+      )}
+      {tipBox('Context tokens Folio has kept out of this chat so far, by folding and stripping. Undo gives them back.', { bottom: 1, right: 0 })}
+    </Box>
+  )
+  const bar = drawBar(elements, hasSvg, 'bar', contextParts(v), 'Hover for each part', barColumns, saved)
   // The strategies: where pictures are drawn, a quiet frame round the four,
   // the chosen one filled, so they read as one control.
   const strategyButtons = STRATEGY_ORDER.map(s => <Button key={`strategy-${s}`} label={STRATEGIES[s].label} {...choice(s === v.settings.strategy)} onPress={setStrategy(s)} />)
@@ -495,7 +512,7 @@ async function drawPanelBody($: EngineInterface, e: Parameters<EngineInterface['
           <Client
             key="folio-custom-slider"
             module="./slider.tsx"
-            props={{ value: settings.ceiling, min: CUSTOM_MIN, max: CUSTOM_MAX, top: customTop, step: CUSTOM_STEP, highAt: CUSTOM_HIGH, colors: { fill: FULL, high: HIGH, empty: SLIDER_EMPTY, closed: SLIDER_CLOSED, thumb: LIGHT } }}
+            props={{ value: settings.foldCeiling, min: CUSTOM_MIN, max: CUSTOM_MAX, top: customTop, step: CUSTOM_STEP, highAt: CUSTOM_HIGH, colors: { fill: FULL, high: HIGH, empty: SLIDER_EMPTY, closed: SLIDER_CLOSED, thumb: LIGHT } }}
             width="100%"
           />
         </Box>
@@ -515,24 +532,20 @@ async function drawPanelBody($: EngineInterface, e: Parameters<EngineInterface['
               <Svg source={figure.source} alt={figureText} width={figure.width} height={figure.height} />
             ) : (
               <Text size="title" weight="bold" tabular color={isOver ? 'error' : undefined}>
-                {isKnown ? `${shortTokens(context)} of ${shortTokens(settings.ceiling)}` : '—'}
+                {isKnown ? `${shortTokens(foldable)} of ${shortTokens(settings.foldCeiling)} to fold` : '—'}
               </Text>
             )}
             {meterTip !== null && tipBox(meterTip, { bottom: 2, left: 0 })}
           </Box>
           {/* On the figure's baseline: the picture ends as far under it as this line does. */}
-          <Box key="folio-saved" position="relative" flexShrink={1} minWidth={0}>
-            {v.savedTokens > 0 ? (
-              <Text size="footnote" color="success" wrap="truncate-end">
-                {shortTokens(v.savedTokens)} tokens saved so far
-              </Text>
-            ) : (
+          {isKnown && (
+            <Box key="folio-context" position="relative" flexShrink={1} minWidth={0}>
               <Text size="footnote" dimColor wrap="truncate-end">
-                Nothing saved yet
+                {shortTokens(context)} in context
               </Text>
-            )}
-            {tipBox('Context tokens Folio has kept out of this chat so far, by folding and stripping. Undo gives them back.', { bottom: 1, right: 0 })}
-          </Box>
+              {tipBox(`The whole context. ${shortTokens(settings.neverFolds)} of it never folds: Claude Code's own part, the folded history and the newest work.`, { bottom: 1, right: 0 })}
+            </Box>
+          )}
         </Box>,
         bar,
         v.working !== null && (
@@ -559,7 +572,7 @@ async function drawPanelBody($: EngineInterface, e: Parameters<EngineInterface['
         <Box flexDirection="column" paddingTop="xs">
           {edge(
             <Text size="footnote" dimColor wrap="truncate-end">
-              {v.settings.mode === 'auto' ? 'Folds' : 'Automatic folds'} at {shortTokens(settings.ceiling)}, down to {shortTokens(settings.floor)}
+              {v.settings.mode === 'auto' ? 'Folds' : 'Automatic folds'} at {shortTokens(settings.foldCeiling)}, down to {shortTokens(settings.foldFloor)}
             </Text>,
             isCustom && canCustom && customTop < CUSTOM_MAX && (
               <Text size="caption" dimColor wrap="truncate-end">
@@ -1043,7 +1056,8 @@ async function drawPanelBody($: EngineInterface, e: Parameters<EngineInterface['
     <Box flexDirection="column" paddingY="xs">
       <Box flexDirection="row" justifyContent="space-between" alignItems="center" gap="sm">
         {edge(
-          <Box flexDirection="row" alignItems="center" gap="sm" minWidth={0}>
+          // A long name is cut at the size column, never drawn under it.
+          <Box flexDirection="row" alignItems="center" gap="sm" minWidth={0} overflow="hidden">
             {/* The part's number, the one recall and Claude's history use, in a
                 column of its own width so the names start on one edge. */}
             <Box width={TASK_ID_COLUMNS} flexShrink={0}>
@@ -1054,10 +1068,12 @@ async function drawPanelBody($: EngineInterface, e: Parameters<EngineInterface['
             <Button key={`chunk-${c.id}`} plain label={`${chunkTitle(c, c.id === newestId)} ${arrow(openId === c.id)}`} onPress={() => void update($, openChunk, o => (o === c.id ? null : c.id))} />
           </Box>,
         )}
-        <Text size="footnote" dimColor wrap="truncate-end">
-          {sizeText(v, c)} · {chunkState(c)}
-          {c.recalls > 0 ? ` · recalled ${c.recalls}×` : ''}
-        </Text>
+        <Box flexShrink={0}>
+          <Text size="footnote" dimColor>
+            {sizeText(v, c)} · {chunkState(c)}
+            {c.recalls > 0 ? ` · recalled ${c.recalls}×` : ''}
+          </Text>
+        </Box>
       </Box>
       {openId === c.id && chunkCard(c)}
     </Box>
@@ -1084,7 +1100,8 @@ async function drawPanelBody($: EngineInterface, e: Parameters<EngineInterface['
       <Box flexDirection="column" paddingY="xs">
         <Box flexDirection="row" justifyContent="space-between" alignItems="center" gap="sm">
           {edge(
-            <Box flexDirection="row" alignItems="center" gap="sm" minWidth={0}>
+            // A long title is cut at the parts column, never drawn under it.
+            <Box flexDirection="row" alignItems="center" gap="sm" minWidth={0} overflow="hidden">
               <Box width={TASK_ID_COLUMNS} flexShrink={0}>
                 <Text size="footnote" dimColor>
                   {g.id}
@@ -1093,11 +1110,13 @@ async function drawPanelBody($: EngineInterface, e: Parameters<EngineInterface['
               <Button key={`task-${g.key}`} plain label={`${g.title} ${arrow(isOpen)}`} onPress={toggleTask(g)} />
             </Box>,
           )}
-          <Text size="footnote" dimColor wrap="truncate-end">
-            {numbers.length === 1 ? 'part' : 'parts'} {runs(numbers)}
-            {numbers.length > 1 ? ` · ${numbers.length} parts` : ''}
-            {g.status === null ? '' : ` · ${g.status}`}
-          </Text>
+          <Box flexShrink={0}>
+            <Text size="footnote" dimColor>
+              {numbers.length === 1 ? 'part' : 'parts'} {runs(numbers)}
+              {numbers.length > 1 ? ` · ${numbers.length} parts` : ''}
+              {g.status === null ? '' : ` · ${g.status}`}
+            </Text>
+          </Box>
         </Box>
         {isOpen && (
           <Box flexDirection="column" paddingLeft="md">

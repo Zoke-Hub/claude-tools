@@ -57,28 +57,34 @@ export const EMPTY_VIEW: PickerView = {
 // scan can see which value it reads.
 const view = atom({ plugin: 'folio', key: 'view' } as const, EMPTY_VIEW)
 
-// Every size here is real tokens of the whole context, as the model's
-// requests count it. A fold starts at `ceiling` and goes down to `floor`; the
-// newest `keepRecent` tokens (past the open turn, which always stays) stay
-// word for word; summaries and kept parts aim to stay under `keptAim`.
-// The Custom slider's range, in real tokens. The floor follows from its ceiling.
-export const CUSTOM_MIN = 350_000
-export const CUSTOM_MAX = 800_000
+// A strategy's numbers are real tokens of the work a fold can take: the
+// context less what no fold takes (`neverFolds`: Claude Code's own part,
+// Folio's kept parts and folded history, and the newest `keepRecent` tokens
+// past the open turn, kept word for word). A fold starts at `ceiling` and goes
+// down to `floor`, half of it. Summaries and kept parts aim to stay under
+// `keptAim`.
+// The Custom slider's range. The floor follows from its ceiling.
+export const CUSTOM_MIN = 450_000
+export const CUSTOM_MAX = 700_000
 export const CUSTOM_STEP = 50_000
 const CUSTOM_DEFAULT = 500_000
-const CUSTOM_FLOOR_SHARE = 0.625
+const FLOOR_SHARE = 0.5
 // The newest work kept word for word past the open turn, never a share of the ceiling.
-const KEEP_RECENT = 80_000
+export const KEEP_RECENT = 80_000
+// What never folds, as a guess until this chat's is measured.
+const NEVER_FOLDS_GUESS = 100_000
 // Summaries and kept parts aim to stay under this share of the floor.
 const KEPT_AIM_SHARE = 0.15
 
 type Numbers = { label: string; ceiling: number; floor: number }
 
+const halved = (label: string, ceiling: number): Numbers => ({ label, ceiling, floor: Math.round(ceiling * FLOOR_SHARE) })
+
 export const STRATEGIES: Record<Strategy, Numbers> = {
-  light: { label: 'Light', ceiling: 550_000, floor: 350_000 },
-  balanced: { label: 'Balanced', ceiling: 400_000, floor: 250_000 },
-  lean: { label: 'Lean', ceiling: 300_000, floor: 180_000 },
-  custom: { label: 'Custom', ceiling: CUSTOM_DEFAULT, floor: Math.round(CUSTOM_DEFAULT * CUSTOM_FLOOR_SHARE) },
+  light: halved('Light', 400_000),
+  balanced: halved('Balanced', 300_000),
+  lean: halved('Lean', 200_000),
+  custom: halved('Custom', CUSTOM_DEFAULT),
 }
 
 // A Custom ceiling as a stop of the slider.
@@ -86,11 +92,11 @@ export function customStop(ceiling: number): number {
   return Math.min(CUSTOM_MAX, Math.max(CUSTOM_MIN, Math.round(ceiling / CUSTOM_STEP) * CUSTOM_STEP))
 }
 
-// Until this chat's own sizes convert an older Custom ceiling (see
-// convertCustom in measure.ts), it is read as starting about this much higher
-// in the whole context: Claude Code's own part (about 70k to 105k) and Folio's
-// kept parts (about 30k to 60k), which the old ceiling left out.
+// Older Custom ceilings, on the scales they were saved on: the oldest on the
+// work alone (about OLD_CUSTOM_SHIFT under the whole context), the later ones
+// on the whole context, about OLD_NEVER_FOLDS over the work a fold can take.
 const OLD_CUSTOM_SHIFT = 150_000
+const OLD_NEVER_FOLDS = 200_000
 
 const ACTIVITY_KEPT = 50
 
@@ -590,33 +596,56 @@ export async function setWorking($: EngineInterface, working: string | null): Pr
   await update($, view, v => ({ ...v, working }))
 }
 
-type Sizes = Settings & Numbers & { keepRecent: number; keptAim: number }
+// `ceiling` and `floor` are on the whole context's scale, as every fold
+// measures it; `foldCeiling` and `foldFloor` are the strategy's own numbers,
+// on the scale of the work a fold can take, as the panel shows them.
+type Sizes = Settings & Numbers & { foldCeiling: number; foldFloor: number; neverFolds: number; keepRecent: number; keptAim: number }
 
-// The Custom ceiling this chat chose, in real tokens; one saved by an older
-// version is read on the whole context's scale.
+// The Custom ceiling this chat chose, in real tokens a fold can take; one
+// saved by an older version is moved onto that scale.
 function customCeilingOf(s: Settings): number {
-  if (s.customReal !== undefined) return s.customReal
-  if (s.customCeiling !== undefined) return customStop(s.customCeiling + OLD_CUSTOM_SHIFT)
+  if (s.customFold !== undefined) return customStop(s.customFold)
+  if (s.customReal !== undefined) return customStop(s.customReal - OLD_NEVER_FOLDS)
+  if (s.customCeiling !== undefined) return customStop(s.customCeiling + OLD_CUSTOM_SHIFT - OLD_NEVER_FOLDS)
 
   return CUSTOM_DEFAULT
+}
+
+// What no fold takes, as last measured (measure.ts). Until then (the context
+// is measured just after a chat opens) a low guess: a fold a little early
+// costs less than Claude Code compacting first.
+export function neverFoldsOf(v: Pick<PickerView, 'context'>): number {
+  return v.context?.neverFolds ?? NEVER_FOLDS_GUESS
 }
 
 export function settingsOf(v: PickerView): Sizes {
   // No ceiling goes past what this chat's context can hold before Claude Code
   // compacts it by itself; a lower one keeps its floor's share.
   const top = v.context?.customTop ?? CUSTOM_MAX
-  const capped = (n: Numbers): Numbers => (n.ceiling <= top ? n : { ...n, ceiling: top, floor: Math.round((top * n.floor) / n.ceiling) })
+  const capped = (n: Numbers): Numbers => (n.ceiling <= top ? n : { ...n, ceiling: Math.max(0, top), floor: Math.max(0, Math.round(top * FLOOR_SHARE)) })
   const isCustom = v.settings.strategy === 'custom'
-  const ceiling = customCeilingOf(v.settings)
   // Where Custom can't hold the slider's lowest stop, the chat runs on Balanced's numbers.
-  const numbers = !isCustom
-    ? STRATEGIES[v.settings.strategy]
-    : top < CUSTOM_MIN
-      ? { ...STRATEGIES.balanced, label: 'Custom' }
-      : { label: 'Custom', ceiling, floor: Math.round(ceiling * CUSTOM_FLOOR_SHARE) }
+  const numbers = !isCustom ? STRATEGIES[v.settings.strategy] : top < CUSTOM_MIN ? { ...STRATEGIES.balanced, label: 'Custom' } : halved('Custom', customCeilingOf(v.settings))
   const sized = capped(numbers)
+  const neverFolds = neverFoldsOf(v)
+  const floor = sized.floor + neverFolds
 
-  return { ...v.settings, ...sized, keepRecent: KEEP_RECENT, keptAim: Math.round(sized.floor * KEPT_AIM_SHARE) }
+  return {
+    ...v.settings,
+    label: sized.label,
+    ceiling: sized.ceiling + neverFolds,
+    floor,
+    foldCeiling: sized.ceiling,
+    foldFloor: sized.floor,
+    neverFolds,
+    keepRecent: KEEP_RECENT,
+    keptAim: Math.round(floor * KEPT_AIM_SHARE),
+  }
+}
+
+// The work a fold can take now, in real tokens.
+export function foldableOf(v: PickerView, context: number): number {
+  return Math.max(0, context - neverFoldsOf(v))
 }
 
 // The session's private items; the caller saves it after adding to it.
@@ -744,7 +773,9 @@ export function startSettings(saved: unknown): Partial<Settings> {
   const s = saved !== null && typeof saved === 'object' ? (saved as Record<string, unknown>) : {}
   const mode = typeof s.mode === 'string' && MODES.includes(s.mode) ? { mode: s.mode as Mode } : {}
   const strategy = typeof s.strategy === 'string' && Object.hasOwn(STRATEGIES, s.strategy) ? { strategy: s.strategy as Strategy } : {}
-  const custom = typeof s.customReal === 'number' && Number.isFinite(s.customReal) && s.customReal > 0 ? { customReal: s.customReal } : {}
+  const isSize = (n: unknown): n is number => typeof n === 'number' && Number.isFinite(n) && n > 0
+  // A last pick saved on the whole context's scale moves onto the work's, as a chat's does.
+  const custom = isSize(s.customFold) ? { customFold: customStop(s.customFold) } : isSize(s.customReal) ? { customFold: customStop(s.customReal - OLD_NEVER_FOLDS) } : {}
 
   return { ...mode, ...strategy, ...custom }
 }

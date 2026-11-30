@@ -14,6 +14,7 @@ import { blockOf, mapBudget, nextMap } from './map'
 import type { NextMap } from './map'
 import { errorText, later, logEvent, note } from './debug'
 import { contextAt, hasHistory, IDLE_MS, measureRatio, needsFold, ownCompactPoint, realContext, realOf, refreshContext, setDueTokens, summaryTokens } from './measure'
+import { isQuietChanged, quietServersFor } from './quiet'
 import { redact } from './private'
 import { fixedBlocks } from './projects'
 import { addActivity, change, chunkOf, EMPTY_VIEW, patchChunk, privateVault, readOriginal, savePrivate, settingsOf, writeOriginal } from './store'
@@ -172,7 +173,7 @@ async function passOn(
   if (done.skip === undefined && e.agentId === undefined && e.trigger !== 'precompute') {
     if (e.trigger === 'auto') noteStood((await read($, view)).real.requests)
     void logEvent($, 'engine-compaction', { trigger: e.trigger, before: done.tokensBefore ?? null, after: done.tokensAfter ?? null })
-    await update($, view, v => ({ ...v, real: { ...v.real, tokens: null } }))
+    await update($, view, v => ({ ...v, engineCut: true, real: { ...v.real, tokens: null } }))
   }
   later($, () => refreshContext($))
 
@@ -725,7 +726,7 @@ async function foldOrPass(
     const isUnder = why !== 'asked' && context <= settings.floor
     void logEvent($, 'fold-skip', { why: isUnder ? 'under the floor' : 'nothing to fold', asked: why, context, floor: settings.floor, chunks: found.length, newest: kept.size, free: free.length })
     const text = isUnder
-      ? `the context (${shortTokens(context)}) is already under ${shortTokens(settings.floor)}, where a fold stops.`
+      ? `the work a fold can take (${shortTokens(Math.max(0, context - settings.neverFolds))}) is already under ${shortTokens(settings.foldFloor)}, where a fold stops.`
       : found.length === 0
         ? "Folio couldn't match its parts to the chat's messages."
         : free.length === 0
@@ -771,6 +772,8 @@ async function foldOrPass(
       // What it asked for is done, and what can no longer fold is let go.
       foldAsked: stillAsked(y),
     }
+    // Connectors the newest parts didn't use go behind ToolSearch from this fold (quiet.ts).
+    y = { ...y, quietServers: quietServersFor(y) }
     if (plan.foldIds.length > 0) {
       const n = plan.foldIds.length
       y = addActivity(y, {
@@ -833,6 +836,11 @@ async function foldOrPass(
     return { ...y, map: map.state }
   })
   logMap($, written, map, 'fold')
+  // The tools' placement is asked again, so the quiet connectors move with this fold's fresh cache.
+  if (isQuietChanged(v, written)) {
+    $.ui.invalidate('tool.describe')
+    void logEvent($, 'quiet-tools', { fold, servers: written.quietServers ?? [] })
+  }
   later($, () => refreshContext($))
   // The engine's own compaction (its threshold, or a prompt too long) runs
   // inside a reply, which goes on with the context blocks read as it began,

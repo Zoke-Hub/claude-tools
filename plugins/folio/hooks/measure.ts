@@ -9,7 +9,7 @@ import { briefLines } from './brief'
 import type { BriefLines } from './brief'
 import { estimateTokens, isInChat, textTokens } from './chunks'
 import { logEvent } from './debug'
-import { change, CUSTOM_MAX, CUSTOM_STEP, customStop, EMPTY_VIEW, settingsOf } from './store'
+import { change, CUSTOM_MAX, CUSTOM_STEP, EMPTY_VIEW, KEEP_RECENT, settingsOf } from './store'
 
 const view = atom({ plugin: 'folio', key: 'view' } as const, EMPTY_VIEW)
 
@@ -57,8 +57,12 @@ export async function refreshContext($: EngineInterface) {
           mcpServers: [...servers].map(([name, t]) => ({ name, tokens: t })).sort((a, b) => b.tokens - a.tokens),
         }
   // Kept in memory only: the saved file leaves the context out, so writing it would change nothing.
-  await update($, view, v => ({ ...v, context: fill === null ? null : { ...fill, customTop: customTopOf(fill) } }))
-  if (fill !== null) await convertCustom($, fill)
+  await update($, view, v => {
+    if (fill === null) return { ...v, context: null }
+    const neverFolds = fill.fixed + realOf(v, keptParts(v).total) + KEEP_RECENT
+
+    return { ...v, context: { ...fill, neverFolds, customTop: customTopOf(fill, neverFolds) } }
+  })
 }
 
 // Whether the person lowered Claude Code's compaction window below the
@@ -100,24 +104,12 @@ export function compactPoint(fill: Pick<ContextFill, 'compactAt' | 'window'> | n
   return fill === null ? Infinity : (fill.compactAt ?? fill.window * COMPACT_SHARE)
 }
 
-// The highest ceiling this chat can take: below the point Claude compacts by
-// itself, with room for one long reply.
-export function customTopOf(fill: Pick<ContextFill, 'compactAt' | 'window'>): number {
-  return Math.min(CUSTOM_MAX, Math.floor((compactPoint(fill) - CUSTOM_MARGIN) / CUSTOM_STEP) * CUSTOM_STEP)
-}
-
-// An older Custom ceiling was compared with the work alone: the context less
-// Claude Code's own part and Folio's kept parts (in Folio's estimate). So it
-// folded once the whole context reached the ceiling plus those two. Once this
-// chat's own part is measured, the ceiling is set on that scale, to the
-// nearest stop, and kept; the old value stays as it was.
-export async function convertCustom($: EngineInterface, fill: Pick<ContextFill, 'fixed'>) {
-  const v = await read($, view)
-  const old = v.settings.customCeiling
-  if (old === undefined || v.settings.customReal !== undefined || fill.fixed <= 0) return
-  const customReal = customStop(old + fill.fixed + keptParts(v).total)
-  await change($, x => ({ ...x, settings: { ...x.settings, customReal } }))
-  void logEvent($, 'custom-converted', { old, fixed: fill.fixed, kept: keptParts(v).total, ceiling: customReal })
+// The highest ceiling this chat can take, in real tokens a fold can take:
+// with what never folds on top, below the point Claude compacts by itself,
+// with room for one long reply. In a small window it can come to nothing:
+// every fold then goes as far as it can, before Claude Code compacts.
+export function customTopOf(fill: Pick<ContextFill, 'compactAt' | 'window'>, neverFolds: number): number {
+  return Math.min(CUSTOM_MAX, Math.max(0, Math.floor((compactPoint(fill) - CUSTOM_MARGIN - neverFolds) / CUSTOM_STEP) * CUSTOM_STEP))
 }
 
 // Real tokens per token Folio estimates, 1 until this chat has been measured.
@@ -271,7 +263,7 @@ export function workTokens(v: PickerView): number {
   return realOf(v, tokensOf(workChunks(v).all))
 }
 
-// The whole context counts toward the ceiling.
+// The whole context counts toward the ceiling (the strategy's own, with what never folds on top).
 export function needsFold(v: PickerView): boolean {
   return realContext(v) >= settingsOf(v).ceiling || v.foldAsked.length > 0
 }

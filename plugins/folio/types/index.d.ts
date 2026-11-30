@@ -24,7 +24,11 @@ export type ContextFill = {
   fixedParts: Array<{ name: string; tokens: number }>
   // Each MCP server's loaded tool schemas, for the connectors suggestion.
   mcpServers: Array<{ name: string; tokens: number }>
-  // The highest ceiling the Custom slider allows this chat.
+  // What no fold takes, in real tokens: Claude Code's own part, Folio's kept
+  // parts and folded history, and the newest work kept word for word.
+  neverFolds?: number
+  // The highest ceiling this chat can take, in real tokens a fold can take:
+  // the Custom slider's top, and the cap on every strategy.
   customTop?: number
 }
 
@@ -288,13 +292,16 @@ export type Activity = {
 export type Settings = {
   mode: Mode
   strategy: Strategy
-  // The Custom slider's ceiling as older versions kept it: compared with the
-  // work alone (the context less Claude Code's own part and Folio's kept
-  // parts). Read once to set customReal, never written again.
+  // The Custom slider's ceiling as the oldest versions kept it: compared with
+  // the work alone (the context less Claude Code's own part and Folio's kept
+  // parts). Read for customFold, never written again.
   customCeiling?: number
-  // The ceiling chosen on the Custom slider, in real tokens of the whole
-  // context; the floor follows from it.
+  // The Custom ceiling as later versions kept it, in real tokens of the whole
+  // context. Read for customFold, never written again.
   customReal?: number
+  // The ceiling chosen on the Custom slider: real tokens of the work a fold
+  // can take (see neverFolds in measure.ts); the floor follows from it.
+  customFold?: number
 }
 
 // Why a fold runs: the person asked (Fold now, Summarise now), Automatic at
@@ -339,6 +346,10 @@ export type PickerView = {
   nextPart: number
   settings: Settings
   chunks: ChunkRecord[]
+  // Claude Code's own compaction stood and the parts it took aren't marked
+  // yet: they read as compacted by it. Parts that leave the chat with none
+  // (a reopened chat) read as folded. Absent is false.
+  engineCut?: boolean
   activity: Activity[]
   // Real tokens kept out of the context by folds, trims, tidies and
   // shortened outputs so far. A fold's share is the real drop from the
@@ -346,6 +357,9 @@ export type PickerView = {
   savedTokens: number
   real: RealSizes
   folds: number
+  // Connectors whose tools this chat keeps behind ToolSearch, by server
+  // (quiet.ts): set at each fold. Absent is none.
+  quietServers?: string[]
   // Background work in progress, for the panel's status line.
   working: string | null
   context: ContextFill | null

@@ -488,7 +488,9 @@ test("an older chat's first history builds its map once and keeps it", async ($,
   expect(files.get(`${DIR}/map.txt`)).toBe(first)
   const again = (await $.prompt.context({ blocks: [] })).blocks.find(b => b.name === 'folio-history')!.text
   expect(again).toBe(first)
-  expect(JSON.parse(files.get(`${DIR}/map.json`)!)).toMatchObject({ why: 'first', shown: index.chunks.slice(0, 4).map(c => c.id) })
+  // The four folded parts, and the four the reopened chat no longer holds
+  // (no compaction took them, so they read as folded too).
+  expect(JSON.parse(files.get(`${DIR}/map.json`)!)).toMatchObject({ why: 'first', shown: index.chunks.slice(0, 8).map(c => c.id) })
 })
 
 test("an older index's upgrade takes its parts' values from their points", async ($, on) => {

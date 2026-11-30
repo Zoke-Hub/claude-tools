@@ -298,7 +298,7 @@ const addedNote = (names: string[], rules: string) =>
 
 // Read by Claude (never shown to the person) once, when it writes a new task list: plan the parallel work up front.
 const parallelPlan = (rules: string) =>
-  `PulseWise (the progress bar): this task list is new. Before starting it, check which open points need nothing from each other (no result, file or decision of another point) and start those side by side now, without waiting to be asked: background agents or background commands named like their points, each point marked in progress as its work starts and kept there until that work is finished and checked; join the results at a later point. Inside a point too: many items of one kind (downloads, conversions, renders) go in one batched script that runs them side by side and counts them as they finish, not one call each, and agents doing such work are briefed the same way. A point that needs another one waits for it. Say in one line which points run side by side. A big but mechanical point may go to an agent on a cheaper model only as ${rules} allows: read it before handing one off, and never for judgement, design or words the user reads.`
+  `PulseWise (the progress bar): this task list is new. Before starting it, check which open points need nothing from each other (no result, file or decision of another point) and start those side by side now, without waiting to be asked: background agents or background commands named like their points, each point marked in progress as its work starts and kept there until that work is finished and checked; join the results at a later point. Inside a point too: many items of one kind (downloads, conversions, renders) go in one batched script that runs them side by side and counts them as they finish, not one call each, and agents doing such work are briefed the same way. A point that needs another one waits for it, and a piece of its kind of work started early (tests before the test point, to save time) still belongs to it: start that point then, beside the one running, and count the piece there. Say in one line which points run side by side. A big but mechanical point may go to an agent on a cheaper model only as ${rules} allows: read it before handing one off, and never for judgement, design or words the user reads.`
 
 // Sent to Claude once per conversation (again after every compaction): what the bar is for (AIMS), then how to tell
 // it. The helper's stable copy is ~/.claude/progress/progress.py, which the mod puts there from its own bundled one.
@@ -315,7 +315,7 @@ export const longJobsBlock = (isOrganising: boolean) => ({
     '  - a Python script: `sys.path.insert(0, os.path.expanduser("~/.claude/progress")); import progress`, then `with progress.job(name, steps=[...], point="N"):`, `progress.step(name, done, total)`, `progress.track(items, name)`;',
     '  - step by step from a shell: `progress.py start "<name>" --point N --steps "A,B,C"`, then `progress.py step "<name>" B` as each step starts, then `progress.py finish "<name>"`.',
     '  - a step\'s numbers count the items inside it as they finish (`progress.py step "<name>" Tests 14 16 --unit tests`), never the step\'s own place in the list: a step that runs tests counts their checks (the run\'s own passed / total), one that fixes failures counts the failures; leave them out only when there is nothing inside it to count. Steps are named in one to three plain words.',
-    '- Each background job, command and agent gets its own name: the name of the part it does, so it fills that part (one no part names joins its point as a new part). PulseWise adds the progress lines to each agent\'s brief itself, and hands them to it again after every follow-up message, with its point as the list stands: don\'t write your own. One agent doing several jobs: each job is still its own point (a big one split into named parts), and its brief names every point it does by number ("points 5-8"), so PulseWise gives it one progress job per point, each stepped through to the last part; never one job for several points beside empty part names. A redo of a stopped job passes `--redoes "<old name>"` (in Python, `redoes=`). Background work joins the point you last counted, so send that point\'s count in the same message that starts it.',
+    '- Each background job, command and agent gets its own name: the name of the part it does, so it fills that part (one no part names joins its point as a new part). PulseWise adds the progress lines to each agent\'s brief itself, and hands them to it again after every follow-up message, with its point as the list stands: don\'t write your own. One agent doing several jobs: each job is still its own point (a big one split into named parts), and its brief names every point it does by number ("points 5-8"), so PulseWise gives it one progress job per point, each stepped through to the last part; never one job for several points beside empty part names. A redo of a stopped job passes `--redoes "<old name>"` (in Python, `redoes=`). Background work joins the point you last counted, so send that point\'s count in the same message that starts it. A piece of work belongs to the point that names its kind of work (tests to the test point, a render to the render point, an install to the install point), even when it runs early beside another point: start that point and count the piece there.',
     '- A server or watcher left running is not progress: it stays off the bar (or tell the count tool so, with work and service: true).',
     `- Names (points, parts, jobs, commands, agents): ${NAME_LIMIT} characters or fewer, with the words that tell this one from its neighbours first. Leave out what they all share (a round, who does it, the model: the bar shows an agent's model itself).`,
   ].join('\n'),
@@ -1863,6 +1863,55 @@ function nameFit(mine: Set<string>, theirs: Set<string>): number {
   return shared.some(isTellingWord) ? share : 0
 }
 
+// Words that name a kind of work, each by its stem, with the kind it names: a test suite is testing. Not "check":
+// points name all sorts of checks (a clean-up check, a strict check) that are no test run.
+const KINDS: Array<[RegExp, string]> = [
+  [/^(test|suite)/, 'test'],
+  [/^render/, 'render'],
+  [/^upload/, 'upload'],
+  [/^freez/, 'freeze'],
+  [/^install/, 'install'],
+  [/^(publish|deploy)/, 'publish'],
+  [/^push/, 'push'],
+  [/^export/, 'export'],
+  [/^download/, 'download'],
+  [/^transcri/, 'transcribe'],
+]
+
+/** The kinds of work a name names (tests, renders, an install...). */
+const kindsOf = (text: string) => new Set(text.toLowerCase().split(/[^a-z]+/).flatMap(word => KINDS.filter(([stem]) => stem.test(word)).map(([, kind]) => kind)))
+
+/**
+ * The point whose name names the same kind of work as a task's ("Run the test suites" and "Test, freeze and install"):
+ * work belongs to the point that names its kind, whenever it runs, so tests started early still count on the test
+ * point. A running one first, else the first waiting one; -1 when the task names no kind or no point names it.
+ */
+function kindPoint(m: Model, name: string): number {
+  const mine = kindsOf(name.replace(/^Agent:\s*/, ''))
+  if (!mine.size) return -1
+  const fits = (i: number) => {
+    const p = m.points[i]
+    return !!p && p.state !== 'done' && [...kindsOf(p.name)].some(kind => mine.has(kind))
+  }
+  const running = m.points.findIndex((p, i) => p.state === 'running' && fits(i))
+  return running >= 0 ? running : m.points.findIndex((_, i) => fits(i))
+}
+
+/** The point found for a task, or the one naming its kind of work when the one found doesn't. */
+function byKind(m: Model, name: string, found: number): number {
+  const kind = kindPoint(m, name)
+  if (kind < 0 || found < 0) return kind >= 0 ? kind : found
+  const mine = kindsOf(name)
+  return [...kindsOf(m.points[found]?.name ?? '')].some(k => mine.has(k)) ? found : kind
+}
+
+/** Work that landed on a point not started yet, by its kind: Claude is told to start that point and count it there. */
+function tellEarlyWork(m: Model, name: string, point: number) {
+  const p = m.points[point]
+  if (!p || p.state !== 'pending' || kindPoint(m, name) !== point) return
+  tell(m, `"${name}" is point ${point + 1} "${p.name}"'s kind of work, so it counts there though it runs early: mark point ${point + 1} in progress now (beside the others) and count it there.`)
+}
+
 /**
  * How well two names fit as the same piece of work (a job and the sub-task it fills, a plan's point and the list's):
  * 3 for the same words, else nameFit (0 when they share no telling word). An agent's "Agent: " doesn't count.
@@ -1913,7 +1962,7 @@ function matchingPoint(m: Model, name: string, at: number | null): number {
       bestScore = score
     }
   })
-  return best >= 0 ? best : at !== null ? claudePoint(m, at) : -1
+  return byKind(m, name, best >= 0 ? best : at !== null ? claudePoint(m, at) : -1)
 }
 
 /**
@@ -2045,7 +2094,7 @@ function pointFor(m: Model, name: string | null, at: number, job: string): numbe
   const running = atStart >= 0 ? atStart : bestOf(p => p.state === 'running')
   // A point started after `at` was ticked over to then (one whose matched steps came earlier counts as running at `at`).
   const late = m.points.findIndex((p, i) => isLateTicked(m, job, at, running, i, p.started))
-  return late >= 0 ? late : running >= 0 ? running : leftoverPoint(m, job)
+  return byKind(m, job, late >= 0 ? late : running >= 0 ? running : leftoverPoint(m, job))
 }
 
 /**
@@ -2527,7 +2576,10 @@ function progressReminder(m: Model, now: number): string | null {
     const minutes = Math.floor((now - t.started) / 60_000)
     if ((since < STALE_CALLS && minutes < STALE_MINUTES) || (t.remindedCall != null && calls - t.remindedCall < 2 * STALE_CALLS)) continue
     t.remindedCall = calls
-    stale.push(`background command "${t.name}" has run ${since >= STALE_CALLS ? `${since} of your calls` : `${minutes} minutes`} with no count`)
+    // Work of a kind another point names (tests, a render) is that point's, though it runs early.
+    const kind = kindPoint(m, t.name)
+    const owner = kind >= 0 && kind !== t.point ? `; it is point ${kind + 1} "${m.points[kind]!.name}"'s kind of work: count it there` : ''
+    stale.push(`background command "${t.name}" has run ${since >= STALE_CALLS ? `${since} of your calls` : `${minutes} minutes`} with no count${owner}`)
   }
   return due.length || stale.length ? progressNote(due, stale) : null
 }
@@ -2563,6 +2615,8 @@ function addTask(m: Model, task: Omit<Task, 'point' | 'steps' | 'actions' | 'cov
     service: isServiceWork(task),
     startCall: m.calls ?? 0,
   })
+  const added = m.tasks[m.tasks.length - 1]!
+  if (!added.service) tellEarlyWork(m, added.name, added.point)
 }
 
 /**
@@ -2705,11 +2759,13 @@ const progressOf = (d: JobFile) => ({
 
 /** A job file first seen, as a running task (its file's end, if it says one, is applied after: applyJobFile). */
 export function jobToTask(m: Model, d: JobFile): Task {
+  const point = pointFor(m, d.point, d.started, d.name)
+  tellEarlyWork(m, d.name, point)
   return {
     ...progressOf(d),
     id: d.id,
     kind: 'job',
-    point: pointFor(m, d.point, d.started, d.name),
+    point,
     ended: null,
     state: 'running',
     actions: 0,
@@ -3453,6 +3509,7 @@ const ORGANISE_SYSTEM = [
   '- A point that is one thing, or pieces of one kind with nothing to tell them apart (one build, one install, 40 frames), has no parts: give the point itself total and unit. A point whose things aren\'t named yet (the tests to update, what a retest finds) gets neither: Claude names them as it starts. Never one part alone, and never a part named like its point.',
   '- Use only what the request, the draft and the work so far say or clearly imply: never invent work or numbers. Where the request names things one by one (notes, rows, files), list each.',
   '- Nothing twice: a check, render or upload that has its own point is not also a part of another.',
+  '- A point that names a kind of work (testing, rendering, uploading, freezing, installing) gets its pieces as parts wherever the request or the work so far names them (the suites, the freeze, the install), so a piece Claude starts early has its place there.',
 ].join('\n')
 // What the small model reads of the request and of Claude's work so far.
 const REQUEST_KEPT = 2000

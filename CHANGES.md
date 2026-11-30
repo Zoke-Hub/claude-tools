@@ -3,6 +3,30 @@
 Newest first, each entry dated. A version number can stay the same from one entry to the next, so an update goes by the
 date: the entries after the date a tool's copy was installed on a computer are new there.
 
+## 2026-11-30 · PulseWise: early work counts on the point that names its kind (number unchanged)
+
+- **Work goes where its kind is named:** a background command, agent or job whose name names a kind of work (tests or
+  suites, a render, an upload, a freeze, an install, a push, a publish) goes to the point that names the same kind,
+  even when it runs early beside another point, and Claude is told to start that point and count it there.
+- **The guidance says so too:** the bar's rules, the new-list note, the no-count note (which now names the point the
+  command belongs to) and the small model's planning brief, which gives such a point its pieces as parts.
+
+## 2026-11-30 · Folio: the meter shows what a fold can take; folds go down to half (number unchanged)
+
+- **Ceilings on the work a fold can take:** the context less what never folds (Claude Code's own part, the folded
+  history and kept parts, the newest 80k). Light folds at 400k, Balanced at 300k, Lean at 200k, Custom from 450k to
+  700k (amber from 550k); every fold goes down to half its ceiling. Older Custom picks move onto the new scale.
+- **The meter:** the big figure is the work a fold can take ("120k of 300k to fold"); the whole context sits small at
+  the figure's right, and the tokens saved at the right of the line under the bar. The bar is as it was.
+- **A reopened chat:** parts that leave the chat when it is reopened, with no compaction, read as folded and go into
+  the folded history, no longer as "compacted by Claude Code".
+- **Overlaps:** a bar's hover line covers the colour keys and the saved figure while it shows; long task and part
+  titles are cut at their size column instead of running under it.
+- **Quiet connectors:** once a chat has 20 parts, each fold moves the connectors (MCP servers) its newest 20 parts
+  didn't use behind ToolSearch, for that chat alone: their tools' schemas leave the context and their names stay
+  listed, so Claude can still load one. One used again comes back at the next fold. Folio's and PulseWise's own tools
+  never move.
+
 ## 2026-11-30 · PulseWise: agents keep their beat; hover boxes above the bars (number unchanged)
 
 - **An agent stays on its own beat:** a follow-up message moves it only when it names a point by number; its other

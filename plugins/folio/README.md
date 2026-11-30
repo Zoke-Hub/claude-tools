@@ -19,16 +19,20 @@ original stays on your computer word for word, and Claude can bring any of it ba
 ## What it does
 
 - **The footer and the panel.** "Folio" sits at the right of the prompt footer, with the tokens saved so far. Press it,
-  or type `/folio`, to open the panel beside the chat. Its meter shows how full the chat is, in red once it is past
-  the point where a fold starts.
+  or type `/folio`, to open the panel beside the chat. Its meter shows the work a fold can take, in red once it is
+  past the point where a fold starts, with the whole context small at its right and the tokens saved under the bar.
 - **Watch or Automatic.** In Watch, Folio shows what it would fold and you press **Fold now**. In Automatic it folds the
   oldest work by itself. Every fold can be undone: **Restore** for one part, **Undo all** for a fold.
-- **How full a chat gets.** Sizes are real tokens of the whole context, as Claude's requests count them. Light folds
-  at 550k, down to 350k; Balanced at 400k, down to 250k; Lean at 300k, down to 180k. Custom sets where a fold starts,
-  from 350k to 800k, in chats whose context is big enough, and it stops at 62.5% of that. The newest work (the open turn and about 80k
-  before it) always stays word for word. In Automatic a fold at the ceiling waits until it frees at least a third of
+- **How full a chat gets.** Sizes are real tokens, as Claude's requests count them, of the work a fold can take: the
+  context less what never folds (Claude Code's own part, Folio's folded history and kept parts, and the newest work: the
+  open turn and about 80k before it, which always stays word for word). Light folds at 400k, down to 200k; Balanced at
+  300k, down to 150k; Lean at 200k, down to 100k. Custom sets where a fold starts, from 450k to 700k, in chats whose
+  context is big enough, and it stops at half of that. In Automatic a fold at the ceiling waits until it frees at least a third of
   what it keeps, and never comes within 30 requests of the last one. After an hour or more idle, when the prompt
   cache has gone, Automatic folds to the floor before the next request.
+- **Quiet connectors.** Once a chat has 20 parts, each fold moves the connectors its newest 20 parts didn't use behind
+  ToolSearch, for that chat alone: their tools' schemas leave the context, their names stay listed, and Claude can
+  load one when it needs it. One used again comes back at the next fold.
 - **Stripped, then folded.** A fold first strips the oldest parts: your words and Claude's stay exactly as they were,
   and each big tool input (a script written, a long command, a long edit) and each big output becomes a one-line note
   that names the part to recall. Short commands and small edits stay whole. A stripped part folds at a later fold.

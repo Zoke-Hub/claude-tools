@@ -7,6 +7,7 @@ import type { EngineInterface, Register } from 'claude-code'
 import { afterTurn, armIdle, coldFold, compactNow, currentHistory, isSameChat, onCompact, REBUILD_ASK, resetActions, setReplying, showFolding } from './actions'
 import { shortTokens } from './chunks'
 import { noteRequest, refreshContext, setDueTokens } from './measure'
+import { serverOfTool } from './quiet'
 import { FILES_PREFIX, IMPORT_DESCRIPTION, IMPORT_SCHEMA, importPack, notePackTurn, PACK_PREFIX, packOnOpen, packTurnDone, projectFolder, resetPack } from './pack'
 import { catchUp, copiesIn, setCopies } from './copies'
 import { isFilesProject, workFolders } from './work'
@@ -285,6 +286,23 @@ export const register: Register = (on, options) => {
     return { deny: refusal }
   })
 
+  // A quiet connector's tools go behind ToolSearch in this chat (quiet.ts). The
+  // answer is asked again only when a fold changes the quiet list, and that
+  // fold writes the prompt cache afresh anyway, so the move costs nothing more.
+  on('tool.describe', async ($, e, next) => {
+    const done = await next(e)
+    const server = serverOfTool(e.tool)
+    if (server === null) return done
+    // Asked as a chat opens too, so its saved list is read first (a failed read leaves every tool as it is).
+    const isOpen = await ensureSession($).then(
+      () => true,
+      () => false,
+    )
+    const quiet = isOpen ? ((await read($, view)).quietServers ?? []) : []
+
+    return quiet.includes(server) ? { ...done, isDeferred: true, breakPromptCache: true } : done
+  })
+
   on('tool.call', { tool: 'mcp__folio__import_pack' }, async ($, e) => {
     const path = typeof e.path === 'string' ? e.path : ''
     if (path.trim() === '') return { result: 'Give `path`: the unzipped FolioPack folder.' }
@@ -391,7 +409,7 @@ export const register: Register = (on, options) => {
     const v = await read($, view)
     const top = v.context?.customTop ?? CUSTOM_MAX
     if (ceiling >= CUSTOM_MIN && ceiling <= Math.min(top, CUSTOM_MAX) && ceiling % CUSTOM_STEP === 0) {
-      await pickSettings($, { customReal: ceiling })
+      await pickSettings($, { customFold: ceiling })
     }
 
     return done

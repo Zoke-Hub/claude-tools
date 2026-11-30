@@ -5,6 +5,7 @@ import type { ChunkRecord, PickerView } from '../types'
 import { shortTokens } from './chunks'
 import { realOf, summaryTokens } from './measure'
 import { base } from './paths'
+import { QUIET_PARTS } from './quiet'
 
 // A suggestion shows only when it would take this many real tokens out of every turn.
 const WORTH = 2000
@@ -73,7 +74,7 @@ export function suggestionsFor(v: PickerView): Suggestion[] {
       id: 'connectors',
       kind: 'connectors',
       title: `${idle.length} connector${idle.length === 1 ? ' wasn’t' : 's weren’t'} used in this chat`,
-      detail: `Their tools take about ${shortTokens(idleTokens)} on every turn: ${idle.map(s => s.name).slice(0, 5).join(', ')}${idle.length > 5 ? '…' : ''}. Turn them off in Connectors if you don't need them. Folio can't do this for you.`,
+      detail: `Their tools take about ${shortTokens(idleTokens)} on every turn: ${idle.map(s => s.name).slice(0, 5).join(', ')}${idle.length > 5 ? '…' : ''}. Once the chat has ${QUIET_PARTS} parts, each fold moves the ones its newest parts didn't use behind ToolSearch, for this chat only. To turn them off in every chat, use Connectors.`,
       saves: idleTokens,
       chunkIds: [],
     })

@@ -88,7 +88,7 @@ test("the slider's knob is a large disc on the track that covers a rounded end a
   await ui.unmount()
 })
 
-test("the slider's fill is a gradient fixed to the track: blue to 600k, stripes to amber at 650k, amber past it", async ($, on) => {
+test("the slider's fill is a gradient fixed to the track: blue to 500k, stripes to amber at 550k, amber past it", async ($, on) => {
   const ui = await customSlider($, on)
   // The fill's colours in order: every painted stretch of the track but the open and closed rest.
   const fills = async () =>
@@ -96,13 +96,13 @@ test("the slider's fill is a gradient fixed to the track: blue to 600k, stripes 
       .map(box => box.props?.backgroundColor)
       .filter((color): color is string => typeof color === 'string' && color !== '#6e6e6e' && color !== '#333333')
   const red = (hex: string) => parseInt(hex.slice(1, 3), 16)
-  // At 600k the fill is all blue: the gradient starts where it ends.
-  await dragTo(ui, 56)
-  expect(await ui.find({ type: 'Text', text: /at 600k, down to/ })).toBeTruthy()
+  // At 500k the fill is all blue: the gradient starts where it ends.
+  await dragTo(ui, 20)
+  expect(await ui.find({ type: 'Text', text: /at 500k, down to/ })).toBeTruthy()
   expect(await fills()).toEqual(['#6e8fc7'])
-  // At 650k the stripes follow the blue, warming step by step to nearly amber at the knob.
-  await dragTo(ui, 67)
-  expect(await ui.find({ type: 'Text', text: /at 650k, down to/ })).toBeTruthy()
+  // At 550k the stripes follow the blue, warming step by step to nearly amber at the knob.
+  await dragTo(ui, 40)
+  expect(await ui.find({ type: 'Text', text: /at 550k, down to/ })).toBeTruthy()
   const atHigh = await fills()
   expect(atHigh).toHaveLength(33)
   expect(atHigh[0]).toBe('#6e8fc7')
@@ -124,14 +124,14 @@ test('a drag moves the knob with every stop, and the panel ends on the last one'
   const first = await knobAt(ui)
   await ui.pointer({ type: 'move', x: 60, y: 0, button: 'left', ...SLIDER })
   const moved = await knobAt(ui)
-  await ui.pointer({ type: 'move', x: 90, y: 0, button: 'left', ...SLIDER })
-  await ui.pointer({ type: 'up', x: 90, y: 0, button: 'left', ...SLIDER })
+  await ui.pointer({ type: 'move', x: 80, y: 0, button: 'left', ...SLIDER })
+  await ui.pointer({ type: 'up', x: 80, y: 0, button: 'left', ...SLIDER })
   expect(moved).toBeGreaterThan(first)
   expect(await knobAt(ui)).toBeGreaterThan(moved)
-  expect(await ui.find({ type: 'Text', text: /at 750k, down to/ })).toBeTruthy()
+  expect(await ui.find({ type: 'Text', text: /at 650k, down to/ })).toBeTruthy()
   // A press with no drag afterwards still lands.
-  await ui.pointer({ type: 'down', x: 30, y: 0, button: 'left', ...SLIDER })
-  await ui.pointer({ type: 'up', x: 30, y: 0, button: 'left', ...SLIDER })
+  await ui.pointer({ type: 'down', x: 20, y: 0, button: 'left', ...SLIDER })
+  await ui.pointer({ type: 'up', x: 20, y: 0, button: 'left', ...SLIDER })
   expect(await ui.find({ type: 'Text', text: /at 500k, down to/ })).toBeTruthy()
   await ui.unmount()
 })
