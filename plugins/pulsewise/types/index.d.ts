@@ -122,6 +122,8 @@ export type Task = {
   remindedCall?: number | null
   /** An agent whose brief got PulseWise's progress lines (a working agent, not a look-up one): its follow-ups get them too. */
   briefed?: boolean
+  /** Progress lines a follow-up (SendMessage) left for this agent, handed to it once with the answer to its next call. */
+  followUp?: string
   message: string | null
 }
 

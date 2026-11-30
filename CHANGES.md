@@ -3,6 +3,20 @@
 Newest first, each entry dated. A version number can stay the same from one entry to the next, so an update goes by the
 date: the entries after the date a tool's copy was installed on a computer are new there.
 
+## 2026-11-30 · PulseWise: agents' jobs, sub-task lists and beats (number unchanged)
+
+- **Follow-ups get through in auto mode:** a message to an agent goes out exactly as written; its fresh progress lines
+  reach the agent once, with the answer to its next call.
+- **A finished job finishes all its steps,** also any it never stepped into, so no step stays "not started" on the bar.
+- **One agent, several points:** a brief or follow-up that names points by number ("points 5-8") gives the agent one
+  progress job per point, and the numbers it names are kept.
+- **A sub-task list sent again replaces the old one** (a part already under way stays until removed with
+  `remove: true`), and a part added later goes before those not started.
+- **A beat an agent's job reports shows the whole job's %,** with the current step's count beside it; a plain count of
+  Claude's for the same point stands aside, or is refused while the job runs.
+- **Smaller:** a tick with no total keeps the point's last total; the band's bars start 1 px in (no stray pixels at the
+  left edge); button hover boxes sit above their own buttons; matching bars for a beat's listed parts.
+
 ## 2026-11-29 · PulseWise: no more "Other work" beat (number unchanged)
 
 - **Work keeps its beat:** a job or agent left from an earlier list joins the point that shares a meaningful word with

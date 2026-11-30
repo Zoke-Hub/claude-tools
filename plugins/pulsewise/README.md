@@ -109,7 +109,9 @@ A beat fills from what it is told, never from a guess:
   out again.
 - **Agents' briefs.** Each background agent that does work gets about 250 tokens of progress lines added to its brief:
   its job's name, its point's number, how to name and count its parts, and the list's other open points, which it
-  leaves alone. A follow-up message to that agent gets the lines again, with its point's number as the list stands then.
+  leaves alone. An agent whose brief names several points by number gets one progress job per point. After a follow-up
+  message the agent gets the lines again with the answer to its next call, with its point's number as the list stands
+  then (or the points the message names); the message itself goes out unchanged, so auto mode's review still holds.
 - **Count reminders.** A point that starts without a count is asked for one at once (about 60 tokens); when the plan
   laid out its parts, the reminder quotes them, ready to send. A count gone 8 of Claude's calls without a change, or a
   background command still running 20 calls on with none, gets a one-line note at Claude's next step, at most once per

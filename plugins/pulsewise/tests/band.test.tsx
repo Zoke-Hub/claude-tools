@@ -481,11 +481,12 @@ test('a point whose background jobs are done is not drawn full while Claude\'s o
 
   const ui = await $.ui.mount({ ...BAND, surface: 'desktop' })
   const drawn = await drawnText(ui)
-  // The first segment's track and its fill: the fill must stop short of the track's end.
-  const track = drawn.match(/class=\\"track\\" x=\\"([\d.]+)%\\" y=\\"[\d.]+\\" width=\\"([\d.]+)%/)
-  const fill = drawn.match(/class=\\"run\\" x=\\"[\d.]+%\\" y=\\"[\d.]+\\" width=\\"([\d.]+)%/)
+  // The first segment's track and the window its part fill is seen through: the window must stop short of the track's end.
+  const track = drawn.match(/<rect id=\\"m0\\" x=\\"[\d.]+%\\" y=\\"[\d.]+\\" width=\\"([\d.]+)%/)
+  const fill = drawn.match(/<svg x=\\"[\d.]+%\\" y=\\"[\d.]+\\" width=\\"([\d.]+)%\\" height=\\"\d+\\"><rect class=\\"run\\"/)
+  expect(fill).not.toBeNull()
   expect(track).not.toBeNull()
-  expect(Number(fill?.[1] ?? 0)).toBeLessThan(Number(track?.[2]))
+  expect(Number(fill?.[1] ?? 0)).toBeLessThan(Number(track?.[1]))
   await ui.unmount()
 })
 
@@ -579,6 +580,42 @@ test("a background agent's named step-by-step job shows on the agent's own bar",
   expect(drawn).toContain('Animation notes on the walk · Test: ')
   expect(drawn).toContain('Fix arms · 2 / 5')
   await ui.unmount()
+})
+
+test("a point an agent's job reports reads the whole job's %, and Claude's own plain count stands aside or is refused", async ($, on) => {
+  const clock = mock.clock(on, { now: Date.now() })
+  mock.env(on, { HOME: '/home/me', CLAUDE_CODE_HOST_SESSION_ID: 'local_x' })
+  inProject(on)
+  on('tool.call', () => ({ result: {} }))
+  on('agent.spawn', () => ({ agentId: 'agent-1', model: 'test' }))
+  on('agent.list', () => ({ value: [agentRow({ id: 'agent-1', description: 'Air mouse finish and test', type: 'general-purpose', status: 'running' })] }))
+  const now = Date.now()
+  const step = (name: string, state: string, done: number | null, total: number | null, started: number | null, ended: number | null) => ({ name, state, done, total, unit: total ? 'cases' : null, weight: null, est_ms: null, started, ended })
+  const job = {
+    id: 'j-air', name: 'Air mouse finish and test', point: null, session: 'chat-1', host_session: 'local_x', pid: null, heartbeat: false, ttl_ms: 1800000,
+    script: 'progress.py', argv: '', started: now - 9000, updated: now, ended: null, state: 'running', message: null,
+    steps: [
+      step('Review edits', 'done', null, null, now - 9000, now - 6000),
+      step('Line endings', 'done', 1, 1, now - 6000, now - 3000),
+      step('Air mouse test', 'running', 0, 13, now - 3000, null),
+      step('Suites rerun', 'pending', null, null, null, null),
+    ],
+  }
+  on('fs.list', (_, e) => ({ value: pathOf(e).includes('/jobs') ? [{ name: 'j-air.json', kind: 'file', size: 10, mtimeMs: 1, isLink: false }] : [] }))
+  on('fs.read', () => ({ value: JSON.stringify(job) }))
+  on('fs.write', () => ({ value: undefined }))
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  await $.tool.call({ tool: PLAN, scope: 'first_task', items: [{ content: 'Air mouse finish and test', status: 'in_progress' }, { content: 'Report back', status: 'pending' }] })
+  // Sent before the agent's job reports: taken, then it stands aside for the job.
+  await $.tool.call({ tool: COUNT, point: 1, done: 0, total: 2, unit: 'test runs' })
+  await $.agent.spawn(spawnOf({ prompt: 'finish and test it', description: 'Air mouse finish and test', subagentType: 'general-purpose' }))
+  await clock.advance(1100)
+  const drawn = await openedBeat($)
+  expect(drawn).toContain('Air mouse test · 0 / 13 cases · 50%')
+  expect(drawn).not.toContain('0 / 2 test runs')
+  expect(beatPct(drawn, 'Air mouse finish and test')).toBeGreaterThanOrEqual(40)
+  // Sent while the job reports: refused, with what to do instead.
+  expect(JSON.stringify(await $.tool.call({ tool: COUNT, point: 1, done: 1, total: 3, unit: 'stills' }))).toContain('is counted by its agent\'s progress job')
 })
 
 test('a background agent waiting on its own background command stays on the bar after its turn ends', async ($, on) => {
@@ -849,7 +886,7 @@ test('every picture and its click areas share one ruler: a beat is pressed where
     // The pulse: each beat's click area starts where the beat is drawn, and 1 px down, level with the beat.
     const pulse = found.find(f => String(f.svg.props?.alt).startsWith('Progress'))
     const source = String(pulse?.svg.props?.source)
-    const beats = [...source.matchAll(/<clipPath id="m\d+"><rect x="([\d.]+)%" y="(\d+)"/g)].map(b => ({ x: (Number(b[1]) / 100) * band, y: Number(b[2]) }))
+    const beats = [...source.matchAll(/<rect id="m\d+" x="([\d.]+)%" y="(\d+)"/g)].map(b => ({ x: (Number(b[1]) / 100) * band, y: Number(b[2]) }))
     const [spacer, row] = pulse?.overlay?.children ?? []
     expect(spacer?.props?.height).toBe(beats[0]!.y / 20)
     let at = 0
@@ -1026,7 +1063,7 @@ test('points are sized by real and expected time: a reused name keeps no old tim
   const ui = await $.ui.mount({ ...BAND, surface: 'desktop' })
   const drawn = await drawnText(ui)
   /** The drawn width of the main bar's segment n, in % of the picture. */
-  const widthOf = (n: number) => Number(drawn.match(new RegExp(`clipPath id=\\\\"m${n}\\\\"><rect x=\\\\"[\\d.]+%\\\\" y=\\\\"1\\\\" width=\\\\"([\\d.]+)%`))?.[1] ?? NaN)
+  const widthOf = (n: number) => Number(drawn.match(new RegExp(`<rect id=\\\\"m${n}\\\\" x=\\\\"[\\d.]+%\\\\" y=\\\\"1\\\\" width=\\\\"([\\d.]+)%`))?.[1] ?? NaN)
   const check = widthOf(0)
   const build = widthOf(1)
   const answer = widthOf(2)
@@ -2991,9 +3028,16 @@ test('a follow-up to a working agent carries fresh progress lines with its point
   // A new list in which the agent's work is point 1: the follow-up says so.
   await $.tool.call({ tool: PLAN, scope: 'continuation', items: [{ content: 'Build v02', status: 'in_progress' }, { content: 'Post r02', status: 'pending' }] })
   await $.tool.call({ tool: 'SendMessage', to: 'agent-1', message: 'One more note: the title is late.' } as never)
-  const message = String(sent[0]?.message ?? '')
-  expect(message).toContain('One more note: the title is late.')
-  expect(message).toContain('progress.py start "Build v02" --point 1')
+  await $.tool.call({ tool: 'SendMessage', to: 'agent-1', message: 'And the date too.' } as never)
+  // The message goes out exactly as written (auto mode refuses a call changed after its review).
+  expect(sent.map(one => one.message)).toEqual(['One more note: the title is late.', 'And the date too.'])
+  // The lines reach the agent once, with the answer to its next call, never twice.
+  const first = JSON.stringify(await $.tool.call({ tool: 'Read', file_path: '/notes.md', agentId: 'agent-1' } as never))
+  expect(first).toContain('progress.py start \\"Build v02\\" --point 1')
+  expect(first.split('Progress (PulseWise').length - 1).toBe(1)
+  expect(first).toContain('step into every part you listed, the last one too')
+  const second = JSON.stringify(await $.tool.call({ tool: 'Read', file_path: '/notes.md', agentId: 'agent-1' } as never))
+  expect(second).not.toContain('Progress (PulseWise')
 })
 
 test('a sub-task name or a heading too long to show whole is sent back, never cut short', async ($, on) => {
@@ -3024,7 +3068,50 @@ test("a follow-up handing an agent another point's work carries that point's num
   await $.tool.call({ tool: PLAN, scope: 'first_task', items: [{ content: 'Build the v02 scenes', status: 'in_progress' }, { content: 'Export the subtitle files', status: 'pending' }] })
   await $.agent.spawn(spawnOf({ prompt: 'build it', description: 'Build the v02 scenes', subagentType: 'general-purpose' }))
   await $.tool.call({ tool: 'SendMessage', to: 'agent-1', message: 'Now export the subtitle files as SRT.' } as never)
-  expect(String(sent[0]?.message ?? '')).toContain('--point 2')
+  expect(sent[0]?.message).toBe('Now export the subtitle files as SRT.')
+  expect(JSON.stringify(await $.tool.call({ tool: 'Read', file_path: '/subs.srt', agentId: 'agent-1' } as never))).toContain('--point 2')
+})
+
+test('a tick with no total keeps the total the point was last given', async ($, on) => {
+  await countedChat($, on)
+  expect(JSON.stringify(await $.tool.call({ tool: COUNT, point: 1, done: 0, total: 4, unit: 'files' }))).toContain('Point 1: 0 / 4 files.')
+  expect(JSON.stringify(await $.tool.call({ tool: COUNT, point: 1, done: 3 }))).toContain('Point 1: 3 / 4 files.')
+})
+
+test('a subs list sent again replaces the old one; a part under way stays until removed', async ($, on) => {
+  await countedChat($, on)
+  await $.tool.call({ tool: COUNT, point: 1, subs: [{ name: 'Phone page', total: 2, unit: 'files', done: 1 }, { name: 'Helper', total: 1, unit: 'files' }, { name: 'Old name', total: 1, unit: 'files' }] })
+  const reply = JSON.stringify(await $.tool.call({ tool: COUNT, point: 1, subs: [{ name: 'Helper', total: 1, unit: 'files' }, { name: 'New name', total: 1, unit: 'files' }] }))
+  expect(reply).toContain('\\"Old name\\" gone')
+  expect(reply).toContain('Kept \\"Phone page\\" (already under way)')
+  expect(reply).toContain('Point 1: 1 / 4 files over 3 sub-tasks')
+  const removed = JSON.stringify(await $.tool.call({ tool: COUNT, point: 1, sub: 'Phone page', remove: true }))
+  expect(removed).toContain('Removed \\"Phone page\\".')
+  expect(removed).toContain('Point 1: 0 / 2 files over 2 sub-tasks')
+})
+
+test('an agent whose brief names several points gets one progress job per point, and a follow-up keeps its numbers', async ($, on) => {
+  mock.clock(on, { now: Date.now() })
+  mock.env(on, { HOME: '/home/me', CLAUDE_CODE_HOST_SESSION_ID: 'local_x' })
+  inProject(on)
+  on('tool.call', () => ({ result: {} }))
+  on('fs.list', () => ({ value: [] }))
+  const briefs: string[] = []
+  on('agent.spawn', (_, e) => {
+    briefs.push((e as { prompt: string }).prompt)
+    return { agentId: 'agent-1', model: 'test' }
+  })
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  await $.tool.call({ tool: PLAN, scope: 'first_task', items: [{ content: 'Plan the air mouse', status: 'in_progress' }, { content: 'Fix the remote focus', status: 'pending' }, { content: 'Fix the toast', status: 'pending' }, { content: 'Check it all', status: 'pending' }] })
+  await $.agent.spawn(spawnOf({ prompt: 'Do points 1-3: the air mouse plan, then both fixes.', description: 'Builder', subagentType: 'general-purpose' }))
+  expect(briefs[0]).toContain('progress.py start "Plan the air mouse" --point 1')
+  expect(briefs[0]).toContain('1 "Plan the air mouse", 2 "Fix the remote focus", 3 "Fix the toast"')
+  expect(briefs[0]).toContain('other open points (4 "Check it all")')
+  expect(briefs[0]).not.toContain('only.')
+  await $.tool.call({ tool: 'SendMessage', to: 'agent-1', message: 'Now also do points 2 and 4.' } as never)
+  const next = JSON.stringify(await $.tool.call({ tool: 'Read', file_path: '/a.md', agentId: 'agent-1' } as never))
+  expect(next).toContain('2 \\"Fix the remote focus\\", 4 \\"Check it all\\"')
+  expect(next).not.toContain('point 1 \\"Plan the air mouse\\" only')
 })
 
 test('sub-tasks in different units are counted as sub-tasks done, said once', async ($, on) => {
@@ -3078,7 +3165,7 @@ test('what Claude reads opens with the four aims, and the count tool counts the 
   on('prompt.context', (_, e) => ({ blocks: e.blocks }))
   await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
   const block = (await $.prompt.context({ blocks: [] })).blocks.find(b => b.name === 'pulsewise')
-  for (const words of ['What the bar is for', '1. The whole plan at once', '2. Each piece of work once, in real units', '3. The truth about now', '4. The plan stays current', 'One point per job', 'name it as that part, and it fills it', 'again to every follow-up message']) {
+  for (const words of ['What the bar is for', '1. The whole plan at once', '2. Each piece of work once, in real units', '3. The truth about now', '4. The plan stays current', 'One point per job', 'name it as that part, and it fills it', 'again after every follow-up message', 'one progress job per point']) {
     expect(block?.text).toContain(words)
   }
   expect(block?.text).toContain('A new list goes to a small model')
@@ -3350,3 +3437,67 @@ test('a point marked as not counted is asked again after a while, for the parts 
   expect(asks.length).toBe(1)
   expect(asks[0]).toContain('once its cause is found, lay out what is left as parts')
 })
+
+test("a bar's rounded ends are drawn, not clipped: no clip path in any picture", async ($, on) => {
+  inProject(on)
+  on('tool.call', () => ({ result: {} }))
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  await $.tool.call({ tool: PLAN, scope: 'first_task', items: [{ content: 'Write the notes', status: 'in_progress' }, { content: 'Send them', status: 'pending' }] })
+  const ui = await $.ui.mount({ ...BAND, surface: 'desktop' })
+  const drawn = await drawnText(ui)
+  expect(drawn).toContain('<rect id=\\"m0\\"')
+  expect(drawn).not.toContain('clipPath')
+  // The first segment starts in from the picture's left edge, never on it.
+  expect(Number(drawn.match(/<rect id=\\"m0\\" x=\\"([\d.]+)%/)?.[1])).toBeGreaterThan(0)
+  await ui.unmount()
+})
+
+test("each button's hover box lies just above its own button", async ($, on) => {
+  inProject(on)
+  on('tool.call', () => ({ result: {} }))
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  await $.tool.call({ tool: PLAN, scope: 'first_task', items: [{ content: 'Write the notes', status: 'in_progress' }] })
+  await $.tool.call({ tool: PLAN, done: [1] })
+  const ui = await $.ui.mount({ ...BAND, surface: 'desktop' })
+  const drawn = await drawnText(ui)
+  // Every box over the button row is placed one row up, never past the button's left edge to its right.
+  expect(drawn).toContain('"position":"absolute","top":-1,"left":0')
+  await ui.unmount()
+})
+
+test('a beat with listed parts and an uncounted command: the opened bar holds both, its % counts the finished parts, and its launch is told it gets no count', async ($, on) => {
+  inProject(on)
+  on('tool.call', (_, e) => (e.tool === 'Bash' ? { result: { stdout: '', stderr: '', interrupted: false, backgroundTaskId: 'bg-suites' } } : { result: {} }))
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  await $.tool.call({ tool: PLAN, scope: 'first_task', items: [{ content: 'Test and install', status: 'in_progress' }, { content: 'Report', status: 'pending' }] })
+  await $.tool.call({ tool: COUNT, point: 1, subs: [{ name: 'Voice tests', total: 4, unit: 'suites', done: 4 }, { name: 'Install on this PC', total: 1, unit: 'installs' }] })
+  const launched = JSON.stringify(await $.tool.call({ tool: 'Bash', command: 'bash suites.sh > "$S/suites.log" 2>&1', description: 'Library suites', run_in_background: true }))
+  expect(launched).toContain('sends its output to a file')
+  const ui = await $.ui.mount({ ...BAND, surface: 'desktop' })
+  await ui.press({ key: 'open-p:0' })
+  const percent = async () => (await drawnText(ui)).match(/font-weight=\\"500\\">(\d+)%</)?.[1]
+  const first = await drawnText(ui)
+  expect(first).toContain('Listed below')
+  // 4 of 5 counted pieces are done (80%), and the uncounted command weighs as one of the two listed parts, whatever
+  // time it has taken: 80% of two thirds.
+  expect(await percent()).toBe('53')
+  await ui.unmount()
+})
+
+test('a sub-task added midway goes before those not started; sending them all again sets the order', async ($, on) => {
+  inProject(on)
+  on('tool.call', () => ({ result: {} }))
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  await $.tool.call({ tool: PLAN, scope: 'first_task', items: [{ content: 'Test and install', status: 'in_progress' }] })
+  await $.tool.call({ tool: COUNT, point: 1, subs: [{ name: 'Voice tests', total: 4, unit: 'suites', done: 4 }, { name: 'Install on this PC', total: 1, unit: 'installs' }] })
+  await $.tool.call({ tool: COUNT, point: 1, sub: 'Rerun the two that failed', total: 2, unit: 'suites' })
+  const ui = await $.ui.mount({ ...BAND, surface: 'desktop' })
+  await ui.press({ key: 'open-p:0' })
+  const listed = await drawnText(ui)
+  expect(listed.indexOf('Rerun the two that failed')).toBeLessThan(listed.indexOf('Install on this PC'))
+  await $.tool.call({ tool: COUNT, point: 1, subs: [{ name: 'Voice tests' }, { name: 'Install on this PC' }, { name: 'Rerun the two that failed' }] })
+  const resent = await drawnText(ui)
+  expect(resent.indexOf('Install on this PC')).toBeLessThan(resent.indexOf('Rerun the two that failed'))
+  await ui.unmount()
+})
+

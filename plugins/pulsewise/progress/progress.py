@@ -36,7 +36,7 @@ chat's id (CLAUDE_CODE_SESSION_ID), so a chat's bar shows only its own jobs.
 """
 
 # Raised with every change, so PulseWise replaces an older copy in ~/.claude/progress.
-HELPER_VERSION = 7
+HELPER_VERSION = 8
 
 import atexit
 import builtins
@@ -302,10 +302,24 @@ class Job:
                 return
             self._closed = True
             ended = _now()
-            for step in self.data["steps"]:
-                if step["state"] == "running":
-                    step["state"] = "done" if state == "done" else "failed"
-                    step["ended"] = ended
+            if state == "done":
+                # A finished job finished all its steps, also any it never stepped into (its last work done while an
+                # earlier step was current): they share the time since the running one began, as step() shares it.
+                closing = [step for step in self.data["steps"] if step["state"] in ("running", "pending")]
+                if closing:
+                    begun = [step["started"] for step in closing if step["started"]]
+                    others = [step["ended"] for step in self.data["steps"] if step["ended"] and all(step is not c for c in closing)]
+                    since = min(begun) if begun else max(others + [self.data["started"]])
+                    share = max(0, ended - since) / len(closing)
+                    for n, step in enumerate(closing):
+                        step["state"] = "done"
+                        step["started"] = round(since + n * share)
+                        step["ended"] = ended if n == len(closing) - 1 else round(since + (n + 1) * share)
+            else:
+                for step in self.data["steps"]:
+                    if step["state"] == "running":
+                        step["state"] = "failed"
+                        step["ended"] = ended
             self.data["state"] = state
             self.data["ended"] = ended
             if message:

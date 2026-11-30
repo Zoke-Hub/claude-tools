@@ -195,12 +195,12 @@ const AIMS = [
   '1. The whole plan at once. One point per job: two jobs are two points (posting a round and closing its notes are two). As a point starts, lay out all its parts: every change, note, clip or file, and every render, upload or check it will run in the background. Nothing you already know about should first appear when it begins.',
   '2. Each piece of work once, in real units. Count the things being worked on (notes, clips, renders, files), never "steps" or "parts". A background job or agent is the part it does: name it as that part, and it fills it. No job, agent or part repeats another point\'s work.',
   '3. The truth about now. Counts move as pieces finish, and before a slow call (a render, an upload, a publish), so the % never sits still while work happens.',
-  '4. The plan stays current. When the list changes, work and counts follow the list as it now stands; a follow-up message to an agent carries its point as the list now stands (PulseWise adds it).',
+  '4. The plan stays current. When the list changes, work and counts follow the list as it now stands; a follow-up message to an agent brings its point as the list now stands (PulseWise adds it).',
 ].join('\n')
 const COUNT_SPEC: ToolSpec = {
   name: 'count',
   description:
-    "PulseWise's bar for your own work, in the things being worked on (notes, clips, renders, files; never \"steps\" or \"parts\"), so the person sees the whole plan and the truth about now. As a point starts, in the same message as its tick, lay out all its parts: {point, subs: [{name, total, unit}, ...]}, every change, note, clip or file, and every render, upload or check it will run in the background (a job or agent named as its part fills it). A point that is one thing or one kind of piece: {point, done: 0, total, unit} (one part alone is no list). Then, as pieces finish, before your next call and above all before a slow one (a render, an upload, a publish): {point, sub: <name>, done} (or {point, done}). Raise total when more turn up. A part that can't be counted: {point, sub: <name>, none: true}, then finished: true when it is done. A search for a cause gets parts too: the code it reads (files), the cause itself by name ({name, none: true}, finished: true once found), the fix (files) and its tests (checks). {point, none: true, why} only for work that can't be split or sized up front. A point handed whole to one agent or job needs no parts from you: its steps are its parts. Send counts with another call, never on their own. Background work the bar can't follow: {work, service: true} (a server or watcher that keeps running) or {work, finished: true}.",
+    "PulseWise's bar for your own work, in the things being worked on (notes, clips, renders, files; never \"steps\" or \"parts\"), so the person sees the whole plan and the truth about now. As a point starts, in the same message as its tick, lay out all its parts, in the order they happen: {point, subs: [{name, total, unit}, ...]},every change, note, clip or file, and every render, upload or check it will run in the background (a job or agent named as its part fills it). A subs list is always the whole list, in order: sent again, it replaces the old one (renamed or dropped parts go; one already under way stays until {point, sub: <name>, remove: true}); one part found later goes in alone with {point, sub: <name>, total, unit}, before those not started. A point that is one thing or one kind of piece: {point, done: 0, total, unit} (one part alone is no list). Then, as pieces finish, before your next call and above all before a slow one (a render, an upload, a publish): {point, sub: <name>, done} (or {point, done}). Raise total when more turn up. A part that can't be counted: {point, sub: <name>, none: true}, then finished: true when it is done. A search for a cause gets parts too: the code it reads (files), the cause itself by name ({name, none: true}, finished: true once found), the fix (files) and its tests (checks). {point, none: true, why} only for work that can't be split or sized up front. A point handed whole to one agent or job needs no parts from you: its steps are its parts. Send counts with another call, never on their own. Background work the bar can't follow: {work, service: true} (a server or watcher that keeps running) or {work, finished: true}.",
   inputSchema: {
     type: 'object',
     properties: {
@@ -214,9 +214,10 @@ const COUNT_SPEC: ToolSpec = {
       none: { type: 'boolean', description: "True: this point (or, with sub, this sub-task) can't be counted." },
       why: { type: 'string', description: "With none: why the work can't be sized up front." },
       sub: { type: 'string', description: "With point: one sub-task, by its name (32 characters or fewer); done, total, unit, none and finished are that sub-task's." },
+      remove: { type: 'boolean', description: 'With sub: that sub-task leaves the list.' },
       subs: {
         type: 'array',
-        description: "With point: several sub-tasks at once, each {name, total, unit} (and done, none, finished as for sub).",
+        description: "With point: the point's whole list of sub-tasks, in order, each {name, total, unit} (and done, none, finished as for sub); it replaces the list sent before.",
         items: {
           type: 'object',
           properties: {
@@ -276,6 +277,11 @@ const progressNote = (points: string[], work: string[]) =>
     .join('\n')
 // Background work with no count is asked about after this many of Claude's calls, and again after twice as many.
 const STALE_CALLS = 20
+// Background work with no count is asked about after this long too: a chat waiting on it makes few calls.
+const STALE_MINUTES = 3
+// A command that sends its output to a file, which leaves PulseWise nothing to count; and one that reports itself.
+const TO_A_FILE = /(^|[^>&0-9=<-])>{1,2}\s*(?!\/dev\/null|&|\s)["'$\w./\-]/
+const REPORTS_ITSELF = /progress\.py|progress run|progress (start|step)/
 // A point is reminded after this many of Claude's own calls without a new count, and again no sooner than as many calls
 // on: measured in Claude's calls, not minutes, so one long build is never nagged about.
 const REMIND_CALLS = 8
@@ -309,7 +315,7 @@ export const longJobsBlock = (isOrganising: boolean) => ({
     '  - a Python script: `sys.path.insert(0, os.path.expanduser("~/.claude/progress")); import progress`, then `with progress.job(name, steps=[...], point="N"):`, `progress.step(name, done, total)`, `progress.track(items, name)`;',
     '  - step by step from a shell: `progress.py start "<name>" --point N --steps "A,B,C"`, then `progress.py step "<name>" B` as each step starts, then `progress.py finish "<name>"`.',
     '  - a step\'s numbers count the items inside it as they finish (`progress.py step "<name>" Tests 14 16 --unit tests`), never the step\'s own place in the list: a step that runs tests counts their checks (the run\'s own passed / total), one that fixes failures counts the failures; leave them out only when there is nothing inside it to count. Steps are named in one to three plain words.',
-    '- Each background job, command and agent gets its own name: the name of the part it does, so it fills that part (one no part names joins its point as a new part). PulseWise adds the progress lines to each agent\'s brief itself, and again to every follow-up message, with its point as the list stands: don\'t write your own. A redo of a stopped job passes `--redoes "<old name>"` (in Python, `redoes=`). Background work joins the point you last counted, so send that point\'s count in the same message that starts it.',
+    '- Each background job, command and agent gets its own name: the name of the part it does, so it fills that part (one no part names joins its point as a new part). PulseWise adds the progress lines to each agent\'s brief itself, and hands them to it again after every follow-up message, with its point as the list stands: don\'t write your own. One agent doing several jobs: each job is still its own point (a big one split into named parts), and its brief names every point it does by number ("points 5-8"), so PulseWise gives it one progress job per point, each stepped through to the last part; never one job for several points beside empty part names. A redo of a stopped job passes `--redoes "<old name>"` (in Python, `redoes=`). Background work joins the point you last counted, so send that point\'s count in the same message that starts it.',
     '- A server or watcher left running is not progress: it stays off the bar (or tell the count tool so, with work and service: true).',
     `- Names (points, parts, jobs, commands, agents): ${NAME_LIMIT} characters or fewer, with the words that tell this one from its neighbours first. Leave out what they all share (a round, who does it, the model: the bar shows an agent's model itself).`,
   ].join('\n'),
@@ -323,23 +329,76 @@ const LOOKUP_AGENTS = /^(explore|plan|claude-code-guide|statusline-setup|web-fet
  * so it lands on its own beat with no guessing by words, and its steps count the right things. The same lines every
  * time; they stand over any other progress instructions in the brief.
  */
-function agentProgressLines(name: string, point: number | null, m?: Model): string {
+// The parts of an agent's progress lines that read the same for one point or several (agentProgressLines,
+// severalPointLines): how they open, where the helper is, how a part counts, and what the person sees.
+const LINES_LEAD = 'Progress (PulseWise, the progress bar; these lines stand over any other progress instructions in this brief): '
+const HELPER_AT = '`~/.claude/progress/progress.py` (`python3`; on Windows `python`, or `py` where only the launcher is installed)'
+const partLine = (job: string, example: string) =>
+  `- as each part starts: \`progress.py step ${job} "<part>"\`. Numbers after it count the items inside that part as they finish (\`progress.py step ${example} Tests 14 16 --unit tests\`), never the part's own place in the list: a part that runs tests counts their checks (the run's own passed / total), one that fixes failures counts the failures; leave them out only when there is nothing inside it to count;`
+const seenLine = (what: string) =>
+  `- the person follows this on the bar instead of reading messages: name your parts by what they work on, and count the things themselves (files, clips, tests), never steps. A later message may bring these lines again with ${what}: the newest ones win.`
+
+function agentProgressLines(name: string, point: number | null, m?: Model, points: number[] = []): string {
+  if (m && points.length > 1) return severalPointLines(points, m)
   const job = `"${name.replace(/"/g, "'")}"`
   // The list's other open points are done apart from this agent: its parts must not repeat their work.
   const own = point !== null ? m?.points[point - 1] : undefined
   const others = own && m ? m.points.flatMap((p, i) => (i + 1 !== point && p.state !== 'done' ? [`${i + 1} "${p.name}"`] : [])) : []
   return [
-    'Progress (PulseWise, the progress bar; these lines stand over any other progress instructions in this brief): report your steps through `~/.claude/progress/progress.py` (`python3`; on Windows `python`, or `py` where only the launcher is installed), under this exact name:',
+    `${LINES_LEAD}report your steps through ${HELPER_AT}, under this exact name:`,
     `- at the start: \`progress.py start ${job}${point !== null ? ` --point ${point}` : ''} --steps "<part>,<part>,..."\`, your parts in order, each named in one to three plain words;`,
-    `- as each part starts: \`progress.py step ${job} "<part>"\`. Numbers after it count the items inside that part as they finish (\`progress.py step ${job} Tests 14 16 --unit tests\`), never the part's own place in the list: a part that runs tests counts their checks (the run's own passed / total), one that fixes failures counts the failures; leave them out only when there is nothing inside it to count;`,
-    `- at the end: \`progress.py finish ${job}\`, or \`progress.py fail ${job} "<why>"\` if it stops.`,
-    '- the person follows this on the bar instead of reading messages: name your parts by what they work on, and count the things themselves (files, clips, tests), never steps. A later message may bring these lines again with another point: the newest ones win.',
+    partLine(job, job),
+    `- step into every part you listed, the last one too, as its work starts; at the end: \`progress.py finish ${job}\`, or \`progress.py fail ${job} "<why>"\` if it stops.`,
+    seenLine('another point'),
     own && others.length
       ? `- your parts are point ${point} "${own.name}" only. The list's other open points (${others.join(', ')}) are done apart from you: give their work no parts of yours.`
       : '',
   ]
     .filter(Boolean)
     .join('\n')
+}
+
+/**
+ * The lines for an agent handed several points' work (its brief names them): one progress job per point, named as the
+ * point, so each fills its own beat instead of one track beside empty names.
+ */
+function severalPointLines(points: number[], m: Model): string {
+  const jobOf = (n: number) => `"${(m.points[n - 1]?.name ?? `Point ${n}`).replace(/"/g, "'")}"`
+  const mine = points.map(n => `${n} ${jobOf(n)}`).join(', ')
+  const others = m.points.flatMap((p, i) => (!points.includes(i + 1) && p.state !== 'done' ? [`${i + 1} "${p.name}"`] : []))
+  const first = points[0] ?? 1
+  return [
+    `${LINES_LEAD}you do the work of several points, so report each as its own job, under its point's exact name, through ${HELPER_AT}:`,
+    `- your points: ${mine};`,
+    `- as each point's work starts: \`progress.py start <its name> --point <its number> --steps "<part>,<part>,..."\` (for point ${first}: \`progress.py start ${jobOf(first)} --point ${first} --steps "..."\`), its parts in order, each named in one to three plain words; a big point gets several parts;`,
+    partLine("<its point's name>", jobOf(first)),
+    '- step into every part you listed, the last one too, as its work starts; as each point\'s work ends: `progress.py finish <its name>`, or `progress.py fail <its name> "<why>"` if it stops.',
+    seenLine('other points'),
+    others.length ? `- the list's other open points (${others.join(', ')}) are done apart from you: give their work no parts of yours.` : '',
+  ]
+    .filter(Boolean)
+    .join('\n')
+}
+
+/**
+ * The list's points a brief or follow-up names by number ("point 5", "points 5-8", "points 5, 6 and 8", "--point 5"),
+ * open ones only, in order; [] when it names none.
+ */
+function namedPoints(m: Model, words: string): number[] {
+  const found = new Set<number>()
+  const add = (n: number) => {
+    if (Number.isInteger(n) && n >= 1 && n <= m.points.length && m.points[n - 1]?.state !== 'done') found.add(n)
+  }
+  for (const hit of words.matchAll(/(?:--point[\s=]+|\bpoints?\s+)(\d+(?:\s*(?:-|–|to|,|and|&)\s*\d+)*)/gi)) {
+    const list = hit[1] ?? ''
+    for (const range of list.matchAll(/(\d+)\s*(?:-|–|to)\s*(\d+)/g)) {
+      const from = Number(range[1])
+      const to = Number(range[2])
+      if (to >= from && to - from < 20) for (let n = from; n <= to; n++) add(n)
+    }
+    for (const one of list.matchAll(/\d+/g)) add(Number(one[0]))
+  }
+  return [...found].sort((a, b) => a - b)
 }
 
 // The helper ships inside the plugin; its stable home is ~/.claude/progress, where scripts and briefs name it.
@@ -498,9 +557,13 @@ function taskStatusBare(t: Task, now: number): string {
   const current = t.steps.find(s => s.state === 'running')
   const prefix = current && t.steps.length > 1 ? `${current.name} · ` : ''
   if (current && current.total) {
-    const pct = Math.round(stepFraction(current) * 100)
+    // The % is the whole job's (steps done and the current one's share), never the current step's alone: a job half
+    // through reads 50 %, its current step's own count beside it.
+    const stepPct = Math.round(stepFraction(current) * 100)
+    const pct = Math.round((taskFraction(t) ?? stepFraction(current)) * 100)
     const isPercent = current.unit === '%'
-    return isPercent ? `${prefix}${pct}%` : `${prefix}${current.done ?? 0} / ${current.total}${current.unit ? ` ${current.unit}` : ''} · ${pct}%`
+    if (isPercent) return t.steps.length > 1 ? `${current.name} ${stepPct}% · ${pct}%` : `${pct}%`
+    return `${prefix}${current.done ?? 0} / ${current.total}${current.unit ? ` ${current.unit}` : ''} · ${pct}%`
   }
   const since = fmt(now - (current?.started ?? t.started))
   if (t.kind === 'agent') return `working ${since}${t.actions ? ` · ${t.actions} actions` : ''}`
@@ -601,12 +664,18 @@ function isCountBesideJobs(m: Model, index: number): boolean {
   if (!p?.count || p.count.none) return false
   const tasks = pointTasks(m, index)
   if (!tasks.length) return false
+  // A point handed to an agent whose job reports its steps: the job is the point's progress, and a plain count of
+  // Claude's for the same work would only sit beside it as a second, stale part.
+  if (tasks.some(t => isReportingAgent(m, t))) return true
   const isWaitingOnIt = m.phase === 'awaitingReply' && tasks.some(t => t.state === 'running')
   if (isWaitingOnIt && (p.count.peak ?? p.count.done) === 0) return true
   const single = tasks.length === 1 ? tasks[0] : undefined
   const steps = single ? sourceOf(m, single).steps.length : 0
   return steps > 1 && p.count.total === steps
 }
+
+/** An agent of the point whose own progress job reports (sourceOf finds one): its steps are the point's parts. */
+const isReportingAgent = (m: Model, t: Task) => t.kind === 'agent' && sourceOf(m, t) !== t
 
 /** Claude's counted share of a point as the bar draws it: null when it sent no count or its count stands aside. */
 const ownFraction = (m: Model, index: number) => {
@@ -929,6 +998,13 @@ function detailSegs(m: Model, key: string, now: number): Seg[] {
                 : (counted ?? `working ${fmt(elapsed)}`)
               : 'not started',
     })
+    // Work with no count of its own weighs as one more part beside the counted ones, however long it has run: by its
+    // time it would grow and grow, and the beat's % would fall while nothing was undone.
+    const [mine, ...beside] = segs
+    if (mine && f !== null) {
+      const share = mine.weight / Math.max(1, p.subs?.length ?? 1)
+      return [mine, ...beside.map(one => (one.state === 'running' && one.stripe ? { ...one, weight: share } : one))]
+    }
   }
   return segs
 }
@@ -1126,15 +1202,19 @@ const pc = (px: number, width: number) => `${((px / width) * 100).toFixed(3)}%`
 const svgDoc = (height: number, body: string) =>
   `<svg xmlns="http://www.w3.org/2000/svg" width="100%" height="${height}">${SVG_STYLE}${body}</svg>`
 
+// How far in from the picture's left edge a bar starts: the app's renderer leaves stray pixels beside a rounded corner
+// lying on that edge, and only there.
+const EDGE_INSET = 1
+
 /** Where each segment sits, in px of the estimated width: shares, 4 px gaps, room kept on the right. */
 function placeSegments(share: number[], width: number, right: number): { x: number; w: number }[] {
-  const usable = Math.max(10, width - right - GAP * Math.max(0, share.length - 1))
+  const usable = Math.max(10, width - EDGE_INSET - right - GAP * Math.max(0, share.length - 1))
   // Edges move in steps of 4 px, not every redraw: a box that shifts under a resting pointer confuses the app's hover.
   const STEP = 4
-  let x = 0
+  let x = EDGE_INSET
   return share.map((part, i) => {
     const isLast = i === share.length - 1
-    const w = isLast ? Math.max(3, usable + GAP * i - x) : Math.max(STEP, Math.round((usable * part) / STEP) * STEP)
+    const w = isLast ? Math.max(3, EDGE_INSET + usable + GAP * i - x) : Math.max(STEP, Math.round((usable * part) / STEP) * STEP)
     const at = x
     x += w + GAP
     return { x: at, w }
@@ -1143,24 +1223,48 @@ function placeSegments(share: number[], width: number, right: number): { x: numb
 
 const fillClass = (s: Seg) => (s.state === 'failed' ? 'fail' : s.state === 'done' && s.fill >= 1 ? 'done' : 'run')
 
-/** One bar's segments: track, fill, a moving block while work runs uncounted, an outline on the open one. */
+/**
+ * The block that moves along a bar while work runs uncounted: 30% of the segment, from just behind the fill to off its
+ * right end. It is animated as the part of it inside the segment, so it keeps rounded ends there with nothing to cut it.
+ */
+function stripeMarkup(spot: { x: number; w: number }, width: number, fill: number, y: number, h: number): string {
+  const from = fill * 100 - 30
+  const travel = 100 - from
+  // Where the block is wholly in, and where it starts to leave: between these the inside part only moves.
+  const times = [0, -from / travel, (70 - from) / travel, 1].map(t => Math.min(1, Math.max(0, t))).sort((a, b) => a - b)
+  const inside = times.map(t => {
+    const left = Math.max(0, from + travel * t)
+    return { left, wide: Math.max(0, Math.min(100, from + travel * t + 30) - left) }
+  })
+  const moves = (attribute: string, values: number[]) =>
+    `<animate attributeName="${attribute}" values="${values.map(v => `${((v / 100) * (spot.w / width) * 100 + (attribute === 'x' ? (spot.x / width) * 100 : 0)).toFixed(3)}%`).join(';')}" keyTimes="${times.map(t => t.toFixed(4)).join(';')}" dur="1.6s" repeatCount="indefinite"/>`
+  return `<rect class="run" opacity="0.5" y="${y}" width="0" height="${h}" rx="3">${moves('x', inside.map(p => p.left))}${moves('width', inside.map(p => p.wide))}</rect>`
+}
+
+/**
+ * One bar's segments: track, fill, a moving block while work runs uncounted, an outline on the open one. The rounded
+ * ends are drawn as rounded rects, with nothing cut out by a rounded clip path. A part fill is held in by a nested
+ * picture's straight edge.
+ */
 function barMarkup(segs: Seg[], spots: { x: number; w: number }[], width: number, y: number, h: number, open: string | null, id: string): string {
   return segs
     .map((s, i) => {
       const spot = spots[i] ?? { x: 0, w: 0 }
       const fill = Math.min(1, Math.max(0, s.fill))
-      const clip = `${id}${i}`
-      const block = spot.w * 0.3
-      const stripe = s.stripe
-        ? `<rect class="run" opacity="0.5" y="${y}" width="${pc(block, width)}" height="${h}"><animate attributeName="x" from="${pc(spot.x + spot.w * fill - block, width)}" to="${pc(spot.x + spot.w, width)}" dur="1.6s" repeatCount="indefinite"/></rect>`
-        : ''
+      const at = `x="${pc(spot.x, width)}" y="${y}"`
+      const whole = `${at} width="${pc(spot.w, width)}" height="${h}" rx="3"`
+      // A part fill is the whole rounded segment seen through a window as wide as the fill: round left end, flat right.
+      const done =
+        fill <= 0
+          ? ''
+          : fill >= 1
+            ? `<rect class="${fillClass(s)}" ${whole}/>`
+            : `<svg ${at} width="${pc(spot.w * fill, width)}" height="${h}"><rect class="${fillClass(s)}" width="${(100 / fill).toFixed(3)}%" height="${h}" rx="3"/></svg>`
+      const stripe = s.stripe ? stripeMarkup(spot, width, fill, y, h) : ''
       return [
-        `<clipPath id="${clip}"><rect x="${pc(spot.x, width)}" y="${y}" width="${pc(spot.w, width)}" height="${h}" rx="3"/></clipPath>`,
-        `<g clip-path="url(#${clip})">`,
-        `<rect class="track" x="${pc(spot.x, width)}" y="${y}" width="${pc(spot.w, width)}" height="${h}"/>`,
-        fill > 0 ? `<rect class="${fillClass(s)}" x="${pc(spot.x, width)}" y="${y}" width="${pc(spot.w * fill, width)}" height="${h}"/>` : '',
+        `<rect id="${id}${i}" ${whole} class="track"/>`,
+        done,
         stripe,
-        `</g>`,
         s.key === open ? `<rect class="edge" x="${pc(spot.x + 0.75, width)}" y="${y + 0.75}" width="${pc(spot.w - 1.5, width)}" height="${h - 1.5}" rx="3"/>` : '',
       ].join('')
     })
@@ -1342,6 +1446,21 @@ function closeUpSegs(m: Model, segs: Seg[], index: number, now: number): Seg[] {
     const weight = Math.max(1, (claude * (v.s?.none ? 1 : Math.max(1, v.s?.total ?? 1))) / Math.max(1, pieces))
     return [v.task ? { ...taskSeg(v.task, now, m), key: seg.key, name: v.name, weight, fill: subViewFraction(m, v) } : { ...seg, weight }]
   })
+  // Beside other work, Claude's sub-tasks drawn as a list under the bar still sit in it, as one segment, so the bar adds
+  // up to the beat's %. With only the list, there is no bar.
+  const listed = isBar ? [] : views.filter(v => !v.task)
+  const own0 = segs.find(one => one.key === `c:${index}`)
+  if (listed.length && own0 && (shown.length || rest.length)) {
+    const sizes = listed.map(v => (v.s?.none ? 1 : Math.max(1, v.s?.total ?? 1)))
+    const size = sizes.reduce((a, n) => a + n, 0)
+    shown.push({
+      ...own0,
+      name: 'Listed below',
+      weight: Math.max(1, (claude * size) / Math.max(1, pieces)),
+      fill: listed.reduce((a, v, j) => a + (sizes[j] ?? 1) * subViewFraction(m, v), 0) / size,
+      status: `${listed.filter(v => v.s && isSubDone(v.s)).length} of ${listed.length} done`,
+    })
+  }
   return [...shown, ...rest]
 }
 
@@ -2220,11 +2339,49 @@ function applySub(p: Point, raw: Record<string, unknown>, now: number): string {
   return ''
 }
 
+/**
+ * A point's sub-tasks after a count, in the order they happen. A `subs` list is the whole list, in its order: earlier
+ * ones it leaves out go, but one already under way (counted done or finished) stays, first, and the reply says so.
+ * One added by itself goes before those not started yet (a rerun found midway comes before the install still ahead).
+ */
+function orderSubs(before: string[], subs: SubTask[], sent: string[], isList: boolean): SubTask[] {
+  const at = (names: string[], s: SubTask) => names.indexOf(s.name.toLowerCase())
+  if (isList) {
+    const begun = subs.filter(s => at(sent, s) < 0 && (s.done > 0 || s.finished))
+    return [...begun, ...subs.filter(s => at(sent, s) >= 0).sort((a, b) => at(sent, a) - at(sent, b))]
+  }
+  const kept = subs.filter(s => at(before, s) >= 0)
+  const added = subs.filter(s => at(before, s) < 0)
+  const ahead = kept.findIndex(s => !s.finished && s.done === 0)
+  return ahead < 0 ? [...kept, ...added] : [...kept.slice(0, ahead), ...added, ...kept.slice(ahead)]
+}
+
 /** Claude's counts for a point's sub-tasks (the count tool's `sub` or `subs`), applied; returns the reply Claude reads. */
 function applySubs(m: Model, n: number, input: Record<string, unknown>, now: number): string {
   const p = m.points[n - 1] as Point
   const given = Array.isArray(input.subs) ? input.subs.map(one => (one && typeof one === 'object' ? (one as Record<string, unknown>) : { name: one })) : [{ ...input, name: input.sub }]
-  const errors = given.map(raw => applySub(p, raw, now)).filter(Boolean)
+  const isList = Array.isArray(input.subs)
+  const notes: string[] = []
+  // {point, sub, remove: true}: that sub-task leaves the list.
+  if (!isList && input.remove === true) {
+    const name = String(input.sub ?? '').trim().replace(/\s+/g, ' ').toLowerCase()
+    const had = (p.subs ?? []).length
+    p.subs = (p.subs ?? []).filter(s => s.name.toLowerCase() !== name)
+    notes.push(p.subs.length < had ? `Removed "${String(input.sub).trim()}".` : `No sub-task "${String(input.sub).trim()}" to remove.`)
+  }
+  const before = (p.subs ?? []).map(s => s.name.toLowerCase())
+  const errors = input.remove === true ? [] : given.map(raw => applySub(p, raw, now)).filter(Boolean)
+  const sent = given.map(raw => String(raw.name ?? '').trim().replace(/\s+/g, ' ').toLowerCase())
+  // A list with a name sent back for a fix replaces nothing yet: the old list stands until the whole new one is taken.
+  if (p.subs && input.remove !== true) {
+    const replacing = isList && !errors.length
+    const left = replacing ? p.subs.filter(s => !sent.includes(s.name.toLowerCase())) : []
+    p.subs = orderSubs(before, p.subs, sent, replacing)
+    const stayed = left.filter(s => p.subs?.includes(s))
+    if (left.length > stayed.length) notes.push(`Replaced the list: ${left.filter(s => !stayed.includes(s)).map(s => `"${s.name}"`).join(', ')} gone.`)
+    if (stayed.length) notes.push(`Kept ${stayed.map(s => `"${s.name}"`).join(', ')} (already under way): drop one with {point, sub: <name>, remove: true}.`)
+  }
+  if (p.subs && !p.subs.length) delete p.subs
   subCount(p, now, m.calls ?? 0)
   markCounted(p, now)
   const subs = p.subs ?? []
@@ -2234,7 +2391,7 @@ function applySubs(m: Model, n: number, input: Record<string, unknown>, now: num
   // the point's own count.
   const over = c?.unit === 'sub-tasks' || subs.length < 2 ? '' : ` over ${subs.length} sub-tasks`
   const head = c ? `Point ${n}: ${c.done} / ${c.total}${c.unit ? ` ${c.unit}` : ''}${over}${form ? `, shown as ${form === 'bar' ? 'a bar' : form === 'list' ? 'a list' : 'names'}` : ''}.` : ''
-  const notes: string[] = [...errors]
+  notes.unshift(...errors)
   // A point laid out as one part: no list under its beat, so it may as well be counted as one kind of piece.
   if (Array.isArray(input.subs) && subs.length === 1)
     notes.push('One part alone is the point\'s own count, with no list under its beat: list two or more things, or count it as one kind of piece ({point, done, total, unit}).')
@@ -2255,7 +2412,13 @@ function applyCount(m: Model, input: Record<string, unknown>, now: number, fx: E
     const why = typeof input.why === 'string' && input.why.trim()
     return why ? `Point ${n}: no count (${input.why as string}). Once it can be split, lay out its parts (the code read, the cause by name, the fix, its tests).` : `Point ${n}: no count. A point is counted unless its work can't be sized up front; say why with why: "…".`
   }
-  const total = Math.round(Number(input.total))
+  // A point an agent's reporting job works on is counted by that job: a plain count of Claude's would compete with it.
+  const reporting = pointTasks(m, n - 1).find(t => t.state === 'running' && isReportingAgent(m, t))
+  if (reporting && !p.subs?.length)
+    return `Point ${n} is counted by its agent's progress job "${sourceOf(m, reporting).name}" (its steps are the point's parts), so this count was not taken. Work of your own beside it goes in as sub-tasks ({point, subs: [...]}, one named like the job).`
+  // A tick with no total ({point, done}) keeps the total the point was last given.
+  const known = p.count && !p.count.none ? p.count.total : 0
+  const total = input.total == null || input.total === '' ? known : Math.round(Number(input.total))
   if (!(total >= 1)) return 'Give total: how many pieces the point has (or none: true).'
   const done = Math.min(total, Math.max(0, Math.round(Number(input.done ?? 0)) || 0))
   const unit = typeof input.unit === 'string' && input.unit.trim() ? input.unit.trim().slice(0, 24) : (p.count?.unit ?? null)
@@ -2314,7 +2477,7 @@ function applyEstimate(m: Model, input: Record<string, unknown>, now: number): s
  * point marked uncountable, or whose running job carries its bar, is left alone. Null when none is due; the ones in it
  * are marked reminded.
  */
-function progressReminder(m: Model): string | null {
+function progressReminder(m: Model, now: number): string | null {
   const calls = m.calls ?? 0
   const due: string[] = []
   m.points.forEach((p, i) => {
@@ -2356,9 +2519,10 @@ function progressReminder(m: Model): string | null {
     if (t.state !== 'running' || t.service || t.coveredBy || t.owner || (t.kind !== 'shell' && t.kind !== 'task')) continue
     if (taskFraction(sourceOf(m, t)) !== null) continue
     const since = calls - (t.startCall ?? calls)
-    if (since < STALE_CALLS || (t.remindedCall != null && calls - t.remindedCall < 2 * STALE_CALLS)) continue
+    const minutes = Math.floor((now - t.started) / 60_000)
+    if ((since < STALE_CALLS && minutes < STALE_MINUTES) || (t.remindedCall != null && calls - t.remindedCall < 2 * STALE_CALLS)) continue
     t.remindedCall = calls
-    stale.push(`background command "${t.name}" has run ${since} of your calls with no count`)
+    stale.push(`background command "${t.name}" has run ${since >= STALE_CALLS ? `${since} of your calls` : `${minutes} minutes`} with no count`)
   }
   return due.length || stale.length ? progressNote(due, stale) : null
 }
@@ -3548,18 +3712,21 @@ const buttonWidth = (label: string) => Math.ceil(textWidth(label) * 1.12) + 20
 
 /**
  * The hover boxes of a row of buttons (their labels, in the order drawn): what each button does, shown while the
- * pointer is on it (inside the button's own keyed box, the only place the app shows a hover). Every button's box
- * shows in one place, on the buttons' own row just right of the last one: clear of the buttons (a box beside its own
- * button would lie over the next, which could then not be reached), and inside the band (a box under the band's last
- * row would be cut off at the band's edge). Each is placed from its own button, by the widths of the buttons from it
- * on. Returns the box for the button at `index`, or null where the row has no room left for one.
+ * pointer is on it (inside the button's own keyed box, the only place the app shows a hover). Each lies just above its
+ * own button, in the empty row over the button row: under it would be cut off at the band's edge, and beside it would
+ * cover the next button. It starts at its button's left edge, pulled left where it would run off the band. Returns the
+ * box for the button at `index`, or null for a button not in the row.
  */
 function buttonTips(ui: Ui, labels: string[], width: number) {
   const widths = labels.map(buttonWidth)
-  // The buttons from `from` on, with the one-column gaps between them.
-  const span = (from: number) => widths.slice(from).reduce((sum, w) => sum + w, 0) + Math.max(0, widths.length - 1 - from) * PX_PER_COLUMN
-  const room = Math.floor((width - span(0)) / PX_PER_COLUMN) - 2
-  return (index: number, text: string) => (room < 12 ? null : hoverBox(ui, text, { top: 0, left: Math.ceil(span(index) / PX_PER_COLUMN) + 1, cols: Math.min(tipColumns(text), room) }))
+  const room = Math.floor(width / PX_PER_COLUMN)
+  return (index: number, text: string) => {
+    if (index < 0) return null
+    // The buttons before it, with the one-column gaps between them.
+    const before = widths.slice(0, index).reduce((sum, w) => sum + w, 0) / PX_PER_COLUMN + index
+    const cols = Math.min(tipColumns(text), room)
+    return hoverBox(ui, text, { top: -1, left: Math.min(0, Math.floor(room - before - cols)), cols })
+  }
 }
 
 /** Another chat's state in a word: waiting on the person, its %, or done. */
@@ -3751,11 +3918,17 @@ export const register: Register = (on, options) => {
     }
 
     if (agentId) {
+      // Progress lines a follow-up left for this agent (SendMessage above), handed over once with this call's answer.
+      let owed = ''
       await mutate($, m => {
         const t = m.tasks.find(one => one.id === agentId)
         if (!t) return false
         // An agent that acts is running: between turns, or taken for ended, it runs again with the work its end closed.
         if (t.kind === 'agent' && t.state !== 'running') reviveAgent(m, t)
+        if (t.followUp) {
+          owed = t.followUp
+          delete t.followUp
+        }
         t.actions += 1
         if (tool === 'Bash' && text('command')) t.commands = [...(t.commands ?? []), text('command').slice(0, 400)].slice(-12)
         return true
@@ -3770,27 +3943,42 @@ export const register: Register = (on, options) => {
           addTask(m, { id: taskId, kind: 'shell', name, started: now, command: text('command') || null, owner: agentId, point: agent?.point ?? runningPoint(m) }, now)
           return true
         })
-      return ran
+      if (!owed) return ran
+      if (ran.deny !== undefined) {
+        // A refused call carries nothing back: the lines wait for the agent's next one (unless a newer follow-up came).
+        await mutate($, m => {
+          const t = m.tasks.find(one => one.id === agentId)
+          if (!t || t.followUp) return false
+          t.followUp = owed
+          return true
+        })
+        return ran
+      }
+      return { ...ran, context: [...(ran.context ?? []), owed] }
     }
 
-    // A follow-up to one of this chat's working agents (SendMessage) carries fresh progress lines: its point's number as
-    // the list stands now, so the new work lands on its own beat, not on the point its first brief named.
-    let call = e
+    // A follow-up to one of this chat's working agents (SendMessage) brings fresh progress lines: its point's number as
+    // the list stands now, so the new work lands on its own beat, not on the point its first brief named. The message
+    // itself is never changed (auto mode has already reviewed it, and refuses a call changed after its review): the
+    // lines wait on the agent and reach it with the answer to its next call.
     if (tool === 'SendMessage' && typeof input.message === 'string' && text('to')) {
       const to = text('to')
       const before = view(await read($, model))
       const agent = before.tasks.find(t => t.kind === 'agent' && t.briefed && (t.id === to || t.name.replace(/^Agent:\s*/, '') === to))
       if (agent && before.points.length) {
         // The follow-up's own words name its point (it may hand the agent another point's work), else the one Claude is on.
-        const point = matchingPoint(before, String(input.message), Date.now())
+        // Points it names by number are kept as written, several of them too.
+        const named = namedPoints(before, String(input.message))
+        const point = named.length ? named[0]! - 1 : matchingPoint(before, String(input.message), Date.now())
+        const lines = agentProgressLines(agent.name.replace(/^Agent:\s*/, ''), point >= 0 ? point + 1 : null, before, named)
         await mutate($, m => {
           const one = m.tasks.find(t => t.id === agent.id)
-          if (!one || point < 0 || one.point === point) return false
-          one.point = point
+          if (!one) return false
+          if (point >= 0) one.point = point
+          // A second follow-up before the agent acts replaces the first one's lines: they are sent once.
+          one.followUp = lines
           return true
         })
-        const lines = agentProgressLines(agent.name.replace(/^Agent:\s*/, ''), point >= 0 ? point + 1 : null, before)
-        call = { ...e, message: `${input.message}\n\n${lines}` } as typeof e
       }
     }
     const label = describeTool(tool, text)
@@ -3805,12 +3993,12 @@ export const register: Register = (on, options) => {
         noteStep(m, text('description'), now)
         return true
       })
-    const ran = await next(call)
+    const ran = await next(e)
     const said: { reminder: string | null } = { reminder: null }
     await mutate($, (m, now, fx) => {
       // One more of Claude's own calls: a point in progress gone a while without its count gets a reminder.
       m.calls = (m.calls ?? 0) + 1
-      said.reminder = [progressReminder(m), takeNotes(m)].filter(Boolean).join('\n') || null
+      said.reminder = [progressReminder(m, now), takeNotes(m)].filter(Boolean).join('\n') || null
       let changed = true
       const action = (m.actions ?? []).find(a => a.toolUseId === toolUseId)
       if (action) {
@@ -3836,6 +4024,11 @@ export const register: Register = (on, options) => {
       if (taskId && tool !== 'Monitor' && tool !== 'Agent') {
         const name = tool === 'Bash' ? text('description') || clip(text('command'), 48) : `${tool}: ${text('description') || text('name') || taskId}`
         addTask(m, { id: taskId, kind: tool === 'Bash' ? 'shell' : 'task', name, started: now, command: text('command') || null }, now)
+        const command = text('command')
+        if (tool === 'Bash' && TO_A_FILE.test(command) && !REPORTS_ITSELF.test(command) && !SERVICE_WORDS.test(`${name} ${command}`)) {
+          const note = `"${name}" sends its output to a file, so the bar can't count it. If it takes more than half a minute, report it: \`progress.py start\` / \`step "<name>" done total\` as its parts finish, or run it through \`progress.py run\` with its done/total lines still printed (not only written to the file).`
+          said.reminder = [said.reminder, `PulseWise: ${note}`].filter(Boolean).join('\n')
+        }
         changed = true
       }
       return changed
@@ -3852,11 +4045,15 @@ export const register: Register = (on, options) => {
   on('agent.spawn', async ($, e, next) => {
     const name = e.description || e.subagentType
     let prompt = e.prompt
+    let spawnPoint = -1
     const isBriefed = !!e.description && !LOOKUP_AGENTS.test(e.subagentType)
     if (isBriefed) {
       const m = view(await read($, model))
-      const point = m.points.length ? matchingPoint(m, `Agent: ${name}`, Date.now()) : -1
-      prompt = `${e.prompt}\n\n${agentProgressLines(name, point >= 0 ? point + 1 : null, m)}`
+      // Points the brief names by number win over a guess from the agent's name; several get one job each.
+      const named = namedPoints(m, e.prompt)
+      const point = named.length ? named[0]! - 1 : m.points.length ? matchingPoint(m, `Agent: ${name}`, Date.now()) : -1
+      prompt = `${e.prompt}\n\n${agentProgressLines(name, point >= 0 ? point + 1 : null, m, named)}`
+      spawnPoint = point
     }
     const spawned = await next({ ...e, prompt })
     if (spawned.agentId) {
@@ -3865,7 +4062,7 @@ export const register: Register = (on, options) => {
       const sent = (spawned as { model?: string }).model ?? e.model ?? null
       const agentModel = modelTag(sent) && modelTag(sent) !== modelTag(e.parentModel) ? sent : null
       await mutate($, (m, now) => {
-        addTask(m, { id, kind: 'agent', name: `Agent: ${name}`, started: now, command: null, model: agentModel }, now)
+        addTask(m, { id, kind: 'agent', name: `Agent: ${name}`, started: now, command: null, model: agentModel, ...(spawnPoint >= 0 ? { point: spawnPoint } : {}) }, now)
         const added = m.tasks.find(t => t.id === id)
         if (added && isBriefed) added.briefed = true
         return true
@@ -4147,7 +4344,16 @@ export const register: Register = (on, options) => {
     const main = mainPicture(segs, share, openKey, null, width, pulseRight)
     // With a beat open, the readout follows it: its number and name, its status and its own %, and a close mark.
     const followed = openKey ? segs.find(s => s.key === openKey) : undefined
-    const readLine = followed ? `${followed.key.startsWith('p:') ? `${Number(followed.key.slice(2)) + 1}. ` : ''}${followed.name}: ${followed.status}` : ''
+    const detailSpots = placeSegments(shares(detail), width, 0)
+    // A command's or agent's label under the close-up's bar, when it says it all in full, isn't said again beside the
+    // beat's name.
+    const isSaidBelow =
+      !!followed &&
+      detail.some((one, i) => {
+        const label = `${one.name} · ${one.status}`
+        return !one.key.startsWith('c:') && followed.status.includes(one.name) && followed.status.includes(one.status) && fitLabel(label, detailSpots[i]?.w ?? 0) === label
+      })
+    const readLine = followed ? `${followed.key.startsWith('p:') ? `${Number(followed.key.slice(2)) + 1}. ` : ''}${followed.name}${isSaidBelow ? '' : `: ${followed.status}`}` : ''
     const readRight = followed ? `${Math.round(Math.min(1, followed.fill) * 100)}%` : ''
     // The list's heading (what it is for) stays on its own line over the pulse the whole time. Under it, the readout
     // of an opened beat, else what runs now (nowLine).
@@ -4160,7 +4366,6 @@ export const register: Register = (on, options) => {
     const opened = openSeg && detail.length ? detailPicture(detail, width) : null
     const done = isDoneOpen ? donePicture([...m.log].reverse().slice(0, 12), width) : null
     const describe = (s: Seg) => `${s.name}: ${s.status}`
-    const detailSpots = placeSegments(shares(detail), width, 0)
     const laneSpots = lanes.map(lane => placeSegments(shares(lane.segs), width, 0))
 
     /**
