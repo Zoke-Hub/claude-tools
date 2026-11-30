@@ -3,6 +3,13 @@
 Newest first, each entry dated. A version number can stay the same from one entry to the next, so an update goes by the
 date: the entries after the date a tool's copy was installed on a computer are new there.
 
+## 2026-11-30 · PulseWise: agents keep their beat; hover boxes above the bars (number unchanged)
+
+- **An agent stays on its own beat:** a follow-up message moves it only when it names a point by number; its other
+  words ("cut the testing") no longer move it to the list's test beat. An agent sits on the point its own progress job
+  reports, and one moved by mistake goes back there.
+- **Hover boxes sit above their bars,** so the text under a bar (the Tracks caption) no longer shows through them.
+
 ## 2026-11-30 · PulseWise: agents' jobs, sub-task lists and beats (number unchanged)
 
 - **Follow-ups get through in auto mode:** a message to an agent goes out exactly as written; its fresh progress lines

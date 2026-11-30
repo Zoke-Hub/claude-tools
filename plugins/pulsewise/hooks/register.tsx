@@ -571,13 +571,18 @@ function taskStatusBare(t: Task, now: number): string {
   return `${prefix}working ${since}`
 }
 
-const pointTasks = (m: Model, index: number) => m.tasks.filter(t => t.point === index && !t.coveredBy && !t.owner && !t.service)
+/**
+ * A point's own work: its tasks, less those another stands for (an agent's jobs and commands on the agent's own point
+ * show through the agent). An agent's job on another point, one of several points it was handed, shows on that one.
+ */
+const pointTasks = (m: Model, index: number) =>
+  m.tasks.filter(t => t.point === index && !t.coveredBy && !t.service && (!t.owner || m.tasks.find(o => o.id === t.owner)?.point !== index))
 
-/** The task whose progress stands for this one: an agent's newest job that counts or has steps, else itself. */
+/** The task whose progress stands for this one: an agent's newest job that counts or has steps (one on the agent's own point first), else itself. */
 function sourceOf(m: Model, t: Task): Task {
   if (t.kind !== 'agent') return t
-  const jobs = m.tasks.filter(o => o.owner === t.id && o.kind === 'job' && (o.steps.length > 1 || o.steps.some(s => s.total)))
-  return jobs.sort((a, b) => b.started - a.started)[0] ?? t
+  const jobs = m.tasks.filter(o => o.owner === t.id && o.kind === 'job' && (o.steps.length > 1 || o.steps.some(s => s.total))).sort((a, b) => b.started - a.started)
+  return jobs.find(o => o.point === t.point) ?? jobs[0] ?? t
 }
 
 
@@ -2829,6 +2834,24 @@ function linkToAgent(m: Model, job: Task) {
 }
 
 /**
+ * An agent sits on the point its own progress jobs report (their `--point`): one whose jobs all lie elsewhere moves to
+ * its newest job's point. Its words, or a follow-up's, are only a guess; the job is the agent's own word. An agent with
+ * a job on its point stays (its other jobs show on their own beats); true when one moved.
+ */
+function followJobs(m: Model): boolean {
+  let changed = false
+  for (const agent of m.tasks) {
+    if (agent.kind !== 'agent' || isFinal(agent)) continue
+    const jobs = m.tasks.filter(o => o.owner === agent.id && o.kind === 'job' && o.point >= 0).sort((a, b) => b.started - a.started)
+    const newest = jobs[0]
+    if (!newest || jobs.some(o => o.point === agent.point)) continue
+    agent.point = newest.point
+    changed = true
+  }
+  return changed
+}
+
+/**
  * A job that redoes a stopped one takes its place: the stopped job leaves the bars and the point counts the redo.
  * Named outright (redoes, by id or name), or found: a stopped job in the same point, started before it within 3
  * hours, whose name shares at least two telling words with this one ("Cut out the 4 fills" / "... legs fill").
@@ -3586,6 +3609,7 @@ type PollRead = { jobs: JobFile[]; chats: SideChat[] | null; pids: PidCheck | nu
 function applyPoll(m: Model, found: PollRead, now: number, fx: Effect[]): boolean {
   let changed = false
   for (const d of found.jobs) changed = applyJobFile(m, d, now, fx) || changed
+  changed = followJobs(m) || changed
   changed = applySideChats(m, found.chats, now) || changed
   changed = settleOverdue(m, now) || changed
   // Work an older version of PulseWise added: sorted once (a server or watcher, and where it started in Claude's calls).
@@ -3685,15 +3709,14 @@ function clickArea(ui: Ui, key: string, w: number, tall: number, onPress: () => 
  * the one the hover reveals. The desktop app turns a placed box that the hover reveals into a pop-up card of its own,
  * which it shows again after every redraw of the band and whenever the keyboard focus is inside the keyed box (as it
  * is after a click), so the card stays up with the pointer long gone. A revealed box in the flow is left to the
- * app's plain hover rule, which follows the pointer alone. `drop` px of empty room above the chip (inside the
- * revealed box, so it is there only during the hover) put the chip where whole rows cannot.
+ * app's plain hover rule, which follows the pointer alone. The band paints a placed box only over what it draws
+ * before it, so a hover box goes above or beside what it explains, never over a later part.
  */
-function hoverBox(ui: Ui, text: string, at: { top: number; left: number; cols: number; drop?: number }, isSmall = true) {
+function hoverBox(ui: Ui, text: string, at: { top: number; left: number; cols: number }, isSmall = true) {
   const { Box, Text } = ui
   return (
     <Box position="absolute" top={at.top} left={at.left} width={at.cols}>
       <Box width="100%" flexDirection="column" display="none" hover={{ display: 'flex' }}>
-        {at.drop ? <Box height={at.drop / ROW_PX} /> : null}
         <Box height={1} alignItems="center" paddingX={1} backgroundColor={COLOR.tipBack}>
           <Text color={COLOR.tipText} wrap="truncate-end" {...(isSmall ? { size: 'caption' as const } : { weight: 'medium' as const })}>
             {text}
@@ -3967,9 +3990,10 @@ export const register: Register = (on, options) => {
       const agent = before.tasks.find(t => t.kind === 'agent' && t.briefed && (t.id === to || t.name.replace(/^Agent:\s*/, '') === to))
       if (agent && before.points.length) {
         // The follow-up's own words name its point (it may hand the agent another point's work), else the one Claude is on.
-        // Points it names by number are kept as written, several of them too.
+        // Only points it names by number move the agent (several of them too). Its other words never do: a follow-up
+        // that says "cut the testing" is no move to the list's test point. Else the agent keeps the point it is on.
         const named = namedPoints(before, String(input.message))
-        const point = named.length ? named[0]! - 1 : matchingPoint(before, String(input.message), Date.now())
+        const point = named.length ? named[0]! - 1 : agent.point
         const lines = agentProgressLines(agent.name.replace(/^Agent:\s*/, ''), point >= 0 ? point + 1 : null, before, named)
         await mutate($, m => {
           const one = m.tasks.find(t => t.id === agent.id)
@@ -4372,25 +4396,22 @@ export const register: Register = (on, options) => {
      * A segment's hover text: a small box drawn inside that segment's click area (the app shows a hover only for what
      * sits inside the hovered box; a hover group that shows text elsewhere in the band never lights). Fixed width,
      * pulled left where it would run off the band's right edge. The smaller bars' text is a size smaller and lighter
-     * in weight. It always lies inside the band, on room that holds no click area (the band's edge would cut off a
-     * box outside it):
-     *  - `under` (the pulse, a close-up's bar): in the empty row under that bar's picture, `to` px below the click
-     *    area's top. One whole row down, then the rest as room inside the box: room from the area's own top would lie
-     *    over the click areas to its right while the box shows.
-     *  - `over` (a track's bar): on the track's title row, straight above its bar; the text starts with that title.
+     * in weight. It lies in the row straight above its bar, inside the band (the band's edge would cut off a box
+     * outside it), on room that holds no click area. Never below the bar: a box is painted only over what the band
+     * draws before it, so the next part's text (the Tracks caption under the pulse) would show through it.
      */
-    const tip = (text: string, x: number, isSmall: boolean, place: { under: number } | 'over') => {
+    const tip = (text: string, x: number, isSmall: boolean) => {
       const line = clip(text, 90)
       const cols = tipColumns(line, isSmall ? 6.4 : 7.2)
       const left = Math.min(0, Math.floor((width - x) / PX_PER_COLUMN) - cols)
-      return place === 'over' ? hoverBox(ui, line, { top: -1, left, cols }, isSmall) : hoverBox(ui, line, { top: 1, left, cols, drop: Math.max(0, place.under - ROW_PX) }, isSmall)
+      return hoverBox(ui, line, { top: -1, left, cols }, isSmall)
     }
 
     /**
      * Click areas over a smaller bar, one per segment (clickArea, so the press highlight is the segment's size), each
-     * holding its hover text, placed as `place` says (see `tip`).
+     * holding its hover text (see `tip`).
      */
-    const hoverStrip = (list: Seg[], places: { x: number; w: number }[], prefix: string, height: number, place: { under: number } | 'over', tipOf: (seg: Seg, w: number) => string, onPress: (seg: Seg) => void) => (
+    const hoverStrip = (list: Seg[], places: { x: number; w: number }[], prefix: string, height: number, tipOf: (seg: Seg, w: number) => string, onPress: (seg: Seg) => void) => (
       <Box flexDirection="row" height={height / ROW_PX}>
         {places.map((spot, i) => {
           const seg = list[i]
@@ -4398,7 +4419,7 @@ export const register: Register = (on, options) => {
           const gap = spot.x - (i > 0 ? (places[i - 1]?.x ?? 0) + (places[i - 1]?.w ?? 0) : 0)
           return [
             gap > 0 ? <Box key={`${prefix}g${i}`} width={toColumns(gap)} height={height / ROW_PX} /> : null,
-            clickArea(ui, `press-${prefix}${i}`, spot.w, height, () => onPress(seg), tipOf(seg, spot.w) ? tip(tipOf(seg, spot.w), spot.x, true, place) : null),
+            clickArea(ui, `press-${prefix}${i}`, spot.w, height, () => onPress(seg), tipOf(seg, spot.w) ? tip(tipOf(seg, spot.w), spot.x, true) : null),
           ]
         })}
       </Box>
@@ -4444,11 +4465,11 @@ export const register: Register = (on, options) => {
               if (!s) return null
               const gapBefore = spot.x - (i > 0 ? (spots[i - 1]?.x ?? 0) + (spots[i - 1]?.w ?? 0) : 0)
               // A hover box only where the label under the beat is cut. Fixed text (no live status), so a redraw never
-              // changes what is under the pointer. It shows in the empty row under the pulse's picture.
+              // changes what is under the pointer. It shows in the row above the pulse.
               const label = mainLabel(s, spot.w)
               return [
                 gapBefore > 0 ? <Box key={`g-${s.key}`} width={toColumns(gapBefore)} height={BAR_ROWS} /> : null,
-                clickArea(ui, `open-${s.key}`, spot.w, BAR_ROWS * ROW_PX, () => void pick(s.key, s), label.text !== label.full ? tip(label.full, spot.x, false, { under: main.height - MAIN_BAR_TOP }) : null),
+                clickArea(ui, `open-${s.key}`, spot.w, BAR_ROWS * ROW_PX, () => void pick(s.key, s), label.text !== label.full ? tip(label.full, spot.x, false) : null),
               ]
             })}
           </Box>
@@ -4462,7 +4483,7 @@ export const register: Register = (on, options) => {
             <Box position="absolute" top={0} left={0} width="100%" flexDirection="column">
               {/* The close-up's bar is 8 px tall, DETAIL_TOP px down its picture. */}
               <Box height={DETAIL_TOP / ROW_PX} />
-              {hoverStrip(detail, detailSpots, 'hd', 8, { under: opened.height - DETAIL_TOP }, (s, w) => (fitLabel(`${s.name} · ${s.status}`, w) !== `${s.name} · ${s.status}` ? `${s.name} · ${s.status}` : ''), () => undefined)}
+              {hoverStrip(detail, detailSpots, 'hd', 8, (s, w) => (fitLabel(`${s.name} · ${s.status}`, w) !== `${s.name} · ${s.status}` ? `${s.name} · ${s.status}` : ''), () => undefined)}
             </Box>
           </Box>
         )}
@@ -4484,7 +4505,6 @@ export const register: Register = (on, options) => {
                     laneSpots[n] ?? [],
                     `hl${n}-`,
                     LANE_BAR,
-                    'over',
                     // A one-part bar already shows its name and status in its title and line: no box.
                     s => (lane.segs.length > 1 ? `${lane.title}: ${s.name} · ${s.status}` : ''),
                     () => openLanePoint(lane),

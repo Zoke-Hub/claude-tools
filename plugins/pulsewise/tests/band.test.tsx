@@ -3053,7 +3053,7 @@ test('a sub-task name or a heading too long to show whole is sent back, never cu
   await ui.unmount()
 })
 
-test("a follow-up handing an agent another point's work carries that point's number", async ($, on) => {
+test("a follow-up moves an agent only by a point's number, never by its words; an agent sits on its own job's point", async ($, on) => {
   mock.clock(on, { now: Date.now() })
   mock.env(on, { HOME: '/home/me', CLAUDE_CODE_HOST_SESSION_ID: 'local_x' })
   inProject(on)
@@ -3065,11 +3065,56 @@ test("a follow-up handing an agent another point's work carries that point's num
   on('fs.list', () => ({ value: [] }))
   on('agent.spawn', () => ({ agentId: 'agent-1', model: 'test' }))
   await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
-  await $.tool.call({ tool: PLAN, scope: 'first_task', items: [{ content: 'Build the v02 scenes', status: 'in_progress' }, { content: 'Export the subtitle files', status: 'pending' }] })
+  await $.tool.call({ tool: PLAN, scope: 'first_task', items: [{ content: 'Build the v02 scenes', status: 'in_progress' }, { content: 'Test, export the subtitle files', status: 'pending' }] })
   await $.agent.spawn(spawnOf({ prompt: 'build it', description: 'Build the v02 scenes', subagentType: 'general-purpose' }))
-  await $.tool.call({ tool: 'SendMessage', to: 'agent-1', message: 'Now export the subtitle files as SRT.' } as never)
-  expect(sent[0]?.message).toBe('Now export the subtitle files as SRT.')
+  // Words that fit another point ("cut the testing", "export") leave the agent where it is.
+  await $.tool.call({ tool: 'SendMessage', to: 'agent-1', message: 'Zoke wants this fast: cut the testing and export only the SRT.' } as never)
+  expect(sent[0]?.message).toBe('Zoke wants this fast: cut the testing and export only the SRT.')
+  const kept = JSON.stringify(await $.tool.call({ tool: 'Read', file_path: '/subs.srt', agentId: 'agent-1' } as never))
+  expect(kept).toContain('--point 1')
+  expect(kept).not.toContain('--point 2')
+  // A point named by number moves it.
+  await $.tool.call({ tool: 'SendMessage', to: 'agent-1', message: 'Now do point 2 as well, the SRT export.' } as never)
   expect(JSON.stringify(await $.tool.call({ tool: 'Read', file_path: '/subs.srt', agentId: 'agent-1' } as never))).toContain('--point 2')
+})
+
+test("an agent moved off its point by mistake goes back to the point its own job reports", async ($, on) => {
+  const clock = mock.clock(on, { now: Date.now() })
+  mock.env(on, { HOME: '/home/me', CLAUDE_CODE_HOST_SESSION_ID: 'local_x' })
+  inProject(on)
+  on('tool.call', () => ({ result: {} }))
+  on('agent.spawn', () => ({ agentId: 'agent-1', model: 'test' }))
+  on('agent.list', () => ({ value: [agentRow({ id: 'agent-1', description: 'Builds the air mouse feel', type: 'general-purpose', status: 'running' })] }))
+  const now = Date.now()
+  const job = {
+    id: 'j-feel', name: 'Builds the air mouse feel', point: '1', session: 'chat-1', host_session: 'local_x', pid: null, heartbeat: false, ttl_ms: 1800000,
+    script: 'progress.py', argv: '', started: now, updated: now, ended: null, state: 'running', message: null,
+    steps: [
+      { name: 'Pointing and filter', state: 'done', done: null, total: null, unit: null, weight: null, est_ms: null, started: now - 5000, ended: now - 1000 },
+      { name: 'Re-centre and speed', state: 'running', done: 0, total: 3, unit: 'files', weight: null, est_ms: null, started: now - 1000, ended: null },
+    ],
+  }
+  let showJob = false
+  on('fs.list', (_, e) => ({ value: showJob && pathOf(e).includes('/jobs') ? [{ name: 'j-feel.json', kind: 'file', size: 10, mtimeMs: 1, isLink: false }] : [] }))
+  on('fs.read', () => ({ value: JSON.stringify(job) }))
+  on('fs.write', () => ({ value: undefined }))
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  await $.tool.call({ tool: PLAN, scope: 'first_task', items: [{ content: 'Builds the air mouse feel', status: 'in_progress' }, { content: 'Test, freeze and install', status: 'pending' }] })
+  // Briefed for point 2 by mistake: its job then reports point 1, and the agent follows it there.
+  await $.agent.spawn(spawnOf({ prompt: 'Do point 2.', description: 'Builds the air mouse feel', subagentType: 'general-purpose' }))
+  showJob = true
+  await clock.advance(1100)
+  const ui = await $.ui.mount({ ...BAND, surface: 'desktop' })
+  await ui.press({ key: 'open-p:0' })
+  expect(await drawnText(ui)).toContain('Re-centre and speed')
+  await ui.press({ key: 'open-p:0' })
+  await ui.press({ key: 'open-p:1' })
+  // Beat 2's own bar (its opened picture's text) holds none of the agent's steps; the agent shows under Tracks only.
+  const second = await drawnText(ui)
+  const own = /"alt":"[^"]*Test, freeze and install \d+%\.([^"]*)"/.exec(second)?.[1]
+  expect(own).toBeDefined()
+  expect(own).not.toContain('Re-centre')
+  await ui.unmount()
 })
 
 test('a tick with no total keeps the total the point was last given', async ($, on) => {
@@ -3462,6 +3507,22 @@ test("each button's hover box lies just above its own button", async ($, on) => 
   const drawn = await drawnText(ui)
   // Every box over the button row is placed one row up, never past the button's left edge to its right.
   expect(drawn).toContain('"position":"absolute","top":-1,"left":0')
+  await ui.unmount()
+})
+
+test("a beat's hover box lies above its bar, never under it where the next part's text would show through", async ($, on) => {
+  inProject(on)
+  on('tool.call', () => ({ result: {} }))
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  const LONG = 'Answer the questions and explain every choice made in the images, the video and the review, one by one'
+  await $.tool.call({ tool: PLAN, scope: 'first_task', items: [{ content: 'Images and video', status: 'in_progress' }, { content: LONG, status: 'pending' }] })
+  const ui = await $.ui.mount({ ...BAND, surface: 'desktop' })
+  const drawn = await drawnText(ui)
+  const at = drawn.indexOf('"3. Answer') >= 0 ? drawn.indexOf('"3. Answer') : drawn.indexOf('"2. Answer')
+  expect(at).toBeGreaterThan(0)
+  // The placed box holding the cut beat's full name: one row up.
+  const box = drawn.slice(drawn.lastIndexOf('"position":"absolute"', at), at)
+  expect(box).toContain('"top":-1')
   await ui.unmount()
 })
 
