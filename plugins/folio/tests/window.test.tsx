@@ -68,8 +68,24 @@ test('a window set by hand is put back as it was; one changed by hand after Auto
   await ui.unmount()
 })
 
-test('nothing runs when the window is a million already, the model takes fewer, or CLAUDE_CODE_AUTO_COMPACT_WINDOW sets it', async ($, on) => {
+test("a million that only Claude Code's own auto gives is saved, so a lower auto later can't lower it; Watch puts auto back", async ($, on) => {
   const u: Usage = { tokens: 120_000, fixed: 20_000, window: 1_000_000, raw: 1_000_000, source: 'auto' }
+  const e = setUp(on, u, 'auto')
+  await start($)
+  for (let i = 0; i < 10 && e.runs().length === 0; i++) await e.clock.advance(200)
+  expect(e.runs()).toEqual(['autocompact 1000000'])
+  expect(e.kept()).toEqual({ 'test-model': 'auto' })
+  Object.assign(u, { source: 'settings' })
+  const ui = await panel($)
+  await ui.press({ key: 'mode-watch' })
+  await e.settle(2)
+  expect(e.runs()).toEqual(['autocompact 1000000', 'autocompact auto'])
+  expect(e.kept()).toEqual({})
+  await ui.unmount()
+})
+
+test('nothing runs when a million is saved already, the model takes fewer, or CLAUDE_CODE_AUTO_COMPACT_WINDOW sets it', async ($, on) => {
+  const u: Usage = { tokens: 120_000, fixed: 20_000, window: 1_000_000, raw: 1_000_000, source: 'settings' }
   const e = setUp(on, u)
   await start($)
   // The chat's start-up work done first, so each line below is a press's.
@@ -93,8 +109,8 @@ test('nothing runs when the window is a million already, the model takes fewer, 
   // The log says why each time.
   for (let i = 0; i < 20 && leftNotes(e.files).length < 5; i++) await e.clock.advance(100)
   expect(leftNotes(e.files)).toEqual([
-    'auto: already a million or more (1000000 tokens, set by auto)',
-    'watch: Folio raised nothing to put back (1000000 tokens, set by auto)',
+    'auto: already saved at a million or more (1000000 tokens, set by settings)',
+    'watch: Folio raised nothing to put back (1000000 tokens, set by settings)',
     'auto: the model takes 200000 tokens, under a million (160000 tokens, set by model-default)',
     'watch: Folio raised nothing to put back (160000 tokens, set by model-default)',
     "auto: CLAUDE_CODE_AUTO_COMPACT_WINDOW sets it (500000 tokens), which /autocompact can't change",

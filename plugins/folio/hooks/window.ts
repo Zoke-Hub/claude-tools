@@ -11,6 +11,11 @@ import { folioDir, homeDir, readJson } from './store'
 // (`/autocompact 1000000`), on a model that takes that many; Watch puts back
 // what was there before. The command saves the window for the model, so it
 // covers every chat on that model, and the last chat switched decides.
+//
+// A million is saved even where Claude Code's own 'auto' already gives one:
+// 'auto' can lower the window after a chat's first request, and only a saved
+// size stays put, so the chat keeps a million for as long as it is in
+// Automatic. Folio sets it as a chat opens and when Automatic is pressed.
 
 export const FOLIO_WINDOW = 1_000_000
 
@@ -41,7 +46,7 @@ async function autocompact($: EngineInterface, args: string, why: string) {
 let queue: Promise<void> = Promise.resolve()
 
 // Sets Claude Code's window for the mode: a million in Automatic, what it was
-// before in Watch. Nothing changes when the window is already right, when the
+// before in Watch. Nothing changes when a million is already saved, when the
 // model takes fewer tokens, when CLAUDE_CODE_AUTO_COMPACT_WINDOW sets it (the
 // command can't overrule that), or in Watch when the person changed the window
 // after Folio raised it. Never rejects; a failure is a line in the log.
@@ -64,7 +69,7 @@ async function setWindow($: EngineInterface, mode: 'watch' | 'auto') {
     const before = kept[now.model]
     if (mode === 'auto') {
       if (now.limit < FOLIO_WINDOW) return await leave(`the model takes ${now.limit} tokens, under a million (${at})`)
-      if (now.window >= FOLIO_WINDOW) return await leave(`already a million or more (${at})`)
+      if (now.window >= FOLIO_WINDOW && now.source === 'settings') return await leave(`already saved at a million or more (${at})`)
       await $.fs.write(path, JSON.stringify({ ...kept, [now.model]: now.source === 'settings' ? String(now.window) : 'auto' }))
       await autocompact($, String(FOLIO_WINDOW), `Folio folds this chat in Automatic (was ${at})`)
     } else if (before === undefined) await leave(`Folio raised nothing to put back (${at})`)

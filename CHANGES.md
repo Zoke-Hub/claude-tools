@@ -3,6 +3,21 @@
 Newest first, each entry dated. A version number can stay the same from one entry to the next, so an update goes by the
 date: the entries after the date a tool's copy was installed on a computer are new there.
 
+## 2026-12-02 · Folio: Automatic keeps Claude Code's window at a million (number unchanged)
+
+- **A million that stays:** when a chat opens in Automatic (or Automatic is pressed), Folio now saves Claude Code's
+  auto-compact window at a million (`/autocompact 1000000`) even where Claude Code's own 'auto' already gives a million.
+  Claude Code's 'auto' can lower the window after a chat's first request; a saved size stays put, so Claude Code never
+  compacts before Folio folds. A million already saved is left as it is, and Watch still puts back what was there.
+
+## 2026-12-01 · PulseWise: the bar kept true at every reply (number unchanged)
+
+- **Every reply starts with the bar:** Claude reads the bar's jobs and its agents' state before anything else, ticks the
+  points whose work is really finished and refreshes the counts of the running ones. PulseWise never ticks a point
+  itself; between replies, its Nudge asks for the same.
+- **Extra work gets its own step:** an agent's brief (and the helper's own help) says that any extra work it decides on
+  along the way (a rerun, a side check, a fix, a retry) becomes a step of its job the moment it starts.
+
 ## 2026-11-30 · PulseWise: early work counts on the point that names its kind (number unchanged)
 
 - **Work goes where its kind is named:** a background command, agent or job whose name names a kind of work (tests or

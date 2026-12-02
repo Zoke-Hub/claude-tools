@@ -680,7 +680,7 @@ def main(argv=None):
     start_parser.add_argument("--redoes", help="name or id of a stopped job this one redoes")
 
     step_parser = commands.add_parser(
-        "step", help="set the current step as it starts, with done/total for the items inside it (never its own place in the list)"
+        "step", help="set the current step as it starts, with done/total for the items inside it (never its own place in the list); a name not listed at start is added to the job, so give any extra work (a rerun, a side check, a retry) its own step as it starts"
     )
     step_parser.add_argument("id", help="the job's name or id")
     step_parser.add_argument("step", help="the step's name: one to three plain words")
