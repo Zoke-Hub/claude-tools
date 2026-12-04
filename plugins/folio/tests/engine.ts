@@ -145,6 +145,14 @@ export function stubEngine(on: On, o: StubOptions = {}) {
 
     return { value: undefined }
   })
+  on('fs.rename', (_, e) => {
+    const from = keyOf(e.from)
+    if (!files.has(from)) throw new Error(`no file ${e.from}`)
+    files.set(keyOf(e.to), files.get(from)!)
+    files.delete(from)
+
+    return { value: undefined }
+  })
   on('fs.list', (_, e) => ({ value: formsOf(e.path).map(path => o.tree?.[path]).find(entries => entries !== undefined) ?? [] }))
   on('ui.panes', () => ({ value: [] }))
   on('ui.open', (_, e) => {

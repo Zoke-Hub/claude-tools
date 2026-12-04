@@ -16,7 +16,7 @@ import { slash } from './paths'
 import { chunksIn, HISTORY_BLOCK, RECALL_TOOL } from './fold'
 import { currentLayout, LAYOUT_BLOCK, readLayout } from './layout'
 import { drawPanel, layoutOf, resetPanel } from './panel'
-import { fixedBlocks } from './projects'
+import { fixedBlocks, FOLDERS_DESCRIPTION, FOLDERS_SCHEMA, foldersCall, resetFolders, setFoldersRoot } from './folders'
 import { AGENT_LINE, noteCut, RECALL_DESCRIPTION, RECALL_SCHEMA, recallCall, resetRecall } from './recall'
 import { pointerLine, resetPointers, warmPointers } from './pointers'
 import { mendFoldedChats } from './relink'
@@ -126,6 +126,7 @@ async function endSession($: EngineInterface) {
   resetSync()
   resetHouse()
   resetPack()
+  resetFolders()
   setDueTokens(0)
   await resetActions($)
   await resetPanel($)
@@ -192,6 +193,9 @@ export const register: Register = (on, options) => {
     await $.command.register({ name: COMMAND, description: 'Open Folio, which keeps long chats small' })
     await $.tool.register({ name: 'recall', description: RECALL_DESCRIPTION, inputSchema: RECALL_SCHEMA, isDeferred: false })
     await $.tool.register({ name: 'import_pack', description: IMPORT_DESCRIPTION, inputSchema: IMPORT_SCHEMA, isDeferred: true })
+    // The person's folder structure, changed by asking Claude; only with the project-folders rule on.
+    if (withProjects) await $.tool.register({ name: 'folder_structure', description: FOLDERS_DESCRIPTION, inputSchema: FOLDERS_SCHEMA, isDeferred: true })
+    setFoldersRoot(e.cwd)
     await ensureSession($)
     await change($, v => ({ ...v, cwd: e.cwd }))
     // Where this project keeps its files, for the note the first message carries.
@@ -294,7 +298,10 @@ export const register: Register = (on, options) => {
   // the note would reach whoever gets the call (an agent's brief, a file) with
   // no words behind it. Claude is told to write the text out, in the main
   // thread and in subagents alike. Every other call goes on as it is.
+  // The folder structure tool answers here, in this hook every call passes,
+  // which keeps the type check of the hooks within its limit.
   on('tool.call', async ($, e, next) => {
+    if (String(e.tool) === 'mcp__folio__folder_structure') return { result: await foldersCall($, e as unknown as Record<string, unknown>).catch(() => 'Folio could not answer. Try the step again.') }
     const refusal = noteRefusal(String(e.tool), e)
     if (refusal === null) return next(e)
     void logEvent($, 'note-refused', { tool: String(e.tool), agent: e.agentId !== undefined })
@@ -393,7 +400,7 @@ export const register: Register = (on, options) => {
 
     return next({
       ...e,
-      blocks: [...e.blocks, ...fixedBlocks(withProjects), ...(layout === '' ? [] : [{ name: LAYOUT_BLOCK, text: layout }]), ...(history === null ? [] : [{ name: HISTORY_BLOCK, text: history }])],
+      blocks: [...e.blocks, ...(await fixedBlocks($, withProjects)), ...(layout === '' ? [] : [{ name: LAYOUT_BLOCK, text: layout }]), ...(history === null ? [] : [{ name: HISTORY_BLOCK, text: history }])],
     })
   })
 

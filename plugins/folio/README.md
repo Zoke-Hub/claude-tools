@@ -95,6 +95,15 @@ original stays on your computer word for word, and Claude can bring any of it ba
   ask for and the files you have, and says in one line what each holds. A project's own layout rule comes first, and a
   code repository keeps its own. Claude offers to tidy a project that has drifted, or to change the layout when the way
   you work changes, and moves files only on your yes.
+- **Changing the folder structure.** The structure is your own setting: ask Claude to change how Folio lays out
+  folders. Claude first asks whether the change is for just this project or for all projects, then settles a few
+  questions with you (what your work makes and its stages, how you name things, where drafts, deliveries and
+  references go, which tools you use, what to keep) and shows the proposed folders and rule in the chat. Folio checks
+  the draft: `Work` and the tools' folders in it stay as they are, and no folder is made empty. Nothing is saved until
+  you say yes. For all projects it becomes the rule every chat carries; for one project, that project's chats carry it
+  instead, and Claude offers to reorganise the project into it (moving files only on your yes, never deleting). Ask to
+  go back to Folio's own rule, or to undo the last change. It is kept in `~/.claude/folio/folders.json`; with nothing
+  saved, Folio's own rule above is used.
 - **Where new files go.** As a chat starts, Folio reads where the project already keeps each kind of file (renders,
   editing and design projects, references, sound) and tells Claude in a short note (about 150 tokens). The
   project-folders rule comes first: the note fills in where a project doesn't follow that layout yet, or where the rule

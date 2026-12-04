@@ -226,11 +226,13 @@ function savedPlaces(saved: { places?: unknown } | null): Places | null {
 // folder read, and the places it found. Null before any chat started.
 let reading: { root: string; places: Promise<Places | null> } | null = null
 
-const savedPath = (home: string, root: string) => `${folioDir(home)}/layouts/${root.replace(/[^A-Za-z0-9]/g, '-')}.json`
+/** A project's key in Folio's per-project files (layouts/, folders.json). */
+export const layoutKey = (root: string) => root.replace(/[^A-Za-z0-9]/g, '-')
+const savedPath = (home: string, root: string) => `${folioDir(home)}/layouts/${layoutKey(root)}.json`
 
 // A folder a chat works in as a project: not the home folder, a drive's top or
 // Claude's own folder, whose layouts say nothing about a project.
-function isProject(root: string, home: string): boolean {
+export function isProject(root: string, home: string): boolean {
   return root !== '' && root !== home && !/^([A-Za-z]:)?$/.test(root) && root !== `${home}/.claude` && !root.startsWith(`${home}/.claude/`)
 }
 

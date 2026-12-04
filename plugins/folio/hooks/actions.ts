@@ -13,10 +13,10 @@ import type { NoteResult } from './foldnote'
 import { blockOf, mapBudget, nextMap } from './map'
 import type { NextMap } from './map'
 import { errorText, later, logEvent, note } from './debug'
+import { fixedBlocks } from './folders'
 import { contextAt, hasHistory, IDLE_MS, measureRatio, needsFold, ownCompactPoint, realContext, realOf, refreshContext, setDueTokens, summaryTokens } from './measure'
 import { isQuietChanged, quietServersFor } from './quiet'
 import { redact } from './private'
-import { fixedBlocks } from './projects'
 import { addActivity, change, chunkOf, EMPTY_VIEW, patchChunk, privateVault, readOriginal, savePrivate, settingsOf, writeOriginal } from './store'
 import { mapStrings } from './strip'
 import { catchUp, saveChat } from './sync'
@@ -359,7 +359,7 @@ function takeAsks(ask: Ask): { asks: Ask[]; why: FoldWhy | null } {
 // in Automatic the fold itself runs once it is due and pays for itself.
 export async function afterTurn($: EngineInterface, withProjects = true) {
   const messages = currentChat(await $.session.messages())
-  await measureRatio($, messages, [...fixedBlocks(withProjects).map(b => b.text), (await currentHistory($)) ?? ''].join('\n'))
+  await measureRatio($, messages, [...(await fixedBlocks($, withProjects)).map(b => b.text), (await currentHistory($)) ?? ''].join('\n'))
   if (request.kind === 'queued') {
     if (!isReplying) await shown($, send($, request.asks, request.why))
 

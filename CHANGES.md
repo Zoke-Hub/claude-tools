@@ -3,6 +3,18 @@
 Newest first, each entry dated. A version number can stay the same from one entry to the next, so an update goes by the
 date: the entries after the date a tool's copy was installed on a computer are new there.
 
+## 2026-12-04 (evening) · Folio: a folder structure you change by asking Claude (number unchanged)
+
+- **Your own structure:** ask Claude to change how Folio lays out folders. Folio's new `folder_structure` tool has
+  Claude ask first whether it is for just this project or for all projects, then settle a few questions with you and
+  show the proposed folders and rule in the chat. Folio checks the draft (`Work` and the tools' folders in it stay as
+  they are; no empty folders) and nothing is saved until you say yes.
+- **All projects or one:** for all projects it becomes the rule every chat carries; for one project, that project's
+  chats carry it instead, and Claude offers to reorganise the project into it, moving files only on your yes. Folio
+  itself never moves a file.
+- **Reset and undo:** go back to Folio's own rule, or undo the last change. Kept in `~/.claude/folio/folders.json`;
+  with nothing saved, everything works as before.
+
 ## 2026-12-04 (last) · MarkRoom, Folio and PulseWise: the header and credit tuned (numbers unchanged)
 
 - **MarkRoom:** the save state sits beside the lockup, the zoom controls on the top row at the right and the Version list
