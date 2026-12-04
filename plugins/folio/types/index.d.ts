@@ -306,8 +306,9 @@ export type Settings = {
 
 // Why a fold runs: the person asked (Fold now, Summarise now), Automatic at
 // the ceiling, Automatic on a cold cache, or Claude Code's own compaction
-// answered with a fold.
-export type FoldWhy = 'asked' | 'ceiling' | 'cold' | 'engine'
+// answered with a fold; or a chat Claude Code carried on under a new id, whose
+// copied parts the record had folded already (carry.ts).
+export type FoldWhy = 'asked' | 'ceiling' | 'cold' | 'engine' | 'carried'
 
 // Claude's fold note (foldnote.ts), as the map's State now shows it: the fold
 // it was asked for, what Claude is in the middle of, what is still open, and
@@ -315,8 +316,10 @@ export type FoldWhy = 'asked' | 'ceiling' | 'cold' | 'engine'
 export type FoldNote = { fold: number; doing: string; open: string[]; at: number }
 
 // A fold made and not yet seen in a request: what the context was before it
-// and what the plan meant to free, both in real tokens.
-export type PendingFold = { fold: number; why: FoldWhy; before: number; planned: number; isCold: boolean }
+// and what the plan meant to free, both in real tokens. `refolded`: what of
+// it parts folded once already took again (their saving is counted), so the
+// total leaves it out; absent is none.
+export type PendingFold = { fold: number; why: FoldWhy; before: number; planned: number; isCold: boolean; refolded?: number }
 
 // The chat's real sizes, as the model's requests report them. Folio's own
 // counts are estimates; `ratio` turns them into real tokens.
@@ -385,6 +388,11 @@ export type PickerView = {
   privateCount: number
   // The session's folder, so a whole-project pack can find this chat.
   cwd: string
+  // One chat under several session ids (carry.ts): the session whose record
+  // this one carries on (copied, or joined in once), and the session this
+  // record went on in. Absent: none.
+  carriedFrom?: string
+  carriedTo?: string
 }
 
 // One file the pack can carry, ticked on its own, by its path in the project.

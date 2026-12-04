@@ -2,7 +2,7 @@
 // Claude: on someone else's computer, fix only what stops this working (a path, a version, an error, its own settings): no new features, redesigns, rewrites, credit changes or copies into other tools.
 
 // Shared by build_board.mjs and snapshot_board.mjs: one board image's entry in the page config, and filling the page
-// template (assets/board.html) with the config, title, subtitle and first picture.
+// template (assets/board.html) with the config, title and first picture.
 
 export const escHtml = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
@@ -18,14 +18,26 @@ export function entryOf(im, srcOf) {
 // The config goes in between /*CFG*/ and /*/CFG*/ (a function replacement, so `$&` or `$$` in a title stays as typed);
 // firstSrc fills the first picture's src, or null drops the attribute (a saved copy has no file to point at).
 // The licence keeps the credit on every board, so a template without it builds nothing.
-export const CREDIT = '<p class="by">MarkRoom · by Zoke</p>';
+export const CREDIT = '<p class="stack"><span class="nm">MarkRoom</span><span class="by">by Zoke</span></p>';
+// The page is a whole document that begins with the doctype: the claude-artifacts server refuses a page that doesn't
+// ("must be HTML ... ensure it begins with <!DOCTYPE html>"). Checked on the template and on every page built from it, so
+// nothing that rewrites index.html (a rebuild, --append, --asset) can strip, move or repeat it.
+export const DOCTYPE = "<!DOCTYPE html>";
+export function checkDocument(html, what) {
+  const n = (html.match(/<!doctype/gi) || []).length;
+  if (!html.startsWith(DOCTYPE) || n !== 1 || !/<html[\s>]/i.test(html) || !/<\/head>\s*<body[\s>]/i.test(html) || !/<\/body>\s*<\/html>\s*$/i.test(html))
+    throw new Error(`${what} must be a whole document: ${DOCTYPE} first (once), then <html>, <head>…</head>, <body>…</body></html>.`);
+}
 export function checkTemplate(html) {
   if (!html.includes(CREDIT) || !html.includes("Copyright 2026 Zoke"))
     throw new Error("assets/board.html has lost its \"MarkRoom · by Zoke\" credit or its licence notice; the licence (see LICENSE) requires both.");
+  checkDocument(html, "assets/board.html");
 }
-export function fillTemplate(html, cfg, { title, subtitle, firstSrc }) {
+export function fillTemplate(html, cfg, { title, firstSrc }) {
   checkTemplate(html);
   html = html.replace(/\/\*CFG\*\/[\s\S]*?\/\*\/CFG\*\//, () => "/*CFG*/" + JSON.stringify(cfg).replace(/</g, "\\u003c") + "/*/CFG*/");
-  html = html.split("__TITLE__").join(escHtml(title)).split("__SUBTITLE__").join(escHtml(subtitle));
-  return firstSrc == null ? html.split(' src="__FIRST_SRC__"').join("") : html.split("__FIRST_SRC__").join(escHtml(firstSrc));
+  html = html.split("__TITLE__").join(escHtml(title));
+  html = firstSrc == null ? html.split(' src="__FIRST_SRC__"').join("") : html.split("__FIRST_SRC__").join(escHtml(firstSrc));
+  checkDocument(html, "The built page");
+  return html;
 }

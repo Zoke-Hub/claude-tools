@@ -4,21 +4,23 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register } from 'claude-code'
 
-import { afterTurn, armIdle, coldFold, compactNow, currentHistory, isSameChat, onCompact, REBUILD_ASK, resetActions, setReplying, showFolding } from './actions'
-import { shortTokens } from './chunks'
+import { afterTurn, armIdle, coldFold, compactNow, currentHistory, FOLD_ASK, isSameChat, onCompact, REBUILD_ASK, resetActions, setReplying, showFolding } from './actions'
+import { carryOn } from './carry'
+import { currentChat, shortTokens } from './chunks'
 import { noteRequest, refreshContext, setDueTokens } from './measure'
 import { serverOfTool } from './quiet'
 import { FILES_PREFIX, IMPORT_DESCRIPTION, IMPORT_SCHEMA, importPack, notePackTurn, PACK_PREFIX, packOnOpen, packTurnDone, projectFolder, resetPack } from './pack'
 import { catchUp, copiesIn, setCopies } from './copies'
 import { isFilesProject, workFolders } from './work'
 import { slash } from './paths'
-import { HISTORY_BLOCK, RECALL_TOOL } from './fold'
+import { chunksIn, HISTORY_BLOCK, RECALL_TOOL } from './fold'
 import { currentLayout, LAYOUT_BLOCK, readLayout } from './layout'
 import { drawPanel, layoutOf, resetPanel } from './panel'
 import { fixedBlocks } from './projects'
 import { AGENT_LINE, noteCut, RECALL_DESCRIPTION, RECALL_SCHEMA, recallCall, resetRecall } from './recall'
 import { pointerLine, resetPointers, warmPointers } from './pointers'
-import { boundId, change, closeStore, CUSTOM_MAX, CUSTOM_MIN, CUSTOM_STEP, EMPTY_VIEW, folioDir, homeDir, openStore, sessionsDir, pickSettings, storeFailure } from './store'
+import { mendFoldedChats } from './relink'
+import { boundId, change, chunkOf, closeStore, CUSTOM_MAX, CUSTOM_MIN, CUSTOM_STEP, EMPTY_VIEW, folioDir, homeDir, openStore, sessionsDir, pickSettings, storeFailure } from './store'
 import { noteCommand, shortenRow } from './shorten'
 import { noteRefusal } from './strip'
 import { matchWindow } from './window'
@@ -56,8 +58,20 @@ async function ensureSession($: EngineInterface): Promise<void> {
 async function rebind($: EngineInterface, id: string) {
   const was = boundId()
   if (was !== null) await endSession($)
+  // A chat Claude Code carried on under this id takes its record with it (carry.ts).
+  const chat = await $.session.messages().catch(() => [])
+  const carried = await carryOn($, id, chat).catch(err => {
+    void note($, `carrying the chat's record over failed: ${errorText(err)}`)
+
+    return null
+  })
   try {
     const { upgrade, damaged } = await openStore($, id)
+    // Parts the record had folded, back in the chat in the copy, fold again from their summaries.
+    const v = await read($, view)
+    if (carried !== null && chunksIn(currentChat(chat), v).slice(0, -1).some(s => chunkOf(v, s.id)?.status === 'folded')) {
+      later($, () => compactNow($, FOLD_ASK, false, 'carried'))
+    }
     if (upgrade !== null) void logEvent($, 'upgrade', upgrade)
     if (damaged.length > 0) void logEvent($, 'damaged', { files: damaged })
   } catch (err) {
@@ -196,6 +210,8 @@ export const register: Register = (on, options) => {
       // Back after the cache has gone cold: a fold first, in Automatic.
       await coldFold($, 'start').catch(err => note($, `the cold fold at the start failed: ${errorText(err)}`))
       await armIdle($)
+      // Closed chats folded before fold.ts kept results linked to their calls are mended, once each.
+      void mendFoldedChats($, boundId() ?? '').catch(err => note($, `mending folded chats failed: ${errorText(err)}`))
     })
 
     return started

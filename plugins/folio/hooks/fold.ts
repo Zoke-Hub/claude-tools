@@ -39,6 +39,9 @@ export type FoldPlan = {
   // estimate (freedOf gives the real total).
   trimSaves: number
   foldSaves: number
+  // What of foldSaves comes from parts the record had folded already, back in
+  // the chat in a copy (carry.ts): folded again, their saving not counted twice.
+  refoldSaves?: number
 }
 
 export function noPlan(): FoldPlan {
@@ -134,10 +137,22 @@ export function planFold(messages: readonly SessionMessage[], v: PickerView, con
     return could.get(slice.id)!
   }
 
+  // A part the record holds as folded that is in the chat again (a copy of
+  // the chat under a new session id) folds again in any fold, from the summary
+  // it has, before anything else: it is no part of the newest work.
+  for (const slice of slices.slice(0, -1)) {
+    const record = records.get(slice.id)
+    if (record?.status !== 'folded' || !record.isSummarised || held.has(slice.id)) continue
+    const saves = slice.tokens - summaryTokens(record)
+    plan.foldIds.push(slice.id)
+    plan.foldSaves += saves
+    plan.refoldSaves = (plan.refoldSaves ?? 0) + saves
+    excess -= saves
+  }
   if (excess > 0 || v.foldAsked.length > 0) {
     for (const slice of slices.slice(0, -1)) {
       const record = records.get(slice.id)
-      if (record?.isSide !== true || !record.isSummarised || record.decision === 'keep' || held.has(slice.id)) continue
+      if (record?.isSide !== true || !record.isSummarised || record.decision === 'keep' || held.has(slice.id) || plan.foldIds.includes(slice.id)) continue
       plan.foldIds.push(slice.id)
       plan.foldSaves += slice.tokens
       excess -= slice.tokens
@@ -290,13 +305,35 @@ type Built = {
   strippedResults: Array<{ chunkId: string; id: string; text: string }>
 }
 
+// Claude Code writes a fold's chat under new row ids, and a row of tool
+// results it copies by its handle keeps the old id of its call's row as its
+// parent: the folded chat then has calls with no result (the app draws them as
+// still running, a resume drops the result as orphaned) and a chain that runs
+// back into the chat as it stood before the fold (a resume loads only part of
+// it, and says the rest wasn't loaded). So every message of tool results goes
+// back rebuilt, with no handle: the engine then writes it after the row before
+// it, its own call's (relink.ts mends chats folded before this).
+//
+// A rebuilt result is text alone, so a picture in one is left out, with this
+// note in its place.
+export const PICTURE_NOTE = '[A picture was here. Folio folded the chat and rewrote this result as text, which leaves pictures out: read the file again to see it.]'
+
+// Whether a tool's stored record is a picture (Read of an image file).
+function isPicture(result: unknown): boolean {
+  if (typeof result !== 'object' || result === null) return false
+  const r = result as { type?: unknown; file?: { base64?: unknown } }
+
+  return r.type === 'image' || typeof r.file?.base64 === 'string'
+}
+
 // The conversation after a fold: the fold's one line (the history goes to
 // Claude in its context block), then every chunk not folded, stripped where
 // the plan says. A stripped part keeps every word the
 // person and Claude wrote; its big tool inputs keep their keys with their long
 // values replaced by a note, and its big results become a note, each naming
 // the part to recall. Messages the fold leaves alone keep the engine's handle
-// and stand exactly as they were; a changed one is rebuilt with the same tool
+// and stand exactly as they were, but for tool results, which are always
+// rebuilt (see PICTURE_NOTE); a changed one is rebuilt with the same tool
 // call ids, so every call keeps its result. A restored chunk gets its tool
 // inputs and output back. A side message an older Folio tidied stays as its note.
 // The chat is cut into parts as the plan was made, from `saved` (the parts
@@ -347,7 +384,8 @@ export async function buildFolded(
         return stripped
       })
       const isInputChanged = inputs.some((x, i) => x !== m.toolUses[i]!.input)
-      if (big.length === 0 && toRestore.length === 0 && !isInputChanged) {
+      // A message of tool results always goes back rebuilt (see PICTURE_NOTE).
+      if (big.length === 0 && toRestore.length === 0 && !isInputChanged && results.length === 0) {
         // A prompt that came in one message with the history line goes back
         // as that message, the line in it, as the engine has it.
         out.push(withLine(m) ?? m)
@@ -361,7 +399,7 @@ export async function buildFolded(
           if (big.includes(r)) return { tool_use_id: r.tool_use_id, text: resultNote(tools.get(r.tool_use_id) ?? 'tool', r.text, part), isError: r.isError }
           if (toRestore.includes(r)) return { tool_use_id: r.tool_use_id, text: reveal(original!.toolResults[r.tool_use_id]!, vault), isError: r.isError }
 
-          return { tool_use_id: r.tool_use_id, text: r.text, isError: r.isError }
+          return { tool_use_id: r.tool_use_id, text: r.text === '' && isPicture(r.result) ? PICTURE_NOTE : r.text, isError: r.isError }
         }),
       })
     }

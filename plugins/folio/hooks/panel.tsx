@@ -25,6 +25,7 @@ import { matchWindow } from './window'
 import { base } from './paths'
 import { isOutputQuery, outputLabel } from './shorten'
 import { DIM, LIGHT, TICK } from './colors'
+import { LOCKUP } from './logo'
 
 const view = atom({ plugin: 'folio', key: 'view' } as const, EMPTY_VIEW)
 
@@ -417,37 +418,38 @@ async function drawPanelBody($: EngineInterface, e: Parameters<EngineInterface['
       </Box>
     ))
   }
-  // Measured close to the word itself, so "by Zoke" sits just after it.
-  const title = heavyTextSvg('Folio', 22, undefined, 0.455)
   // The title and the mode's buttons on one row; the mode's one line under
   // the title, on its edge.
   const header = (
     <Box flexDirection="column" gap="xs">
-      <Box flexDirection="row" justifyContent="space-between" alignItems="center" gap="sm">
-        {/* The picture ends just past the word, so no gap is added after it. */}
-        <Box flexDirection="row" alignItems="flex-end" gap={hasSvg ? undefined : 'xs'} flexShrink={0}>
-          {Svg !== null ? (
-            <Svg source={title.source} alt="Folio" width={title.width} height={title.height} />
-          ) : (
+      {/* Top-aligned: the lockup's top level with the mode buttons' top, their line under them. */}
+      <Box flexDirection="row" justifyContent="space-between" alignItems="flex-start" gap="sm">
+        {/* Folio's lockup: the mark as tall as the name over "by Zoke"; words alone where no picture is drawn. */}
+        {Svg !== null ? (
+          <Box flexShrink={0}>
+            <Svg source={LOCKUP.source} alt="Folio by Zoke" width={LOCKUP.width} height={LOCKUP.height} />
+          </Box>
+        ) : (
+          <Box flexDirection="row" alignItems="flex-end" gap="xs" flexShrink={0}>
             <Text size="title" weight="bold">
               Folio
             </Text>
-          )}
-          {/* One line at any width. */}
-          <Box flexShrink={0}>
             <Text size="caption" dimColor wrap="truncate-end">
               by Zoke
             </Text>
           </Box>
-        </Box>
-        <Box flexDirection="row" gap="xs" flexShrink={0}>
-          <Button key="mode-watch" label="Watch" {...choice(v.settings.mode === 'watch')} onPress={setMode('watch')} />
-          <Button key="mode-auto" label="Automatic" {...choice(v.settings.mode === 'auto')} onPress={setMode('auto')} />
+        )}
+        {/* The two modes, with what the chosen one does under them. */}
+        <Box flexDirection="column" alignItems="flex-end" gap="xs" flexShrink={1} minWidth={0}>
+          <Box flexDirection="row" gap="xs" flexShrink={0}>
+            <Button key="mode-watch" label="Watch" {...choice(v.settings.mode === 'watch')} onPress={setMode('watch')} />
+            <Button key="mode-auto" label="Automatic" {...choice(v.settings.mode === 'auto')} onPress={setMode('auto')} />
+          </Box>
+          <Text size="caption" dimColor wrap="truncate-end">
+            {v.settings.mode === 'auto' ? 'Folds the oldest work by itself. Every fold can be undone.' : "Folds only when you press Fold now; Claude Code's own compaction still runs."}
+          </Text>
         </Box>
       </Box>
-      <Text size="caption" dimColor wrap="truncate-end">
-        {v.settings.mode === 'auto' ? 'Folds the oldest work by itself. Every fold can be undone.' : "Folds only when you press Fold now; Claude Code's own compaction still runs."}
-      </Text>
     </Box>
   )
 

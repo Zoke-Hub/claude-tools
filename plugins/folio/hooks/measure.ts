@@ -147,7 +147,8 @@ export async function noteRequest($: EngineInterface, usage: ModelUsage): Promis
   const pending = v.real.pending
   const seen = (x: PickerView): PickerView => ({ ...x, real: { ...x.real, requests: x.real.requests + 1, lastAt: now, tokens, pending: null } })
   if (pending !== null) {
-    const drop = Math.max(0, pending.before - tokens)
+    // Parts folded again (a carried-on chat's copy) were counted when they first folded.
+    const drop = Math.max(0, pending.before - tokens - (pending.refolded ?? 0))
     await change($, x => ({ ...seen(x), savedTokens: x.savedTokens + drop }))
     void logEvent($, 'fold-result', { fold: pending.fold, why: pending.why, cold: pending.isCold, before: pending.before, after: tokens, freed: pending.before - tokens, planned: pending.planned, ...cache })
 

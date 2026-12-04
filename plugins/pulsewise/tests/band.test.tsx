@@ -5,7 +5,7 @@ import { expect, mock, test } from 'claude-code/testing'
 import type { Engine } from 'claude-code/testing'
 import type { AgentInfo, AgentStatus, On } from 'claude-code'
 
-import { cleanLabel, etaRecord, isLayoutLost, jobToTask, organisePrompt, parsePlan, pointFill, pointWeight, settleOverdue, subForm } from '../hooks/register'
+import { cleanLabel, etaRecord, holdsSecret, isLabelOf, isLayoutLost, isWaitOnly, jobToTask, organisePrompt, parsePlan, pointFill, pointWeight, RESTART_TEXT, scrubSecrets, settleOverdue, subForm } from '../hooks/register'
 
 const BAND = {
   plugin: 'pulsewise',
@@ -879,6 +879,8 @@ test('every picture and its click areas share one ruler: a beat is pressed where
     const found = pictures((await ui.drawn()) as Node, null, [])
     expect(found.length).toBeGreaterThan(opened ? 2 : 1)
     for (const { svg, boxWidth } of found) {
+      // The credit lockup has no click areas over it: its exact px size is its design.
+      if (svg.props?.alt === 'PulseWise · by Zoke') continue
       // A px width of its own would let the picture stretch apart from its click areas' columns.
       expect(svg.props?.width).toBeUndefined()
       expect(boxWidth).toBe(band)
@@ -2049,7 +2051,7 @@ test('with two points running, a job no command reports joins the one its name f
   await ui.unmount()
 })
 
-test('a name longer than 32 characters gets a short label from the small model (Haiku): no note asks Claude to send the list again', async ($, on) => {
+test('a name longer than 32 characters gets a short label from the small model (Haiku), and Claude is asked once to rename it', async ($, on) => {
   const clock = mock.clock(on, { now: Date.now() })
   mock.env(on, { HOME: '/home/me', CLAUDE_CODE_HOST_SESSION_ID: 'local_x' })
   inProject(on)
@@ -2062,8 +2064,11 @@ test('a name longer than 32 characters gets a short label from the small model (
   })
   await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
   const long = 'Cursor pack on every page and site (cursor helper)'
-  const first = await $.tool.call({ tool: PLAN, scope: 'first_task', items: [{ content: 'Full retest, 38 suites', status: 'in_progress' }, { content: long, status: 'in_progress' }, { content: 'Report back', status: 'pending' }] })
-  expect(JSON.stringify(first)).not.toContain('longer than 32 characters')
+  const items = [{ content: 'Full retest, 38 suites', status: 'in_progress' }, { content: long, status: 'in_progress' }, { content: 'Report back', status: 'pending' }]
+  const first = await $.tool.call({ tool: PLAN, scope: 'first_task', items })
+  // Claude is asked, as it sends the list, to rename the point itself: once.
+  expect(JSON.stringify(first)).toContain(`point 2 \\"${long}\\" is ${long.length} characters, over the bar's 32`)
+  expect(JSON.stringify(await $.tool.call({ tool: PLAN, scope: 'continuation', items }))).not.toContain('over the bar')
   await clock.advance(1100)
   // Asked once, of Haiku, for that name only.
   expect(asked.map(one => one.model)).toEqual(['haiku'])
@@ -2101,15 +2106,17 @@ const ESTIMATE = 'mcp__pulsewise__estimate'
  * A chat with point 1 of two running: the clock and env mocked, a background Bash answered with `bg1`, and files kept
  * in memory (what PulseWise writes it can read back).
  */
-const countedChat = async ($: Engine, on: On) => {
+const countedChat = async ($: Engine, on: On, foregroundMs: (command: string) => number = () => 0) => {
   const clock = mock.clock(on, { now: Date.now() })
   mock.env(on, { HOME: '/home/me', CLAUDE_CODE_HOST_SESSION_ID: 'local_x', COMPUTERNAME: 'TESTPC' })
   inProject(on)
-  on('tool.call', (_, e) =>
-    e.tool === 'Bash' && (e as { run_in_background?: boolean }).run_in_background
-      ? { result: { stdout: '', stderr: '', interrupted: false, backgroundTaskId: 'bg1' } }
-      : { result: {} },
-  )
+  on('tool.call', async (_, e) => {
+    if (e.tool === 'Bash' && (e as { run_in_background?: boolean }).run_in_background) return { result: { stdout: '', stderr: '', interrupted: false, backgroundTaskId: 'bg1' } }
+    // A foreground command that takes a while: the clock moves on while it runs.
+    const ms = e.tool === 'Bash' ? foregroundMs(String((e as { command?: unknown }).command ?? '')) : 0
+    if (ms) await clock.advance(ms)
+    return { result: {} }
+  })
   const stored = new Map<string, string>()
   on('fs.list', () => ({ value: [] }))
   on('fs.exists', (_, e) => ({ value: stored.has(pathOf(e)) }))
@@ -2570,7 +2577,7 @@ test('a label the small model makes too long is sent back once with its length, 
   on('model.complete', (_, e) => {
     const prompt = String((e as unknown as { prompt: string }).prompt)
     asked.push(prompt)
-    const text = asked.length === 1 ? 'Serve highlight preview on this PC' : 'Serve highlight preview here'
+    const text = asked.length === 1 ? 'Serve highlight preview on this PC' : 'Serve highlight preview on PC'
     return { value: { isAnswered: true, text, usage: { input_tokens: 40, output_tokens: 8 } } } as never
   })
   await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
@@ -2579,8 +2586,43 @@ test('a label the small model makes too long is sent back once with its length, 
   expect(asked.length).toBe(2)
   expect(asked[1]).toContain('Your last answer, "Serve highlight preview on this PC", has 34')
   const ui = await $.ui.mount({ ...BAND, surface: 'desktop' })
-  expect(await drawnText(ui)).toContain('1. Serve highlight preview here')
+  expect(await drawnText(ui)).toContain('1. Serve highlight preview on PC')
   await ui.unmount()
+})
+
+test('a label only drops words: one that rewords its name (a phrase made a count) is sent back, then the name is cut at a word', async ($, on) => {
+  const clock = mock.clock(on, { now: Date.now() })
+  mock.env(on, { HOME: '/home/me', CLAUDE_CODE_HOST_SESSION_ID: 'local_x' })
+  inProject(on)
+  on('tool.call', () => ({ result: {} }))
+  const asked: string[] = []
+  on('model.complete', (_, e) => {
+    const prompt = String((e as unknown as { prompt: string }).prompt)
+    asked.push(prompt)
+    return { value: { isAnswered: true, text: 'PC prompt, list, 3 others', usage: { input_tokens: 40, output_tokens: 8 } } } as never
+  })
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  const long = 'PC prompt and list row for the other three'
+  const items = [{ content: 'Logos for the tools', status: 'completed' }, { content: 'PC prompt and list row', status: 'in_progress' }, { content: 'Report back', status: 'pending' }]
+  await $.tool.call({ tool: PLAN, scope: 'first_task', items })
+  await $.tool.call({ tool: ESTIMATE, heading: 'New logos for the three tools' })
+  // The point is renamed in place to a name too long for the bar.
+  await $.tool.call({ tool: PLAN, scope: 'continuation', items: items.map(item => (item.content === 'PC prompt and list row' ? { ...item, content: long } : item)) })
+  await clock.advance(1100)
+  // Told to only drop words, with the list's heading for context; the counting label is sent back with its new words.
+  expect(asked[0]).toContain('Shorten only by dropping words')
+  expect(asked[0]).toContain('These are points of a task list for: New logos for the three tools.')
+  expect(asked[1]).toContain('"3", "others", not in the label as written')
+  const ui = await $.ui.mount({ ...BAND, surface: 'desktop' })
+  const drawn = await drawnText(ui)
+  expect(drawn).not.toContain('3 others')
+  expect(drawn).toContain('PC prompt and list row for the…')
+  await ui.unmount()
+  // The check itself: only the name's own words, in order; a name of 32 or fewer is never relabelled.
+  expect(isLabelOf(long, 'PC prompt, list, other three')).toBe(true)
+  expect(isLabelOf(long, 'PC prompt, list, 3 others')).toBe(false)
+  expect(isLabelOf(long, 'PC prompt for row')).toBe(false)
+  expect(asked.every(prompt => !/Label: (Logos for the tools|PC prompt and list row|Report back)$/.test(prompt))).toBe(true)
 })
 
 test("an agent Claude stops takes the helper job its own command reports with it, instead of leaving it with no report", async ($, on) => {
@@ -3439,7 +3481,11 @@ test("the chevron in the band's top-right corner folds it to one row like anothe
   // Whole: the heading on its row with the chevron (pointing down) at its right end, the beats, the buttons.
   let drawn = await drawnText(ui)
   expect(drawn).toContain('Fold the bar to one row')
-  expect(drawn).toContain('M-10 7.25 L-6.5 10.75 L-3 7.25')
+  // The chevron sits a column in from the band's edge, at the centre of its click window, which shows the middle of
+  // the app button (cut evenly on all sides), so the button's highlight is a whole square round the chevron.
+  expect(drawn).toContain('M-21.3 7.25 L-17.8 10.75 L-14.3 7.25')
+  expect(drawn).toMatch(/"position":"absolute","top":0,"right":1,"width":2\.05/)
+  expect(drawn).toMatch(/"overflow":"hidden","justifyContent":"center","alignItems":"center"/)
   expect(await ui.find({ key: 'open-p:1' })).toBeTruthy()
   // Folded: one row, as another chat's pulse shows: the heading, the %, a thin bar of the points, and what runs now.
   await ui.press({ key: 'fold' })
@@ -3447,7 +3493,7 @@ test("the chevron in the band's top-right corner folds it to one row like anothe
   expect(drawn).toContain('"alt":"A7 notes into r03: ')
   expect(drawn).toContain('2. Work the notes into r03 · Note 2: photo entrance')
   expect(drawn).toContain('Show the whole bar')
-  expect(drawn).toContain('M-10 10.75 L-6.5 7.25 L-3 10.75')
+  expect(drawn).toContain('M-21.3 10.75 L-17.8 7.25 L-14.3 10.75')
   expect(await ui.find({ key: 'open-p:1' })).toBeUndefined()
   expect(drawn).not.toContain('Nudge')
   // The chevron (now pointing up) brings the whole band back, where it was.
@@ -3589,4 +3635,427 @@ test('work started early goes to the point that names its kind, and Claude is to
   const other = jobToTask(m as never, jobBody({ id: 'j-b3', name: 'Screen B3 layout', started: t0, updated: t0 }) as never)
   expect(other.point).toBe(0)
   expect(m.notes).toEqual([])
+})
+
+// The Mac's trailer round (2026-12-02): unplanned work, a long foreground encode, a stalled part, a code in the request
+// and the commands, and an update the running copy never loaded.
+
+test('work found midway goes in as a new part of its point, before the parts not started; the count tool says so', async ($, on) => {
+  on('prompt.context', (_, e) => ({ blocks: e.blocks }))
+  await countedChat($, on)
+  await $.tool.call({ tool: COUNT, point: 1, subs: [{ name: 'Joins checked', total: 1, done: 1, unit: 'checks' }, { name: 'r02 rendered', total: 1, done: 1, unit: 'checks' }, { name: 'Round posted', total: 1, unit: 'checks' }] })
+  const reply = JSON.stringify(await $.tool.call({ tool: COUNT, point: 1, sub: 'r02 re-encode', total: 1, unit: 'checks' }))
+  expect(reply).toContain('Point 1: 2 / 4 checks')
+  const ui = await $.ui.mount({ ...BAND, surface: 'desktop' })
+  await ui.press({ key: 'open-p:0' })
+  const drawn = await drawnText(ui)
+  expect(drawn.indexOf('r02 re-encode')).toBeGreaterThan(-1)
+  expect(drawn.indexOf('r02 re-encode')).toBeLessThan(drawn.indexOf('Round posted'))
+  await ui.unmount()
+  // The count tool and the aims say it in one plain line.
+  const block = (await $.prompt.context({ blocks: [] })).blocks.find(b => b.name === 'pulsewise')
+  expect(block?.text).toContain("Work you didn't plan (a retry, a re-encode, a format fix, an extra upload) goes on as a new part with its count before it runs.")
+})
+
+test('a long foreground command not run through the helper is pointed at it once per list, with the line to use', async ($, on) => {
+  await countedChat($, on, command => (command.startsWith('ffmpeg') || command.includes('progress.py') ? 40_000 : 0))
+  const ffmpeg = () => $.tool.call({ tool: 'Bash', command: 'ffmpeg -i r02.mp4 -c:v libx264 -b:v 2M r02-small.mp4', description: 'Re-encode r02 under the limit' })
+  const first = JSON.stringify(await ffmpeg())
+  expect(first).toContain('\\"Re-encode r02 under the limit\\" ran 40 s in the foreground')
+  expect(first).toContain('progress.py run --name \\"<what it does>\\" --point 1 -- <command>')
+  // Once per list: the second encode is not told again.
+  expect(JSON.stringify(await ffmpeg())).not.toContain('in the foreground')
+  // One through the helper is never told, and a quick command never is.
+  await $.tool.call({ tool: PLAN, scope: 'continuation', items: [{ content: 'Post the round', status: 'in_progress' }, { content: 'Close the notes', status: 'pending' }] })
+  const helped = JSON.stringify(await $.tool.call({ tool: 'Bash', command: 'python progress.py run --name "Encode" --point 1 -- ffmpeg -i a.mp4 b.mp4', description: 'Encode' }))
+  expect(helped).not.toContain('in the foreground')
+  expect(JSON.stringify(await $.tool.call({ tool: 'Bash', command: 'ls', description: 'List files' }))).not.toContain('in the foreground')
+})
+
+test('a part that has not moved for six calls while work goes on is asked about once', async ($, on) => {
+  await countedChat($, on)
+  const call = () => $.tool.call({ tool: 'Read', file_path: '/projects/demo/page.html' })
+  await $.tool.call({ tool: COUNT, point: 1, subs: [{ name: 'Joins checked', total: 1, done: 1, unit: 'checks' }, { name: 'Round posted', total: 1, unit: 'checks' }] })
+  const said: string[] = []
+  for (let i = 0; i < 6; i += 1) said.push(JSON.stringify(await call()))
+  expect(said.slice(0, 5).some(text => text.includes("hasn't moved"))).toBe(false)
+  expect(said[5]).toContain("its part \\\"Round posted\\\" hasn't moved for 6 of your calls")
+  expect(said[5]).toContain('{point: 1, sub: \\"<what it is>\\", total, unit}')
+  // Once per stall: the same count sent again is no move, and is not asked about again.
+  await $.tool.call({ tool: COUNT, point: 1, sub: 'Round posted', done: 0 })
+  const after: string[] = []
+  for (let i = 0; i < 7; i += 1) after.push(JSON.stringify(await call()))
+  expect(after.some(text => text.includes("hasn't moved"))).toBe(false)
+})
+
+test('a code in the request or a command never reaches the small model, a heading, a name, a label or a file', async ($, on) => {
+  // The kinds put as [code]; ordinary words, paths and numbers stay.
+  expect(scrubSecrets("make_pack.py --full --owner-code 'Fk3!pp9'")).toBe('make_pack.py --full --owner-code [code]')
+  expect(scrubSecrets('make_pack.py --check-code --owner-code=Fk3pp9')).toBe('make_pack.py --check-code --owner-code [code]')
+  expect(scrubSecrets("OWNER_CODE='Fk3!pp9' py make_plus.py")).toBe('OWNER_CODE=[code] py make_plus.py')
+  expect(scrubSecrets('Pack the trailer skill from !Zq7xW2 now')).toBe('Pack the trailer skill from [code] now')
+  expect(scrubSecrets('token=abc123 and ghp_abcdefghijklmnop1234 and sk-ant-abcdefghijkl1234')).toBe('token=[code] and [code] and [code]')
+  expect(scrubSecrets('Render r02 at 1080p, 3 notes, file A7/index.html')).toBe('Render r02 at 1080p, 3 notes, file A7/index.html')
+  expect(holdsSecret('Pack it from !Zq7xW2')).toBe(true)
+  // The small model reads neither: the request, and Claude's command with the flag's value.
+  const answer = '{"heading": "Pack the skill from !Zq7xW2", "points": [{"name": "Check !Zq7xW2", "total": 1, "unit": "checks"}, {"name": "Pack the skill", "total": 1, "unit": "zips"}]}'
+  const { clock, asked } = await organisedChat($, on, answer)
+  await $.prompt.submit({ text: 'Pack the trailer skill as a PC zip from !Zq7xW2' } as never)
+  await $.tool.call({ tool: 'Bash', command: "py make_pack.py --check-code --owner-code 'Fk3!pp9'" })
+  const first = JSON.stringify(await $.tool.call({ tool: PLAN, scope: 'continuation', items: [{ content: 'Check the code', status: 'in_progress' }, { content: 'Pack the skill', status: 'pending' }] }))
+  expect(first).toContain('A small model is laying this list out')
+  await clock.advance(20)
+  expect(asked.length).toBe(1)
+  for (const secret of ['Zq7xW2', 'Fk3!pp9']) {
+    expect(asked[0]?.prompt).not.toContain(secret)
+    expect(asked[0]?.system).not.toContain(secret)
+  }
+  expect(asked[0]?.prompt).toContain('[code]')
+  expect(asked[0]?.system).toContain('Never copy a code, password, key or token')
+  // Its answer's heading and point that still hold one are dropped; the rest of the plan stands.
+  const said = JSON.stringify(await $.tool.call({ tool: 'Read', file_path: '/projects/demo/notes.md' }))
+  expect(said).not.toContain('Zq7xW2')
+  expect(said).not.toContain('Heading:')
+  expect(said).toContain('Pack the skill')
+  // A name or label with a code in it is never kept either.
+  const plan = parsePlan('{"heading": "Pack from !Zq7xW2", "points": [{"name": "Pack", "parts": [{"name": "Zip from !Zq7xW2", "total": 1}, {"name": "Upload", "total": 1}]}]}')
+  expect(JSON.stringify(plan)).not.toContain('Zq7xW2')
+  expect(cleanLabel('Pack from !Zq7xW2')).toBe('')
+  expect(JSON.stringify(await $.tool.call({ tool: ESTIMATE, heading: 'Pack the skill from !Zq7xW2' }))).not.toContain('Zq7xW2')
+  const ui = await $.ui.mount({ ...BAND, surface: 'desktop' })
+  expect(await drawnText(ui)).not.toContain('Zq7xW2')
+  await ui.unmount()
+})
+
+test('an update the running copy did not load is said once: a toast for the person and a note for Claude', async ($, on) => {
+  const clock = mock.clock(on, { now: Date.now() })
+  mock.env(on, { HOME: '/home/me', CLAUDE_CODE_HOST_SESSION_ID: 'local_x' })
+  inProject(on)
+  on('tool.call', () => ({ result: {} }))
+  on('fs.list', () => ({ value: [] }))
+  on('fs.exists', () => ({ value: false }))
+  on('fs.write', () => ({ value: undefined }))
+  let hook = 'const copy = 1'
+  on('fs.read', (_, e) => {
+    const path = pathOf(e)
+    if (path.endsWith('/hooks/register.tsx')) return { value: hook }
+    if (path.endsWith('/progress/progress.py')) return { value: 'HELPER_VERSION = 9\n' }
+    throw new Error('missing')
+  })
+  const toasts: string[] = []
+  on('ui.toast', (_, e) => {
+    toasts.push(e.text)
+    return { value: undefined }
+  })
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  await $.tool.call({ tool: PLAN, scope: 'first_task', items: [{ content: 'Edit the pages', status: 'in_progress' }, { content: 'Report back', status: 'pending' }] })
+  // Nothing new on disk: nothing said.
+  await clock.advance(120_000)
+  expect(toasts).toEqual([])
+  // An update this copy never loaded: said once the grace is over, to the person and to Claude.
+  hook = 'const copy = 2'
+  await clock.advance(120_000)
+  expect(toasts).toEqual([RESTART_TEXT])
+  expect(JSON.stringify(await $.tool.call({ tool: 'Read', file_path: '/projects/demo/page.html' }))).toContain('PulseWise was updated: restart Claude to load it.')
+  await clock.advance(120_000)
+  expect(toasts).toEqual([RESTART_TEXT])
+})
+
+test('every position the band gives the app is a whole number of cells, the chevron\'s hover box too', async ($, on) => {
+  await countedChat($, on)
+  await $.tool.call({ tool: ESTIMATE, heading: 'Edit the pages' })
+  await $.tool.call({ tool: COUNT, point: 1, subs: [{ name: 'Page one', total: 2, unit: 'edits' }, { name: 'Page two', total: 3, unit: 'edits' }] })
+  // The desktop band, folded and with a beat opened (the terminal's places nothing).
+  const ui = await $.ui.mount({ ...BAND, surface: 'desktop' })
+  for (const press of [null, 'open-p:0']) {
+    if (press) await ui.press({ key: press })
+    const drawn = await drawnText(ui)
+    const positions = [...drawn.matchAll(/"(top|left|right|bottom)":(-?[0-9.]+)/g)].map(m => ({ prop: m[1], value: Number(m[2]) }))
+    expect(positions.length).toBeGreaterThan(0)
+    expect(positions.filter(p => !Number.isInteger(p.value))).toEqual([])
+  }
+  await ui.unmount()
+})
+
+/**
+ * A three-point list with point 2 under way, a jobs folder the test fills, and helpers to draw point `n`'s opened beat
+ * and to write a job file again (a new mtime, so the bar reads it).
+ */
+const jobChat = async ($: Engine, on: On) => {
+  const clock = mock.clock(on, { now: Date.now() })
+  mock.env(on, { HOME: '/home/me', CLAUDE_CODE_HOST_SESSION_ID: 'local_x' })
+  inProject(on)
+  on('tool.call', () => ({ result: {} }))
+  on('turn.start', (_, e) => ({ turnId: (e as { turnId?: string }).turnId ?? 't' }) as never)
+  on('turn.complete', () => ({ text: '' }))
+  const { files } = jobFolder(on)
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  const items = [
+    { content: 'Pull the curves', status: 'completed' },
+    { content: 'Retry the descriptions', status: 'in_progress' },
+    { content: 'Report back', status: 'pending' },
+  ]
+  await $.tool.call({ tool: PLAN, scope: 'first_task', items })
+  let mtime = 0
+  const put = (id: string, body: () => Record<string, unknown>) => files.set(id, { mtime: ++mtime, body })
+  const opened = async (n: number) => {
+    const ui = await $.ui.mount({ ...BAND, surface: 'desktop' })
+    await ui.press({ key: `open-p:${n - 1}` })
+    const drawn = await drawnText(ui)
+    const second = await ui.find({ key: 'press-hd1' })
+    await ui.press({ key: `open-p:${n - 1}` })
+    await ui.unmount()
+    return { drawn, parts: second ? 2 : 1 }
+  }
+  return { clock, files, items, put, opened }
+}
+
+/** A `progress.py run` job's one step, started a minute ago, with its count (or none). */
+const runStep = (name: string, done: number | null, total: number | null, unit: string | null) => ({
+  name, state: 'running', done, total, unit, weight: null, est_ms: null, started: Date.now() - 60_000, ended: null,
+})
+
+test("a job counting the same pieces as Claude's count is the point's one part, moving with the job", async ($, on) => {
+  const { clock, put, opened } = await jobChat($, on)
+  await $.tool.call({ tool: COUNT, point: 2, total: 297, unit: 'descriptions' })
+  const job = { done: 231 }
+  const started = Date.now() - 60_000
+  put('j-retry', () => jobBody({ id: 'j-retry', name: 'Missing descriptions retry', point: '2', script: 'retry.py', started, steps: [runStep('Missing descriptions retry', job.done, 297, 'descriptions')] }))
+  await clock.advance(1100)
+  // Claude is told the job is the point's one part.
+  expect(JSON.stringify(await $.tool.call({ tool: 'Read', file_path: '/projects/demo/a.md' }))).toContain("does point 2's work")
+  let beat = await opened(2)
+  expect(beat.parts).toBe(1)
+  expect(beat.drawn).toContain('Missing descriptions retry · 231 / 297')
+  expect(beat.drawn).not.toContain('Claude · 0 / 297')
+  // Claude counts again, behind the job: still one part, the job's, and the reply says so.
+  const reply = JSON.stringify(await $.tool.call({ tool: COUNT, point: 2, done: 209, total: 297, unit: 'descriptions' }))
+  expect(reply).toContain('counts these same pieces')
+  job.done = 280
+  put('j-retry', () => jobBody({ id: 'j-retry', name: 'Missing descriptions retry', point: '2', script: 'retry.py', started, steps: [runStep('Missing descriptions retry', job.done, 297, 'descriptions')] }))
+  await clock.advance(1100)
+  beat = await opened(2)
+  expect(beat.parts).toBe(1)
+  expect(beat.drawn).not.toContain('Claude · 209 / 297')
+  expect(beatPct(beat.drawn, 'Retry the descriptions')).toBe(94)
+})
+
+test("a job whose command prints no count carries Claude's count as one part, through a turn's end and the list sent again", async ($, on) => {
+  const { clock, items, put, opened } = await jobChat($, on)
+  await $.tool.call({ tool: COUNT, point: 2, done: 21, total: 479, unit: 'Shorts' })
+  const step = { done: null as number | null, total: null as number | null, unit: null as string | null, uncounted: false }
+  const started = Date.now() - 60_000
+  const body = () => jobBody({ id: 'j-tx', name: 'Transcribe Shorts', point: '2', script: 'local_transcribe.py', started, uncounted: step.uncounted, steps: [runStep('Transcribe Shorts', step.done, step.total, step.unit)] })
+  put('j-tx', body)
+  await clock.advance(1100)
+  let beat = await opened(2)
+  expect(beat.parts).toBe(1)
+  expect(beat.drawn).toContain('Transcribe Shorts · 21 / 479 Shorts')
+  expect(beat.drawn).not.toContain('Claude · 21 / 479')
+  // The turn ends and the list comes again: the count is still there.
+  await $.turn.complete({ answer: '', durationMs: 1000, isAborted: false, turnId: 't1', reason: 'answer' } as never)
+  await $.tool.call({ tool: PLAN, scope: 'continuation', items })
+  beat = await opened(2)
+  expect(beat.parts).toBe(1)
+  expect(beat.drawn).toContain('21 / 479 Shorts')
+  // Its run says it prints no count: Claude is told once how to feed it.
+  step.uncounted = true
+  put('j-tx', body)
+  await clock.advance(1100)
+  const told = JSON.stringify(await $.tool.call({ tool: 'Read', file_path: '/projects/demo/a.md' }))
+  expect(told).toContain('printed output for half a minute with no count')
+  expect(told).toContain('--count-lines')
+  put('j-tx', body)
+  await clock.advance(1100)
+  expect(JSON.stringify(await $.tool.call({ tool: 'Read', file_path: '/projects/demo/a.md' }))).not.toContain('no count in it')
+  // Its step is fed to 100 of 479: the one part moves to 100.
+  Object.assign(step, { done: 100, total: 479, unit: 'Shorts' })
+  put('j-tx', body)
+  await clock.advance(1100)
+  beat = await opened(2)
+  expect(beat.parts).toBe(1)
+  expect(beat.drawn).toContain('Transcribe Shorts · 100 / 479 Shorts')
+  expect(beatPct(beat.drawn, 'Retry the descriptions')).toBe(21)
+})
+
+test('a list the small model laid out again, sent back, keeps the counts of the points it carries on', async ($, on) => {
+  const { clock, asked } = await organisedChat($, on)
+  await $.prompt.submit({ text: 'Two notes on A7 are in the MarkRoom: work them in, post r03, then reply and close them.' } as never)
+  await $.tool.call({ tool: PLAN, scope: 'continuation', items: MAC_LIST })
+  await $.tool.call({ tool: COUNT, point: 2, done: 1, total: 3, unit: 'changes' })
+  await clock.advance(20)
+  expect(asked.length).toBe(1)
+  await $.tool.call({ tool: 'Read', file_path: '/projects/demo/A7/index.html' })
+  const back = [
+    { content: 'Read the notes', status: 'completed' },
+    { content: 'Work the notes into r03', status: 'in_progress' },
+    { content: 'Post r03 to the MarkRoom', status: 'pending' },
+    { content: 'Reply and close the notes', status: 'pending' },
+  ]
+  await $.tool.call({ tool: PLAN, scope: 'continuation', items: back })
+  const ui = await $.ui.mount({ ...BAND, surface: 'desktop' })
+  expect(await drawnText(ui)).toContain('Work the notes into r03: Claude · 1 / 3 changes')
+  await ui.unmount()
+})
+
+test('a wake-up timer or a loop waiting for a file never shows on the bar, nor its end; a real job beside them does', async ($, on) => {
+  inProject(on)
+  let n = 0
+  on('tool.call', (_, e) =>
+    e.tool === 'Bash' && (e as { run_in_background?: boolean }).run_in_background
+      ? { result: { stdout: '', stderr: '', interrupted: false, backgroundTaskId: `bg${++n}` } }
+      : { result: {} },
+  )
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  await $.tool.call({ tool: PLAN, scope: 'first_task', items: [{ content: 'Read the curves', status: 'in_progress' }, { content: 'Report back', status: 'pending' }] })
+  await $.tool.call({ tool: 'Bash', command: 'sleep 600; echo "10-minute check of the curves"', description: 'Wake me in 10 minutes to check the curves', run_in_background: true })
+  await $.tool.call({ tool: 'Bash', command: 'until [ -f /tmp/curves/done.json ]; do sleep 5; done; echo ready', description: 'Tell me when the curves file lands', run_in_background: true })
+  await $.tool.call({ tool: 'Bash', command: 'python3 pull_curves.py', description: 'Pull the Shorts curves', run_in_background: true })
+  const ui = await $.ui.mount({ ...BAND, surface: 'desktop' })
+  await ui.press({ key: 'open-p:0' })
+  let drawn = await drawnText(ui)
+  expect(drawn).toContain('Pull the Shorts curves')
+  expect(drawn).not.toContain('Wake me')
+  expect(drawn).not.toContain('curves file lands')
+  await ui.press({ key: 'open-p:0' })
+  // The timer goes off: no line in Done, no toast.
+  await $.session.append(notification('bg1'))
+  drawn = await drawnText(ui)
+  expect(drawn).not.toContain('Wake me')
+  expect(await ui.find({ key: 'toggle-done' })).toBeUndefined()
+  await ui.unmount()
+  // What counts as only waiting, and what does not.
+  for (const command of ['sleep 600; echo "check"', 'Start-Sleep -Seconds 600; Write-Output "check"', 'while kill -0 4242 2>/dev/null; do sleep 10; done', 'for i in $(seq 60); do [ -f out.json ] && break; sleep 10; done'])
+    expect(isWaitOnly(command)).toBe(true)
+  for (const command of ['python3 render.py', 'sleep 5 && python3 render.py', 'for f in *.mp4; do ffmpeg -i "$f" out.mp4; sleep 1; done', 'sleep 1; echo x | tee log.txt'])
+    expect(isWaitOnly(command)).toBe(false)
+})
+
+test("a point whose job still runs stays on the bar after wrap_up, running in the background and moving, and clears when the job ends", async ($, on) => {
+  const { clock, items, put } = await jobChat($, on)
+  // Point 3 is done already: only point 2's work is left.
+  await $.tool.call({ tool: PLAN, scope: 'continuation', items: items.map(item => (item.content === 'Report back' ? { ...item, status: 'completed' } : item)) })
+  const job = { done: 100, state: 'running' as string, ended: null as number | null }
+  const started = Date.now() - 60_000
+  const body = () => jobBody({ id: 'j-curves', name: 'Read the curves', point: '2', started, state: job.state, ended: job.ended, steps: [{ ...runStep('Read the curves', job.done, 453, 'Shorts'), state: job.state }] })
+  put('j-curves', body)
+  await clock.advance(1100)
+  await $.tool.call({ tool: COUNT, point: 2, done: 100, total: 453, unit: 'Shorts' })
+  const wrapped = JSON.stringify(await $.tool.call({ tool: 'mcp__ccd_turn__wrap_up', recap: 'curves running' }))
+  expect(wrapped).toContain('point 2 stays open on the bar')
+  expect(wrapped).toContain('The bar is on screen.')
+  await $.turn.complete({ answer: '', durationMs: 1000, isAborted: false, turnId: 't1', reason: 'answer' } as never)
+  let ui = await $.ui.mount({ ...BAND, props: { ...BAND.props, isWorking: false }, surface: 'desktop' })
+  let drawn = await drawnText(ui)
+  expect(drawn).toContain('Read the curves · 100 / 453 Shorts')
+  await ui.unmount()
+  // Between turns the job's own count moves the bar.
+  job.done = 300
+  put('j-curves', body)
+  await clock.advance(1100)
+  ui = await $.ui.mount({ ...BAND, props: { ...BAND.props, isWorking: false }, surface: 'desktop' })
+  expect(await drawnText(ui)).toContain('300 / 453 Shorts')
+  await ui.unmount()
+  // The job ends: its point is ticked and, with nothing left, the bar finishes.
+  Object.assign(job, { done: 453, state: 'done', ended: Date.now() })
+  put('j-curves', body)
+  await clock.advance(1100)
+  ui = await $.ui.mount({ ...BAND, props: { ...BAND.props, isWorking: false }, surface: 'desktop' })
+  drawn = await drawnText(ui)
+  expect(drawn).toContain('Progress 100%')
+  expect(drawn).toContain('Retry the descriptions: done')
+  await ui.unmount()
+})
+
+test('a count with pieces to go keeps its point on the bar after wrap_up, as running in the background, at its last count', async ($, on) => {
+  await countedChat($, on)
+  await $.tool.call({ tool: COUNT, point: 1, done: 200, total: 453, unit: 'Shorts' })
+  await $.tool.call({ tool: 'mcp__ccd_turn__wrap_up', recap: 'browser loop running' })
+  await $.turn.complete({ answer: '', durationMs: 1000, isAborted: false, turnId: 't1', reason: 'answer' } as never)
+  const ui = await $.ui.mount({ ...BAND, props: { ...BAND.props, isWorking: false }, surface: 'desktop' })
+  expect(await drawnText(ui)).toContain('Edit the pages: running in the background · 200 / 453 Shorts')
+  await ui.unmount()
+})
+
+test("with no list of its own, the Other pulses button's hover box opens beside it in its row, whole, with no padding row; the credit is the lockup", async ($, on) => {
+  const clock = mock.clock(on, { now: Date.now() })
+  mock.env(on, { HOME: '/home/me', CLAUDE_CODE_HOST_SESSION_ID: 'local_x' })
+  inProject(on)
+  const now = Date.now()
+  const other = { session: 'chat-2', title: 'Other chat', pct: 40, busy: true, line: 'working', updated: now, segs: [] }
+  on('fs.list', (_, e) => ({ value: pathOf(e).includes('/chats') ? [{ name: 'chat-2.json', kind: 'file', size: 10, mtimeMs: 1, isLink: false }] : [] }))
+  on('fs.read', (_, e) => {
+    if (pathOf(e).endsWith('/chats/chat-2.json')) return { value: JSON.stringify(other) }
+    throw new Error('missing')
+  })
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  await clock.advance(1100)
+  for (const bodyColumns of [90, 40]) {
+    const ui = await $.ui.mount({ ...BAND, props: { ...BAND.props, bodyColumns }, surface: 'desktop' })
+    const drawn = await drawnText(ui)
+    expect(drawn).toContain('Pulses of the other chats on this computer')
+    // No empty row over the button, and no box above the band's top: the box sits in the button's own row, beside it.
+    expect(drawn).not.toContain('"height":1}')
+    expect([...drawn.matchAll(/"top":(-?\d+)/g)].map(m => Number(m[1])).every(top => top >= 0)).toBe(true)
+    const box = /"top":0,"left":(\d+),"width":(\d+)/.exec(drawn)
+    expect(Number(box?.[1])).toBeGreaterThan(0)
+    expect(Number(box?.[1]) + Number(box?.[2])).toBeLessThanOrEqual(bodyColumns)
+    // The credit: the lockup, the mark beside "PulseWise" over "by Zoke".
+    expect(drawn).toContain('font-weight=\\"600\\">PulseWise</text>')
+    expect(drawn).toContain('>by Zoke</text>')
+    await ui.unmount()
+  }
+})
+
+test("the opened beat's % keeps a clear gap from the readout's ×", async ($, on) => {
+  await countedChat($, on)
+  await $.tool.call({ tool: COUNT, point: 1, done: 3, total: 5, unit: 'edits' })
+  const ui = await $.ui.mount({ ...BAND, surface: 'desktop' })
+  await ui.press({ key: 'open-p:0' })
+  const drawn = await drawnText(ui)
+  await ui.unmount()
+  const pct = Number(/x=\\"([\d.]+)%\\" y=\\"15\\" text-anchor=\\"end\\" font-size=\\"13\\"/.exec(drawn)?.[1])
+  const close = Number(/x=\\"([\d.]+)%\\" y=\\"16\\" text-anchor=\\"middle\\" font-size=\\"14\\">×/.exec(drawn)?.[1])
+  // From the % to the ×'s centre: its click square's half (9 px) and a clear gap beside it.
+  expect(((close - pct) / 100) * 90 * 8.8).toBeGreaterThanOrEqual(9 + 12)
+})
+
+test("a short beat's label runs on under the next beat where that beat's own label leaves room, instead of being cut", async ($, on) => {
+  await countedChat($, on)
+  await $.tool.call({ tool: PLAN, scope: 'continuation', items: [{ content: 'Instagram reels', status: 'in_progress' }, { content: 'PulseWise fixes', status: 'pending' }] })
+  await $.tool.call({ tool: ESTIMATE, heading: 'Mac changes', minutes: 30, points: [0.1, 30] })
+  const ui = await $.ui.mount({ ...BAND, surface: 'desktop' })
+  const drawn = await drawnText(ui)
+  await ui.unmount()
+  expect(drawn).toContain('>1. Instagram reels</text>')
+  expect(drawn).toContain('>2. PulseWise fixes</text>')
+})
+
+test("an agent's own job that named its point by number follows it into a list written afresh, and fills the part named like it", async ($, on) => {
+  const clock = mock.clock(on, { now: Date.now() })
+  mock.env(on, { HOME: '/home/me', CLAUDE_CODE_HOST_SESSION_ID: 'local_x' })
+  inProject(on)
+  on('tool.call', () => ({ result: {} }))
+  on('agent.spawn', () => ({ agentId: 'agent-1', model: 'test' }))
+  on('agent.list', () => ({ value: [agentRow({ id: 'agent-1', description: 'PulseWise fixes', type: 'general-purpose', status: 'running' })] }))
+  const { files } = jobFolder(on)
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  await $.tool.call({ tool: PLAN, scope: 'first_task', items: [{ content: 'Read the bundle', status: 'completed' }, { content: 'Start the side chat', status: 'completed' }, { content: 'Apply the Mac changes', status: 'in_progress' }] })
+  await $.agent.spawn(spawnOf({ prompt: 'point 3: the PulseWise prompts', description: 'PulseWise fixes', subagentType: 'general-purpose' }))
+  await $.tool.call({ tool: 'Bash', agentId: 'agent-1', command: 'py progress.py start "PulseWise fixes" --point 3 --steps "Hover,Labels,Tests"', description: 'Start the job' } as never)
+  const t0 = Date.now() - 60_000
+  const step = (name: string, state: string) => ({ name, state, done: null, total: null, unit: null, weight: null, est_ms: null, started: state === 'pending' ? null : t0, ended: state === 'done' ? t0 + 30_000 : null })
+  files.set('j-pw', { mtime: 1, body: () => jobBody({ id: 'j-pw', name: 'PulseWise fixes', point: '3', started: t0, steps: [step('Hover', 'done'), step('Labels', 'done'), step('Tests', 'running')] }) })
+  await clock.advance(1100)
+  // A list written afresh, with the agent's work as a part of point 3.
+  await $.tool.call({ tool: PLAN, scope: 'continuation', items: [{ content: 'Read the Mac bundle', status: 'completed' }, { content: 'Start Spine chat', status: 'completed' }, { content: 'Apply the Mac changes here', status: 'in_progress' }, { content: 'Install here', status: 'pending' }] })
+  await $.tool.call({ tool: COUNT, point: 3, subs: [{ name: 'Folio fixes', total: 5, unit: 'fixes' }, { name: 'PulseWise fixes', total: 7, unit: 'fixes' }] })
+  await clock.advance(1100)
+  const ui = await $.ui.mount({ ...BAND, surface: 'desktop' })
+  await ui.press({ key: 'open-p:2' })
+  const drawn = await drawnText(ui)
+  await ui.unmount()
+  // The part moves with the agent's job (two of its three steps done), not Claude's 0 / 7, and no beat stands beside the list.
+  expect(drawn).not.toContain('PulseWise fixes · 0 / 7 fixes')
+  expect(drawn).not.toContain('5. PulseWise fixes')
 })

@@ -9,6 +9,7 @@
   "repository": "https://github.com/Zoke-Hub/claude-tools",
   "license": "SEE LICENSE IN LICENSE",
   "types": "./types/index.d.ts",
+  "icon": "./images/folio-symbol.svg",
   "userConfig": {
     "shortenOutputs": {
       "type": "boolean",

@@ -56,13 +56,10 @@ const images = board.images.map((im) => { const { added, ...e } = entryOf(im, (x
 const savedAt = new Date().toISOString();
 const cfg = { title: board.title, key: (board.key || "board") + "-snapshot", images, snapshot: { savedAt, marks, overall } };
 let html = fillTemplate(fs.readFileSync(path.join(here, "..", "assets", "board.html"), "utf8"), cfg,
-  { title: board.title, subtitle: (board.subtitle ? board.subtitle + " · " : "") + "saved copy", firstSrc: null });
-// a standalone file has no publish skeleton: give it its own document shell
-html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<style>:root{color-scheme:light dark}img{max-width:100%}</style></head><body>
-${html}
-</body></html>
-`;
+  { title: board.title + " · saved copy", firstSrc: null });   // the chip says "Saved copy · <date>" too
+// the page is already a whole document (doctype, head, body); a standalone copy adds only what the publish skeleton's
+// own style gave the published board
+html = html.replace("</head>", () => "<style>:root{color-scheme:light dark}img{max-width:100%}</style>\n</head>");
 fs.mkdirSync(path.dirname(path.resolve(opt.out)), { recursive: true });
 fs.writeFileSync(opt.out, html);
 console.log(`Saved copy: ${opt.out} · ${marks.length} note${marks.length === 1 ? "" : "s"} · ${(fs.statSync(opt.out).size / 1048576).toFixed(1)} MB`);

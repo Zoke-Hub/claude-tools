@@ -540,7 +540,7 @@ export async function closeStore($: EngineInterface): Promise<void> {
 // the next load upgrades again; one cut short after it lacks only cards,
 // which the next load finds again (see withCards), as it does any card whose
 // write never landed. A map cut short is built again whole (see readMap).
-function filesOf(dir: string, v: PickerView): Array<[string, string]> {
+export function filesOf(dir: string, v: PickerView): Array<[string, string]> {
   const { working: _, context: __, ledger, tasks, chunks, map, ...kept } = v
   const cards = chunks.map((c): [string, string] => [`${dir}/parts/${cardName(c.id)}`, JSON.stringify(cardOf(c))])
   const maps: Array<[string, string]> =

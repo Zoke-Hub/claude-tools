@@ -86,11 +86,12 @@ test('a short command and a small edit are never stripped, even in a stripped pa
   const v = viewOf(messages)
   const plan = planFold(messages, v, 260_000)
   const { messages: out } = await buildFolded(noFs, messages, v, plan)
-  // The very messages, handle and all: nothing in them changed.
+  // The very calls, handle and all, and their results word for word: nothing
+  // in them changed (a message of results is always rebuilt, see fold.ts).
   for (const id of ['s0', 'e0']) {
     const at = messages.findIndex(m => m.toolUses.some(u => u.tool_use_id === id))
     expect(out).toContain(messages[at]!)
-    expect(out).toContain(messages[at + 1]!)
+    expect(out).toContainEqual(messages[at + 1]!)
   }
   // An input just under 2,000 characters stays whole too, in a part stripped.
   const near: SessionMessage[] = [user('one more'), { role: 'assistant', text: '', toolUses: [{ tool_use_id: 'n1', tool: 'Bash', input: { command: 'y'.repeat(1_900) } }] }, { role: 'user', text: '', toolUses: [], toolResults: [{ tool_use_id: 'n1', text: 'ok', isError: false }] }]

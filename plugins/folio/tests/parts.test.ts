@@ -30,6 +30,17 @@ test('private items are set apart and come back only from the vault', () => {
   expect(redact(`again ${key}`, vault)).toBe(`again ${Object.keys(vault)[0]}`)
 })
 
+test('an unlock code is set apart: a flag value, a CODE variable and a word starting with "!", in a command or a message', () => {
+  const vault: Vault = {}
+  const text = "py make_pack.py --full --owner-code '!Zq7xW2'; OWNER_CODE='Fk3pp9' py make_plus.py; unlock it with !Hb4tt8 please"
+  const hidden = redact(text, vault)
+  for (const secret of ['Zq7xW2', 'Fk3pp9', 'Hb4tt8']) expect(hidden.includes(secret)).toBe(false)
+  expect(Object.values(vault).every(item => item.kind === 'code')).toBe(true)
+  expect(reveal(hidden, vault)).toBe(text)
+  // Ordinary words and commands stay.
+  expect(redact('if ! grep -q x file; then echo hi!; fi', vault)).toBe('if ! grep -q x file; then echo hi!; fi')
+})
+
 test('a card number counts only when it passes the check digit', () => {
   const vault: Vault = {}
   expect(redact('order 4111 1111 1111 1111', vault).includes('4111')).toBe(false)

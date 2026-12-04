@@ -3,6 +3,124 @@
 Newest first, each entry dated. A version number can stay the same from one entry to the next, so an update goes by the
 date: the entries after the date a tool's copy was installed on a computer are new there.
 
+## 2026-12-04 (last) · MarkRoom, Folio and PulseWise: the header and credit tuned (numbers unchanged)
+
+- **MarkRoom:** the save state sits beside the lockup, the zoom controls on the top row at the right and the Version list
+  at the far right of the tab row; the lockup is smaller (24 px) and the top row 38 px. In full screen the strip kept for a
+  Mac's menu bar shows on a Mac only, and the notes panel keeps its share of the width (about 360 px).
+- **Folio:** the lockup is a little bigger, drawn from the mark's own edges, and its top is level with the Watch /
+  Automatic buttons; the mode's line sits under the buttons.
+- **PulseWise:** the credit lockup is 22 px and no longer makes its row taller than the buttons beside it.
+
+## 2026-12-04 · PulseWise: one part per piece of work, the bar kept after a turn, waits off the bar, labels that only cut, its logo (number unchanged)
+
+- **One piece of work shows once:** a helper job doing the same work as Claude's count (no count of its own yet, or a
+  step counting the same total in the same unit) is the point's one part: it shows Claude's count until it counts
+  itself, then its own; never a second part beside Claude's. Claude is told so when the job joins and in the count's
+  reply, and the count tool says a job's count is the point's count.
+- **A job that prints no count:** after 30 s of output with none, its `run` says so and Claude is told how to feed it
+  (`progress.py step`). `run --count-lines "<regex>" --total N --unit <things>` counts one item per matching line.
+  A `run` job now takes in an outside `step` before each write, so a fed count sticks and never goes back to null.
+  The helper is version 10.
+- **Counts are kept:** a list laid out again by the small model and sent back keeps its points' counts, times and work.
+  A job that named its point by number (an agent's own too) keeps that point in a list written afresh, and its agent
+  follows it, filling the part named like it.
+- **The bar survives the turn's end:** wrap_up leaves a point open while its work runs (a job, agent or command, or a
+  count with pieces to go), shown as "running in the background"; it is ticked when that work ends. Counts from jobs
+  move it between turns. The count tool's and wrap_up's replies say whether the bar is on screen.
+- **Waits are not work:** a background `sleep` timer or a loop that waits for a file or a process stays off the bar,
+  its track and its end too; the count tool and the progress notes say so.
+- **Labels only cut:** a short label for a long name may only drop words (no new word, no number for a word), is
+  checked in code, and falls back to the name cut at a word; the small model gets the list's heading. Claude is asked
+  once, as it sends the list, to rename a point over 32 characters.
+- **Hover boxes show whole:** the one-row band (no list of its own) keeps a row over its button for the box; every box
+  stays inside the band at any width, and a wrapped button row is allowed for.
+- **The pulse's labels:** a short beat's label runs on under the next beat where that one's label leaves room; the
+  readout's % keeps a clear gap from the ×.
+- **Logo:** the PulseWise mark (14 px) beside "PulseWise · by Zoke", and the plugin's icon (`.claude-plugin/icon.png`).
+- **Credit lockup:** "PulseWise · by Zoke" is now the lockup in the band's bottom-right corner: the mark as tall as two
+  lines (26 px) beside "PulseWise" (12 px, semibold) over "by Zoke" (10 px, dim).
+- **Blue mark:** the PulseWise mark is drawn in the pulse's own run colour, #4C8DF6 in the dark theme and #2F6FE4 in
+  the light one; the plugin icon is the same mark on #2F6FE4.
+- **One-row band:** no padding row any more; the Other pulses button's hover box opens beside it, in its row.
+
+## 2026-12-04 · Folio: one record per chat, folds keep results linked, its logo (number unchanged)
+
+- **A fold keeps every tool result linked to its call:** Claude Code writes a fold's chat under new row ids, and a
+  result it copied by its handle kept its old call's id as parent: the app drew finished calls as still running, a
+  resume dropped results as orphaned and loaded only the stretch after the newest one ("Messages in this session from
+  before ... weren't loaded"). Every message of tool results now goes back rebuilt (a picture in one becomes a note to
+  read the file again). Closed chats folded before this are mended once, on the next start of any chat: a backup first
+  in ~/.claude/folio/relink-backups/, only chats open nowhere, never the running one.
+- **One chat, one record, whatever session id Claude Code gives it:** A session that opens on a copy of another
+  record's messages (same tool call ids) carries that record over (copied; the old folder kept, each naming the
+  other); parts the record had folded fold again from their summaries with nothing added to the total. Two records
+  already split are joined once on load (both kept first in ~/.claude/folio/joins/). The footer and the panel show the
+  chat's whole total.
+- its new mark beside "Folio" in the panel's header, and as the manifest's icon.
+- **Credit lockup:** The panel's header is the new lockup: Folio's mark, as tall as the two lines beside it, then
+  "Folio" over "by Zoke". The mark is now Folio's "done" green (#2DA44E on light, #3FB950 on dark), in the panel and
+  the manifest's icon alike.
+
+## 2026-12-04 (later) · MarkRoom: a two-row header with the tools in it, no board name, the mark in red (number unchanged)
+
+- **Two slim rows:** row 1 holds the MarkRoom lockup (the mark as tall as "MarkRoom" over "by Zoke"), the mark-up tools
+  centred (Move to Text, the colours, Undo, Hide marks) and the save state and Version list at the right; row 2 holds
+  the file tabs and the zoom (−, %, +, Fit, Fill, 1:1, full screen). The tool bar over the frame is gone. In a narrow
+  window the tools show icons only (the tooltips keep the names); the tab row scrolls, with the mouse wheel too.
+- **No board name on the page:** the artifact's own title names the board. A Send and Copy all notes still name it from
+  `--title`; after a rename, the next build takes the new title (the page can't send the title it could read, and the
+  pinned runtime may not offer it). `--subtitle` is accepted and ignored.
+- **The mark in red:** #D1242F on light, #F0524A on dark, in the header, the favicon (which follows the browser's theme)
+  and the plugin's icon.
+
+## 2026-12-04 · MarkRoom: publishes on the claude-artifacts server, a calm header, the new logo (number unchanged)
+
+- **A whole page, doctype first:** the built `index.html` begins with `<!DOCTYPE html>` and is a whole document
+  (`<html lang="en">`, `<head>` with charset, viewport and the credit notice, `<body>`), so the `claude-artifacts`
+  server's `publish_files` takes it (it refused the old fragment: "must be HTML ... ensure it begins with
+  <!DOCTYPE html>"); the Artifact tool takes it too. Every build, `--append` and `--asset` checks the doctype is first and
+  appears once, and a saved copy (`snapshot_board.mjs`) no longer wraps the page in a second shell.
+- **Both toolsets in the steps:** SKILL.md maps each Artifact-tool step to the server's (`publish_files` with
+  `contract: "0.2.96"`, then `declare_capabilities` with the full set; `db_write` / `db_list` for the probe, replies and
+  rounds; `upload_asset` for live rounds; `read_artifact`, `read_asset`, `watch`). Both attach files only from the chat's
+  own folders: a board kept elsewhere needs its folder added to the session first. `build_board.mjs --tool
+  artifact|server` prints that toolset's steps (board.json keeps it; both until it is known); board.json keeps the
+  server's `slug` beside the `url`.
+- **A calm header:** the board's name gets its room first and reads in full; the MarkRoom mark sits before it; the
+  "MarkRoom · by Zoke" credit is smaller and quieter (under the name in a narrow window); the line beside the name
+  follows the file on screen (the file's name on a board with no tabs, nothing once tabs name the files) instead of a
+  stale first file and size; the save chip shows only while connecting, saving or when a change didn't save, and
+  "Saved" for a moment after; the Version control shows a short form ("r07 · latest") with every full label in its
+  menu; a lone tab keeps its whole label; a tab row that scrolls keeps its tabs centred on the header.
+- **The new logo:** the MarkRoom mark (#3A63D8) in the header at 20 px, as the board's favicon, and as the plugin's
+  icon.
+
+## 2026-12-02 · PulseWise: unplanned work on the bar, codes kept out, a restart said; Folio: codes set apart (numbers unchanged)
+
+- **Unplanned work is a part:** a retry, a re-encode, a format fix or an extra upload goes on the bar as a new part with
+  its count before it runs (the aims and the count tool say so in one line).
+- **Long foreground commands:** one that ran longer than about 30 s without the helper gets one note per list, with the
+  line to use next time (`progress.py run --name "<what it does>" --point N -- <command>`).
+- **A stalled part is asked about:** a part whose count hasn't moved for six of Claude's calls while work goes on is
+  asked about once: add the work it doesn't name as its own part, or split it.
+- **Codes never leave the chat through PulseWise:** an owner code, an `--owner-code` / `--check-code` value, a
+  CODE / TOKEN / KEY variable and keys or tokens are put as "[code]" before anything reaches the small model (the
+  request and Claude's work so far), in every name, heading and label on the bar, and in the job files and history
+  progress.py writes (job files an older helper wrote are cleaned too). A heading or name the small model returns
+  with one still in it is dropped. The helper is version 9.
+- **A restart said once:** when PulseWise was updated but the running copy didn't load it (or the helper is newer than
+  the one it ships with), the person gets a toast and Claude a note: "PulseWise was updated: restart Claude to load it."
+- **The bar draws on stricter app versions:** the fold chevron's hover box was placed at a fraction of a column,
+  which a stricter Claude Code refuses ("Box prop left must be an integer"), skipping the whole bar; every hover box
+  now sits on whole cells.
+- **Corner buttons' highlight shows whole:** the fold chevron and the readout's × sit one column in from the band's
+  edge, centred in their click area, which now shows the middle of the app's button, so the highlight is an even square
+  round the icon instead of one cut off on the right and bottom.
+- **"steps" as a unit:** the reply says what to send in its place ("files", "clips", "checks", "renders").
+- **Folio** sets unlock codes apart with its other private items (a flag's value, a CODE variable, a word starting with
+  "!"): summaries, originals and FolioPacks hold a placeholder, and the code stays in this computer's private file.
+
 ## 2026-12-02 · Folio: Automatic keeps Claude Code's window at a million (number unchanged)
 
 - **A million that stays:** when a chat opens in Automatic (or Automatic is pressed), Folio now saves Claude Code's

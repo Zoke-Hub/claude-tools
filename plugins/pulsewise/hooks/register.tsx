@@ -19,7 +19,7 @@
 import { atom, read, update } from 'claude-code'
 import type { ElementTable, Hook, Register, RenderChildren } from 'claude-code'
 
-import type { ChatPhase, ListInfo, LogEntry, Model, Plan, PlanPart, PlanPoint, Point, SideChat, SubTask, Task, TaskState, TaskStep } from '../types'
+import type { ChatPhase, ListInfo, LogEntry, Model, Plan, PlanPart, PlanPoint, Point, PointCount, SideChat, SubTask, Task, TaskState, TaskStep } from '../types'
 
 type Api = Parameters<Hook<'session.start'>>[0]
 /** A tool PulseWise declares for Claude (its count, its estimate). */
@@ -47,6 +47,8 @@ type JobFile = {
   ended: number | null
   state: 'running' | 'done' | 'failed'
   message: string | null
+  /** A `run` whose command has printed for a while with no count in it (the helper's NO_COUNT_S). */
+  uncounted?: boolean
   steps: {
     name: string
     state: string
@@ -164,24 +166,56 @@ const HEADING_LIMIT = 60
 const SMALL_MODEL = 'haiku'
 // The small model is told to answer with the label alone; it can still think aloud, so the reply's last line that fits
 // is taken (cleanLabel).
-const LABEL_SYSTEM = 'You shorten progress-bar labels. Reply with the shortened label alone, on one line: no counting, no notes, no quotes.'
+const LABEL_SYSTEM = 'You shorten progress-bar labels by dropping words only. Reply with the shortened label alone, on one line: no counting, no notes, no quotes.'
 // The small model overshoots a length limit: it is asked for LABEL_ASK characters, and a label up to NAME_LIMIT is taken.
-// A label keeps its name's first word ("Build …" stays "Build …"); an answer too long, or without that word, is sent
-// back once with what it did wrong (retryNote).
+// A label only drops words from its name: it keeps its name's first word ("Build …" stays "Build …") and adds nothing,
+// so it can't change what the name means ("for the other three" never becomes "3 others"). An answer too long, without
+// that word, or with a word of its own, is sent back once with what it did wrong (retryNote); one wrong again leaves
+// the name cut at a word (wordCut).
 const LABEL_ASK = 28
-const LABEL_RULES = 'Keep its first word, its meaning and its key words (names, numbers, codes); never cut a word short; plain words, no full stop.'
-const labelPrompt = (name: string, retry = '') =>
-  `Shorten this label to ${LABEL_ASK} characters or fewer (it has ${name.length}). ${LABEL_RULES}${retry ? ` ${retry}` : ''}\n\nLabel: ${name}`
+const LABEL_RULES =
+  'Shorten only by dropping words: the words you keep stay exactly as written and in their order, and you add nothing (no new word, no number for a word, no abbreviation). Keep its first word and its key words (names, numbers, codes); plain words, no full stop.'
+/** The list a long name belongs to, so a phrase in it ("the other three") is read in its place, not on its own. */
+const listContext = (heading: string | null | undefined) => (heading ? ` These are points of a task list for: ${heading}.` : '')
+const labelPrompt = (name: string, retry = '', heading: string | null = null) =>
+  `Shorten this label to ${LABEL_ASK} characters or fewer (it has ${name.length}). ${LABEL_RULES}${listContext(heading)}${retry ? ` ${retry}` : ''}\n\nLabel: ${name}`
 // The long names of one list go together, so their labels read apart from one another and from the bar's other names.
-const LIST_SYSTEM = 'You shorten progress-bar labels. Reply with the numbered labels alone, one per line: no counting, no notes, no quotes.'
-const listPrompt = (names: string[], others: string[]) =>
-  `Shorten each of these progress-bar labels to ${LABEL_ASK} characters or fewer, so they read apart from one another. Keep each one's first word, its meaning and its key words (names, numbers, codes); never cut a word short; plain words, no full stop.${others.length ? ` The bar's other names: ${others.join('; ')}.` : ''} Reply with one line per label, numbered as below.\n\n${names.map((name, i) => `${i + 1}. ${name}`).join('\n')}`
+const LIST_SYSTEM = 'You shorten progress-bar labels by dropping words only. Reply with the numbered labels alone, one per line: no counting, no notes, no quotes.'
+const listPrompt = (names: string[], others: string[], heading: string | null = null) =>
+  `Shorten each of these progress-bar labels to ${LABEL_ASK} characters or fewer, so they read apart from one another. ${LABEL_RULES}${listContext(heading)}${others.length ? ` The bar's other names: ${others.join('; ')}.` : ''} Reply with one line per label, numbered as below.\n\n${names.map((name, i) => `${i + 1}. ${name}`).join('\n')}`
 /** A name's first word, which its label keeps. */
 const firstWord = (text: string) => /[a-z0-9]+/i.exec(text)?.[0]?.toLowerCase() ?? ''
 const keepsFirstWord = (name: string, label: string) => firstWord(label) === firstWord(name)
-/** What an answer did wrong, for its one retry: too long, or without the name's first word. */
-const retryNote = (name: string, answer: string) =>
-  answer.length > NAME_LIMIT ? `Your last answer, "${answer}", has ${answer.length}: shorter.` : `Your last answer, "${answer}", drops the first word "${firstWord(name)}": keep it.`
+/** A text's words, as a label is checked against its name: letters and digits, in lower case. */
+const labelWords = (text: string): string[] => [...(text.toLowerCase().match(/[a-z0-9]+/g) ?? [])]
+/** The words of a label that its name doesn't have, in that order: a new word, or a digit put for a word. */
+function addedWords(name: string, label: string): string[] {
+  const words = labelWords(name)
+  const added: string[] = []
+  let at = 0
+  for (const word of labelWords(label)) {
+    const found = words.indexOf(word, at)
+    if (found < 0) added.push(word)
+    else at = found + 1
+  }
+  return added
+}
+/** A label the bar takes: its name's first word kept, and nothing but the name's own words, in their order. */
+export const isLabelOf = (name: string, label: string) => keepsFirstWord(name, label) && !addedWords(name, label).length
+/** What an answer did wrong, for its one retry: too long, without the name's first word, or with words of its own. */
+const retryNote = (name: string, answer: string) => {
+  if (answer.length > NAME_LIMIT) return `Your last answer, "${answer}", has ${answer.length}: shorter.`
+  if (!keepsFirstWord(name, answer)) return `Your last answer, "${answer}", drops the first word "${firstWord(name)}": keep it.`
+  const added = addedWords(name, answer)
+  return `Your last answer, "${answer}", has ${added.map(word => `"${word}"`).join(', ')}, not in the label as written: only drop words, keep the rest exactly as written and in order.`
+}
+/** A long name cut at its last whole word that fits, with "…": never wrong, where a reworded label can be. */
+export const wordCut = (name: string, room = NAME_LIMIT) => {
+  if (name.length <= room) return name
+  const head = name.slice(0, room - 1)
+  const space = head.lastIndexOf(' ')
+  return `${(space > 0 ? head.slice(0, space) : head).replace(/[\s,;:.(-]+$/, '')}…`
+}
 
 // Claude's own tools: its count for a point's own work, and its estimate for a new list.
 const COUNT_TOOL = 'mcp__pulsewise__count'
@@ -194,13 +228,13 @@ const AIMS = [
   'What the bar is for: the person follows your work on it instead of reading your messages, so it shows the whole plan from the start and the truth about now.',
   '1. The whole plan at once. One point per job: two jobs are two points (posting a round and closing its notes are two). As a point starts, lay out all its parts: every change, note, clip or file, and every render, upload or check it will run in the background. Nothing you already know about should first appear when it begins.',
   '2. Each piece of work once, in real units. Count the things being worked on (notes, clips, renders, files), never "steps" or "parts". A background job or agent is the part it does: name it as that part, and it fills it. No job, agent or part repeats another point\'s work.',
-  '3. The truth about now. Counts move as pieces finish, and before a slow call (a render, an upload, a publish), so the % never sits still while work happens.',
+  '3. The truth about now. Counts move as pieces finish, and before a slow call (a render, an upload, a publish), so the % never sits still while work happens. Work you didn\'t plan (a retry, a re-encode, a format fix, an extra upload) goes on as a new part with its count before it runs.',
   '4. The plan stays current. When the list changes, work and counts follow the list as it now stands; a follow-up message to an agent brings its point as the list now stands (PulseWise adds it).',
 ].join('\n')
 const COUNT_SPEC: ToolSpec = {
   name: 'count',
   description:
-    "PulseWise's bar for your own work, in the things being worked on (notes, clips, renders, files; never \"steps\" or \"parts\"), so the person sees the whole plan and the truth about now. As a point starts, in the same message as its tick, lay out all its parts, in the order they happen: {point, subs: [{name, total, unit}, ...]},every change, note, clip or file, and every render, upload or check it will run in the background (a job or agent named as its part fills it). A subs list is always the whole list, in order: sent again, it replaces the old one (renamed or dropped parts go; one already under way stays until {point, sub: <name>, remove: true}); one part found later goes in alone with {point, sub: <name>, total, unit}, before those not started. A point that is one thing or one kind of piece: {point, done: 0, total, unit} (one part alone is no list). Then, as pieces finish, before your next call and above all before a slow one (a render, an upload, a publish): {point, sub: <name>, done} (or {point, done}). Raise total when more turn up. A part that can't be counted: {point, sub: <name>, none: true}, then finished: true when it is done. A search for a cause gets parts too: the code it reads (files), the cause itself by name ({name, none: true}, finished: true once found), the fix (files) and its tests (checks). {point, none: true, why} only for work that can't be split or sized up front. A point handed whole to one agent or job needs no parts from you: its steps are its parts. Send counts with another call, never on their own. Background work the bar can't follow: {work, service: true} (a server or watcher that keeps running) or {work, finished: true}.",
+    "PulseWise's bar for your own work, in the things being worked on (notes, clips, renders, files; never \"steps\" or \"parts\"), so the person sees the whole plan and the truth about now. As a point starts, in the same message as its tick, lay out all its parts, in the order they happen: {point, subs: [{name, total, unit}, ...]},every change, note, clip or file, and every render, upload or check it will run in the background (a job or agent named as its part fills it). A subs list is always the whole list, in order: sent again, it replaces the old one (renamed or dropped parts go; one already under way stays until {point, sub: <name>, remove: true}); one part found later goes in alone with {point, sub: <name>, total, unit}, before those not started; work you didn't plan (a retry, a re-encode, a format fix, an extra upload) is such a part, sent before it runs. A point that is one thing or one kind of piece: {point, done: 0, total, unit} (one part alone is no list). Then, as pieces finish, before your next call and above all before a slow one (a render, an upload, a publish): {point, sub: <name>, done} (or {point, done}). Raise total when more turn up. A part that can't be counted: {point, sub: <name>, none: true}, then finished: true when it is done. A search for a cause gets parts too: the code it reads (files), the cause itself by name ({name, none: true}, finished: true once found), the fix (files) and its tests (checks). {point, none: true, why} only for work that can't be split or sized up front. A point handed whole to one agent or job needs no parts or count from you: its steps are its parts and the job's count is the point's count, so never count the same pieces again; a command that prints one line per item and no N/M is counted through its job's step (`progress.py step`), not the point. Send counts with another call, never on their own. Background work the bar can't follow: {work, service: true} (a server or watcher that keeps running) or {work, finished: true}. A timer or wait you start for yourself (to check back later, to be told when a file lands) is not progress: a plain sleep or wait loop stays off the bar by itself; any other, send {work, service: true}. The reply says whether the bar is on screen: never tell the person it shows when the reply says it doesn't.",
   inputSchema: {
     type: 'object',
     properties: {
@@ -270,18 +304,49 @@ const progressNote = (points: string[], work: string[]) =>
   [
     points.length ? `PulseWise: ${points.join('; ')}. Send ${COUNT_TOOL} with your next call (none: true with why only for work that can't be split or sized up front).` : '',
     work.length
-      ? `PulseWise: ${work.join('; ')}, so the bar can't show it moving. With your next call send ${COUNT_TOOL} {work: "<its name>"} with service: true if it keeps running (a server, a watcher: it leaves the bar) or finished: true if its work is done; real work runs through the progress helper next time.`
+      ? `PulseWise: ${work.join('; ')}, so the bar can't show it moving. With your next call send ${COUNT_TOOL} {work: "<its name>"} with service: true if it keeps running (a server, a watcher, a timer or wait you set for yourself: it leaves the bar) or finished: true if its work is done; real work runs through the progress helper next time.`
       : '',
   ]
     .filter(Boolean)
     .join('\n')
 // Background work with no count is asked about after this many of Claude's calls, and again after twice as many.
 const STALE_CALLS = 20
+// A point's part that hasn't moved for this many of Claude's calls is asked about once (stallNote).
+const STALL_CALLS = 6
+// A foreground command that ran longer than this, not through the helper, gets one note per list (longCommandNote).
+const LONG_FOREGROUND_MS = 30_000
 // Background work with no count is asked about after this long too: a chat waiting on it makes few calls.
 const STALE_MINUTES = 3
 // A command that sends its output to a file, which leaves PulseWise nothing to count; and one that reports itself.
 const TO_A_FILE = /(^|[^>&0-9=<-])>{1,2}\s*(?!\/dev\/null|&|\s)["'$\w./\-]/
 const REPORTS_ITSELF = /progress\.py|progress run|progress (start|step)/
+/*
+ * Secrets never leave Claude's own context through PulseWise: not to the small model (organiseList, shortenLong), not
+ * into a name, heading or label on the bar, not into a file. Each kind below is put as "[code]"; a flag or a NAME= keeps
+ * its name. The same kinds are scrubbed by progress.py (_scrub) before a job file is written.
+ */
+const SECRETS: [RegExp, string][] = [
+  // The value after an owner-code or check-code flag, quoted or bare.
+  [/(--(?:owner|check)-code)(?:\s+|=)(?!--)('[^']*'|"[^"]*"|\S+)/gi, '$1 [code]'],
+  // NAME=value where the name says it is a code, token, key, secret or password (OWNER_CODE='...').
+  [/\b([A-Z][A-Z0-9_]*(?:CODE|TOKEN|KEY|SECRET|PASSWORD|PASS))\s*=\s*('[^']*'|"[^"]*"|\S+)/g, '$1=[code]'],
+  [/\b(password|passwd|token|secret|api[_-]?key)(\s*[=:]\s*)('[^']*'|"[^"]*"|\S+)/gi, '$1$2[code]'],
+  // The owner code's shape: one word starting with "!".
+  [/(^|[\s'"(=`])![A-Za-z0-9_]{3,}(?![A-Za-z0-9_])/g, '$1[code]'],
+  // Keys with a known prefix.
+  [/\b(?:sk|pk|rk)-[A-Za-z0-9_-]{12,}/g, '[code]'],
+  [/\bgh[pousr]_[A-Za-z0-9]{12,}/g, '[code]'],
+  [/\bxox[abpr]-[A-Za-z0-9-]{10,}/g, '[code]'],
+  // Long runs of mixed letters and digits (keys, tokens).
+  [/\b(?=[A-Za-z0-9]*\d)(?=[A-Za-z0-9]*[A-Za-z])[A-Za-z0-9]{24,}\b/g, '[code]'],
+]
+
+/** Text with every code, password, key or token in it put as "[code]". */
+export const scrubSecrets = (text: string) => SECRETS.reduce((t, [re, to]) => t.replace(re, to), text)
+
+/** True when the text holds something scrubSecrets would hide. */
+export const holdsSecret = (text: string) => scrubSecrets(text) !== text
+
 // A point is reminded after this many of Claude's own calls without a new count, and again no sooner than as many calls
 // on: measured in Claude's calls, not minutes, so one long build is never nagged about.
 const REMIND_CALLS = 8
@@ -312,12 +377,13 @@ export const longJobsBlock = (isOrganising: boolean) => ({
     '- At every reply, before anything else: read the bar\'s jobs (`~/.claude/progress/jobs`) and your agents\' state, tick every point whose work is really finished (an agent or job that did all of a point\'s parts finishes it: nothing else tells you), and send fresh counts for the points still running. PulseWise never ticks a point itself; between replies, its Nudge asks for the same.',
     `- Counts go through ${COUNT_TOOL}, with another call: a point's parts as it starts ({point, subs: [{name, total, unit}]} for two or more things, or {point, done: 0, total, unit} for one thing or one kind of piece), then each as it moves. A search for a cause gets parts too (the code it reads, the cause by name, the fix, its tests); none: true (with why) only for work that can't be split or sized up front. A new list's heading (what it is for) and estimate go through ${ESTIMATE_TOOL}.`,
     '- Any script or command you expect to run longer than about half a minute (builds, renders, batch file or image jobs, quick inline scripts too) reports through `~/.claude/progress/progress.py` (`python3`; on Windows `python`, or `py` where only the launcher is installed), with `--point <its point\'s number>`:',
-    '  - a command or tool that prints its own progress: `progress.py run --name "<what it does>" --point N -- <command>` (it reads ffmpeg\'s `time=`, `NN%` and `done/total` lines; a quick inline script prints one `done/total` line per item, flushed);',
+    '  - a command or tool that prints its own progress: `progress.py run --name "<what it does>" --point N -- <command>` (it reads ffmpeg\'s `time=`, `NN%` and `done/total` lines; a quick inline script prints one `done/total` line per item, flushed; a command that prints one line per item and no count gets `--count-lines "<regex>" --total N --unit <things>`, or is fed through its step);',
     '  - a Python script: `sys.path.insert(0, os.path.expanduser("~/.claude/progress")); import progress`, then `with progress.job(name, steps=[...], point="N"):`, `progress.step(name, done, total)`, `progress.track(items, name)`;',
     '  - step by step from a shell: `progress.py start "<name>" --point N --steps "A,B,C"`, then `progress.py step "<name>" B` as each step starts, then `progress.py finish "<name>"`.',
     '  - a step\'s numbers count the items inside it as they finish (`progress.py step "<name>" Tests 14 16 --unit tests`), never the step\'s own place in the list: a step that runs tests counts their checks (the run\'s own passed / total), one that fixes failures counts the failures; leave them out only when there is nothing inside it to count. Steps are named in one to three plain words.',
     '- Each background job, command and agent gets its own name: the name of the part it does, so it fills that part (one no part names joins its point as a new part). PulseWise adds the progress lines to each agent\'s brief itself, and hands them to it again after every follow-up message, with its point as the list stands: don\'t write your own. One agent doing several jobs: each job is still its own point (a big one split into named parts), and its brief names every point it does by number ("points 5-8"), so PulseWise gives it one progress job per point, each stepped through to the last part; never one job for several points beside empty part names. A redo of a stopped job passes `--redoes "<old name>"` (in Python, `redoes=`). Background work joins the point you last counted, so send that point\'s count in the same message that starts it. A piece of work belongs to the point that names its kind of work (tests to the test point, a render to the render point, an install to the install point), even when it runs early beside another point: start that point and count the piece there.',
-    '- A server or watcher left running is not progress: it stays off the bar (or tell the count tool so, with work and service: true).',
+    '- A server or watcher left running is not progress, nor is a timer or wait you start for yourself (to check back later, to be told when a file lands): it stays off the bar (a plain sleep or wait loop by itself; else tell the count tool so, with work and service: true). The work being waited on is what the bar shows, counted as you check it.',
+    '- When your turn ends (wrap_up) a point whose work still runs stays on the bar, as running in the background, until that work ends; between turns only progress lines (jobs) move it. Your tools\' replies say whether the bar is on screen: never tell the person it shows when they say it doesn\'t, and give the count in your reply while long work runs between turns.',
     `- Names (points, parts, jobs, commands, agents): ${NAME_LIMIT} characters or fewer, with the words that tell this one from its neighbours first. Leave out what they all share (a round, who does it, the model: the bar shows an agent's model itself).`,
   ].join('\n'),
 })
@@ -644,9 +710,60 @@ const isStoppedByPerson = (m: Model) => m.phase === 'stoppedByPerson' && m.point
 const isWaitingForReply = (m: Model) =>
   m.phase !== 'working' && m.phase !== 'stoppedByPerson' && m.points.some(p => p.state !== 'done') && !isAnyWorkRunning(m)
 
-/** What Claude's own held part says: stopped, waiting for a reply, or waiting on its background work. */
+/**
+ * What Claude's own held part says: stopped, waiting for a reply, or (its turn over while its work goes on) running in
+ * the background, so the person knows Claude isn't mid-turn.
+ */
 const heldWords = (m: Model) =>
-  m.phase === 'stoppedByPerson' ? 'stopped' : isAnyWorkRunning(m) ? 'waiting on its background work' : 'waiting for your reply'
+  m.phase === 'stoppedByPerson' ? 'stopped' : isAnyWorkRunning(m) || m.points.some(p => p.wrappedAt != null && p.state !== 'done') ? 'running in the background' : 'waiting for your reply'
+
+/** A count Claude sent that still has pieces to go. */
+const isCountOpen = (p: Point) => !!p.count && !p.count.none && p.count.done < p.count.total
+
+/**
+ * wrap_up closes Claude's turn and ticks the open points, but a point whose work still runs stays (a background job,
+ * agent or command on it, or a count with pieces to go: work Claude counts that runs where the bar can't see, such as
+ * a browser loop). Such a point is wrapped: shown as running in the background, it is ticked when its work ends (its
+ * running work all ended, or its count complete), or when Claude ticks it. Returns the points kept open, by number.
+ */
+function wrapUp(m: Model, now: number): number[] {
+  const kept: number[] = []
+  // Work running anywhere in the chat keeps every point open, as before: the list waits for it.
+  const isAnyRunning = isAnyWorkRunning(m)
+  m.points.forEach((p, i) => {
+    if (p.state === 'done') return
+    if (isAnyRunning || isCountOpen(p) || pointTasks(m, i).some(t => isPaused(t))) {
+      p.wrappedAt = now
+      kept.push(i + 1)
+    } else endPoint(m, i, now)
+  })
+  return kept
+}
+
+/** Wrapped points whose work has ended since (see wrapUp): ticked now. True when one was. */
+function settleWrapped(m: Model, now: number): boolean {
+  let changed = false
+  m.points.forEach((p, i) => {
+    if (p.wrappedAt == null || p.state === 'done') return
+    const isRunning = pointTasks(m, i).some(t => t.state === 'running' || isPaused(t))
+    const hasWork = m.tasks.some(t => t.point === i && !t.service)
+    const isCountDone = !!p.count && !p.count.none && p.count.done >= p.count.total
+    // A point with no work and no count of its own (not started) waits for Claude's next wrap_up.
+    if (isRunning || !(hasWork || isCountDone)) return
+    endPoint(m, i, now)
+    changed = true
+  })
+  return changed
+}
+
+/** Whether the band is drawn now (the rule the drawing follows), for Claude's replies: never told "it shows" when not. */
+const isBarShown = (m: Model, now: number) => isVisible(m, now) || (m.phase === 'working' && m.points.length > 0)
+
+/** The bar's real state in a few words, for a reply to Claude. */
+const barState = (m: Model, now: number) =>
+  isBarShown(m, now)
+    ? ' The bar is on screen.'
+    : ' The bar is not on screen now (no open point and no work running): give the count in your reply instead.'
 
 /** Claude's own counted share of a point, 0..1, or null when it sent no count (or said the point can't be counted). */
 const countFraction = (p: Point | undefined) =>
@@ -684,11 +801,63 @@ function isCountBesideJobs(m: Model, index: number): boolean {
 /** An agent of the point whose own progress job reports (sourceOf finds one): its steps are the point's parts. */
 const isReportingAgent = (m: Model, t: Task) => t.kind === 'agent' && sourceOf(m, t) !== t
 
+/** A job that counts things of its own: one of its steps has a total. */
+const jobCounts = (t: Task) => t.steps.some(s => s.total != null && s.total > 0)
+
+/** Two units that can name the same things: equal, or one not given (a share in % never counts items). */
+const isSameUnit = (a: string | null | undefined, b: string | null | undefined) => a !== '%' && b !== '%' && (!a || !b || a.toLowerCase() === b.toLowerCase())
+
+/**
+ * The point's one helper job that does the same work as Claude's plain count (a count with no sub-tasks): a job with no
+ * count of its own (its command prints no N/M, one step at most), or one with a step counting the same total in the same
+ * unit. One piece of work shows once: that job carries the count as the point's one part, with its own count once it
+ * has one and Claude's until then, never as a second part beside Claude's. Null when no job fits, or several do.
+ */
+function countJob(m: Model, index: number): Task | null {
+  const p = m.points[index]
+  const c = p?.count
+  if (!p || !c || c.none || p.subs?.length) return null
+  const same = pointTasks(m, index).filter(
+    t => t.kind === 'job' && ((!jobCounts(t) && t.steps.length <= 1) || t.steps.some(s => s.total === c.total && isSameUnit(s.unit, c.unit))),
+  )
+  return same.length === 1 ? (same[0] as Task) : null
+}
+
+/** How far a point's carrying job is (countJob): done when it ended well, else its own count, else Claude's. */
+function carriedFraction(m: Model, index: number, job: Task): number {
+  if (job.state === 'done') return 1
+  return (jobCounts(job) ? taskFraction(job) : null) ?? countFraction(m.points[index]) ?? 0
+}
+
+/** A carrying job's status: its own while it counts or has ended, else Claude's count with the job's running time. */
+function carriedStatus(m: Model, index: number, job: Task, now: number): string {
+  if (jobCounts(job) || job.state !== 'running') return taskStatus(m, job, now)
+  return `${countText(m.points[index]) ?? '0'} · running ${fmt(now - job.started)}`
+}
+
+/** A carrying job as one segment (countJob): named as the job, filled and sized by the count it carries. */
+function carriedSeg(m: Model, index: number, job: Task, now: number): Seg {
+  const seg = taskSeg(job, now, m)
+  if (jobCounts(job)) return seg
+  const f = carriedFraction(m, index, job)
+  const elapsed = Math.max(1000, (job.ended ?? job.pausedAt ?? now) - job.started)
+  return {
+    ...seg,
+    weight: job.state === 'running' && f >= 0.03 ? Math.max(elapsed, elapsed / f) : seg.weight,
+    fill: isFinal(job) ? 1 : f,
+    stripe: false,
+    status: carriedStatus(m, index, job, now),
+  }
+}
+
 /** Claude's counted share of a point as the bar draws it: null when it sent no count or its count stands aside. */
 const ownFraction = (m: Model, index: number) => {
   const p = m.points[index]
   // With sub-tasks, Claude's part is all of them, the ones its jobs fill included (subFraction).
   if (p?.subs?.length) return subFraction(m, index)
+  // A job doing the same work carries the count: the point's one part (countJob).
+  const carrier = countJob(m, index)
+  if (carrier) return carriedFraction(m, index, carrier)
   return isCountBesideJobs(m, index) ? null : countFraction(p)
 }
 
@@ -846,8 +1015,12 @@ function pointStatus(m: Model, index: number, now: number): string {
         : `${countWords(p) ?? `Claude working ${fmt(now - p.seenAt)}`} · not yet marked in progress`
       : 'not started'
   if (running.length > 1) return `${running.length} at once · ${Math.round(pointFill(m, index, now) * 100)}%`
-  // A job that fills a listed sub-task goes by that sub-task's name: the piece of work, named once.
-  if (running.length === 1 && only) return `${filledName(m, only) ?? workName(only, p.name)} · ${taskStatus(m, sourceOf(m, only), now)}`
+  // A job that fills a listed sub-task goes by that sub-task's name: the piece of work, named once. One that carries
+  // Claude's count (countJob) says that count until it counts itself.
+  if (running.length === 1 && only)
+    return `${filledName(m, only) ?? workName(only, p.name)} · ${countJob(m, index)?.id === only.id ? carriedStatus(m, index, only, now) : taskStatus(m, sourceOf(m, only), now)}`
+  // Left open by wrap_up with its count still going: running in the background, at its last count.
+  if (p.wrappedAt != null && p.state !== 'done' && isHeld(m)) return `running in the background${countText(p) ? ` · ${countText(p)}` : ''}`
   if (p.state === 'running' && isHeld(m)) return `${heldWords(m)} · ${fmt(ownNow(m, now) - (p.started ?? now))}`
   if (p.state === 'running') return countWords(p) ?? `Claude working ${fmt(now - (p.started ?? now))}`
   const end = Math.max(p.ended ?? now, ...tasks.map(t => t.ended ?? now))
@@ -869,7 +1042,7 @@ function pointLeft(m: Model, index: number, now: number): number | null {
 function mainLeft(m: Model, now: number): number | null {
   const lefts: (number | null)[] = []
   if (!m.points.length) {
-    const running = m.tasks.filter(t => t.state === 'running' && !t.coveredBy && !t.owner)
+    const running = m.tasks.filter(t => t.state === 'running' && !t.coveredBy && !t.owner && !t.waits)
     if (!running.length) return null
     for (const t of running) lefts.push(taskLeft(sourceOf(m, t), now))
   } else {
@@ -904,9 +1077,11 @@ const otherTasks = (m: Model) => m.tasks.filter(t => t.point === -1 && !t.covere
 
 /** The pulse: one beat per task-list point; without a list, one per task. */
 function mainSegs(m: Model, now: number, isWorking: boolean): Seg[] {
-  if (!m.points.length) return m.tasks.filter(t => !t.coveredBy && !t.owner).map(t => taskSeg(t, now, m))
+  if (!m.points.length) return m.tasks.filter(t => !t.coveredBy && !t.owner && !t.waits).map(t => taskSeg(t, now, m))
   const segs: Seg[] = m.points.map((p, i) => {
     const tasks = pointTasks(m, i)
+    // A job carrying Claude's count fills the beat by that count: no sweep for it (countJob).
+    const carrier = countJob(m, i)
     const isDone = p.state === 'done' && tasks.every(t => t.state !== 'running')
     return {
       key: `p:${i}`,
@@ -914,7 +1089,7 @@ function mainSegs(m: Model, now: number, isWorking: boolean): Seg[] {
       weight: pointWeight(m, i, now),
       fill: pointFill(m, i, now),
       state: isDone ? (tasks.some(t => t.state === 'failed') ? 'failed' : 'done') : p.state === 'pending' && !tasks.length && p.seenAt == null ? 'pending' : 'running',
-      stripe: ((p.state === 'running' || p.seenAt != null) && !isDone && isWorking && !isHeld(m)) || tasks.some(t => t.state === 'running' && taskFraction(sourceOf(m, t)) === null),
+      stripe: ((p.state === 'running' || p.seenAt != null) && !isDone && isWorking && !isHeld(m)) || tasks.some(t => t.state === 'running' && t.id !== carrier?.id && taskFraction(sourceOf(m, t)) === null),
       status: pointStatus(m, i, now),
       badge: tasks.filter(t => t.state === 'running').length > 1 ? `${tasks.filter(t => t.state === 'running').length} at once` : undefined,
     }
@@ -973,6 +1148,13 @@ function detailSegs(m: Model, key: string, now: number): Seg[] {
   // A job that fills one of the point's sub-tasks is part of Claude's part (subFraction), not a part beside it.
   const filled = new Set(subViews(m, index).flatMap(v => (v.s && v.task ? [v.task.id] : [])))
   const tasks = pointTasks(m, index).filter(t => !filled.has(t.id))
+  // A job doing the same work as Claude's count carries it: one part for the work, never Claude's beside it (countJob).
+  const carrier = countJob(m, index)
+  if (carrier) {
+    const rest = tasks.filter(t => t.id !== carrier.id)
+    const own = carrier.steps.length > 1 && !rest.length ? stepSegs(carrier, now) : [carriedSeg(m, index, carrier, now)]
+    return [...own, ...rest.map(t => taskSeg(t, now, m))]
+  }
   const single = tasks.length === 1 ? tasks[0] : undefined
   const p = m.points[index]
   const f = p ? ownFraction(m, index) : null
@@ -1071,7 +1253,7 @@ function lineItems(m: Model, now: number, isWorking: boolean, onlyClaude = false
         items.push({ key: `t:${t.id}`, text: `${t.name.replace(/^Agent:\s*/, '')} · ${taskStatus(m, sourceOf(m, t), now)}` })
   } else {
     if (!onlyClaude)
-      for (const t of m.tasks.filter(one => one.state === 'running' && !one.coveredBy && !one.owner))
+      for (const t of m.tasks.filter(one => one.state === 'running' && !one.coveredBy && !one.owner && !one.waits))
         items.push({ key: `t:${t.id}`, text: `${t.name} · ${taskStatus(m, sourceOf(m, t), now)}` })
     if (claude && act) items.push({ key: '', text: claude })
   }
@@ -1116,17 +1298,19 @@ const CAPTION_H = 20
 /** A bar for each background job running now, quiet (silent, between turns) or just finished: its steps, its %, what it is doing. */
 function laneRows(m: Model, now: number): Lane[] {
   return m.tasks
-    .filter(t => !t.coveredBy && !t.owner && (t.state === 'running' || isPaused(t) || (t.ended !== null && now - t.ended < LINGER_MS)))
+    .filter(t => !t.coveredBy && !t.owner && !t.waits && (t.state === 'running' || isPaused(t) || (t.ended !== null && now - t.ended < LINGER_MS)))
     .sort((a, b) => a.started - b.started)
     .map(t => {
       const source = sourceOf(m, t)
       const isBusy = t.state === 'running'
       const isEnded = isFinal(t)
-      let segs = source.steps.length > 1 ? stepSegs(source, now) : [taskSeg(t, now, m)]
+      // A job with no count of its own that carries Claude's count for its point (countJob) shows that count here too.
+      const isCarrying = t.point >= 0 && !jobCounts(t) && countJob(m, t.point)?.id === t.id
+      let segs = isCarrying ? [carriedSeg(m, t.point, t, now)] : source.steps.length > 1 ? stepSegs(source, now) : [taskSeg(t, now, m)]
       // Ended: full, green or red. Quiet (silent, between turns): as far as it got, nothing moving.
       if (isEnded) segs = segs.map(seg => ({ ...seg, fill: 1, state: t.state === 'failed' ? 'failed' : 'done', stripe: false }))
       else if (!isBusy || t.service) segs = segs.map(seg => ({ ...seg, stripe: false }))
-      const fraction = taskFraction(source)
+      const fraction = isCarrying ? carriedFraction(m, t.point, t) : taskFraction(source)
       const elapsed = fmt((t.ended ?? t.pausedAt ?? now) - t.started)
       const left = isBusy ? taskLeft(source, now) : null
       const right = isEnded
@@ -1141,7 +1325,15 @@ function laneRows(m: Model, now: number): Lane[] {
               ? `${Math.round(fraction * 100)}%${left !== null ? ` · ${leftText(left)}` : ''}`
               : elapsed
       // The time left shows on the right, so the line under the bar leaves it out.
-      const what = !isBusy ? taskStatusBare(t, now) : source !== t ? taskStatus(m, source, now, false) : t.kind === 'agent' ? 'working, no steps reported' : taskStatus(m, t, now, false)
+      const what = !isBusy
+        ? taskStatusBare(t, now)
+        : isCarrying
+          ? carriedStatus(m, t.point, t, now)
+          : source !== t
+            ? taskStatus(m, source, now, false)
+            : t.kind === 'agent'
+              ? 'working, no steps reported'
+              : taskStatus(m, t, now, false)
       const forPoint = t.point >= 0 && m.points[t.point] ? `point ${t.point + 1} · ` : ''
       const line = isEnded ? `${forPoint}${t.state === 'failed' ? 'stopped' : 'done'} · ${elapsed}` : t.service ? `${forPoint}serving · running ${elapsed}` : `${forPoint}${what}`
       const tag = t.kind === 'agent' ? modelTag(t.model) : ''
@@ -1185,6 +1377,12 @@ const BAR_ROWS = MAIN_BAR_H / ROW_PX
 // row's picture.
 const CORNER_SIZE = 18
 const CORNER_CENTER_Y = 11
+// Corner buttons sit this many whole columns in from the band's right edge, which the app can cut a few px into: the
+// button's highlight shows whole. Their icon is drawn at the centre of that square (CORNER_MID px in from the edge).
+const CORNER_INSET = 1
+const CORNER_MID = CORNER_INSET * PX_PER_COLUMN + CORNER_SIZE / 2
+// The readout's % stands this far left of the ×'s click square.
+const PCT_GAP = 12
 // How far down its picture a close-up's bar sits, under the hairline.
 const DETAIL_TOP = 10
 const FONT = "-apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif"
@@ -1292,15 +1490,38 @@ function mainLabel(s: Seg, w: number): { full: string; text: string } {
   return { full, text: fitLabel(full, w) || number }
 }
 
+// The space kept between one beat's label and the next, in px.
+const LABEL_GAP = 8
+
+/**
+ * Every beat's label under the pulse, laid out left to right: a label starts under its beat (or just after the label
+ * before it) and may run on under the next beat as far as that beat's own whole label leaves free, so a short beat
+ * beside a long one with room to spare is not cut short ("6. Insta…"). Each with its full text, for the hover box.
+ */
+function mainLabels(segs: Seg[], spots: { x: number; w: number }[], width: number, right: string): { x: number; full: string; text: string }[] {
+  let end = 0
+  return segs.map((s, i) => {
+    const spot = spots[i] ?? { x: 0, w: 0 }
+    const next = spots[i + 1]
+    const nextSeg = segs[i + 1]
+    const nextNeeds = nextSeg ? mainLabel(nextSeg, Infinity).full.length * 6.1 + LABEL_GAP : 0
+    const x = Math.max(spot.x, end)
+    const limit = next ? Math.max(spot.x + spot.w, next.x + next.w - nextNeeds) : width - pulseRightRoom(right)
+    const label = mainLabel(s, Math.max(spot.w - (x - spot.x), limit - x))
+    end = x + label.text.length * 6.1 + LABEL_GAP
+    return { x, ...label }
+  })
+}
+
 /** The pulse, with each beat's number and name under it (cut to fit); the opened one brighter. */
 function mainPicture(segs: Seg[], share: number[], open: string | null, current: string | null, width: number, right = ''): { source: string; height: number } {
   const spots = placeSegments(share, width, pulseRightRoom(right))
+  const laid = mainLabels(segs, spots, width, right)
   const labels = segs
     .map((s, i) => {
-      const spot = spots[i] ?? { x: 0, w: 0 }
-      const { text } = mainLabel(s, spot.w)
+      const { x, text } = laid[i] ?? { x: 0, text: '' }
       const isBright = s.key === (open ?? current)
-      return text ? `<text class="${isBright ? 't1' : 't3'}" x="${pc(spot.x, width)}" y="25" font-size="11"${isBright ? ' font-weight="500"' : ''}>${esc(text)}</text>` : ''
+      return text ? `<text class="${isBright ? 't1' : 't3'}" x="${pc(x, width)}" y="25" font-size="11"${isBright ? ' font-weight="500"' : ''}>${esc(text)}</text>` : ''
     })
     .join('')
   // With nothing opened, the whole list's % (bright) and time left (dimmer) sit at the pulse's right end.
@@ -1318,7 +1539,8 @@ const pulseRightRoom = (right: string) => (right ? Math.ceil(right.length * 7) +
  * close mark at the right end.
  */
 function headerPicture(line: string, pct: string, width: number): { source: string; height: number } {
-  const closeW = CORNER_SIZE + 6
+  // The % keeps a clear gap from the ×'s click square (its highlight), not only from the × itself.
+  const closeW = CORNER_MID + CORNER_SIZE / 2 + PCT_GAP
   const room = width - Math.ceil(pct.length * 7) - 12 - closeW
   const cut = line.indexOf(': ')
   const title = cut > 0 ? line.slice(0, cut) : line
@@ -1328,7 +1550,7 @@ function headerPicture(line: string, pct: string, width: number): { source: stri
   const body = [
     `<text x="0" y="15" font-size="13"><tspan class="t1" font-weight="500">${esc(shownTitle)}</tspan><tspan class="t2">${esc(shownWhat)}</tspan></text>`,
     `<text class="t1" x="${pc(width - closeW, width)}" y="15" text-anchor="end" font-size="13" font-weight="500">${esc(pct)}</text>`,
-    `<text class="t3" x="${pc(width - CORNER_SIZE / 2, width)}" y="16" text-anchor="middle" font-size="14">×</text>`,
+    `<text class="t3" x="${pc(width - CORNER_MID, width)}" y="16" text-anchor="middle" font-size="14">×</text>`,
   ].join('')
   return { source: svgDoc(22, body), height: 22 }
 }
@@ -1367,17 +1589,18 @@ function rightMarkup(row: Lane, top: number, x = '100%'): string {
 // The chevron in the band's top-right corner (a corner button, CORNER_SIZE as the readout's ×): its centre level with
 // its row's text (the heading's, as the ×; the folded row's, a little higher), and the room the row's text leaves it.
 const FOLDED_CHEVRON_Y = 9
-const CHEVRON_ROOM = CORNER_SIZE + 8
+const CHEVRON_ROOM = CORNER_MID + CORNER_SIZE / 2 + 8
 
 /**
  * The chevron, drawn at the right end of the band's first row (a drawn icon, not text): pointing down to fold the band
  * to one row, up to bring the whole band back. Anchored to the picture's right edge (x 100%) and drawn leftward from it,
- * with a margin, so the app's own edge never cuts it whatever width it gives the band; it stays over its click area
- * (right: 0).
+ * CORNER_MID in, so the app's own edge never cuts it whatever width it gives the band; it sits at the centre of its
+ * click area (right: CORNER_INSET), so the button's highlight is even round it.
  */
 function chevronMarkup(isUp: boolean, centerY: number): string {
   const [top, bottom] = [CORNER_SIZE / 2 - 1.75, CORNER_SIZE / 2 + 1.75]
-  const path = isUp ? `M-10 ${bottom} L-6.5 ${top} L-3 ${bottom}` : `M-10 ${top} L-6.5 ${bottom} L-3 ${top}`
+  const [left, mid, right] = [-CORNER_MID - 3.5, -CORNER_MID, -CORNER_MID + 3.5].map(x => Math.round(x * 100) / 100)
+  const path = isUp ? `M${left} ${bottom} L${mid} ${top} L${right} ${bottom}` : `M${left} ${top} L${mid} ${bottom} L${right} ${top}`
   return `<svg x="100%" y="${centerY - CORNER_SIZE / 2}" width="1" height="${CORNER_SIZE}" overflow="visible"><path class="chev" d="${path}"/></svg>`
 }
 
@@ -1724,6 +1947,8 @@ async function mutate($: Api, fn: (m: Model, now: number, fx: Effect[]) => boole
 
 /** After a change: the time everything finished (with the flash when that ends a long stretch), or none while work runs. */
 function settle(before: Model, m: Model, now: number, fx: Effect[]) {
+  // Points Claude's wrap_up left open while their work ran: ticked once it ended (wrapUp).
+  settleWrapped(m, now)
   // Every point ticked: the list goes to the time log.
   if (m.points.length && m.points.every(p => p.state === 'done')) logList(m, now, fx)
   if (isBusy(m)) m.finishedAt = null
@@ -1990,8 +2215,14 @@ function leftoverPoint(m: Model, name: string): number {
 
 /** Running work with no point joins the point named like it (leftoverPoint), so it shows once, under that point. */
 function fileLeftovers(m: Model) {
-  for (const t of m.tasks)
-    if (t.point < 0 && t.state === 'running' && !t.owner && !t.coveredBy && !t.service) t.point = leftoverPoint(m, t.name)
+  for (const t of m.tasks) {
+    if (t.point >= 0 || t.state !== 'running' || t.coveredBy || t.service) continue
+    // A job that named its point by number (an agent's own too) keeps that number in a list written afresh: its agent
+    // follows it there (followJobs) and fills the part named like it, instead of standing beside the list.
+    const named = t.kind === 'job' && t.pointName && /^\d+$/.test(t.pointName.trim()) ? pointNamed(m, t.pointName) : -1
+    if (named >= 0 && m.points[named]?.state !== 'done') t.point = named
+    else if (!t.owner) t.point = leftoverPoint(m, t.name)
+  }
 }
 
 /**
@@ -2237,14 +2468,32 @@ function isNewPlan(m: Model, input: Record<string, unknown>): boolean {
 /** A task list just written: started now, with no estimate and no waits yet. */
 const newList = (now: number): ListInfo => ({ started: now, estimateMin: null, heldMs: 0, logged: false })
 
-/** Follows the app's task list (the update_plan tool) as Claude changes it: at once, points added, gone or renamed. */
-function applyPlan(m: Model, input: Record<string, unknown>, now: number, fx: Effect[]) {
+/**
+ * The points of a list laid out again (the small model's plan sent back for the list in hand), each carried on by the
+ * open point it is named most like, each old point once: a re-laid list keeps its points' counts, times and work.
+ */
+function relaidPoints(old: Point[], names: string[]): (Point | undefined)[] {
+  const used = new Set<Point>()
+  return names.map(name => {
+    const same = old.find(p => p.name === name && !used.has(p))
+    const found = same ?? bestByFit(old.filter(p => !used.has(p) && p.state !== 'done'), p => workFit(p.name, name))
+    if (found) used.add(found)
+    return found
+  })
+}
+
+/**
+ * Follows the app's task list (the update_plan tool) as Claude changes it: at once, points added, gone or renamed.
+ * `isRelaid`: the list in hand laid out again (its plan sent back), which carries its points on like an update.
+ */
+function applyPlan(m: Model, input: Record<string, unknown>, now: number, fx: Effect[], isRelaid = false) {
   const items = input.items
   if (Array.isArray(items)) {
     const old = m.points
     const named = items.map(item => item as { content?: unknown; status?: unknown })
     const names = named.map(item => String(item.content ?? ''))
-    const isSame = isSameList(old, named)
+    const isRelaidHere = isRelaid && old.some(p => p.state !== 'done')
+    const isSame = isRelaidHere || isSameList(old, named)
     if (!isSame) {
       // A new list: the one it replaces goes to the time log if it ran; finished work and its log go; work not ended
       // (running, or quiet) loses its point until fileLeftovers finds it one.
@@ -2254,7 +2503,7 @@ function applyPlan(m: Model, input: Record<string, unknown>, now: number, fx: Ef
       dropTasks(m, t => !isFinal(t))
       m.tasks = m.tasks.map(t => ({ ...t, point: -1 }))
     } else if (!m.list) m.list = newList(now)
-    const carried = names.map((_, i) => (isSame ? carriedPoint(old, names, i) : undefined))
+    const carried = isRelaidHere && !isSameList(old, named) ? relaidPoints(old, names) : names.map((_, i) => (isSame ? carriedPoint(old, names, i) : undefined))
     const points: Point[] = named.map((item, i) => {
       const prev = carried[i]
       const state = item.status === 'completed' ? 'done' : item.status === 'in_progress' ? 'running' : 'pending'
@@ -2270,8 +2519,10 @@ function applyPlan(m: Model, input: Record<string, unknown>, now: number, fx: Ef
         estimateMin: prev?.estimateMin ?? null,
         correctedMin: prev?.correctedMin ?? null,
         heldMs: prev?.heldMs ?? 0,
-        startCall: state === 'pending' ? (prev?.startCall ?? null) : (prev?.startCall ?? m.calls ?? 0),
-        remindedCall: prev?.remindedCall ?? null,
+        // A point of a list laid out again is asked for its count as the new layout has it, from now (its count, times
+        // and work carried on all the same).
+        startCall: state === 'pending' ? (prev?.startCall ?? null) : isRelaidHere ? (m.calls ?? 0) : (prev?.startCall ?? m.calls ?? 0),
+        remindedCall: isRelaidHere ? null : (prev?.remindedCall ?? null),
         subs: prev?.subs ?? null,
       }
     })
@@ -2290,8 +2541,9 @@ function applyPlan(m: Model, input: Record<string, unknown>, now: number, fx: Ef
     }
     m.points = points
     // Work running with no point (from an earlier list, or started before its point was written) joins the point
-    // named like it, even one not started yet.
+    // named like it, even one not started yet; an agent goes where its own job now is.
     fileLeftovers(m)
+    followJobs(m)
   }
   if (input.advance === true) {
     const current = runningPoint(m)
@@ -2368,8 +2620,11 @@ function subCount(p: Point, now: number, call: number) {
 }
 
 /** One sub-task's count (`raw`: name, done, total, unit, none, finished), applied to point `p`; an error, or ''. */
+/** A sub-task's name as sent, kept: spaces evened out, any code in it put as "[code]". */
+const subName = (raw: Record<string, unknown>) => scrubSecrets(String(raw.name ?? '').trim().replace(/\s+/g, ' '))
+
 function applySub(p: Point, raw: Record<string, unknown>, now: number): string {
-  const name = String(raw.name ?? '').trim().replace(/\s+/g, ' ')
+  const name = subName(raw)
   if (!name) return 'Give each sub-task a name.'
   // Never cut short: a long name is sent back for a shorter one.
   if (name.length > NAME_LIMIT) return `"${name}" is ${name.length} characters: name sub-tasks in ${NAME_LIMIT} or fewer, the telling words first.`
@@ -2427,7 +2682,7 @@ function applySubs(m: Model, n: number, input: Record<string, unknown>, now: num
   }
   const before = (p.subs ?? []).map(s => s.name.toLowerCase())
   const errors = input.remove === true ? [] : given.map(raw => applySub(p, raw, now)).filter(Boolean)
-  const sent = given.map(raw => String(raw.name ?? '').trim().replace(/\s+/g, ' ').toLowerCase())
+  const sent = given.map(raw => subName(raw).toLowerCase())
   // A list with a name sent back for a fix replaces nothing yet: the old list stands until the whole new one is taken.
   if (p.subs && input.remove !== true) {
     const replacing = isList && !errors.length
@@ -2438,7 +2693,9 @@ function applySubs(m: Model, n: number, input: Record<string, unknown>, now: num
     if (stayed.length) notes.push(`Kept ${stayed.map(s => `"${s.name}"`).join(', ')} (already under way): drop one with {point, sub: <name>, remove: true}.`)
   }
   if (p.subs && !p.subs.length) delete p.subs
+  const was = p.count && !p.count.none ? p.count : null
   subCount(p, now, m.calls ?? 0)
+  noteMoved(p, was, m.calls ?? 0)
   markCounted(p, now)
   const subs = p.subs ?? []
   const form = subForm(p)
@@ -2479,15 +2736,41 @@ function applyCount(m: Model, input: Record<string, unknown>, now: number, fx: E
   const done = Math.min(total, Math.max(0, Math.round(Number(input.done ?? 0)) || 0))
   const unit = typeof input.unit === 'string' && input.unit.trim() ? input.unit.trim().slice(0, 24) : (p.count?.unit ?? null)
   if (unit && STEP_UNIT.test(unit)) return stepUnitText(unit)
-  const peak = Math.max(done, p.count && !p.count.none ? (p.count.peak ?? p.count.done) : 0)
+  const was = p.count && !p.count.none ? p.count : null
+  const peak = Math.max(done, was ? (was.peak ?? was.done) : 0)
   p.count = { done, total, unit, at: now, call, peak }
+  noteMoved(p, was, call)
   markCounted(p, now)
-  return `Point ${n}: ${done} / ${total}${unit ? ` ${unit}` : ''}.`
+  return `Point ${n}: ${done} / ${total}${unit ? ` ${unit}` : ''}.${carrierText(m, n - 1)}${barState(m, now)}`
 }
 
-// Units that count the work's own stages, never the things worked on: sent back.
+/**
+ * What Claude reads when a job does the same work as its count on point `index` (countJob): the bar shows that work
+ * once, as the job, so the same pieces are never counted twice. '' when no job carries it.
+ */
+function carrierText(m: Model, index: number): string {
+  const job = countJob(m, index)
+  if (!job) return ''
+  return jobCounts(job)
+    ? ` Job "${job.name}" counts these same pieces, so its count is what the bar shows for point ${index + 1}: don't count them again.`
+    : ` Job "${job.name}" does this work and prints no count of its own, so it shows with this count as the point's one part; feed its step instead (\`progress.py step "${job.name}" "${job.steps[0]?.name ?? job.name}" <done> <total> --unit <things>\`) and the bar follows the job.`
+}
+
+/** What Claude reads when a job joins a point it counted (countJob): the job is the point's one part from now on. */
+const joinedNote = (job: Task, index: number) =>
+  `"${job.name}" does point ${index + 1}'s work, so it shows as that point's one part: with its own count once it prints one, with yours until then. Don't count the same pieces on the point as well; a command that prints no count is fed through its step (\`progress.py step "${job.name}" "<step>" <done> <total> --unit <things>\`).`
+
+/** A count that moved (more done, or a new total) restarts the stalled-part watch (stallNote). */
+function noteMoved(p: Point, was: PointCount | null, call: number) {
+  const c = p.count
+  if (!c || c.none) return
+  if (!was || c.done > was.done || c.total !== was.total) p.movedCall = call
+}
+
+// Units that count the work's own stages, never the things worked on: sent back, with what to send in their place.
 const STEP_UNIT = /^(steps?|stages?|phases?|parts?)\b/i
-const stepUnitText = (unit: string) => `"${unit}" counts the work's own stages: count the things worked on (files, tests, clips, renders) instead.`
+const stepUnitText = (unit: string) =>
+  `"${unit}" counts the work's own stages, so this count was not taken. Send it again with unit set to the things worked on, plural (for example "files", "clips", "checks", "renders").`
 
 /** A point Claude just counted: active now, and (counted before the list marked it) under way from now. */
 function markCounted(p: Point, now: number) {
@@ -2499,7 +2782,7 @@ function markCounted(p: Point, now: number) {
 function applyEstimate(m: Model, input: Record<string, unknown>, now: number): string {
   if (!m.points.length || !m.list) return 'No task list to estimate yet.'
   // The request the list is for, shown over the pulse on one line: never cut short, a long one is sent back.
-  const given = typeof input.heading === 'string' ? input.heading.trim().replace(/\s+/g, ' ') : ''
+  const given = typeof input.heading === 'string' ? scrubSecrets(input.heading.trim().replace(/\s+/g, ' ')) : ''
   const heading = given.length <= HEADING_LIMIT ? given : ''
   if (heading) m.list.heading = heading
   const named = heading
@@ -2546,6 +2829,13 @@ function progressReminder(m: Model, now: number): string | null {
       due.push(`point ${i + 1} "${p.name}" has had no count for ${since} calls: once its cause is found, lay out what is left as parts ({point: ${i + 1}, subs: [...]}: the fix's files, the tests' checks), or send none again if it is still being tracked down`)
       return
     }
+    // A part that hasn't moved while Claude's calls keep coming: asked once to split it or name the work it isn't.
+    const stall = stallNote(p, i, calls)
+    if (stall) {
+      p.remindedCall = calls
+      due.push(stall)
+      return
+    }
     const from = p.count?.call ?? p.startCall ?? calls
     // A point that started with no count is asked for one at once (its count belongs with the tick that starts it);
     // a count gone stale, after REMIND_CALLS.
@@ -2586,6 +2876,32 @@ function progressReminder(m: Model, now: number): string | null {
   return due.length || stale.length ? progressNote(due, stale) : null
 }
 
+/**
+ * A point with parts whose count hasn't moved for STALL_CALLS of Claude's calls (counts sent again unchanged don't
+ * count as moving): its first open part is named, and Claude asked once per stall to add the work it doesn't name as a
+ * part of its own, or to split that part. Null when none is due; the stall is marked told.
+ */
+function stallNote(p: Point, i: number, calls: number): string | null {
+  const open = (p.subs ?? []).find(s => !isSubDone(s))
+  if (!open || !p.count || p.count.none) return null
+  const from = p.movedCall ?? p.count.call ?? p.startCall ?? calls
+  if (calls - from < STALL_CALLS || p.stallTold === from) return null
+  p.stallTold = from
+  return `point ${i + 1} "${p.name}": its part "${open.name}" hasn't moved for ${calls - from} of your calls while work goes on. If that work is something its parts don't name (a retry, a re-encode, a format fix, an extra upload), add it as its own part now ({point: ${i + 1}, sub: "<what it is>", total, unit}); else split "${open.name}" or count what has finished in it`
+}
+
+/**
+ * A foreground command that ran `ms` (over LONG_FOREGROUND_MS) without the helper: the line to use next time, once per
+ * list (a list with no points, or one already told, gets none). Null when nothing is due; the list is marked told.
+ */
+function longCommandNote(m: Model, name: string, command: string, ms: number): string | null {
+  if (REPORTS_ITSELF.test(command) || !m.list || !m.points.length || m.longToldList === m.list.started) return null
+  m.longToldList = m.list.started
+  const point = runningPoint(m)
+  const n = point >= 0 ? String(point + 1) : 'N'
+  return `PulseWise: "${name}" ran ${Math.round(ms / 1000)} s in the foreground with nothing moving on the bar. A command expected to run longer than about half a minute (ffmpeg, an encode, an upload) goes through the helper in the foreground too: \`progress.py run --name "<what it does>" --point ${n} -- <command>\`; work its point's parts don't name goes on as a new part first ({point: ${n}, sub: "<what it is>", total, unit}).`
+}
+
 /** Time spent waiting on the person (Claude's turn over, or a question open): it counts against no point or list. */
 function addHeld(m: Model, ms: number) {
   if (!(ms > 0)) return
@@ -2598,8 +2914,41 @@ const SERVICE_WORDS = /\b(serve|serves|serving|server|watch|watches|watcher|watc
 const isServiceWork = (t: Pick<Task, 'kind' | 'name' | 'command'>) =>
   (t.kind === 'shell' || t.kind === 'task') && SERVICE_WORDS.test(`${t.name} ${t.command ?? ''}`)
 
+/*
+ * A background command that only waits: Claude's own wake-up timer (`sleep 600; echo "check the run"`), or a loop that
+ * polls until something is there (`until [ -f out.json ]; do sleep 5; done`, `while kill -0 $pid; do sleep 10; done`).
+ * It is Claude's check on its own work, not work: it stays off the bar by itself (waits), the work it waits on shows.
+ * Every statement of it is a sleep, a line printed, a test, a loop's own words or a loop's condition (until, while,
+ * if: anything that checks), and one of them sleeps.
+ */
+const WAIT_SLEEP = /\bsleep\s+[\d.]+[smhd]?\b|\bstart-sleep\b|\btimeout\s+\/t\s+\d+/i
+const WAIT_STEP =
+  /^(sleep\s+[\d.]+[smhd]?|start-sleep\b.*|timeout\s+\/t\s+\d+(\s+\/nobreak)?|echo\b.*|printf\b.*|write-(output|host)\b.*|''|true|false|:|break|continue|exit(\s+\d+)?|done|fi|esac|\[\[?\s.*|test\s.*|kill\s+-0\b.*|pgrep\b.*|test-path\b.*|grep\s+-q.*)$/i
+const LOOP_HEAD = /^(until|while|if|elif|for)\s/i
+
+export function isWaitOnly(command: string): boolean {
+  // Quoted words can hold anything (";" in an echo): they stand as one plain word.
+  const text = command.replace(/'[^']*'|"[^"]*"/g, "''").replace(/(^|\s)#[^\n]*/g, '$1')
+  if (!WAIT_SLEEP.test(text)) return false
+  const parts = text
+    .split(/;|&&|\|\||\n/)
+    .map(part => part.trim().replace(/^!\s*/, ''))
+    .filter(Boolean)
+  return parts.every(part => {
+    const s = part
+      .replace(/^(do|then|else)\s+/i, '')
+      // A redirect at its end (2>/dev/null, > nul, 2>&1) changes nothing about what it does.
+      .replace(/(\s+\d?>&?\s*\S+)+$/, '')
+      .trim()
+    // Each piece of a pipe waits too ("echo x | tee log" writes a file).
+    return LOOP_HEAD.test(s) || s.split('|').every(piece => WAIT_STEP.test(piece.trim()))
+  })
+}
+
 function addTask(m: Model, task: Omit<Task, 'point' | 'steps' | 'actions' | 'coveredBy' | 'message' | 'ended' | 'state' | 'updated' | 'pid' | 'heartbeat' | 'script' | 'pointName'> & Partial<Task>, now: number) {
   if (m.tasks.some(t => t.id === task.id)) return
+  // A command that only waits (a wake-up timer, a poll for a file) is no work: off the bar, its track too.
+  const waits = (task.kind === 'shell' || task.kind === 'task') && isWaitOnly(task.command ?? '')
   m.tasks.push({
     point: matchingPoint(m, task.name, now),
     pointName: null,
@@ -2614,7 +2963,11 @@ function addTask(m: Model, task: Omit<Task, 'point' | 'steps' | 'actions' | 'cov
     heartbeat: false,
     script: null,
     ...task,
-    service: isServiceWork(task),
+    // A name or command with a code in it is kept with "[code]" in its place.
+    name: scrubSecrets(task.name),
+    command: task.command ? scrubSecrets(task.command) : (task.command ?? null),
+    service: isServiceWork(task) || waits,
+    ...(waits ? { waits } : {}),
     startCall: m.calls ?? 0,
   })
   const added = m.tasks[m.tasks.length - 1]!
@@ -2644,7 +2997,8 @@ function endTask(m: Model, t: Task, ok: boolean, now: number, fx: Effect[], mess
   const isCommand = t.kind === 'shell' || t.kind === 'task'
   const job = !ok && isCommand && t.coveredBy ? m.tasks.find(o => o.id === t.coveredBy) : undefined
   if (job) endTask(m, job, false, now, fx, message ?? 'stopped')
-  if (t.coveredBy || t.owner) return
+  // A wait (a wake-up timer) was never work: its end is no news either.
+  if (t.coveredBy || t.owner || t.waits) return
   announce(m, t, ok, now, fx, message)
 }
 
@@ -2746,18 +3100,31 @@ const stepsOf = (d: JobFile): TaskStep[] =>
 
 /** What a job file says, as the model keeps it: the same fields for a job first seen and for one read again. */
 const progressOf = (d: JobFile) => ({
-  name: d.name,
+  // A job file from an older helper may hold a code in its name or command line: kept with "[code]" in its place.
+  name: scrubSecrets(d.name),
   pointName: d.point,
   started: d.started,
   steps: stepsOf(d),
-  command: d.argv,
+  command: d.argv ? scrubSecrets(d.argv) : d.argv,
   script: d.script,
   pid: d.pid,
   heartbeat: d.heartbeat,
   ttl: d.ttl_ms ?? null,
   updated: d.updated,
   message: d.message,
+  noCount: d.uncounted === true,
 })
+
+/** What Claude reads, once, of a `run` job whose command prints no count (its file's `uncounted`). */
+const noCountNote = (t: Task) =>
+  `"${t.name}" has printed output for half a minute with no count in it (no N/M, NN% or time= line), so the bar can't move it. Feed it as items finish, from another shell: \`progress.py step "${t.name}" "${t.steps[0]?.name ?? t.name}" <done> <total> --unit <things>\` (or wrap its loop in Python with \`progress.track\`); next time, \`progress.py run --count-lines "<regex>" --total N\` counts one item per line the regex matches.`
+
+/** A running job marked uncounted that still has no count: Claude is told once (noCountNote). */
+function tellNoCount(m: Model, t: Task) {
+  if (t.state !== 'running' || !t.noCount || t.noCountTold || jobCounts(t)) return
+  t.noCountTold = true
+  tell(m, noCountNote(t))
+}
 
 /** A job file first seen, as a running task (its file's end, if it says one, is applied after: applyJobFile). */
 export function jobToTask(m: Model, d: JobFile): Task {
@@ -2830,6 +3197,9 @@ function applyJobFile(m: Model, d: JobFile, now: number, fx: Effect[]): boolean 
     linkToAgent(m, task)
     linkRedo(m, task, d.redoes ?? null, now, fx)
     if (d.state !== 'running') endTask(m, task, d.state === 'done', d.ended ?? now, fx, d.message ?? undefined, true)
+    // A job joining a point Claude counted, doing that same work: Claude is told it is the point's one part now.
+    else if (task.point >= 0 && countJob(m, task.point)?.id === task.id) tell(m, joinedNote(task, task.point))
+    tellNoCount(m, task)
     return true
   }
   const hasReported = d.updated > existing.updated
@@ -2842,6 +3212,7 @@ function applyJobFile(m: Model, d: JobFile, now: number, fx: Effect[]): boolean 
   if (existing.state === 'running' && !m.tasks.some(t => t.coveredBy === existing.id)) linkToShell(m, existing)
   if (existing.state === 'silent' && hasReported) resume(existing)
   if (d.state !== 'running') endTask(m, existing, d.state === 'done', d.ended ?? now, fx, d.message ?? undefined, true)
+  tellNoCount(m, existing)
   return true
 }
 
@@ -3411,24 +3782,32 @@ function redraw($: Api, now: number) {
   $.ui.invalidate('ui.render')
 }
 
+// Point names Claude was already asked to rename (longNamesNote): asked once each.
+const toldLong = new Set<string>()
+
+/** What Claude reads when it sends points with names too long for the bar: '' when there are none. */
+const longNamesNote = (long: { n: number; name: string }[]) =>
+  long.length
+    ? `PulseWise: ${long.map(one => `point ${one.n} "${one.name}" is ${one.name.length} characters`).join('; ')}, over the bar's ${NAME_LIMIT}. Send the list again with ${long.length === 1 ? 'it' : 'each'} renamed in ${NAME_LIMIT} or fewer, the telling words first; until then the bar shows ${long.length === 1 ? 'it' : 'them'} shortened.`
+    : ''
+
 // Long names out with the small model for a short label, and when a try that gave none was made (tried again later).
 const labelling = new Set<string>()
 const labelTried = new Map<string, number>()
 const LABEL_RETRY_MS = 10 * 60_000
 
-/** The small model's reply as a label: its first line, quotes and a full stop taken off; empty unless it fits. */
-/**
- * The small model's reply as a label: its last line that fits, quotes and a full stop taken off; a line about counting
- * ("27 characters") is never one. Empty when no line fits.
- */
 /** A line where the small model counts its answer ("Count: 27 characters"), never an answer itself. */
 const isCountingLine = (line: string) => /\bcharacters?\b|^\(?count\b/i.test(line)
 
+/**
+ * The small model's reply as a label: its last line that fits, quotes and a full stop taken off; a line about counting
+ * ("27 characters") or one holding a code is never one. Empty when no line fits.
+ */
 export function cleanLabel(text: string): string {
   const lines = text
     .split('\n')
     .map(line => line.replace(/^["'“‘\s]+|["'”’.\s]+$/g, '').trim())
-    .filter(line => line.length > 0 && line.length <= NAME_LIMIT && !isCountingLine(line))
+    .filter(line => line.length > 0 && line.length <= NAME_LIMIT && !isCountingLine(line) && !holdsSecret(line))
   return lines.at(-1) ?? ''
 }
 
@@ -3444,37 +3823,40 @@ const answerLine = (text: string) => text.split('\n').map(line => line.trim()).f
 function shortenLong($: Api, m: Model) {
   const names = [...new Set([...m.points.map(p => p.name), ...m.tasks.filter(t => !t.coveredBy).map(t => t.name)])]
   const now = Date.now()
+  // A name that holds a code is never sent to the small model (it is shown cut to fit instead).
   const due = names
-    .filter(name => name.length > NAME_LIMIT && !m.labels?.[name] && !labelling.has(name) && now - (labelTried.get(name) ?? 0) >= LABEL_RETRY_MS)
+    .filter(name => name.length > NAME_LIMIT && !holdsSecret(name) && !m.labels?.[name] && !labelling.has(name) && now - (labelTried.get(name) ?? 0) >= LABEL_RETRY_MS)
     .slice(0, 8)
   if (!due.length) return
   for (const name of due) {
     labelling.add(name)
     labelTried.set(name, now)
   }
-  const others = names.filter(name => !due.includes(name)).map(name => m.labels?.[name] ?? name).slice(0, 12)
+  const others = names.filter(name => !due.includes(name)).map(name => scrubSecrets(m.labels?.[name] ?? name)).slice(0, 12)
+  // The list's heading, so a phrase in a name ("the other three") is read in its place.
+  const heading = m.list?.heading ?? null
   void (async () => {
     try {
       const labels = new Map<string, string>()
       const answers = new Map<string, string>()
       if (due.length > 1) {
-        const r = await $.model.complete({ model: SMALL_MODEL, system: LIST_SYSTEM, prompt: listPrompt(due, others), maxTokens: 40 * due.length, effort: 'low', timeoutMs: 20_000 })
+        const r = await $.model.complete({ model: SMALL_MODEL, system: LIST_SYSTEM, prompt: listPrompt(due, others, heading), maxTokens: 40 * due.length, effort: 'low', timeoutMs: 20_000 })
         for (const line of r.isAnswered ? r.text.split('\n') : []) {
           const hit = /^\s*(\d+)[.)]\s*(.+)$/.exec(line)
           const name = hit ? due[Number(hit[1]) - 1] : undefined
           if (!hit || !name) continue
           const label = cleanLabel(hit[2] ?? '')
-          if (label && keepsFirstWord(name, label)) labels.set(name, label)
+          if (label && isLabelOf(name, label)) labels.set(name, label)
           else answers.set(name, (hit[2] ?? '').trim())
         }
       }
       for (const name of due.filter(one => !labels.has(one))) {
-        const ask = (retry: string) => $.model.complete({ model: SMALL_MODEL, system: LABEL_SYSTEM, prompt: labelPrompt(name, retry), maxTokens: 80, effort: 'low', timeoutMs: 20_000 })
+        const ask = (retry: string) => $.model.complete({ model: SMALL_MODEL, system: LABEL_SYSTEM, prompt: labelPrompt(name, retry, heading), maxTokens: 80, effort: 'low', timeoutMs: 20_000 })
         let answer = answers.get(name) ?? ''
         if (!answer) {
           const first = await ask('')
           const label = first.isAnswered ? cleanLabel(first.text) : ''
-          if (label && keepsFirstWord(name, label)) {
+          if (label && isLabelOf(name, label)) {
             labels.set(name, label)
             continue
           }
@@ -3483,7 +3865,8 @@ function shortenLong($: Api, m: Model) {
         if (!answer) continue
         const second = await ask(retryNote(name, answer))
         const label = second.isAnswered ? cleanLabel(second.text) : ''
-        if (label && keepsFirstWord(name, label)) labels.set(name, label)
+        // Wrong twice (too long, or reworded): the name cut at a word, which is never wrong.
+        labels.set(name, label && isLabelOf(name, label) ? label : wordCut(name))
       }
       if (!labels.size) return
       await mutate($, model => {
@@ -3511,6 +3894,7 @@ const ORGANISE_SYSTEM = [
   '- A point that is one thing, or pieces of one kind with nothing to tell them apart (one build, one install, 40 frames), has no parts: give the point itself total and unit. A point whose things aren\'t named yet (the tests to update, what a retest finds) gets neither: Claude names them as it starts. Never one part alone, and never a part named like its point.',
   '- Use only what the request, the draft and the work so far say or clearly imply: never invent work or numbers. Where the request names things one by one (notes, rows, files), list each.',
   '- Nothing twice: a check, render or upload that has its own point is not also a part of another.',
+  '- Never copy a code, password, key or token into a heading, point or part name: "[code]" in what you read stands for one.',
   '- A point that names a kind of work (testing, rendering, uploading, freezing, installing) gets its pieces as parts wherever the request or the work so far names them (the suites, the freeze, the install), so a piece Claude starts early has its place there.',
 ].join('\n')
 // What the small model reads of the request and of Claude's work so far.
@@ -3519,13 +3903,15 @@ const RECENT_KEPT = 12
 
 /** What the small model is given: the request, Claude's draft list with each point's state, and Claude's work so far. */
 export const organisePrompt = (request: string, items: { name: string; state: string }[], work: string[]) =>
-  [
-    `The request:\n${request || '(not known)'}`,
-    `Claude's draft list:\n${items.map((item, i) => `${i + 1}. ${item.name}${item.state === 'done' ? ' (done)' : item.state === 'running' ? ' (in progress)' : ''}`).join('\n')}`,
-    work.length ? `What Claude has done so far:\n${work.map(line => `- ${line}`).join('\n')}` : '',
-  ]
-    .filter(Boolean)
-    .join('\n\n')
+  scrubSecrets(
+    [
+      `The request:\n${request || '(not known)'}`,
+      `Claude's draft list:\n${items.map((item, i) => `${i + 1}. ${item.name}${item.state === 'done' ? ' (done)' : item.state === 'running' ? ' (in progress)' : ''}`).join('\n')}`,
+      work.length ? `What Claude has done so far:\n${work.map(line => `- ${line}`).join('\n')}` : '',
+    ]
+      .filter(Boolean)
+      .join('\n\n'),
+  )
 
 /** The small model's answer as a plan (heading and points with parts), or null when it isn't one. */
 export function parsePlan(text: string): Omit<Plan, 'list' | 'at'> | null {
@@ -3539,7 +3925,11 @@ export function parsePlan(text: string): Omit<Plan, 'list' | 'at'> | null {
     return null
   }
   const r = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {}
-  const clean = (value: unknown) => (typeof value === 'string' ? value.trim().replace(/\s+/g, ' ') : '')
+  // A heading or name that still holds a code, password, key or token is dropped, never shown or kept.
+  const clean = (value: unknown) => {
+    const text = typeof value === 'string' ? value.trim().replace(/\s+/g, ' ') : ''
+    return holdsSecret(text) ? '' : text
+  }
   const partOf = (one: unknown): PlanPart[] => {
     const part = one && typeof one === 'object' ? (one as Record<string, unknown>) : {}
     const name = clean(part.name)
@@ -3692,6 +4082,71 @@ function applyPoll(m: Model, found: PollRead, now: number, fx: Effect[]): boolea
   return changed
 }
 
+/*
+ * An update the running copy can't take over: the hook file on disk is no longer the one this copy was loaded from, or
+ * the helper in ~/.claude/progress is newer than the one this copy ships with, for UPDATE_GRACE_MS (a reload of the
+ * code by the app, which loads the new file, comes well within it). Then the person and Claude are told once, plainly,
+ * that a restart loads it.
+ */
+const UPDATE_CHECK_MS = 30_000
+const UPDATE_GRACE_MS = 60_000
+export const RESTART_TEXT = 'PulseWise was updated: restart Claude to load it.'
+let loadedHook: number | null = null
+let loadedHelper = 0
+let lastUpdateCheck = 0
+let outdatedSince: number | null = null
+let isRestartTold = false
+
+/** The engine's clock (the one its timers run on), or the system's where the engine can't say. */
+const clockNow = ($: Api): Promise<number> =>
+  Promise.resolve()
+    .then(() => $.clock.now())
+    .catch(() => Date.now())
+
+/** A short fingerprint of a file's text, to tell one copy of it from another. */
+const fingerprint = (text: string) => {
+  let h = 5381
+  for (let i = 0; i < text.length; i += 1) h = ((h << 5) + h + text.charCodeAt(i)) | 0
+  return h
+}
+
+/** What this copy was loaded from: its hook file and the helper it ships with. */
+async function noteLoaded($: Api) {
+  outdatedSince = null
+  lastUpdateCheck = 0
+  isRestartTold = false
+  const hook = await $.fs.read(`${$.plugin.root}/hooks/register.tsx`).catch(() => '')
+  loadedHook = hook ? fingerprint(String(hook)) : null
+  loadedHelper = helperVersion(String(await $.fs.read(`${$.plugin.root}/progress/progress.py`).catch(() => '')))
+}
+
+/** True when an update is on disk that this running copy didn't load (see above); false when it can't tell. */
+async function isOutdated($: Api): Promise<boolean> {
+  const hook = loadedHook === null ? '' : String(await $.fs.read(`${$.plugin.root}/hooks/register.tsx`).catch(() => ''))
+  if (hook && fingerprint(hook) !== loadedHook) return true
+  if (!home || !loadedHelper) return false
+  const helper = String(await $.fs.read(`${home}/.claude/progress/progress.py`).catch(() => ''))
+  return helperVersion(helper) > loadedHelper
+}
+
+/** Every UPDATE_CHECK_MS: an update this copy can't take over is said once, to the person (a toast) and to Claude. */
+async function checkUpdated($: Api, now: number) {
+  if (isRestartTold || now - lastUpdateCheck < UPDATE_CHECK_MS) return
+  lastUpdateCheck = now
+  if (!(await isOutdated($))) {
+    outdatedSince = null
+    return
+  }
+  outdatedSince ??= now
+  if (now - outdatedSince < UPDATE_GRACE_MS) return
+  isRestartTold = true
+  void Promise.resolve($.ui.toast(RESTART_TEXT)).catch(() => undefined)
+  await mutate($, m => {
+    tell(m, `${RESTART_TEXT} Tell the person so in your next message; the bar may not show until then.`)
+    return true
+  })
+}
+
 async function poll($: Api) {
   if (isPolling || !session) return
   isPolling = true
@@ -3727,6 +4182,7 @@ async function poll($: Api) {
     answeredFocus = focusedAt
     if (isVisible(current, now) && (isOpenedNow || now - lastInvalidate >= 10_000)) redraw($, now)
     shortenLong($, current)
+    await checkUpdated($, await clockNow($))
     await publish($, current, now)
     await followOpenPoint($, current, now)
     const shouldTick = isVisible(current, now) || (current.finishedAt !== null && now - current.finishedAt < LINGER_MS + 2000)
@@ -3746,12 +4202,16 @@ async function poll($: Api) {
  * plain ones together, which leaves the button a sliver. `extra` (a hover box) sits inside the keyed box, where the
  * app shows a hover.
  */
-function clickArea(ui: Ui, key: string, w: number, tall: number, onPress: () => void, extra: RenderChildren = null) {
+function clickArea(ui: Ui, key: string, w: number, tall: number, onPress: () => void, extra: RenderChildren = null, isCentred = false) {
   const { Box, Button } = ui
+  // A corner button's window shows the middle of the app button, cut evenly on all four sides, so its highlight is a
+  // whole square round the icon; a window over the button's top-left corner shows its rounded corner on two sides only,
+  // cut flat on the right and bottom.
+  const centre = isCentred ? ({ justifyContent: 'center', alignItems: 'center' } as const) : {}
   return (
     <Box key={`${key}-${pressCount}`} width={toColumns(w)} height={tall / ROW_PX} flexShrink={0}>
-      <Box width={toColumns(w)} height={tall / ROW_PX} overflow="hidden">
-        <Box width={toColumns(w + 60)} height={1} flexShrink={0}>
+      <Box width={toColumns(w)} height={tall / ROW_PX} overflow="hidden" {...centre}>
+        <Box width={toColumns(w + 60)} height={1} flexShrink={0} {...centre}>
           <Button key={key} plain label={'\u00a0'.repeat(Math.ceil((w + 40) / 3))} onPress={onPress} />
         </Box>
       </Box>
@@ -3773,8 +4233,10 @@ function clickArea(ui: Ui, key: string, w: number, tall: number, onPress: () => 
  */
 function hoverBox(ui: Ui, text: string, at: { top: number; left: number; cols: number }, isSmall = true) {
   const { Box, Text } = ui
+  // Positions are whole character cells: the app refuses the whole band for a fractional one (the chevron's box is
+  // 18 px, 2.05 columns, wide).
   return (
-    <Box position="absolute" top={at.top} left={at.left} width={at.cols}>
+    <Box position="absolute" top={Math.floor(at.top)} left={Math.floor(at.left)} width={at.cols}>
       <Box width="100%" flexDirection="column" display="none" hover={{ display: 'flex' }}>
         <Box height={1} alignItems="center" paddingX={1} backgroundColor={COLOR.tipBack}>
           <Text color={COLOR.tipText} wrap="truncate-end" {...(isSmall ? { size: 'caption' as const } : { weight: 'medium' as const })}>
@@ -3785,6 +4247,41 @@ function hoverBox(ui: Ui, text: string, at: { top: number; left: number; cols: n
     </Box>
   )
 }
+
+// PulseWise's mark: the pulse line of images/pulsewise-symbol.svg (its path, read once a session), drawn in the pulse's
+// own run colour, as its theme has it.
+let markPath = ''
+
+/*
+ * The credit lockup, in the band's bottom-right corner: the mark as tall as two lines (LOCKUP_H px), and beside it
+ * "PulseWise" (11 px, semibold) over "by Zoke" (9 px, dim). One picture, so its sizes are exact. Its row keeps the
+ * height of one app row: the lockup sits in it, within the buttons' height, and never makes the row taller.
+ */
+const LOCKUP_H = 22
+const LOCKUP_GAP = 5
+const LOCKUP_W = LOCKUP_H + LOCKUP_GAP + 58
+
+/** The credit lockup's picture (its text the CREDIT, for a reader that can't see it). */
+function creditMark(ui: Ui) {
+  const { Svg } = ui
+  const mark = markPath
+    ? `<svg x="0" y="0" width="${LOCKUP_H}" height="${LOCKUP_H}" viewBox="0 0 256 256"><path class="mark" d="${esc(markPath)}" fill="none" stroke-width="24" stroke-linecap="round" stroke-linejoin="round"/></svg>`
+    : ''
+  const x = LOCKUP_H + LOCKUP_GAP
+  const body = [
+    '<style>.mark{stroke:#4C8DF6}@media (prefers-color-scheme: light){.mark{stroke:#2F6FE4}}</style>',
+    mark,
+    `<text class="t1" x="${x}" y="10" font-size="11" font-weight="600">PulseWise</text>`,
+    `<text class="t3" x="${x}" y="20.5" font-size="9">by Zoke</text>`,
+  ].join('')
+  return <Svg key="credit" source={svgDoc(LOCKUP_H, body)} alt={CREDIT} width={LOCKUP_W} height={LOCKUP_H} />
+}
+
+/**
+ * Where a hover box `cols` wide starts, in whole columns from the box it explains (which starts `at` columns into a band
+ * `room` columns wide): at that box, pulled left where it would run past the band's right edge, never before its left.
+ */
+const tipLeft = (at: number, cols: number, room: number) => Math.max(-Math.floor(at), Math.min(0, Math.floor(room - at - cols)))
 
 /** About how many columns a hover box needs for its text (`charPx` px a character), with its padding. */
 const tipColumns = (text: string, charPx = 6.4) => Math.ceil((text.length * charPx) / PX_PER_COLUMN) + 2
@@ -3804,10 +4301,15 @@ function buttonTips(ui: Ui, labels: string[], width: number) {
   const room = Math.floor(width / PX_PER_COLUMN)
   return (index: number, text: string) => {
     if (index < 0) return null
-    // The buttons before it, with the one-column gaps between them.
-    const before = widths.slice(0, index).reduce((sum, w) => sum + w, 0) / PX_PER_COLUMN + index
-    const cols = Math.min(tipColumns(text), room)
-    return hoverBox(ui, text, { top: -1, left: Math.min(0, Math.floor(room - before - cols)), cols })
+    // The buttons before it on its own line (the row wraps where they don't fit), with the one-column gaps between them.
+    let before = 0
+    for (let i = 0; i < index; i += 1) {
+      const w = (widths[i] ?? 0) / PX_PER_COLUMN + 1
+      before = before + w + (widths[index] ?? 0) / PX_PER_COLUMN > room ? 0 : before + w
+    }
+    // Whole inside the band: never past its right edge, never before its left one.
+    const cols = Math.min(tipColumns(text), room - 1)
+    return hoverBox(ui, text, { top: -1, left: tipLeft(before, cols, room), cols })
   }
 }
 
@@ -3878,6 +4380,7 @@ export const register: Register = (on, options) => {
   toolsReady = false
   labelling.clear()
   labelTried.clear()
+  toldLong.clear()
   machine = ''
   modelName = ''
   etaRatios = NO_RATIOS
@@ -3893,6 +4396,13 @@ export const register: Register = (on, options) => {
     project = await $.session.root().catch(() => '')
     jobsDir = `${home}/.claude/progress/jobs`
     void installHelper($).catch(() => undefined)
+    void noteLoaded($).catch(() => undefined)
+    void Promise.resolve($.fs.read(`${$.plugin.root}/images/pulsewise-symbol.svg`))
+      .then(text => {
+        const svg = String(text).trim()
+        markPath = svg.startsWith('<svg') ? (/<path[^>]*\sd="([^"]+)"/.exec(svg)?.[1] ?? '') : ''
+      })
+      .catch(() => undefined)
     await registerTools($)
     void learnMachine($).catch(() => undefined)
     $.clock.every(1000, () => {
@@ -3907,7 +4417,7 @@ export const register: Register = (on, options) => {
   // The person's latest message, for the small model that lays out a new list (organiseList); Claude's work starts over.
   on('prompt.submit', async ($, e, next) => {
     if (isOrganised && !e.command && !e.isMeta && e.text.trim()) {
-      const request = e.text.trim().slice(0, REQUEST_KEPT)
+      const request = scrubSecrets(e.text.trim()).slice(0, REQUEST_KEPT)
       await mutate($, m => {
         m.request = request
         m.recent = []
@@ -3950,7 +4460,11 @@ export const register: Register = (on, options) => {
     if (!agentId && tool.includes('ccd_turn__')) {
       let note = ''
       if (tool.endsWith('__update_plan')) {
-        const items = Array.isArray(input.items) ? (input.items as { content?: unknown; status?: unknown }[]) : null
+        // The list as PulseWise keeps it: a point named with a code in it is kept with "[code]" in its place. The call
+        // itself goes on to the app unchanged.
+        const sent = Array.isArray(input.items) ? (input.items as { content?: unknown; status?: unknown }[]) : null
+        const items = sent ? sent.map(item => ({ ...item, content: scrubSecrets(String(item.content ?? '')) })) : null
+        const listInput: Record<string, unknown> = items ? { ...input, items } : input
         const before = view(await read($, model))
         const isNew = !!items && !isSameList(before.points, items)
         const isOpen = !!items && items.some(item => item.status !== 'completed')
@@ -3958,14 +4472,18 @@ export const register: Register = (on, options) => {
         // unless it is the plan it last laid out, sent back.
         const isSentBack = isNew && isPlanSentBack(before.plan, items)
         const isOrganising = isOrganised && !!before.request && isNew && isOpen && items.length >= 2 && !isSentBack
-        const added = addedPoints(before, input)
+        const added = addedPoints(before, listInput)
         const rules = `${$.plugin.root}/progress/cheaper-agents.md`
-        const parallel = !isSideBySide ? '' : isNewPlan(before, input) ? parallelPlan(rules) : added.length ? addedNote(added, rules) : ''
+        const parallel = !isSideBySide ? '' : isNewPlan(before, listInput) ? parallelPlan(rules) : added.length ? addedNote(added, rules) : ''
         // A new list with work still to do: its heading, and Claude's estimate for it when it is worth estimating.
         const estimate = isNew && isOpen ? (isWorthEstimating(items, before) ? estimateNote(isOrganising) : headingNote(isOrganising)) : ''
-        note = [parallel, estimate].filter(Boolean).join('\n\n')
+        // A name longer than the bar shows whole: Claude is asked once to rename it, so no label has to guess at it.
+        const long = items ? items.flatMap((item, i) => (item.status !== 'completed' && item.content.length > NAME_LIMIT && !toldLong.has(item.content) ? [{ n: i + 1, name: item.content }] : [])) : []
+        for (const one of long) toldLong.add(one.name)
+        note = [parallel, estimate, longNamesNote(long)].filter(Boolean).join('\n\n')
         const { after } = await mutate($, (m, now, fx) => {
-          applyPlan(m, input, now, fx)
+          // The plan sent back is the list in hand laid out again: its points keep their counts, times and work.
+          applyPlan(m, listInput, now, fx, isSentBack)
           // A plan sent back carries over to the list it became; any other new list drops the old plan.
           if (isNew) m.plan = isSentBack && m.plan && m.list ? { ...m.plan, list: m.list.started } : null
           // A list Claude ticked done earlier in this same turn is still the work in hand (see isClaudeOnList).
@@ -3984,10 +4502,15 @@ export const register: Register = (on, options) => {
       }
       // wrap_up closes every turn. It ticks the open points only when nothing of this chat still runs: a turn that
       // ends while a background job works on (a retest before an install) leaves its points open for the next turn.
+      // wrap_up closes every turn. It ticks the open points whose work is over; a point whose work runs on (a job, an
+      // agent, a command, a count with pieces to go) stays on the bar, running in the background, until that work ends
+      // (wrapUp). Claude reads which, and whether the bar is on screen.
       if (tool.endsWith('__wrap_up')) {
         await mutate($, (m, now) => {
-          if (isAnyWorkRunning(m)) return false
-          m.points.forEach((p, i) => endPoint(m, i, now))
+          const kept = wrapUp(m, now)
+          note = kept.length
+            ? `PulseWise: point${kept.length === 1 ? '' : 's'} ${kept.join(', ')} stay${kept.length === 1 ? 's' : ''} open on the bar, as running in the background, until ${kept.length === 1 ? 'its' : 'their'} work ends (a job or agent ending ticks ${kept.length === 1 ? 'it' : 'them'}; a count of yours, once it is complete).${barState(m, now)} Between turns only progress lines move it: don't promise the person a bar you can't see, give the count in your reply too.`
+            : ''
           return true
         })
         redraw($, Date.now())
@@ -4012,7 +4535,7 @@ export const register: Register = (on, options) => {
           delete t.followUp
         }
         t.actions += 1
-        if (tool === 'Bash' && text('command')) t.commands = [...(t.commands ?? []), text('command').slice(0, 400)].slice(-12)
+        if (tool === 'Bash' && text('command')) t.commands = [...(t.commands ?? []), scrubSecrets(text('command')).slice(0, 400)].slice(-12)
         return true
       })
       const ran = await next(e)
@@ -4064,7 +4587,8 @@ export const register: Register = (on, options) => {
         })
       }
     }
-    const label = describeTool(tool, text)
+    const described = describeTool(tool, text)
+    const label = described && scrubSecrets(described)
     const isWaiting = tool === 'AskUserQuestion' || tool === 'ExitPlanMode'
     if (label)
       await mutate($, (m, now) => {
@@ -4076,7 +4600,10 @@ export const register: Register = (on, options) => {
         noteStep(m, text('description'), now)
         return true
       })
+    // How long the call took, on the engine's clock.
+    const calledAt = await clockNow($)
     const ran = await next(e)
+    const tookMs = (await clockNow($)) - calledAt
     const said: { reminder: string | null } = { reminder: null }
     await mutate($, (m, now, fx) => {
       // One more of Claude's own calls: a point in progress gone a while without its count gets a reminder.
@@ -4113,6 +4640,14 @@ export const register: Register = (on, options) => {
           said.reminder = [said.reminder, `PulseWise: ${note}`].filter(Boolean).join('\n')
         }
         changed = true
+      }
+      // A long command in the foreground, not through the helper: the bar sat still while it ran. Said once per list.
+      if (!taskId && (tool === 'Bash' || tool === 'PowerShell') && tookMs > LONG_FOREGROUND_MS) {
+        const long = longCommandNote(m, scrubSecrets(text('description') || clip(text('command'), 48)), text('command'), tookMs)
+        if (long) {
+          said.reminder = [said.reminder, long].filter(Boolean).join('\n')
+          changed = true
+        }
       }
       return changed
     })
@@ -4164,6 +4699,8 @@ export const register: Register = (on, options) => {
         m.phase = 'working'
         m.phaseAt = now
         m.turn += 1
+        // Claude is back: the points its last wrap_up left open are its own to tick again.
+        for (const p of m.points) p.wrappedAt = null
         return true
       })
       await registerTools($)
@@ -4269,18 +4806,22 @@ export const register: Register = (on, options) => {
       }
       if (e.surface !== 'desktop') return next(e)
       const ui = $.ui.resolve(e)
-      const { Box, Button, Text } = ui
+      const { Box, Button } = ui
       const width = Math.round(e.props.bodyColumns * PX_PER_COLUMN)
+      // One row: the button, and the credit lockup in the corner. The button's hover box opens beside it, in the row
+      // (the band's edge would cut off a box above a band of one row); the lockup is drawn first, so the box lies over it.
+      const room = Math.floor(width / PX_PER_COLUMN)
+      const sideCols = Math.ceil(buttonWidth(sideLabel) / PX_PER_COLUMN) + 1
       return (
         <Box flexDirection="column" rowGap={1}>
-          <Box flexDirection="row" justifyContent="space-between" alignItems="center">
+          <Box flexDirection="row" alignItems="center" minHeight={1}>
+            <Box position="absolute" top={0} right={0}>
+              {creditMark(ui)}
+            </Box>
             <Box key="b-side">
               <Button key="toggle-side" label={sideLabel} onPress={toggleSide} />
-              {buttonTips(ui, [sideLabel], width)(0, SIDE_TIP)}
+              {hoverBox(ui, SIDE_TIP, { top: 0, left: sideCols, cols: Math.max(4, Math.min(tipColumns(SIDE_TIP), room - sideCols - 1)) })}
             </Box>
-            <Text key="credit" dimColor size="caption">
-              {CREDIT}
-            </Text>
           </Box>
           {isSideOpen && otherPulses(ui, $, m.side, width)}
         </Box>
@@ -4397,10 +4938,11 @@ export const register: Register = (on, options) => {
     const chevronTip = isFolded ? 'Show the whole bar' : 'Fold the bar to one row'
     const chevronCols = tipColumns(chevronTip)
     // Its click area: a square window over the chevron the first row's picture draws (chevronMarkup), as the readout's ×.
+    // Its hover box lies on the same row, a column to its left: under it, it would run into the button's highlight.
     const chevron = (
-      <Box position="absolute" top={0} right={0} width={toColumns(CORNER_SIZE)} flexDirection="column">
+      <Box position="absolute" top={0} right={CORNER_INSET} width={toColumns(CORNER_SIZE)} flexDirection="column">
         <Box height={((isFolded ? FOLDED_CHEVRON_Y : CORNER_CENTER_Y) - CORNER_SIZE / 2) / ROW_PX} />
-        {clickArea(ui, 'fold', CORNER_SIZE, CORNER_SIZE, () => void toggleFold(), hoverBox(ui, chevronTip, { top: 1, left: toColumns(CORNER_SIZE) - chevronCols, cols: chevronCols }))}
+        {clickArea(ui, 'fold', CORNER_SIZE, CORNER_SIZE, () => void toggleFold(), hoverBox(ui, chevronTip, { top: 0, left: -chevronCols - 1, cols: chevronCols }), true)}
       </Box>
     )
     if (isFolded) {
@@ -4425,6 +4967,8 @@ export const register: Register = (on, options) => {
     const pulseRight = openKey ? '' : right
     const spots = placeSegments(share, width, pulseRightRoom(pulseRight))
     const main = mainPicture(segs, share, openKey, null, width, pulseRight)
+    // The labels as the pulse lays them out (mainLabels): a hover box only where one is cut.
+    const laidLabels = mainLabels(segs, spots, width, pulseRight)
     // With a beat open, the readout follows it: its number and name, its status and its own %, and a close mark.
     const followed = openKey ? segs.find(s => s.key === openKey) : undefined
     const detailSpots = placeSegments(shares(detail), width, 0)
@@ -4461,8 +5005,10 @@ export const register: Register = (on, options) => {
      */
     const tip = (text: string, x: number, isSmall: boolean) => {
       const line = clip(text, 90)
-      const cols = tipColumns(line, isSmall ? 6.4 : 7.2)
-      const left = Math.min(0, Math.floor((width - x) / PX_PER_COLUMN) - cols)
+      // Whole inside the band at any width: never wider than it, never past either edge.
+      const room = Math.floor(width / PX_PER_COLUMN)
+      const cols = Math.min(tipColumns(line, isSmall ? 6.4 : 7.2), room - 1)
+      const left = tipLeft(x / PX_PER_COLUMN, cols, room)
       return hoverBox(ui, line, { top: -1, left, cols }, isSmall)
     }
 
@@ -4506,9 +5052,9 @@ export const register: Register = (on, options) => {
                 <Svg source={header.source} alt={headerAlt} height={header.height} />
                 {followed && (
                   // The close area: a square window centred on the readout's ×, cut from a wider app button.
-                  <Box position="absolute" top={0} right={0} width={toColumns(CORNER_SIZE)} flexDirection="column">
+                  <Box position="absolute" top={0} right={CORNER_INSET} width={toColumns(CORNER_SIZE)} flexDirection="column">
                     <Box height={(CORNER_CENTER_Y - CORNER_SIZE / 2) / ROW_PX} />
-                    {clickArea(ui, 'close-detail', CORNER_SIZE, CORNER_SIZE, () => void closeOpen($))}
+                    {clickArea(ui, 'close-detail', CORNER_SIZE, CORNER_SIZE, () => void closeOpen($), null, true)}
                   </Box>
                 )}
               </Box>
@@ -4525,7 +5071,7 @@ export const register: Register = (on, options) => {
               const gapBefore = spot.x - (i > 0 ? (spots[i - 1]?.x ?? 0) + (spots[i - 1]?.w ?? 0) : 0)
               // A hover box only where the label under the beat is cut. Fixed text (no live status), so a redraw never
               // changes what is under the pointer. It shows in the row above the pulse.
-              const label = mainLabel(s, spot.w)
+              const label = laidLabels[i] ?? mainLabel(s, spot.w)
               return [
                 gapBefore > 0 ? <Box key={`g-${s.key}`} width={toColumns(gapBefore)} height={BAR_ROWS} /> : null,
                 clickArea(ui, `open-${s.key}`, spot.w, BAR_ROWS * ROW_PX, () => void pick(s.key, s), label.text !== label.full ? tip(label.full, spot.x, false) : null),
@@ -4606,9 +5152,7 @@ export const register: Register = (on, options) => {
           {/* The mod's name and credit, small and dim, at the right end of the button row. */}
           {(
             <Box flexShrink={0} marginLeft={1}>
-              <Text key="credit" dimColor size="caption">
-                {CREDIT}
-              </Text>
+              {creditMark(ui)}
             </Box>
           )}
         </Box>

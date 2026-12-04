@@ -18,7 +18,9 @@ original stays on your computer word for word, and Claude can bring any of it ba
 
 ## What it does
 
-- **The footer and the panel.** "Folio" sits at the right of the prompt footer, with the tokens saved so far. Press it,
+- **The footer and the panel.** "Folio" sits at the right of the prompt footer, with the tokens saved so far: the
+  chat's whole total, across every session id Claude Code has given it (a chat carried on under a new id keeps its
+  record, and two records already split are joined once). Press it,
   or type `/folio`, to open the panel beside the chat. Its meter shows the work a fold can take, in red once it is
   past the point where a fold starts, with the whole context small at its right and the tokens saved under the bar.
 - **Watch or Automatic.** In Watch, Folio shows what it would fold and you press **Fold now**. In Automatic it folds the

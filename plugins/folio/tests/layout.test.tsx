@@ -147,10 +147,12 @@ test("U2, U3, U10, U14: the mode's line sits under the title; each title has its
   stubEngine(on, { files: savedView({ chunks: [chunk(0)] }), usage: { tokens: 300_000, fixed: 20_000, window: 1_000_000 } })
   await start($)
   const tree = (await drawnPanel($)) as Node
-  // The header: the title row first, then the mode's line under it, not beside the buttons.
-  const header = (tree.children ?? []).flat().filter(isNode)[0]!
-  expect(header.props.flexDirection).toBe('column')
-  expect(textOf((header.children ?? [])[1])).toMatch(/^Folds only when you press Fold now/)
+  // The header: the lockup at the left; at the right, the two mode buttons with the mode's line under them (Zoke,
+  // 2026-12-04), right-aligned in their own column.
+  const modes = smallest(tree, n => ['mode-watch', 'mode-auto'].every(k => keysOf(n).includes(k)) && /Folds only when you press Fold now/.test(textOf(n)))!
+  expect(modes.props.flexDirection).toBe('column')
+  expect(modes.props.alignItems).toBe('flex-end')
+  expect(textOf((modes.children ?? []).flat().filter(isNode)[1])).toMatch(/^Folds only when you press Fold now/)
   // What fills the context: its size right beside its title, as the brief has its hint.
   const fills = smallest(tree, n => keysOf(n).includes('open-context') && /\d+k of 1M/.test(textOf(n)))!
   expect(textOf(fills)).toMatch(/^What fills the context ▸\d+k of 1M$/)

@@ -4,7 +4,10 @@
 
 // Build (or extend) a MarkRoom board: prepares each image or video for publishing and fills the page template.
 //
-//   node build_board.mjs --out <board dir> --title "<Name> MarkRoom" [--subtitle "..."] [--key <slug>] [--append]
+//   node build_board.mjs --out <board dir> --title "<Name> MarkRoom" [--key <slug>] [--append]
+//   --title           the board's name: the page's <title>, the artifact's title on the first publish, and the name a Send
+//                     and Copy all notes give. The page shows no name; to rename a published board, rename the artifact
+//                     and pass its new title here on the next build. (--subtitle is still accepted, and ignored.)
 //                        <image|video>[=<label>] [<image|video>[=<label>] ...]
 //   node build_board.mjs --append --out <board dir>      (no files: refresh index.html from the template)
 //   --group "<name>"  puts these files in one tab as rounds of the same thing: the tab opens the latest, and a
@@ -27,6 +30,9 @@
 //                     every run. The board records it, and the files this run adds are that chat's tabs: a Send names
 //                     each tab's chat, and each chat works only on its own. The first chat recorded on a board takes the
 //                     files posted before chats were recorded.
+//   --tool artifact|server   which toolset publishes the board: the built-in Artifact tool, or the claude-artifacts server
+//                     (publish_files, declare_capabilities, upload_asset, db_write). board.json keeps it, and the publish
+//                     steps printed are that toolset's; while it isn't known, both are printed.
 //   --find            lists the boards in this project (the chat's working folder, or --project <folder>) from every
 //                     chat on this computer, with each board's chats and their tabs: before a chat's first board, to offer
 //                     posting in a board another open chat is using (see SKILL.md, "A board another chat is using").
@@ -38,8 +44,8 @@
 // limit; a poster frame is written for its tab; fps and duration are read with ffprobe. Optional beats for the
 // video's timeline lane: a sidecar <video>.beats.json, [{"label": "...", "a": 0, "b": 2.2}, ...].
 //
-// Writes <board dir>/index.html, <board dir>/img/<id>.<ext> and <board dir>/board.json, then prints the
-// file_path and the `files` map for the Artifact publish call. --append keeps the images already on the board
+// Writes <board dir>/index.html (a whole document, doctype first), <board dir>/img/<id>.<ext> and <board dir>/board.json,
+// then prints the publish call (the Artifact tool's file_path and `files` map, or claude-artifacts' publish_files list). --append keeps the images already on the board
 // (a new review round) and prints only the new image files. No dependencies: image sizes are read from the file
 // headers; conversion uses `sips` (macOS) or ffmpeg.
 import fs from "fs";
@@ -57,13 +63,13 @@ const MAX_SIDE = 16000;                 // browsers draw bigger images unreliabl
 
 // ---------- args ----------
 const args = process.argv.slice(2);
-const opt = { out: null, title: null, subtitle: null, key: null, append: false, group: null, live: false, assets: [], images: [], link: null, published: null,
-  chat: null, project: null, find: false };
+const opt = { out: null, title: null, key: null, append: false, group: null, live: false, assets: [], images: [], link: null, published: null,
+  chat: null, project: null, find: false, tool: null };
 for (let i = 0; i < args.length; i++) {
   const a = args[i];
   if (a === "--out") opt.out = args[++i];
   else if (a === "--title") opt.title = args[++i];
-  else if (a === "--subtitle") opt.subtitle = args[++i];
+  else if (a === "--subtitle") i++;                     // older commands: no subtitle shows any more
   else if (a === "--key") opt.key = args[++i];
   else if (a === "--append") opt.append = true;
   else if (a === "--group") opt.group = args[++i];
@@ -75,12 +81,14 @@ for (let i = 0; i < args.length; i++) {
   else if (a === "--chat") opt.chat = args[++i];
   else if (a === "--project") opt.project = args[++i];
   else if (a === "--find") opt.find = true;
+  else if (a === "--tool") opt.tool = args[++i];
   else if (a === "-h" || a === "--help") {   // the header comment: every line before the first import
     const lines = fs.readFileSync(fileURLToPath(import.meta.url), "utf8").split("\n");
     console.log(lines.slice(1, lines.findIndex((l) => l.startsWith("import "))).join("\n")); process.exit(0);
   }
   else opt.images.push(a);
 }
+if (opt.tool != null && opt.tool !== "artifact" && opt.tool !== "server") { console.error('--tool is "artifact" (the Artifact tool) or "server" (the claude-artifacts server).'); process.exit(1); }
 // ---------- chats: which chat posted each tab, and the boards on this computer ----------
 // The chat's key is its session id where the shell has it (CLAUDE_CODE_SESSION_ID), else its ref; its name and ref are the
 // address other chats message it by.
@@ -155,14 +163,14 @@ if (opt.link || opt.published) {
     const src = opt.published === true ? path.join(path.dirname(file), "index.html") : path.resolve(opt.published);
     const page = fs.existsSync(src) ? pageOf(fs.readFileSync(src, "utf8")) : null;
     if (page == null) { console.error(`${src} isn't a MarkRoom page.`); process.exit(1); }
-    b.page = page; recordChat(b); save(); register(b, path.dirname(file));
+    b.page = page; if (opt.tool) b.tool = opt.tool; recordChat(b); save(); register(b, path.dirname(file));
     console.log(`Recorded: the published board runs MarkRoom page ${page}, so its links end in ${page >= 2 ? "#open-<file id>" : "#<file id>"}.`);
   }
   if (opt.link) {
     if (!b.url) { console.error("board.json has no url: publish the board first."); process.exit(1); }
     if (!b.images.some((im) => im.id === opt.link)) { console.error(`No file with id ${opt.link} on this board (board.json).`); process.exit(1); }
     if (b.page == null) {
-      console.error(`board.json doesn't say which page the published board runs. Read it once with the Artifact tool (action "read", url ${b.url},\npath "index.html"), then: node "${fileURLToPath(import.meta.url)}" --out "${path.dirname(file)}" --published <the saved file>`);
+      console.error(`board.json doesn't say which page the published board runs. Read it once (the Artifact tool: action "read", url ${b.url},\npath "index.html", which saves it; claude-artifacts: read_artifact, then save the HTML it returns to a file), then:\nnode "${fileURLToPath(import.meta.url)}" --out "${path.dirname(file)}" --published <the saved file>`);
       process.exit(2);
     }
     console.log(b.url + (b.page >= 2 ? "#open-" : "#") + opt.link);
@@ -267,11 +275,10 @@ function toPng(src, dst) {
 
 // ---------- board ----------
 const boardFile = path.join(out, "board.json");
-let board = { title: opt.title || "MarkRoom", subtitle: opt.subtitle || "", key: opt.key || "", url: null, images: [] };
+let board = { title: opt.title || "MarkRoom", key: opt.key || "", url: null, images: [] };
 if (opt.append && fs.existsSync(boardFile)) {
   board = JSON.parse(fs.readFileSync(boardFile, "utf8"));
   if (opt.title) board.title = opt.title;
-  if (opt.subtitle != null) board.subtitle = opt.subtitle;
 } else if (fs.existsSync(boardFile) && !opt.append) {
   const old = JSON.parse(fs.readFileSync(boardFile, "utf8"));
   if (old.url) { console.error(`${boardFile} already belongs to ${old.url}. Use --append to add a round, or pick a new --out.`); process.exit(1); }
@@ -279,6 +286,7 @@ if (opt.append && fs.existsSync(boardFile)) {
 board.key = board.key || opt.key || slug(board.title);
 if (opt.live && !board.url) { console.error("--live needs a published board (board.json has no url): publish it first."); process.exit(1); }
 recordChat(board);
+if (opt.tool) board.tool = opt.tool;
 // the chat new files belong to: this run's --chat; without it, the board's only chat. On a board several chats post to, a
 // file with no chat would be no chat's to work on, so --chat is needed there.
 const chatKeys = Object.keys(board.chats || {});
@@ -351,22 +359,14 @@ for (const spec of opt.assets) {
   fs.writeFileSync(f, JSON.stringify(roundDoc(im), null, 2) + "\n");
   liveDocs.push([im, f]);
 }
-if (opt.subtitle) board.subtitleAuto = false;
-if (!board.subtitle || board.subtitleAuto !== false) {
-  board.subtitleAuto = true;
-  // A board of one file says what it is; a board of several says nothing beside its name (its tabs show the files): a
-  // count of images and videos took the name's room.
-  const one = board.images[0];
-  board.subtitle = board.images.length === 1
-    ? (one.type === "video" ? `${one.label} · ${one.w} × ${one.h} · ${one.dur.toFixed(1)} s at ${one.fps} fps` : `${one.label} · ${one.w} × ${one.h} px`)
-    : "";
-}
+// The page shows no board name or subtitle (the artifact's own title names the board): older boards' subtitle fields go.
+delete board.subtitle; delete board.subtitleAuto;
 
 // ---------- page ----------
 // a live round is in the page only once its file is in the asset store (served at /_blob/<id>); until then the page gets
 // it from the `rounds` collection, or not at all
 const inPage = board.images.filter((im) => !im.live || im.asset);
-// a baked-in live round is served from the asset store; the rest from img/. The subtitle goes in through __SUBTITLE__.
+// a baked-in live round is served from the asset store; the rest from img/
 const pageSrc = (im, k) => (!im.asset ? im[k] : k === "src" ? "/_blob/" + im.asset : im.posterAsset ? "/_blob/" + im.posterAsset : "");
 const cfg = { title: board.title, key: board.key, url: board.url || "", images: inPage.map((im) => entryOf(im, pageSrc)) };
 // the chats posting to this board, by key, with the name a Send gives each tab's chat
@@ -376,39 +376,65 @@ if (board.chats && Object.keys(board.chats).length) cfg.chats = Object.fromEntri
 const start = inPage.reduce((a, im) => (!a || (im.added || "") >= (a.added || "") ? im : a), null);
 cfg.newest = start.id;
 const first = cfg.images.find((i) => i.id === start.id);
-const html = fillTemplate(templateHtml, cfg, { title: board.title, subtitle: board.subtitle, firstSrc: first.poster || first.src });
+const html = fillTemplate(templateHtml, cfg, { title: board.title, firstSrc: first.poster || first.src });
 fs.writeFileSync(path.join(out, "index.html"), html);
 fs.writeFileSync(boardFile, JSON.stringify(board, null, 2) + "\n");
 register(board, out);
 
 // ---------- publish hints ----------
 const files = Object.fromEntries(added.flatMap((im) => [[im.src, path.join(out, im.src)], ...(im.poster ? [[im.poster, path.join(out, im.poster)]] : [])]));
-console.log(`Board: ${board.title}${board.subtitle ? ` (${board.subtitle})` : ""}`);
+console.log(`Board: ${board.title}`);
 for (const im of added) console.log(`  + ${im.id}: ${im.type === "video" ? "video · " : ""}${im.label} · ${im.w}×${im.h}${im.type === "video" ? ` · ${im.dur}s @ ${im.fps}fps` : ""} · ${(fs.statSync(path.join(out, im.src)).size / 1048576).toFixed(1)} MB${im.scale !== 1 ? ` · scaled ${im.scale}` : ""}`);
 const CAPS = '{"db": {}, "user": {"scopes": ["profile"]}, "comments": {}, "assets": {}}';   // comments: Send to Claude; assets: live rounds and pictures pasted into notes
 // The Claude app's artifact runtime every board is published on. On 0.2.98 and 0.2.99 the app refuses Send notes to Claude
 // (claude_unavailable just after canSendToClaude says "available"); on 0.2.96 it sends. Move it only once a newer one is
 // checked with a real Send.
 const RUNTIME = "0.2.96";
+// Two toolsets publish boards: the built-in Artifact tool, and the claude-artifacts server (publish_files,
+// declare_capabilities, upload_asset, db_write). --tool names the one this chat has (board.json keeps it); with neither
+// known, the steps for both are printed.
+const TOOL = board.tool === "artifact" || board.tool === "server" ? board.tool : null;
+const show = (t) => !TOOL || TOOL === t;
+// the server's calls take the artifact's slug (a UUID; its claude.ai url doesn't hold it): board.json "slug", saved
+// beside "url" after the first publish
+const slugOf = (url) => board.slug || ((/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i.exec(url || "") || [])[0] || url || "<slug>");
+const SELF = `node "${fileURLToPath(import.meta.url)}" --out "${out}"`;
 if (opt.live) {
   const up = added.flatMap((im) => [path.join(out, im.src), ...(im.poster ? [path.join(out, im.poster)] : [])]);
-  console.log("\nLive round (no republish). 1) Upload with the Artifact tool:");
-  console.log(`  url: ${board.url}\n  asset: true\n  file_paths: ${JSON.stringify(up)}`);
-  console.log("2) Then record the ids the upload returns:");
-  for (const im of added) console.log(`  node "${fileURLToPath(import.meta.url)}" --out "${out}" --asset ${im.id}=<id of ${path.basename(im.src)}>${im.poster ? `,<id of ${path.basename(im.poster)}>` : ""}`);
-  console.log('   (the board must declare "assets": if the upload is refused for that, republish it once with ' + CAPS + ' and contract: "' + RUNTIME + '")');
+  console.log("\nLive round (no republish). 1) Upload the file(s) to the board's asset store:");
+  if (show("artifact")) console.log(`  Artifact tool: url: ${board.url}, asset: true, file_paths: ${JSON.stringify(up)}`);
+  if (show("server")) console.log(`  claude-artifacts: upload_asset, slug: "${slugOf(board.url)}", files: ${JSON.stringify(up.map((p) => ({ name: path.basename(p), path: p })))}`);
+  console.log("2) Then record the ids the upload returns (the server's opaque_id):");
+  for (const im of added) console.log(`  ${SELF} --asset ${im.id}=<id of ${path.basename(im.src)}>${im.poster ? `,<id of ${path.basename(im.poster)}>` : ""}`);
+  console.log('   (the board must declare "assets": if the upload is refused for that, declare the full set once: ' + CAPS
+    + (show("artifact") ? `; with the Artifact tool, a republish with it and contract: "${RUNTIME}"` : "")
+    + (show("server") ? "; with claude-artifacts, declare_capabilities (read_declaration first for base_version)" : "") + ")");
   process.exit(0);
 }
 if (liveDocs.length) {
-  console.log("\nAnnounce the round(s) with ArtifactData (no republish; open views show a notice with an Open button):");
-  for (const [im, f] of liveDocs) console.log(`  action: "set", url: ${board.url}, collection: "rounds", doc_id: "${im.id}", file_path: "${f}"`);
+  console.log("\nAnnounce the round(s) (no republish; open views show a notice with an Open button):");
+  for (const [im, f] of liveDocs) {
+    if (show("artifact")) console.log(`  Artifact tool: ArtifactData, action: "set", url: ${board.url}, collection: "rounds", doc_id: "${im.id}", file_path: "${f}"`);
+    if (show("server")) console.log(`  claude-artifacts: db_write, slug: "${slugOf(board.url)}", ops: [{"op": "set", "path": "rounds/${im.id}", "data": <the JSON in ${f}>}]`);
+  }
   console.log("index.html now carries the round too, for the next republish (no need to republish for it).");
   process.exit(0);
 }
-console.log("\nPublish with the Artifact tool:");
-console.log("  file_path: " + path.join(out, "index.html"));
-console.log("  files: " + JSON.stringify(files));
-console.log(board.url
-  ? `  url: ${board.url}  (redeploy: same file_path; pass url from another conversation; omit icon)\n  capabilities: ${CAPS}  (pass the full set on EVERY publish: a board missing "comments" can't send to Claude)\n  contract: "${RUNTIME}"  (on EVERY publish: Send notes to Claude fails on the app's newer runtime)`
-  : `  capabilities: ${CAPS}\n  contract: "${RUNTIME}"  (Send notes to Claude fails on the app's newer runtime)\n  icon: "pencil"\nThen save the artifact URL into board.json ("url") so later rounds reuse it.`);
-console.log(`Right after it is published, record the page it runs (for the links: --link <file id>):\n  node "${fileURLToPath(import.meta.url)}" --out "${out}" --published${me ? ` --chat "${opt.chat.trim()}"` : ""}`);
+const pub = [{ as: "index.html", path: path.join(out, "index.html") }, ...Object.entries(files).map(([as, p]) => ({ as, path: p }))];
+if (show("artifact")) {
+  console.log(`\nPublish with the Artifact tool:`);
+  console.log("  file_path: " + path.join(out, "index.html"));
+  console.log("  files: " + JSON.stringify(files));
+  console.log(board.url
+    ? `  url: ${board.url}  (redeploy: same file_path; pass url from another conversation; omit icon)\n  capabilities: ${CAPS}  (pass the full set on EVERY publish: a board missing "comments" can't send to Claude)\n  contract: "${RUNTIME}"  (on EVERY publish: Send notes to Claude fails on the app's newer runtime)`
+    : `  capabilities: ${CAPS}\n  contract: "${RUNTIME}"  (Send notes to Claude fails on the app's newer runtime)\n  icon: "pencil"`);
+}
+if (show("server")) {
+  console.log(`\nPublish with the claude-artifacts server${board.url ? "" : " (publish_files, then declare_capabilities)"}:`);
+  console.log(board.url
+    ? `  1) get_artifact, slug: "${slugOf(board.url)}" (for base_version, and shared_live when it isn't "owner")\n  2) publish_files, slug: "${slugOf(board.url)}", base_version, contract: "${RUNTIME}", files: ${JSON.stringify(pub)}\n     (patch: the files already published stay; omit title and icon. The declared capabilities stay as they are: if the\n     board was ever published without "comments" or "assets", declare_capabilities with the full set ${CAPS})`
+    : `  1) publish_files, title: "${board.title}", icon: "pencil", contract: "${RUNTIME}", files: ${JSON.stringify(pub)}\n  2) declare_capabilities, slug: <from the result>, base_version: <the version from the result>, capabilities: ${CAPS}\n     (comments: Send notes to Claude; assets: live rounds and pictures pasted into notes)`);
+  console.log("  publish_files attaches only files inside this chat's own folders: a board kept elsewhere needs its folder added to\n  the session first.");
+}
+if (!board.url) console.log(`Then save the artifact URL into board.json ("url")${show("server") ? `, and with claude-artifacts its slug ("slug")` : ""}, so later rounds reuse it.`);
+console.log(`Right after it is published, record the page it runs (for the links: --link <file id>), and which tool published it:\n  ${SELF} --published${TOOL ? ` --tool ${TOOL}` : " --tool artifact|server"}${me ? ` --chat "${opt.chat.trim()}"` : ""}`);

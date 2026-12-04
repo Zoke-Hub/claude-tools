@@ -36,7 +36,7 @@ test('the panel draws a long chat (more parts than boxes may nest)', async ($, o
   stubEngine(on, { files: savedView(saved) })
   await start($)
   const ui = await panel($)
-  expect(await ui.find({ type: 'Text', text: 'by Zoke' })).toBeTruthy()
+  expect((await ui.findAll({ type: 'Svg' })).some(p => p.props?.alt === 'Folio by Zoke')).toBe(true)
   expect(await ui.find({ type: 'Text', text: /Too much was open/ })).toBeFalsy()
   // Opening the brief of a long chat still draws, and buttons still answer.
   // The brief is the ledger's, newest first: the summarised parts' items, up

@@ -21,6 +21,7 @@ small status file the mod reads once a second. No Claude tokens are spent.
 From a shell or another language, use the command line:
 
     python3 ~/.claude/progress/progress.py run --name "Review render" -- ffmpeg -i in.mov out.mp4
+    python3 ~/.claude/progress/progress.py run --name "Transcribe" --count-lines "^saved:" --total 40 --unit clips -- python3 tx.py
     python3 ~/.claude/progress/progress.py start "Batch" --steps "Fetch,Resize"
     python3 ~/.claude/progress/progress.py step "Batch" Resize 3 40 --unit images
     python3 ~/.claude/progress/progress.py finish "Batch"
@@ -36,7 +37,7 @@ chat's id (CLAUDE_CODE_SESSION_ID), so a chat's bar shows only its own jobs.
 """
 
 # Raised with every change, so PulseWise replaces an older copy in ~/.claude/progress.
-HELPER_VERSION = 8
+HELPER_VERSION = 10
 
 import atexit
 import builtins
@@ -56,6 +57,11 @@ JOBS = ROOT / "jobs"
 HISTORY = ROOT / "history.json"
 HEARTBEAT_S = 5
 MIN_WRITE_S = 0.25
+# A step's fields that another command (a `step` from another shell) can change while this process holds the job.
+_STEP_KEYS = ("done", "total", "unit", "state", "started", "ended")
+# A `run` whose command has printed this long with no count in it (no N/M, NN% or time=) is marked, once, so Claude is
+# told to feed it (mark_uncounted).
+NO_COUNT_S = 30
 KEEP_FINISHED_S = 24 * 3600
 # A chat's status file (chats/) untouched this long is a chat that is gone: PulseWise no longer lists it.
 KEEP_CHAT_S = 2 * 24 * 3600
@@ -70,9 +76,48 @@ def _now():
     return round(time.time() * 1000)
 
 
+# Codes, passwords, keys and tokens never go into a job file or the history: each is put as "[code]" (the same kinds
+# PulseWise's hook scrubs, SECRETS in hooks/register.tsx). A flag or a NAME= keeps its name.
+_SECRETS = [
+    (re.compile(r"(--(?:owner|check)-code)(?:\s+|=)(?!--)('[^']*'|\"[^\"]*\"|\S+)", re.I), r"\1 [code]"),
+    (re.compile(r"\b([A-Z][A-Z0-9_]*(?:CODE|TOKEN|KEY|SECRET|PASSWORD|PASS))\s*=\s*('[^']*'|\"[^\"]*\"|\S+)"), r"\1=[code]"),
+    (re.compile(r"\b(password|passwd|token|secret|api[_-]?key)(\s*[=:]\s*)('[^']*'|\"[^\"]*\"|\S+)", re.I), r"\1\2[code]"),
+    (re.compile(r"(^|[\s'\"(=`])![A-Za-z0-9_]{3,}(?![A-Za-z0-9_])"), r"\1[code]"),
+    (re.compile(r"\b(?:sk|pk|rk)-[A-Za-z0-9_-]{12,}"), "[code]"),
+    (re.compile(r"\bgh[pousr]_[A-Za-z0-9]{12,}"), "[code]"),
+    (re.compile(r"\bxox[abpr]-[A-Za-z0-9-]{10,}"), "[code]"),
+    (re.compile(r"\b(?=[A-Za-z0-9]*\d)(?=[A-Za-z0-9]*[A-Za-z])[A-Za-z0-9]{24,}\b"), "[code]"),
+]
+
+
+def _scrub(text):
+    """The text with every code, password, key or token in it put as "[code]"."""
+    if not isinstance(text, str):
+        return text
+    for pattern, to in _SECRETS:
+        text = pattern.sub(to, text)
+    return text
+
+
+def _scrub_job(data):
+    """A job's name, command line, message and step names, scrubbed in place; True when anything changed."""
+    changed = False
+    for key in ("name", "argv", "message"):
+        if isinstance(data.get(key), str) and _scrub(data[key]) != data[key]:
+            data[key] = _scrub(data[key])
+            changed = True
+    for step in data.get("steps") or []:
+        if isinstance(step, dict) and isinstance(step.get("name"), str) and _scrub(step["name"]) != step["name"]:
+            step["name"] = _scrub(step["name"])
+            changed = True
+    return changed
+
+
 def _write_json(path, data, attempts=5):
     """Writes in one go (a temp file, then a rename). On Windows the rename fails while PulseWise has the file open,
     so it is tried again: `attempts` times, waiting a little longer each time. True once written."""
+    if isinstance(data, dict) and path.parent == JOBS:
+        _scrub_job(data)
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
         tmp = path.with_name(f".{path.name}.{os.getpid()}.{threading.get_ident()}.tmp")
@@ -148,6 +193,13 @@ def _clean_old_jobs():
                     path.unlink()
             except OSError:
                 pass
+    # A job file an older helper wrote with a code in it (its command line, its name): written again without it.
+    for path in JOBS.glob("*.json"):
+        if path.name.startswith("."):
+            continue
+        data = _read_json(path, None)
+        if isinstance(data, dict) and _scrub_job(data):
+            _write_json(path, data)
     # A temp file or a lock a command left when it was killed.
     cutoff = time.time() - KEEP_FINISHED_S
     for pattern in (".*.tmp", ".*.lock"):
@@ -165,11 +217,16 @@ class Job:
     def __init__(self, name, steps=None, point=None, weights=None, pid=None, heartbeat=True, ttl_ms=None, redoes=None):
         JOBS.mkdir(parents=True, exist_ok=True)
         _clean_old_jobs()
+        name = _scrub(name)
         self.id = f"{time.strftime('%Y%m%d-%H%M%S')}-{uuid.uuid4().hex[:6]}"
         self.path = JOBS / f"{self.id}.json"
         self._lock = threading.Lock()
         self._last_write = 0.0
         self._closed = False
+        # A job this process keeps open (job(), start(), run) shares its file with other commands (a `step` from another
+        # shell feeding a `run` job's count): each write first takes in what they wrote since (_adopt).
+        self._shared = True
+        self._written = None
         history = _read_json(HISTORY, {}).get(name, {})
         weights = weights or {}
         started = _now()
@@ -230,11 +287,68 @@ class Job:
         if not force and now - self._last_write < MIN_WRITE_S:
             return
         self._last_write = now
-        self.data["updated"] = _now()
-        if _write_json(self.path, self.data, attempts=40 if final else 5) or not final:
+        if getattr(self, "_shared", False):
+            # Read, merge and write under the file's lock, as step, finish and fail from another command do (_change).
+            with _file_lock(self.path):
+                self._adopt()
+                is_written = self._put(final)
+        else:
+            is_written = self._put(final)
+        if is_written or not final:
             return
         # The end could not be written: the bar would show the job running until it gives up on it.
         print(f"progress.py: could not write the end of {self.data['name']!r} to {self.path}", file=sys.stderr)
+
+    def _put(self, final):
+        """Writes the job's file; notes what it wrote, so the next write can tell another command's change from its own."""
+        self.data["updated"] = _now()
+        is_written = _write_json(self.path, self.data, attempts=40 if final else 5)
+        if is_written:
+            self._written = {
+                "message": self.data.get("message"),
+                "steps": {step["name"]: {key: step.get(key) for key in _STEP_KEYS} for step in self.data["steps"]},
+            }
+        return is_written
+
+    def _adopt(self):
+        """Takes in what another command wrote to this job's file since this process last wrote it, so this write never
+        undoes it: a count, a unit or a state another `step` set, a step it added, its finish or fail. A value this
+        process changed itself since then stays its own; a known count is never written back to null."""
+        disk = _read_json(self.path, None)
+        if not isinstance(disk, dict) or disk.get("id") != self.id:
+            return
+        last = self._written or {"message": None, "steps": {}}
+        mine = {step["name"]: step for step in self.data["steps"]}
+        for theirs in disk.get("steps") or []:
+            if not isinstance(theirs, dict) or not isinstance(theirs.get("name"), str):
+                continue
+            step = mine.get(theirs["name"])
+            if step is None:
+                step = {key: theirs.get(key) for key in ("name",) + _STEP_KEYS + ("weight", "est_ms")}
+                self.data["steps"].append(step)
+                mine[step["name"]] = step
+                continue
+            before = last["steps"].get(step["name"], {})
+            for key in _STEP_KEYS:
+                ours, value = step.get(key), theirs.get(key)
+                is_ours_changed = key in before and ours != before.get(key)
+                if (value != before.get(key) and not is_ours_changed and key in before) or (ours is None and value is not None):
+                    step[key] = value
+        if disk.get("message") != last["message"] and self.data.get("message") == last["message"]:
+            self.data["message"] = disk.get("message")
+        if disk.get("state") in ("done", "failed") and self.data["state"] == "running":
+            # Ended by another command (finish, fail): that end stands, and this process writes no more of its own.
+            for key in ("state", "ended", "steps", "message"):
+                self.data[key] = disk.get(key, self.data.get(key))
+            self._closed = True
+
+    def mark_uncounted(self):
+        """Marks a job whose output has shown no count for a while, so PulseWise can tell Claude to feed it."""
+        with self._lock:
+            if self._closed or self.data.get("uncounted"):
+                return
+            self.data["uncounted"] = True
+            self._write(force=True)
 
     def _beat(self):
         while not self._closed:
@@ -515,17 +629,39 @@ def _seconds(match):
 
 class _OutputReader:
     """Reads a command's progress from what it prints: ffmpeg's time= against
-    its Duration, frame= against --total, NN%, or N/M counts."""
+    its Duration, frame= against --total, NN%, or N/M counts; with --count-lines,
+    one item per line that matches, against --total."""
 
-    def __init__(self, job, step_name, total, is_ffmpeg=False):
+    def __init__(self, job, step_name, total, is_ffmpeg=False, count_lines=None, unit=None):
         self.job = job
         self.step_name = step_name
         self.total = total
         self.duration = None
         # ffmpeg's encoder summaries are full of unrelated percentages
         self.is_ffmpeg = is_ffmpeg
+        self.count_lines = count_lines
+        self.unit = unit
+        self.matched = 0
+        self.lines = 0
+        self.began = time.time()
 
     def feed(self, line):
+        self.lines += 1
+        if self.count_lines is not None:
+            # One item per matching line ("saved: x.json"): the command's own N/M or % lines are not read then.
+            if self.count_lines.search(line):
+                self.matched += 1
+                self.job.step(self.step_name, self.matched, self.total, unit=self.unit)
+            return
+        self._read(line)
+
+    def is_uncounted(self):
+        """True once the command has printed for NO_COUNT_S with no count reaching its job (its own, or a `step` fed
+        from another shell)."""
+        has_count = any(step.get("total") for step in self.job.data["steps"])
+        return self.lines > 0 and not has_count and time.time() - self.began >= NO_COUNT_S
+
+    def _read(self, line):
         if self.duration is None:
             match = DURATION.search(line)
             if match:
@@ -551,7 +687,25 @@ class _OutputReader:
         if match:
             done, total = int(match.group(1)), int(match.group(2))
             if 2 <= total and done <= total:
-                self.job.step(self.step_name, done, total)
+                self.job.step(self.step_name, done, total, unit=self.unit)
+
+
+def _watch_count(reader, job, name):
+    """Marks a `run` job that prints with no count, once, and says so in its output: Claude reads the line, and
+    PulseWise tells it too (the job file's "uncounted")."""
+    while not job._closed:
+        time.sleep(1)
+        if reader.is_uncounted():
+            job.mark_uncounted()
+            print(
+                f'progress.py: "{name}" prints no count (no N/M, NN% or time= line), so the bar cannot move it. Feed it from '
+                f'another shell as items finish: progress.py step "{name}" "{name}" <done> <total> --unit <things>; or wrap its '
+                f'loop in Python with progress.track; next time, run --count-lines "<regex>" --total N counts one item per '
+                f"matching line.",
+                file=sys.stderr,
+                flush=True,
+            )
+            return
 
 
 def _pump(stream, sink, reader):
@@ -585,10 +739,15 @@ def _run(args):
         sys.exit("progress.py run: give a command after --")
     name = args.name or os.path.basename(command[0])
     run_job = Job(name, steps=[name], point=args.point, redoes=args.redoes)
-    run_job.data["argv"] = " ".join(command)[:400]
+    run_job.data["argv"] = _scrub(" ".join(command))[:400]
     run_job.data["script"] = os.path.basename(command[0])
-    run_job.step(name)
-    reader = _OutputReader(run_job, name, args.total, "ffmpeg" in os.path.basename(command[0]))
+    run_job.step(name, 0 if args.count_lines and args.total else None, args.total if args.count_lines else None, args.unit)
+    try:
+        count_lines = re.compile(args.count_lines) if args.count_lines else None
+    except re.error as error:
+        run_job.fail(f"--count-lines: {error}")
+        sys.exit(f"progress.py run: --count-lines: {error}")
+    reader = _OutputReader(run_job, name, args.total, "ffmpeg" in os.path.basename(command[0]), count_lines, args.unit)
     try:
         child = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
     except OSError as error:
@@ -600,6 +759,7 @@ def _run(args):
     ]
     for pump in pumps:
         pump.start()
+    threading.Thread(target=_watch_count, args=(reader, run_job, name), daemon=True).start()
     try:
         code = child.wait()
     except KeyboardInterrupt:
@@ -623,7 +783,7 @@ def _find(ref):
     best = None
     for candidate in JOBS.glob("*.json"):
         data = _read_json(candidate, None)
-        if not data or data.get("name") != ref or data.get("state") != "running":
+        if not data or data.get("name") not in (ref, _scrub(ref)) or data.get("state") != "running":
             continue
         if session and data.get("session") not in (None, session):
             continue
@@ -640,6 +800,8 @@ def _load(path):
     found = Job.__new__(Job)
     found.id, found.path, found.data = data["id"], path, data
     found._lock, found._last_write, found._closed = threading.Lock(), 0.0, data.get("state") != "running"
+    # Read and written under the file's lock already (_change): nothing to take in from elsewhere.
+    found._shared, found._written = False, None
     return found
 
 
@@ -669,7 +831,9 @@ def main(argv=None):
     run_parser = commands.add_parser("run", help="run a command and read its progress from its output")
     run_parser.add_argument("--name", help="name shown on the bar (default: the command)")
     run_parser.add_argument("--point", help="task-list point this belongs to: its number in the list (or its name)")
-    run_parser.add_argument("--total", type=int, help="total frames, for ffmpeg's frame= counter")
+    run_parser.add_argument("--total", type=int, help="total frames, for ffmpeg's frame= counter; with --count-lines, all the items")
+    run_parser.add_argument("--count-lines", help="a regex: each output line it matches is one item done (for a command that prints a line per item and no N/M)")
+    run_parser.add_argument("--unit", help="what an item is, plural: files, clips, Shorts")
     run_parser.add_argument("--redoes", help="name or id of a stopped job this one redoes")
     run_parser.add_argument("command", nargs=argparse.REMAINDER)
 

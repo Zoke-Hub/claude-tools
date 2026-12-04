@@ -768,7 +768,12 @@ async function foldOrPass(
       ...y,
       folds: fold,
       // The next request shows the real result; till then the last size no longer stands.
-      real: { ...y.real, lastFold: y.real.requests, tokens: null, pending: { fold, why, before: context, planned: freed, isCold } },
+      real: {
+        ...y.real,
+        lastFold: y.real.requests,
+        tokens: null,
+        pending: { fold, why, before: context, planned: freed, isCold, ...(plan.refoldSaves === undefined ? {} : { refolded: realOf(v, plan.refoldSaves) }) },
+      },
       // What it asked for is done, and what can no longer fold is let go.
       foldAsked: stillAsked(y),
     }
@@ -860,6 +865,8 @@ async function foldOrPass(
 // the person asked to summarise takes those, and strips the rest first; when
 // none of them can fold yet, it folds nothing more.
 function planFor(messages: readonly SessionMessage[], v: PickerView, context: number, why: FoldWhy, held: ReadonlySet<string> = new Set()): FoldPlan {
+  // A carried-on chat's fold takes again only the parts its record had folded.
+  if (why === 'carried') return planFold(messages, v, context, context, { held })
   const o = { isPersonFold: why === 'asked' && v.foldAsked.length === 0, held }
   const plan = planFold(messages, v, context, undefined, o)
 

@@ -28,11 +28,20 @@ export type Point = {
   startCall?: number | null
   /** Claude's call count when PulseWise last reminded it to count this point. */
   remindedCall?: number | null
+  /** Claude's call count when the point's count last moved (more done, or a new total): a stalled part is asked about. */
+  movedCall?: number | null
+  /** The movedCall a stalled-part note was sent for: one note per stall. */
+  stallTold?: number | null
   /**
    * The point's sub-tasks, as Claude counts them (the count tool's `sub` / `subs`): with them, the point's own count is
    * theirs (subCount). Shown under the pulse while the point runs: a bar, a list with counts, or names (subForm).
    */
   subs?: SubTask[] | null
+  /**
+   * When Claude's wrap_up left this point open because its work still ran (a job, agent or command, or a count with
+   * pieces to go): shown as running in the background, ticked when that work ends; cleared when Claude's turn starts.
+   */
+  wrappedAt?: number | null
 }
 
 /**
@@ -124,6 +133,14 @@ export type Task = {
   briefed?: boolean
   /** Progress lines a follow-up (SendMessage) left for this agent, handed to it once with the answer to its next call. */
   followUp?: string
+  /** A helper job whose command has printed a while with no count (its file says so), and whether Claude was told. */
+  noCount?: boolean
+  noCountTold?: boolean
+  /**
+   * A background command that only waits (a sleep, a wait-and-wake timer, a loop polling for a file or a process):
+   * Claude's check on its own work, not work. Kept off the bar altogether, its tracks too (it is a service as well).
+   */
+  waits?: boolean
   message: string | null
 }
 
@@ -208,6 +225,8 @@ export type Model = {
   request?: string
   /** Claude's steps since that message, by their labels, for the small model. */
   recent?: string[]
+  /** The list (its start) whose long foreground command was already pointed at the helper: once per list. */
+  longToldList?: number | null
 }
 
 /** One part of a point in an organised plan: its pieces and what they are, or none for one that can't be counted. */

@@ -53,9 +53,11 @@ test('the panel starts in Watch with nothing to ask, on every surface', async ($
   await start($)
   for (const surface of ['terminal', 'desktop', 'vscode', 'mobile'] as const) {
     const ui = await panel($, { surface })
-    // The title is drawn heavy where the surface draws pictures, else as text;
-    // its credit is always text.
-    expect(await ui.find({ type: 'Text', text: 'by Zoke' })).toBeTruthy()
+    // The lockup (mark, name and credit) is drawn where the surface draws
+    // pictures, else the name and its credit are text.
+    const lockup = (await ui.findAll({ type: 'Svg' })).some(p => p.props?.alt === 'Folio by Zoke')
+    expect(lockup || (await ui.find({ type: 'Text', text: 'by Zoke' })) !== undefined).toBe(true)
+    expect(lockup).toBe(surface !== 'terminal')
     expect(await ui.find({ type: 'Text', text: /^Folds only when you press Fold now; Claude Code's own compaction still runs\.$/ })).toBeTruthy()
     // The strip no longer marks what would fold, so Watch's line doesn't say it does.
     expect(await ui.find({ type: 'Text', text: /Shows what it would fold/ })).toBeFalsy()
@@ -456,7 +458,7 @@ test('pictures on the desktop, VS Code and mobile: the title and the figure are 
   for (const surface of ['desktop', 'vscode', 'mobile'] as const) {
     const ui = await panel($, { surface })
     const pictures = await ui.findAll({ type: 'Svg' })
-    expect(pictures.some(p => p.props?.alt === 'Folio')).toBe(true)
+    expect(pictures.some(p => p.props?.alt === 'Folio by Zoke')).toBe(true)
     expect(pictures.some(p => p.props?.alt === 'end')).toBe(true)
     expect(await ui.find({ type: 'Text', text: /^Folio$/ })).toBeFalsy()
     await ui.unmount()

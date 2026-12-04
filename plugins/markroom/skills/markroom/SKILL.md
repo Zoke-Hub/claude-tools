@@ -59,7 +59,33 @@ the turn, and in a short message too. Never open the board for the user: the lin
 | `scripts/snapshot_board.mjs` | Freezes a board, with its images, marks and notes, into one read-only HTML file to keep or send in chat. |
 | `assets/mock-runtime.js` | Test-only stand-in for the artifact runtime (database, user, comments, assets and permissions), for checking the page on localhost. Its header lists test hooks (failing writes, a slow or failing connect, changes made elsewhere). Never publish it. |
 
+**Two toolsets publish boards.** A chat has one of them: the built-in **Artifact tool** (with `ArtifactData` and
+`ArtifactComments`), or the **`claude-artifacts` server** (`publish_files`, `declare_capabilities`, `upload_asset`,
+`db_list`, `db_write`, `read_artifact`, `read_asset`, `watch`, `read_comments`, `reply_comment`, `resolve_comment`; load
+them with ToolSearch when they are deferred). The page is the same for both: `index.html` is a whole document that begins
+with `<!DOCTYPE html>` (the server refuses anything else; the build script checks it on every build). Pass
+`--tool artifact` or `--tool server` to `build_board.mjs` (board.json keeps it) so it prints that toolset's steps; until
+it knows, it prints both. Where this skill names an Artifact-tool step, the server's step is:
+
+| Artifact tool | claude-artifacts server |
+|---|---|
+| publish `file_path` + `files` + `capabilities` + `contract` | `publish_files` (`files`: `index.html` and each image as `{as, path}`, `contract`), then on a new board `declare_capabilities` with the full set |
+| `action: "read"`, the board's url | `read_artifact` (the page's HTML; save it to a file where a step needs the file), `get_artifact` for its live version |
+| `asset: true`, `file_paths` | `upload_asset` (`files`: `{name, path}`); each result's `opaque_id` is the asset id |
+| reading an asset (`path` the asset id) | `read_asset` |
+| `ArtifactData` `list` with `out_dir` | `db_list` on the collection; save the documents it returns as one JSON array (`[{id, data, version}, ...]`) in the same folder, e.g. `<board>/feedback/<date>/marks.json` (`render_marks.py` and `snapshot_board.mjs` read that) |
+| `ArtifactData` `set` / `update` / `delete` / `batch`, pinned with `if_version` | `db_write` with `ops` (`set`, `update`, `delete`; `path` `<collection>/<doc id>`, `data` inline, `ifVersion` from the read for a doc that exists); up to 50 ops in one call, all or none |
+| `ArtifactComments` (watch, read, reply, resolve) | `watch`, `read_comments`, `reply_comment`, `resolve_comment` |
+
+Both attach files only from the chat's own folders: a board kept outside them can't be published or uploaded to until its
+folder is added to the session (or the board is built inside the chat's folder).
+
 ## 1. What the reviewer gets
+
+**Header**: two slim rows. Row 1: the MarkRoom lockup (the red mark beside "MarkRoom" over "by Zoke"), the mark-up tools
+centred (Move, Marker, Arrow, Box, Draw, Text, the colours, Undo, Hide marks; icons only in a narrow window, the tooltips
+keep the names), the save state and the Version list at the right. Row 2: the file tabs (they scroll sideways), and the
+zoom at the right end. No board name: the artifact's own title names the board.
 
 **Viewer**
 - Pan and zoom the image.
@@ -114,7 +140,8 @@ the turn, and in a short message too. Never open the board for the user: the lin
   Copy all notes and Send to Claude list them as "[+2 pictures]".
 - **Copy all notes** gives a plain-text list. It's the fallback when the page has no database, such as a local copy or a signed-out viewer, and notes then stay in that browser.
 - **Saving.** Notes and the whole-image box save after a 0.6 s typing pause, and at once when the page is left or hidden;
-  the chip at the top says Saving… / All notes saved. A change that didn't go keeps the chip on "Last change not saved"
+  the chip at the top shows only while there is something to say: Connecting…, Saving…, then "Saved" for a moment before
+  it goes. A change that didn't go keeps the chip on "Last change not saved"
   until it does: it is tried again by itself (after a few seconds, and when the browser is back online) and with the next
   edit, and a note whose first save failed is sent again in full. If the live link to the notes drops, the chip says
   "Lost the link to the board. Reconnecting…" until it is back. Claude's reply arriving while the reviewer types never
@@ -141,8 +168,9 @@ open tab along the row. When the tabs are wider than the board, the row scrolls,
 the board opens, when another tab opens, and when the row changes under it (a new round or tab arriving, the window
 resized); a row the reviewer scrolled stays where it is until then. Numbers run across the whole board, so "#7" is unambiguous.
 Rounds of the same thing (built with `--group`) share **one tab**: the tab opens the latest round, and a **Version** dropdown
-at the far right of the header (outside the tab row, so it never scrolls away) opens an older one (each option shows its
-open-note count); Alt/Option + ↑/↓ steps to the newer or older
+at the far right of the header (outside the tab row, so it never scrolls away) opens an older one. Closed, it shows a
+short form of the round ("r07 · latest": the label's round number, else "Round 7"); its menu lists each round's full
+label with its open-note count. Alt/Option + ↑/↓ steps to the newer or older
 version. Notes stay on the round they were written on. None of these keys act while a note or field is being typed in.
 Switching versions keeps your place, so the same part can be compared round to round: the other round opens at the same
 zoom and on the same spot (mapped by proportion when the two are different sizes; an untouched, fitted view stays fitted).
@@ -191,7 +219,7 @@ is closed (here, by another viewer, or by Claude), the page moves to the nearest
 Shift + ←/→, the "All files" note filter and **Copy all notes** (which names them at the end).
 
 **Video tabs** (same page, same tools; the layout follows the image tabs)
-- Top: the same toolbar (Move, Marker, Arrow, Box, Draw, Text, colours, undo, hide marks, zoom). Marks are drawn on the paused
+- Top: the same header (Move, Marker, Arrow, Box, Draw, Text, colours, undo, hide marks; zoom on the tab row). Marks are drawn on the paused
   frame; drawing pauses the video.
 - Middle: the frame on the left, the **note box docked on the right**. It is the comment box for writing only: with no note in
   hand it says "New note · 00:05:12" and typing starts a note at the playhead; marks drawn on the frame join that note.
@@ -253,8 +281,11 @@ working folder (or add `--project <folder>`): that folder is the project the boa
      when no tab on the board has that name.
    - A first visit opens on the newest render (the last file added); later, a new round comes forward where it belongs
      (see above).
-   - `--subtitle` is optional. With one image it defaults to "label · W × H px"; with several there is none, so the
-     board's name has the room (no count of images and videos). `--key` sets the browser-storage key
+   - The page shows no board name: the artifact's own title names the board (`--title` becomes that title on the first
+     publish, and the name a Send and Copy all notes give). When the user renames the artifact, pass its new title
+     (`get_artifact` gives it) as `--title` on the next build so the Send text follows; the page can't read the title
+     itself in a way it may send (the runtime's `artifact.metadata()` titles are for showing to the viewer only, and the
+     0.2.96 runtime boards are pinned to may predate it). `--subtitle` is accepted and ignored. `--key` sets the browser-storage key
      (default: from the title; a rebuilt board keeps the one in `board.json`).
    - Size handling:
      - JPEGs and small PNGs are copied as they are.
@@ -262,24 +293,41 @@ working folder (or add `--project <folder>`): that folder is the project the boa
      - Anything over 16000 px on a side is scaled down. Its `scale` in `board.json` records the ratio.
      - Other formats (WebP, HEIC, TIFF and so on) are converted.
      - Every file must stay under the 15 MB publish limit.
-2. **Publish** with the Artifact tool, using exactly what the script prints:
-   - `file_path`: `<board>/index.html`
-   - `files`: the image map
-   - `capabilities: {"db": {}, "user": {"scopes": ["profile"]}, "comments": {}, "assets": {}}` (`comments` powers **Send notes to Claude**; `assets`
-     holds pictures pasted into notes and lets later rounds arrive live, without a republish: §5)
+   The board folder must be inside this chat's own folders (the project): both toolsets attach files only from there. A
+   chat whose working folder isn't the project adds the board's folder to the session first, or builds the board in its
+   own folder.
+2. **Publish**, using exactly what the script prints. Whichever toolset publishes:
+   - the full capability set `{"db": {}, "user": {"scopes": ["profile"]}, "comments": {}, "assets": {}}` (`comments`
+     powers **Send notes to Claude**; `assets` holds pictures pasted into notes and lets later rounds arrive live, without
+     a republish: §5)
    - `contract: "0.2.96"`, on every publish. On the app's newer runtimes 0.2.98 and 0.2.99, Send notes to Claude is refused
      (`claude_unavailable` just after `canSendToClaude` says "available"); on 0.2.96 it sends. Move to a newer runtime only
      once a real Send has gone through on it.
    - `icon: "pencil"`
-   - A one-line `description`
 
-   The page is already designed. Do the Artifact tool's own first-publish steps (its quickstart call), but no design work.
-3. **Check once:** `ArtifactData` `set` a probe doc in `marks`, `list` the collection, then `delete` it with its `if_version`.
-4. **Save the URL** into `board.json` (`"url": …`) and into the project notes, then refresh the page once with
+   **With the Artifact tool:** `file_path` `<board>/index.html`, `files` the image map, `capabilities` the full set,
+   `contract`, `icon`, and a one-line `description`. Do the Artifact tool's own first-publish steps (its quickstart
+   call), but no design work: the page is already designed.
+
+   **With the `claude-artifacts` server:** read its `guide` (topic `pages`) once per session before the first publish, then:
+   1. `publish_files` with `title` (the board's title), `icon: "pencil"`, `contract: "0.2.96"` and `files`: `index.html`
+      and every image, each as `{"as": "<path the page uses>", "path": "<absolute path>"}` (the script prints the list).
+      `publish_files` takes no capabilities.
+   2. `declare_capabilities` with the result's `slug`, its version as `base_version`, and the full set above. It
+      publishes a new version with the same files, so take the next `base_version` from its result.
+   A later republish (§5) passes `slug` and `base_version` (from `get_artifact`) and only the files that changed or are
+   new (patch mode keeps the rest); the declared capabilities stay. No design work: the page is already designed.
+3. **Check once:** write a probe doc in `marks`, list the collection, then delete it with its version. Artifact tool:
+   `ArtifactData` `set`, `list`, `delete` with its `if_version`. Server: `db_write` `[{"op": "set", "path":
+   "marks/probe", "data": {...}}]`, `db_list` on `marks`, then `db_write` `[{"op": "delete", "path": "marks/probe",
+   "ifVersion": <its version>}]`.
+4. **Save the URL** into `board.json` (`"url": …`; with the server also `"slug": …`, the UUID its calls take, which the
+   claude.ai url doesn't hold) and into the project notes, then refresh the page once with
    `build_board.mjs --append --out <board>` and republish, so the Send button's message carries the board's url. After
-   that publish, record the page it runs with `build_board.mjs --out <board> --published` (as after every publish).
+   that publish, record the page it runs, and the toolset, with `build_board.mjs --out <board> --published --tool
+   artifact|server` (as after every publish).
    **Watch the board** from the session that will do the work (the publishing session watches automatically; another session
-   uses `ArtifactComments` to watch it): a Send reaches only sessions watching the artifact. Give the user the link to the file to look at first (`--link <file id>` prints it), with three lines on how to use it:
+   uses `ArtifactComments`, or the server's `watch`, to watch it): a Send reaches only sessions watching the artifact. Give the user the link to the file to look at first (`--link <file id>` prints it), with three lines on how to use it:
    mark the image with as many markers, arrows, boxes, drawings and text as a point needs, click Done beside them and write
    the note, and tell me when you're done.
 
@@ -287,20 +335,23 @@ working folder (or add `--project <folder>`): that folder is the project the boa
 
 When the user picks another chat's board (§2, step 0), this chat adds its files to that board instead of making one. The
 board's folder is inside the project, so this chat can publish from it (a board kept outside the project folders can't be
-joined: the Artifact tool publishes only from this chat's own folders).
-1. **Read the board first:** the Artifact tool, `action: "read"`, its url. The page is too long to read in full, so expect
+joined until its folder is added to this session: the Artifact tool's publish and the server's `publish_files` and
+`upload_asset` attach files only from this chat's own folders).
+1. **Read the board first.** Artifact tool: `action: "read"`, its url. The page is too long to read in full, so expect
    the first publish (step 3) to be refused with a diff against the live page: that diff counts as the read. Check it
-   holds only this chat's own changes (the page config, the first picture, the subtitle), then publish again; if that is
-   refused once more as resent unchanged, publish once more.
+   holds only this chat's own changes (the page config, the first picture), then publish again; if that is
+   refused once more as resent unchanged, publish once more. Server: `get_artifact` (its live version, for
+   `base_version`) and `list_files` (the files already published, whose paths step 3 keeps).
 2. **Add this chat's files** to that board's folder (`folder:` in the `--find` list), as new tabs of its own:
    ```bash
    node "${CLAUDE_SKILL_DIR}/scripts/build_board.mjs" --append --out <that folder> --chat "<name> [<ref>]" [--group "<tab name>"] <image|video>[=<label>] ...
    ```
    Never add rounds to another chat's tabs, and never close, rename or regroup them.
-3. **Republish it** with its `url` and what the script prints (the full capability set and `contract`, as in §2). This
+3. **Republish it** with its `url` (Artifact tool) or `slug` and `base_version` (server) and what the script prints (the
+   full capability set and `contract`, as in §2; the server keeps the capabilities already declared). This
    publish puts this chat's tabs on the published page and makes this chat watch the board; it also brings the board to
    the front of the user's screen, which they agreed to when picking it. Then
-   `build_board.mjs --out <that folder> --published --chat "<name> [<ref>]"`. A Send reaches one of the board's chats,
+   `build_board.mjs --out <that folder> --published --tool artifact|server --chat "<name> [<ref>]"`. A Send reaches one of the board's chats,
    which passes this chat its part (§3, "A board several chats post to").
 4. From then on this chat works the board as its own for its own tabs: later rounds go live (§5), with `--chat`, and the
    link it gives is to its own file.
@@ -412,13 +463,19 @@ app doesn't bring the board to the front, so the user isn't pulled off another b
    ```bash
    node "${CLAUDE_SKILL_DIR}/scripts/build_board.mjs" --append --live --out <board> --chat "<name> [<ref>]" --group "<tab name>" [--for "<tab>"] <new image or video>=<label>
    ```
-2. Upload what it prints with the Artifact tool: `url` (the board), `asset: true`, `file_paths` (a video and its poster
-   go up in one call). Each result line gives the file's asset id (32 hex characters).
+2. Upload what it prints (a video and its poster go up in one call):
+   - Artifact tool: `url` (the board), `asset: true`, `file_paths`. Each result line gives the file's asset id (32 hex
+     characters).
+   - Server: `upload_asset`, `slug` (the board), `files` as `[{"name": "<file name>", "path": "<absolute path>"}]`. Each
+     result gives the file's `opaque_id`: that is its asset id.
 3. Record the ids; this writes `<board>/live/<round id>.json` and bakes the round into `index.html` for the next republish:
    ```bash
    node "${CLAUDE_SKILL_DIR}/scripts/build_board.mjs" --out <board> --asset <round id>=<file asset id>[,<poster asset id>]
    ```
-4. `ArtifactData` `set` on `rounds`, `doc_id` the round id, `file_path` that JSON (the script prints the exact call).
+4. Announce it in the `rounds` collection, with the JSON that step wrote (the script prints the exact call):
+   - Artifact tool: `ArtifactData` `set` on `rounds`, `doc_id` the round id, `file_path` that JSON.
+   - Server: `db_write`, `slug` the board, `ops: [{"op": "set", "path": "rounds/<round id>", "data": <that JSON's
+     contents>}]` (a new doc: no `ifVersion`).
 5. In the chat's finishing message, give the link to the new round (`build_board.mjs --out <board> --link <round id>`
    prints it; it is the button the user clicks to go there) and say which round is new; never open the board for them.
 
@@ -426,17 +483,20 @@ A rounds doc changes only a round that isn't baked into the page yet. To rename 
 `board.json` and republish: a stale rounds doc that could override a baked file would undo later `board.json` changes.
 
 If the upload is refused because the board doesn't declare `assets`, the board needs ONE republish with the full set
-(below), at a moment the user agrees to, since that republish opens the board on their screen. Every live round after that
+(below; with the server, `declare_capabilities` with the full set, which publishes a new version too), at a moment the
+user agrees to, since that republish opens the board on their screen. Every live round after that
 is silent. A brand-new board (no url yet) is built and published normally (§2).
 
 Review rounds are 1080p previews; render 4K only when the user asks. After a template update, refresh a board's page with
 `build_board.mjs --append --out <board>` (no files). After setup (§2) and adding `assets` (above), a template update is the
 only reason to republish: ask the user first, because it reloads every open view and brings the board to the front of their screen.
-Republish the same `file_path`. Pass `files` with only the new image (the page is sent anyway), no icon, and **always the
+With the Artifact tool, republish the same `file_path`. Pass `files` with only the new image (the page is sent anyway), no icon, and **always the
 full capability set** `{"db": {}, "user": {"scopes": ["profile"]}, "comments": {}, "assets": {}}` and `contract: "0.2.96"` (§2), exactly as the script prints them. A board
 published without `comments` shows the Send button but can't send: it says so and copies the notes instead. Passing the full
 set every time is harmless and keeps that from happening (a non-empty set replaces the stored one, so never leave out `db`
-or `user`). Publish from the chat that works on the board's notes: publishing makes that chat the one watching the board, so
+or `user`). With the server, `publish_files` with `slug`, `base_version` (from `get_artifact`), `contract: "0.2.96"` and
+`index.html` plus any new file (patch mode keeps the rest; omit `title` and `icon`); its declared capabilities stay. A
+board missing one of them gets `declare_capabilities` with the full set (`read_declaration` first, for `base_version`). Publish from the chat that works on the board's notes: publishing makes that chat the one watching the board, so
 its Sends reach the right chat. Right after every publish, run `build_board.mjs --out <board> --published`, so the
 links Claude sends next match the page the board now runs (§ "Link to the file that changed").
 From another conversation, pass the board's `url` and read the artifact first.
