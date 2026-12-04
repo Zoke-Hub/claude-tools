@@ -469,6 +469,12 @@ function namedPoints(m: Model, words: string): number[] {
   return [...found].sort((a, b) => a - b)
 }
 
+/** The points an agent's brief names by number; where it names none, those its title names ("Spine: points 1-5"). */
+const briefPoints = (m: Model, brief: string, title: string) => {
+  const named = namedPoints(m, brief)
+  return named.length ? named : namedPoints(m, title)
+}
+
 // The helper ships inside the plugin; its stable home is ~/.claude/progress, where scripts and briefs name it.
 // Put there when missing or older than the bundled copy (its HELPER_VERSION line).
 const HELPER_FILES = ['progress.py', 'demo.py']
@@ -1482,41 +1488,56 @@ const fitLabel = (text: string, px: number, charPx = 6.1) => {
   return room >= text.length ? text : room >= 3 ? `${text.slice(0, room - 1)}…` : ''
 }
 
-/** A main-bar segment's label: its full text (for the hover box), and the number shown under the segment. */
+/** A main-bar segment's label: its full text (for the hover box), and as much of it as fits in w px. */
 function mainLabel(s: Seg, w: number): { full: string; text: string } {
-  const number = s.key.startsWith('p:') ? `${Number(s.key.slice(2)) + 1}` : ''
-  const full = `${number ? `${number}. ` : ''}${s.name}${s.badge ? ` · ${s.badge}` : ''}`
-  // As much of the number and name as fits; the number alone where nothing more does. The hover box shows the rest.
-  return { full, text: fitLabel(full, w) || number }
+  const number = s.key.startsWith('p:') ? `${Number(s.key.slice(2)) + 1}.` : ''
+  const full = `${number ? `${number} ` : ''}${s.name}${s.badge ? ` · ${s.badge}` : ''}`
+  // As much of the number and name as fits ("5. Posted…"); the number alone ("5.") where no more of the name does;
+  // nothing where not even the number fits. The hover box shows the rest.
+  const cut = fitLabel(full, w)
+  const isMoreThanNumber = cut === full || cut.length - 1 > (number ? number.length + 1 : 0)
+  return { full, text: isMoreThanNumber ? cut : number && number.length * 6.1 <= w ? number : '' }
 }
 
 // The space kept between one beat's label and the next, in px.
 const LABEL_GAP = 8
 
 /**
- * Every beat's label under the pulse, laid out left to right: a label starts under its beat (or just after the label
- * before it) and may run on under the next beat as far as that beat's own whole label leaves free, so a short beat
- * beside a long one with room to spare is not cut short ("6. Insta…"). Each with its full text, for the hover box.
+ * Every beat's label under the pulse. Each starts under its own beat's left edge, and runs on past the beat's end only
+ * where no other label is shown: up to the next shown label's start, less LABEL_GAP, cut there with "…" (or the number
+ * alone). The lead beat's label (the opened one, else the first running one) comes first and is whole, cut only at the
+ * pulse's right room; the labels of the beats it runs over are left out. A beat too narrow for anything shows none, so
+ * the label before it runs on over it. Each with its full text, for the hover box.
  */
-function mainLabels(segs: Seg[], spots: { x: number; w: number }[], width: number, right: string): { x: number; full: string; text: string }[] {
-  let end = 0
-  return segs.map((s, i) => {
-    const spot = spots[i] ?? { x: 0, w: 0 }
-    const next = spots[i + 1]
-    const nextSeg = segs[i + 1]
-    const nextNeeds = nextSeg ? mainLabel(nextSeg, Infinity).full.length * 6.1 + LABEL_GAP : 0
-    const x = Math.max(spot.x, end)
-    const limit = next ? Math.max(spot.x + spot.w, next.x + next.w - nextNeeds) : width - pulseRightRoom(right)
-    const label = mainLabel(s, Math.max(spot.w - (x - spot.x), limit - x))
-    end = x + label.text.length * 6.1 + LABEL_GAP
-    return { x, ...label }
-  })
+function mainLabels(segs: Seg[], spots: { x: number; w: number }[], width: number, right: string, open: string | null = null): { x: number; full: string; text: string }[] {
+  const roomEnd = width - pulseRightRoom(right)
+  const at = (i: number) => spots[i] ?? { x: 0, w: 0 }
+  const leadKey = open ?? segs.find(s => s.state === 'running')?.key ?? null
+  const lead = segs.findIndex(s => s.key === leadKey)
+  const laid = segs.map((s, i) => ({ x: at(i).x, full: mainLabel(s, 0).full, text: '' }))
+  const leadLaid = laid[lead]
+  if (leadLaid) leadLaid.text = mainLabel(segs[lead]!, roomEnd - leadLaid.x).text
+  const leadEnd = leadLaid?.text ? leadLaid.x + leadLaid.text.length * 6.1 + LABEL_GAP : -Infinity
+  // Right to left: each label's room ends where the next shown one starts.
+  let nextStart = roomEnd + LABEL_GAP
+  for (let i = segs.length - 1; i >= 0; i--) {
+    const one = laid[i]!
+    if (i === lead) {
+      if (one.text) nextStart = one.x
+      continue
+    }
+    // Under the lead's label: left out (its hover box stays).
+    if (i > lead && one.x < leadEnd) continue
+    one.text = mainLabel(segs[i]!, nextStart - LABEL_GAP - one.x).text
+    if (one.text) nextStart = one.x
+  }
+  return laid
 }
 
 /** The pulse, with each beat's number and name under it (cut to fit); the opened one brighter. */
 function mainPicture(segs: Seg[], share: number[], open: string | null, current: string | null, width: number, right = ''): { source: string; height: number } {
   const spots = placeSegments(share, width, pulseRightRoom(right))
-  const laid = mainLabels(segs, spots, width, right)
+  const laid = mainLabels(segs, spots, width, right, open ?? current)
   const labels = segs
     .map((s, i) => {
       const { x, text } = laid[i] ?? { x: 0, text: '' }
@@ -4573,8 +4594,9 @@ export const register: Register = (on, options) => {
       if (agent && before.points.length) {
         // The follow-up's own words name its point (it may hand the agent another point's work), else the one Claude is on.
         // Only points it names by number move the agent (several of them too). Its other words never do: a follow-up
-        // that says "cut the testing" is no move to the list's test point. Else the agent keeps the point it is on.
-        const named = namedPoints(before, String(input.message))
+        // that says "cut the testing" is no move to the list's test point. A message naming none reads the agent's title
+        // ("Spine: points 1-5"), as its brief did. Else the agent keeps the point it is on.
+        const named = briefPoints(before, String(input.message), agent.name.replace(/^Agent:\s*/, ''))
         const point = named.length ? named[0]! - 1 : agent.point
         const lines = agentProgressLines(agent.name.replace(/^Agent:\s*/, ''), point >= 0 ? point + 1 : null, before, named)
         await mutate($, m => {
@@ -4667,8 +4689,9 @@ export const register: Register = (on, options) => {
     const isBriefed = !!e.description && !LOOKUP_AGENTS.test(e.subagentType)
     if (isBriefed) {
       const m = view(await read($, model))
-      // Points the brief names by number win over a guess from the agent's name; several get one job each.
-      const named = namedPoints(m, e.prompt)
+      // Points the brief (else the agent's title) names by number win over a guess from the agent's name; several get
+      // one job each.
+      const named = briefPoints(m, e.prompt, e.description)
       const point = named.length ? named[0]! - 1 : m.points.length ? matchingPoint(m, `Agent: ${name}`, Date.now()) : -1
       prompt = `${e.prompt}\n\n${agentProgressLines(name, point >= 0 ? point + 1 : null, m, named)}`
       spawnPoint = point
@@ -4968,7 +4991,7 @@ export const register: Register = (on, options) => {
     const spots = placeSegments(share, width, pulseRightRoom(pulseRight))
     const main = mainPicture(segs, share, openKey, null, width, pulseRight)
     // The labels as the pulse lays them out (mainLabels): a hover box only where one is cut.
-    const laidLabels = mainLabels(segs, spots, width, pulseRight)
+    const laidLabels = mainLabels(segs, spots, width, pulseRight, openKey)
     // With a beat open, the readout follows it: its number and name, its status and its own %, and a close mark.
     const followed = openKey ? segs.find(s => s.key === openKey) : undefined
     const detailSpots = placeSegments(shares(detail), width, 0)

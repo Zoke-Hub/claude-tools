@@ -3201,6 +3201,58 @@ test('an agent whose brief names several points gets one progress job per point,
   expect(next).not.toContain('point 1 \\"Plan the air mouse\\" only')
 })
 
+/** A six-point list with point 6 running and counted last, and an agent's brief kept as sent. */
+const sixPointChat = async ($: Engine, on: On) => {
+  mock.clock(on, { now: Date.now() })
+  mock.env(on, { HOME: '/home/me', CLAUDE_CODE_HOST_SESSION_ID: 'local_x' })
+  inProject(on)
+  on('tool.call', () => ({ result: {} }))
+  on('fs.list', () => ({ value: [] }))
+  const briefs: string[] = []
+  on('agent.spawn', (_, e) => {
+    briefs.push((e as { prompt: string }).prompt)
+    return { agentId: 'agent-1', model: 'test' }
+  })
+  on('agent.list', () => ({ value: [agentRow({ id: 'agent-1', description: 'Spine b26: points 1-5', type: 'general-purpose', status: 'running' })] }))
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  const names = ['Read the CSV', 'Match the videos', 'Sort the rows', 'Draw the chart', 'Posted date from the Studio CSV', 'Review, test, publish b26']
+  await $.tool.call({ tool: PLAN, scope: 'first_task', items: names.map((content, i) => ({ content, status: i === 5 ? 'in_progress' : 'pending' })) })
+  await $.tool.call({ tool: COUNT, point: 6, done: 0, total: 3, unit: 'checks' })
+  return { briefs, names }
+}
+
+test("an agent whose title names several points (its brief none) gets one progress job per point, and its task lands on the first", async ($, on) => {
+  const { briefs, names } = await sixPointChat($, on)
+  await $.agent.spawn(spawnOf({ prompt: 'Do the Spine work for b26.', description: 'Spine b26: points 1-5', subagentType: 'general-purpose' }))
+  expect(briefs[0]).toContain('your points: ' + names.slice(0, 5).map((name, i) => `${i + 1} "${name}"`).join(', '))
+  expect(briefs[0]).toContain('progress.py start "Read the CSV" --point 1')
+  expect(briefs[0]).toContain('other open points (6 "Review, test, publish b26")')
+  // Its task is on point 1's beat, not on point 6 (counted last).
+  const ui = await $.ui.mount({ ...BAND, surface: 'desktop' })
+  const drawn = await drawnText(ui)
+  await ui.unmount()
+  expect(drawn).toContain('Read the CSV: Agent (Test): Spine b26')
+  expect(drawn).not.toContain('publish b26: Agent')
+  // A follow-up naming no points reads the title the same way.
+  await $.tool.call({ tool: 'SendMessage', to: 'agent-1', message: 'Carry on with the chart.' } as never)
+  const next = JSON.stringify(await $.tool.call({ tool: 'Read', file_path: '/a.md', agentId: 'agent-1' } as never))
+  expect(next).toContain('your points: 1 \\"Read the CSV\\"')
+})
+
+test("a brief that names its points wins over the agent's title", async ($, on) => {
+  const { briefs } = await sixPointChat($, on)
+  await $.agent.spawn(spawnOf({ prompt: 'Point 2: match the videos.', description: 'Spine b26: points 1-5', subagentType: 'general-purpose' }))
+  expect(briefs[0]).toContain('progress.py start "Spine b26: points 1-5" --point 2')
+  expect(briefs[0]).not.toContain('your points:')
+})
+
+test('an agent whose title and brief name no points is matched by name, as before', async ($, on) => {
+  const { briefs } = await sixPointChat($, on)
+  await $.agent.spawn(spawnOf({ prompt: 'Draw it from the sorted rows.', description: 'Draw the chart', subagentType: 'general-purpose' }))
+  expect(briefs[0]).toContain('progress.py start "Draw the chart" --point 4')
+  expect(briefs[0]).not.toContain('your points:')
+})
+
 test('sub-tasks in different units are counted as sub-tasks done, said once', async ($, on) => {
   await countedChat($, on)
   const reply = JSON.stringify(await $.tool.call({ tool: COUNT, point: 1, subs: [{ name: 'Captions', total: 12, unit: 'lines' }, { name: 'Export', total: 1, unit: 'files', done: 1 }] }))
@@ -4020,7 +4072,78 @@ test("the opened beat's % keeps a clear gap from the readout's ×", async ($, on
   expect(((close - pct) / 100) * 90 * 8.8).toBeGreaterThanOrEqual(9 + 12)
 })
 
-test("a short beat's label runs on under the next beat where that beat's own label leaves room, instead of being cut", async ($, on) => {
+/** The pulse as drawn: each beat's left edge and width, and each label shown under it with its start, in px. */
+const pulseLayout = (drawn: string, columns = 90) => {
+  const width = Math.round(columns * 8.8)
+  const px = (p: string | undefined) => (Number(p) / 100) * width
+  const beats = [...drawn.matchAll(/<rect id=\\"m(\d+)\\" x=\\"([\d.]+)%\\" y=\\"[\d.]+\\" width=\\"([\d.]+)%/g)].map(b => ({ x: px(b[2]), w: px(b[3]) }))
+  const labels = [...drawn.matchAll(/<text class=\\"t[13]\\" x=\\"([\d.]+)%\\" y=\\"25\\" font-size=\\"11\\"[^>]*>([^<]*)<\/text>/g)].map(l => ({ x: px(l[1]), text: l[2] ?? '', beat: Number(/^(\d+)\./.exec(l[2] ?? '')?.[1]) - 1 }))
+  return { width, beats, labels }
+}
+
+/** A list laid out as given (name, minutes, running), drawn with nothing opened, in a band `columns` wide. */
+const laidOutList = async ($: Engine, on: On, items: [string, number, boolean][], columns = 90) => {
+  await countedChat($, on)
+  await $.tool.call({ tool: PLAN, scope: 'continuation', items: items.map(([content, , isRunning]) => ({ content, status: isRunning ? 'in_progress' : 'pending' })) })
+  await $.tool.call({ tool: ESTIMATE, heading: 'Labels', minutes: 40, points: items.map(([, minutes]) => minutes) })
+  const ui = await $.ui.mount({ ...BAND, props: { ...BAND.props, bodyColumns: columns }, surface: 'desktop' })
+  const drawn = await drawnText(ui)
+  await ui.unmount()
+  return { drawn, ...pulseLayout(drawn, columns) }
+}
+
+test("the running beat's label is whole from its own beat's start; a short beat's label before it is cut there", async ($, on) => {
+  const { drawn, beats, labels } = await laidOutList($, on, [
+    ['Read the brief', 2, false],
+    ['Map the code', 2, false],
+    ['Fix the layout', 2, false],
+    ['Write the tests', 2, false],
+    ['Posted date from the Studio CSV', 2, false],
+    ['Review, test, publish b26', 10, true],
+  ])
+  const six = labels.find(l => l.beat === 5)
+  const five = labels.find(l => l.beat === 4)
+  expect(six?.text).toBe('6. Review, test, publish b26')
+  expect(Math.abs((six?.x ?? -1) - (beats[5]?.x ?? 0))).toBeLessThan(0.1)
+  expect(five?.text.startsWith('5.')).toBe(true)
+  expect(Math.abs((five?.x ?? -1) - (beats[4]?.x ?? 0))).toBeLessThan(0.1)
+  expect((five?.x ?? 0) + (five?.text.length ?? 0) * 6.1).toBeLessThan(beats[5]?.x ?? 0)
+  // The whole name stays in beat 5's hover box.
+  expect(drawn).toContain('5. Posted date from the Studio CSV')
+})
+
+const ANY_LAYOUTS: [string, number, boolean][][] = [
+  [['Instagram reels', 0.1, true], ['PulseWise fixes', 30, false]],
+  [['A long first point about the stills', 8, false], ['Short', 0.2, true], ['Another long point that runs on', 0.2, false], ['End', 10, false]],
+  [['One', 5, false], ['Two', 5, false], ['Three point name here', 0.5, false], ['Four', 0.5, true], ['Five is the longest name in the list by far', 5, false]],
+]
+for (const [n, items] of ANY_LAYOUTS.entries())
+  test(`layout ${n + 1}: every label starts at its own beat, no two overlap, and the running one is whole where it fits`, async ($, on) => {
+    const { beats, labels, width } = await laidOutList($, on, items)
+    expect(labels.length).toBeGreaterThan(0)
+    for (const l of labels) expect(Math.abs(l.x - (beats[l.beat]?.x ?? -99))).toBeLessThan(0.1)
+    const sorted = [...labels].sort((a, b) => a.x - b.x)
+    for (let i = 1; i < sorted.length; i++) expect((sorted[i - 1]?.x ?? 0) + (sorted[i - 1]?.text.length ?? 0) * 6.1).toBeLessThanOrEqual((sorted[i]?.x ?? 0) + 0.1)
+    const running = items.findIndex(([, , isRunning]) => isRunning)
+    const name = `${running + 1}. ${items[running]?.[0]}`
+    if ((beats[running]?.x ?? 0) + name.length * 6.1 < width * 0.75) expect(labels.find(l => l.beat === running)?.text).toBe(name)
+  })
+
+test('a beat too narrow for any label shows none, and the label before it runs on over it', async ($, on) => {
+  // In a narrow band, a sliver of a beat is narrower than its number.
+  const { beats, labels } = await laidOutList($, on, [
+    ['Read the long bundle of notes', 6, false],
+    ['Tiny', 0.01, false],
+    ['Ship it', 30, true],
+  ], 60)
+  expect(labels.find(l => l.beat === 1)).toBeUndefined()
+  const one = labels.find(l => l.beat === 0)
+  // Past beat 2's start, as far as beat 3's label leaves room.
+  expect((one?.x ?? 0) + (one?.text.length ?? 0) * 6.1).toBeGreaterThan(beats[1]?.x ?? 0)
+  expect((one?.x ?? 0) + (one?.text.length ?? 0) * 6.1).toBeLessThanOrEqual(beats[2]?.x ?? 0)
+})
+
+test("a running short beat's label runs on whole; the labels of the beats it runs over are left out, their hover boxes kept", async ($, on) => {
   await countedChat($, on)
   await $.tool.call({ tool: PLAN, scope: 'continuation', items: [{ content: 'Instagram reels', status: 'in_progress' }, { content: 'PulseWise fixes', status: 'pending' }] })
   await $.tool.call({ tool: ESTIMATE, heading: 'Mac changes', minutes: 30, points: [0.1, 30] })
@@ -4028,7 +4151,8 @@ test("a short beat's label runs on under the next beat where that beat's own lab
   const drawn = await drawnText(ui)
   await ui.unmount()
   expect(drawn).toContain('>1. Instagram reels</text>')
-  expect(drawn).toContain('>2. PulseWise fixes</text>')
+  expect(drawn).not.toContain('>2. PulseWise fixes</text>')
+  expect(drawn).toContain('2. PulseWise fixes')
 })
 
 test("an agent's own job that named its point by number follows it into a list written afresh, and fills the part named like it", async ($, on) => {

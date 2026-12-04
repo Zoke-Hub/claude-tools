@@ -3,6 +3,16 @@
 Newest first, each entry dated. A version number can stay the same from one entry to the next, so an update goes by the
 date: the entries after the date a tool's copy was installed on a computer are new there.
 
+## 2026-12-04 (late) · PulseWise: each beat's name under its own beat, and an agent named for several points (number unchanged)
+
+- **Names under their beats:** every beat's name starts under its own beat. It runs on past the beat only where no
+  other name is shown, cut with "…" (or the number alone, "5.") where the next name starts. The running beat's name (or
+  the opened one's) is shown whole; names under the beats it runs over are left out, their hover boxes kept. A beat too
+  narrow for anything shows no name, so the name before it may run on over it.
+- **An agent's title names its points:** an agent titled for several points ("Spine: points 1-5") whose brief names
+  none gets one progress job per point and lands on the first, as when its brief names them; a brief that names points
+  still wins. A follow-up message naming no points reads the title the same way.
+
 ## 2026-12-04 (evening) · Folio: a folder structure you change by asking Claude (number unchanged)
 
 - **Your own structure:** ask Claude to change how Folio lays out folders. Folio's new `folder_structure` tool has
