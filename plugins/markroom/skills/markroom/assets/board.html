@@ -22,10 +22,11 @@ Claude: on someone else's computer, fix only what stops this working (a path, a 
      3: a plain #<file id> opens a live round and wins over a newer round, as #open- does. -->
 <meta name="markroom-page" content="4">
 <meta name="description" content="MarkRoom — your review room: mark it, note it, and Claude changes it.">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&family=Newsreader:opsz,wght@6..72,500&display=swap">
 <style>
+/* The interface fonts, IBM Plex Sans (text and headings) and JetBrains Mono (timecodes, names, counts), come in as data
+   URIs where build_board.mjs fills the next line (page.mjs, from assets/fonts/), so a published board needs no font
+   server; the system fonts at the end of each stack are the fallback. */
+/*UI-FONTS*/
 /* MarkRoom: a light-table viewer for one image or video at a time (pan + zoom), a minimap for wide strips, and beside it
    the notes panel: one numbered note per group of marks, with Open / Done status and Claude's reply.
    Layout: a slim header (name, file tabs, save status), the frame with its tool bar on the left, notes on the right. */
@@ -35,9 +36,8 @@ Claude: on someone else's computer, fix only what stops this working (a path, a 
   --stage: #2A2725; --stage-fg: #CFC8C1;
   --halo: #FFFFFF;
   --mark: #D1242F; --on: #E2DCD5;                 /* the MarkRoom mark's red; a pressed header button's ground */
-  --f-display: "Newsreader", Georgia, "Times New Roman", serif;
   --f-ui: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-  --f-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  --f-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
@@ -65,12 +65,17 @@ body { margin: 0; background: var(--bg); color: var(--fg); font: 14px/1.45 var(-
 .row1, .row2 { display: grid; align-items: center; column-gap: 12px; padding: 0 12px; min-width: 0; }
 .row1 { grid-template-columns: 1fr auto 1fr; height: 38px; }
 .row2 { grid-template-columns: minmax(0, 1fr) auto; height: 36px; border-top: 1px solid var(--line); }
-/* lockup C: the mark as tall as the two lines beside it */
+/* The lockup (the same in every tool): the bare M, then the name in Bespoke Sans 800 over "by Zoke" in Hubot Sans 400, the
+   two line boxes stacked with no gap. The M's viewBox is cropped to its ink, so its box is its ink: it runs from the top
+   of the name's capitals to the baseline of "by Zoke", 8 px of ink gap to the name (measured at 4x). The two fonts come in
+   as data URIs where build_board.mjs fills the next line (page.mjs, from assets/fonts/), for the lockup only. */
+/*LOCKUP-FONTS*/
 .brand { display: flex; align-items: center; gap: 8px; white-space: nowrap; }
-.brand .mark { flex: none; width: 24px; height: 24px; display: block; color: var(--mark); }   /* as tall as the two lines */
+.brand .mark { flex: none; align-self: flex-start; width: 23.7px; height: 23.25px; margin: 3px -0.5px 0 0; display: block; color: var(--mark); }
+   /* 3 px down: the name's cap top; -0.5 px: the M's side bearing, so the ink gap is 8 px */
 .brand .stack { display: flex; flex-direction: column; margin: 0; }
-.brand .nm { font: 600 12px/13px var(--f-ui); color: var(--fg); }
-.brand .by { font: 10px/11px var(--f-ui); color: var(--muted); letter-spacing: .01em; }
+.brand .nm { font: 800 14px/16px "MarkRoom Bespoke Sans", var(--f-ui); letter-spacing: -.02em; color: var(--fg); }
+.brand .by { font: 400 10.5px/12px "MarkRoom Hubot Sans", var(--f-ui); letter-spacing: .01em; color: var(--muted); }
 .top .end { justify-self: end; display: flex; align-items: center; gap: 10px; }   /* its own width at least: where the
    row is short the tools move off centre rather than run under the save state */
 /* the mark-up tools and the zoom: flat buttons on the header, the pressed tool on a grey ground */
@@ -422,8 +427,9 @@ textarea::placeholder { color: var(--muted); }
   <header class="top">
    <div class="row1">
     <div class="brand">
-      <!-- the MarkRoom mark (logos/markroom/markroom-symbol.svg, drawn in the mark's red for the theme) -->
-      <svg class="mark" viewBox="0 0 256 256" aria-hidden="true" focusable="false"><path d="M44 196V72A28 28 0 0 1 100 72V184A28 28 0 0 0 156 184V72A28 28 0 0 1 212 72V216" fill="none" stroke="currentColor" stroke-width="32" stroke-linecap="round" stroke-linejoin="round"/>
+      <!-- the bare MarkRoom mark (logos/markroom/markroom-symbol.svg, drawn in the mark's red for the theme; no tile), its
+           viewBox cropped to the ink: x 10-228, y 28-242 -->
+      <svg class="mark" viewBox="10 28 218 214" aria-hidden="true" focusable="false"><path d="M44 196V72A28 28 0 0 1 100 72V184A28 28 0 0 0 156 184V72A28 28 0 0 1 212 72V216" fill="none" stroke="currentColor" stroke-width="32" stroke-linecap="round" stroke-linejoin="round"/>
 <circle cx="44" cy="208" r="34" fill="currentColor"/></svg>
       <h1 class="vh">__TITLE__</h1>
       <p class="stack"><span class="nm">MarkRoom</span><span class="by">by Zoke</span></p>

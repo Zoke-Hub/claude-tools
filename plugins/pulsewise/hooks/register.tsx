@@ -148,7 +148,7 @@ const TOAST_AFTER_MS = 30_000
 // At most one taskbar flash in this long, however much finishes at once.
 const ATTENTION_GAP_MS = 10_000
 
-// The mod's name and its author's credit: a small dim caption at the right end of the band's button row, nowhere else.
+// The mod's name and its author's credit: the lockup (creditMark) at the right end of the button row, nowhere else.
 const CREDIT = 'PulseWise · by Zoke'
 
 const NUDGE =
@@ -1391,7 +1391,17 @@ const CORNER_MID = CORNER_INSET * PX_PER_COLUMN + CORNER_SIZE / 2
 const PCT_GAP = 12
 // How far down its picture a close-up's bar sits, under the hairline.
 const DETAIL_TOP = 10
-const FONT = "-apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif"
+// The interface font, IBM Plex Sans, as fonts/PulseWiseText.woff2: one variable file for weights 400 to 500, cut down to
+// printable ASCII and the few marks the band draws (· × – — ‘ ’ “ ” …), 16 KB; renamed "PulseWise Text", as its SIL
+// OFL licence (beside it) asks of a cut-down copy. Read once a session as base64 and embedded in every picture with
+// text, as no computer can be relied on to have it. The system fonts after it stand in until it is read, and for letters
+// it doesn't have.
+let fontBase64 = ''
+const FONT = "'PulseWise Text', -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif"
+const fontFace = () =>
+  fontBase64
+    ? `<style>@font-face{font-family:'PulseWise Text';font-style:normal;font-weight:400 500;src:url(data:font/woff2;base64,${fontBase64}) format('woff2')}</style>`
+    : ''
 
 const SVG_STYLE = [
   '<style>',
@@ -1410,8 +1420,9 @@ const toColumns = (px: number) => Math.max(0, Math.round((px / PX_PER_COLUMN) * 
 /** A percentage of the picture's width, so it fills whatever width the desktop gives it. */
 const pc = (px: number, width: number) => `${((px / width) * 100).toFixed(3)}%`
 
+// The font goes only into pictures with text: the bars and the lockup (outlines) don't carry it.
 const svgDoc = (height: number, body: string) =>
-  `<svg xmlns="http://www.w3.org/2000/svg" width="100%" height="${height}">${SVG_STYLE}${body}</svg>`
+  `<svg xmlns="http://www.w3.org/2000/svg" width="100%" height="${height}">${body.includes('<text') ? fontFace() : ''}${SVG_STYLE}${body}</svg>`
 
 // How far in from the picture's left edge a bar starts: the app's renderer leaves stray pixels beside a rounded corner
 // lying on that edge, and only there.
@@ -1623,6 +1634,23 @@ function chevronMarkup(isUp: boolean, centerY: number): string {
   const [left, mid, right] = [-CORNER_MID - 3.5, -CORNER_MID, -CORNER_MID + 3.5].map(x => Math.round(x * 100) / 100)
   const path = isUp ? `M${left} ${bottom} L${mid} ${top} L${right} ${bottom}` : `M${left} ${top} L${mid} ${bottom} L${right} ${top}`
   return `<svg x="100%" y="${centerY - CORNER_SIZE / 2}" width="1" height="${CORNER_SIZE}" overflow="visible"><path class="chev" d="${path}"/></svg>`
+}
+
+// The "Done · N" button's chevron: the corner chevron's shape (7 by 3.5 px, its stroke), pointing down while the list
+// is open and right while it is shut, drawn under the button's label where the label leaves it room (DONE_ROOM, four
+// no-break spaces, about 15 px). Its ink starts BUTTON_PAD in from the button's left edge, the room the label has on its
+// right; it is centred on the label's middle, a little under the button's (DONE_CHEVRON_NUDGE).
+const DONE_ROOM = ' '.repeat(4)
+const DONE_CHEVRON_H = 14
+const DONE_CHEVRON_NUDGE = 0.75
+
+/** The Done button's chevron picture, as wide as the button's left room and the chevron. */
+function doneChevron(isOpen: boolean): { source: string; width: number } {
+  const [cx, cy] = [BUTTON_PAD + 4.25, DONE_CHEVRON_H / 2 + DONE_CHEVRON_NUDGE]
+  const path = isOpen
+    ? `M${cx - 3.5} ${cy - 1.75} L${cx} ${cy + 1.75} L${cx + 3.5} ${cy - 1.75}`
+    : `M${cx - 1.75} ${cy - 3.5} L${cx + 1.75} ${cy} L${cx - 1.75} ${cy + 3.5}`
+  return { source: svgDoc(DONE_CHEVRON_H, `<path class="chev" d="${path}"/>`), width: Math.ceil(cx + 5) }
 }
 
 /**
@@ -3770,7 +3798,7 @@ const NAME_PAD = 6
 /** About how wide a line of 12.5 px system text draws, in px: narrow letters, wide ones and the rest. */
 function textWidth(text: string): number {
   let px = 0
-  for (const ch of text) px += /[ilj.,'|!:;]/.test(ch) ? 3.2 : /[ frt()\-]/.test(ch) ? 4.4 : /[mwMW]/.test(ch) ? 10.4 : /[A-Z0-9]/.test(ch) ? 8 : 6.8
+  for (const ch of text) px += /[ilj.,'|!:;]/.test(ch) ? 3.2 : /[ \u00a0frt()\-]/.test(ch) ? 4.4 : /[mwMW]/.test(ch) ? 10.4 : /[A-Z0-9]/.test(ch) ? 8 : 6.8
   return Math.ceil(px)
 }
 
@@ -4274,26 +4302,53 @@ function hoverBox(ui: Ui, text: string, at: { top: number; left: number; cols: n
 let markPath = ''
 
 /*
- * The credit lockup, in the band's bottom-right corner: the mark as tall as two lines (LOCKUP_H px), and beside it
- * "PulseWise" (11 px, semibold) over "by Zoke" (9 px, dim). One picture, so its sizes are exact. Its row keeps the
- * height of one app row: the lockup sits in it, within the buttons' height, and never makes the row taller.
+ * The credit lockup, in the band's bottom-right corner: the mark, and beside it "PulseWise" (Bespoke Sans 800, 14 px)
+ * over "by Zoke" (Hubot Sans 400, 10.5 px, dim), the one lockup every tool of the set has. One picture, so its sizes are
+ * exact. The two words are outlines of the fonts in fonts/ (with their licences; fonts/outline-lockup.cjs made them):
+ * px, y down, each baseline at y 0 and its pen at x 0, so the lockup never depends on a font the computer has.
  */
-const LOCKUP_H = 22
-const LOCKUP_GAP = 5
-const LOCKUP_W = LOCKUP_H + LOCKUP_GAP + 58
+const LOCKUP_NAME_D =
+  'M4.17 -3.23L3.85 -3.23L3.85 0L0.91 0L0.91 -9.8Q2.48 -9.97 4.02 -9.97Q6.29 -9.97 7.38 -9.08Q8.47 -8.19 8.47 -6.68Q8.47 -5.1 7.38 -4.16Q6.29 -3.23 4.17 -3.23ZM3.85 -5.33L4.23 -5.33Q4.83 -5.33 5.18 -5.69Q5.53 -6.05 5.53 -6.66Q5.53 -7.28 5.22 -7.57Q4.9 -7.87 4.37 -7.87L3.85 -7.87ZM17.91 -0.24Q17.3 0.17 16.37 0.17Q14.92 0.17 14.41 -1.04Q13.86 -0.48 13.13 -0.15Q12.4 0.17 11.68 0.17Q10.64 0.17 10.03 -0.46Q9.42 -1.09 9.42 -2.28L9.42 -7.04L12.29 -7.59L12.29 -3.02Q12.29 -2.52 12.45 -2.3Q12.6 -2.07 13.01 -2.07Q13.43 -2.07 14.04 -2.41L14.04 -7.42L16.91 -7.42L16.91 -2.73Q16.91 -1.82 17.6 -1.82Q17.71 -1.82 17.91 -1.85ZM21.62 0L18.75 0L18.75 -10.12L21.62 -10.67ZM23.07 -2.16Q24.3 -1.74 24.96 -1.74Q25.72 -1.74 25.72 -2.11Q25.72 -2.32 25.42 -2.51Q25.12 -2.69 24.69 -2.87Q24.26 -3.05 23.84 -3.3Q23.41 -3.56 23.11 -4.01Q22.81 -4.47 22.81 -5.08Q22.81 -6.22 23.71 -6.9Q24.61 -7.59 26.25 -7.59Q27.34 -7.59 28.43 -7.21L28.06 -5.42Q27.2 -5.7 26.61 -5.7Q25.86 -5.7 25.86 -5.26Q25.86 -5.07 26.16 -4.89Q26.46 -4.72 26.89 -4.52Q27.31 -4.33 27.74 -4.07Q28.17 -3.82 28.47 -3.37Q28.77 -2.93 28.77 -2.34Q28.77 -1.23 27.83 -0.53Q26.89 0.17 25.34 0.17Q23.81 0.17 22.72 -0.39ZM36.27 -0.5Q35.77 -0.24 34.93 -0.04Q34.09 0.17 33.25 0.17Q31.46 0.17 30.35 -0.89Q29.25 -1.95 29.25 -3.71Q29.25 -5.53 30.35 -6.56Q31.44 -7.59 33.17 -7.59Q34.2 -7.59 34.95 -7.2Q35.7 -6.82 36.04 -6.19Q36.39 -5.56 36.51 -4.77Q36.64 -3.98 36.43 -3.18Q35.9 -3.01 34.49 -2.96Q33.08 -2.91 32.1 -2.98Q32.41 -1.93 33.78 -1.93Q34.79 -1.93 35.94 -2.25ZM33.12 -5.7Q32.77 -5.7 32.47 -5.44Q32.16 -5.18 32.05 -4.54L33.91 -4.54Q34.01 -5.01 33.79 -5.35Q33.57 -5.7 33.12 -5.7ZM45.49 0L43.72 -5.85L41.99 0L39.06 0L36.43 -9.8L39.37 -9.8L40.73 -3.54L42.35 -9.8L45.23 -9.8L47.1 -3.42L48.37 -9.8L51.17 -9.8L48.41 0ZM53.42 -7.92Q52.77 -7.92 52.3 -8.35Q51.84 -8.78 51.84 -9.39Q51.84 -10.01 52.3 -10.44Q52.77 -10.86 53.42 -10.86Q54.07 -10.86 54.52 -10.44Q54.98 -10.01 54.98 -9.39Q54.98 -8.78 54.52 -8.35Q54.07 -7.92 53.42 -7.92ZM54.81 0L51.94 0L51.94 -7.04L54.81 -7.59ZM56.27 -2.16Q57.5 -1.74 58.16 -1.74Q58.91 -1.74 58.91 -2.11Q58.91 -2.32 58.61 -2.51Q58.31 -2.69 57.88 -2.87Q57.46 -3.05 57.03 -3.3Q56.6 -3.56 56.3 -4.01Q56 -4.47 56 -5.08Q56 -6.22 56.9 -6.9Q57.81 -7.59 59.44 -7.59Q60.54 -7.59 61.63 -7.21L61.25 -5.42Q60.4 -5.7 59.81 -5.7Q59.05 -5.7 59.05 -5.26Q59.05 -5.07 59.35 -4.89Q59.65 -4.72 60.08 -4.52Q60.51 -4.33 60.93 -4.07Q61.36 -3.82 61.66 -3.37Q61.96 -2.93 61.96 -2.34Q61.96 -1.23 61.03 -0.53Q60.09 0.17 58.53 0.17Q57.01 0.17 55.92 -0.39ZM69.47 -0.5Q68.96 -0.24 68.12 -0.04Q67.28 0.17 66.44 0.17Q64.65 0.17 63.55 -0.89Q62.44 -1.95 62.44 -3.71Q62.44 -5.53 63.54 -6.56Q64.64 -7.59 66.36 -7.59Q67.4 -7.59 68.15 -7.2Q68.89 -6.82 69.24 -6.19Q69.58 -5.56 69.71 -4.77Q69.83 -3.98 69.62 -3.18Q69.09 -3.01 67.68 -2.96Q66.28 -2.91 65.3 -2.98Q65.6 -1.93 66.98 -1.93Q67.98 -1.93 69.13 -2.25ZM66.32 -5.7Q65.97 -5.7 65.66 -5.44Q65.35 -5.18 65.24 -4.54L67.1 -4.54Q67.2 -5.01 66.98 -5.35Q66.77 -5.7 66.32 -5.7Z'
+const LOCKUP_BY_D =
+  'M3.44 0.09Q4.16 0.09 4.68 -0.21Q5.2 -0.51 5.49 -1.06Q5.78 -1.61 5.78 -2.34L5.78 -3.18Q5.78 -3.91 5.49 -4.45Q5.2 -5 4.68 -5.3Q4.16 -5.61 3.44 -5.61Q2.82 -5.61 2.33 -5.35Q1.83 -5.09 1.58 -4.63L1.52 -4.63L1.52 -7.65L0.6 -7.65L0.6 0L1.46 0L1.52 -0.87L1.58 -0.87Q1.83 -0.42 2.33 -0.16Q2.82 0.09 3.44 0.09ZM3.16 -0.65Q2.59 -0.65 2.16 -0.93Q1.73 -1.22 1.52 -1.71L1.52 -3.8Q1.73 -4.31 2.16 -4.58Q2.59 -4.86 3.16 -4.86Q3.91 -4.86 4.36 -4.46Q4.81 -4.05 4.81 -3.34L4.81 -2.16Q4.81 -1.46 4.36 -1.06Q3.91 -0.65 3.16 -0.65ZM6.49 1.75L8.6 1.75Q8.97 1.75 9.19 1.56Q9.42 1.38 9.42 0.99L9.42 -0.5L11.77 -5.51L10.77 -5.51L9.2 -1.94L9 -1.42L8.93 -1.42L8.72 -1.94L7.14 -5.51L6.15 -5.51L8.48 -0.51L8.48 0.95L6.49 0.95ZM14.46 0L20.56 0L20.56 -0.83L15.68 -0.83L20.43 -6.87L20.43 -7.65L14.64 -7.65L14.64 -6.82L19.23 -6.82L14.46 -0.8ZM23.75 0.09Q24.57 0.09 25.17 -0.21Q25.77 -0.51 26.09 -1.08Q26.42 -1.65 26.42 -2.41L26.42 -3.11Q26.42 -3.87 26.09 -4.43Q25.77 -4.99 25.17 -5.3Q24.57 -5.61 23.75 -5.61Q22.93 -5.61 22.33 -5.3Q21.74 -4.99 21.4 -4.43Q21.07 -3.87 21.07 -3.11L21.07 -2.41Q21.07 -1.65 21.4 -1.08Q21.74 -0.51 22.33 -0.21Q22.93 0.09 23.75 0.09ZM23.75 -0.65Q22.96 -0.65 22.5 -1.07Q22.04 -1.48 22.04 -2.15L22.04 -3.36Q22.04 -4.04 22.5 -4.45Q22.96 -4.86 23.75 -4.86Q24.53 -4.86 24.99 -4.45Q25.45 -4.04 25.45 -3.36L25.45 -2.15Q25.45 -1.48 24.99 -1.07Q24.53 -0.65 23.75 -0.65ZM27.51 0L28.43 0L28.43 -1.68L29.63 -2.79L31.53 0L32.63 0L30.28 -3.34L32.59 -5.51L31.43 -5.51L28.43 -2.66L28.43 -7.65L27.51 -7.65ZM35.57 0.09Q36.23 0.09 36.76 -0.11Q37.3 -0.31 37.64 -0.7Q37.99 -1.08 38.07 -1.63L37.15 -1.63Q37.04 -1.18 36.63 -0.91Q36.23 -0.65 35.57 -0.65Q34.79 -0.65 34.32 -1.07Q33.86 -1.48 33.86 -2.15L33.86 -2.51L38.13 -2.51L38.13 -3.14Q38.13 -3.9 37.82 -4.45Q37.51 -5 36.93 -5.3Q36.36 -5.61 35.57 -5.61Q34.77 -5.61 34.16 -5.3Q33.56 -5 33.23 -4.44Q32.9 -3.87 32.9 -3.11L32.9 -2.41Q32.9 -1.65 33.23 -1.08Q33.56 -0.51 34.16 -0.21Q34.77 0.09 35.57 0.09ZM33.86 -3.36Q33.86 -4.04 34.32 -4.45Q34.79 -4.86 35.57 -4.86Q36.31 -4.86 36.74 -4.47Q37.18 -4.08 37.18 -3.41L37.18 -3.2L33.86 -3.2Z'
+// The lines as CSS stacks them: the name in a 16 px line, "by Zoke" in a 12 px line right under it, each baseline at half
+// its leading plus its font's ascent (13.72 px and 11.445 px; descents 3.78 and 3.36). The picture starts LOCKUP_CROP px
+// down that stack, just above the "l" (10.86 px over the name's baseline), and ends just under the "y" (1.75 px below).
+// All of this is the set's shared size. PulseWise draws its lockup at 0.85 of it, at Zoke's request (2026-12-05): the
+// picture scales it whole (LOCKUP_SCALE), so the name is about 11.9 px, "by Zoke" about 8.9 px and the gap 6.8 px, in
+// the spec's proportions and alignment; the outlines scale with it, exactly, and the button row's height follows LOCKUP_H.
+const LOCKUP_SCALE = 0.85
+const LOCKUP_CROP = 1.7
+const NAME_BASELINE = (16 - 17.5) / 2 + 13.72 - LOCKUP_CROP
+const BY_BASELINE = 16 + (12 - 14.805) / 2 + 11.445 - LOCKUP_CROP
+const LOCKUP_H = Math.ceil((BY_BASELINE + 1.75) * LOCKUP_SCALE + 0.4)
+// The mark's ink runs from the top of the name's capitals ("P", 9.97 px tall) to the baseline of "by Zoke". The pulse is
+// a 24-wide round stroke on a 256 box, its ink from y 36 to 220 and x 12 to 244: its box is sized so those rows meet
+// the two lines (LOCKUP_NUDGE moves it down, as measured on the 4x renders), and its ink starts half a px in (once scaled).
+const CAP_TOP = NAME_BASELINE - 9.97
+const MARK_BOX = ((BY_BASELINE - CAP_TOP) * 256) / 184
+const LOCKUP_NUDGE = 0
+const MARK_INK_LEFT = 0.5 / LOCKUP_SCALE
+const MARK_INK_RIGHT = MARK_INK_LEFT + (232 / 256) * MARK_BOX
+// 8 px from the mark's ink to the name's ("P" starts 0.91 px after its pen).
+const LOCKUP_TEXT_X = MARK_INK_RIGHT + 8 - 0.91
+const LOCKUP_W = Math.ceil((LOCKUP_TEXT_X + 69.83) * LOCKUP_SCALE + 0.5)
+const r2 = (n: number) => Math.round(n * 100) / 100
 
 /** The credit lockup's picture (its text the CREDIT, for a reader that can't see it). */
 function creditMark(ui: Ui) {
   const { Svg } = ui
+  const [boxX, boxY] = [MARK_INK_LEFT - (12 / 256) * MARK_BOX, CAP_TOP - (36 / 256) * MARK_BOX + LOCKUP_NUDGE]
   const mark = markPath
-    ? `<svg x="0" y="0" width="${LOCKUP_H}" height="${LOCKUP_H}" viewBox="0 0 256 256"><path class="mark" d="${esc(markPath)}" fill="none" stroke-width="24" stroke-linecap="round" stroke-linejoin="round"/></svg>`
+    ? `<svg x="${r2(boxX)}" y="${r2(boxY)}" width="${r2(MARK_BOX)}" height="${r2(MARK_BOX)}" viewBox="0 0 256 256" overflow="visible"><path class="mark" d="${esc(markPath)}" fill="none" stroke-width="24" stroke-linecap="round" stroke-linejoin="round"/></svg>`
     : ''
-  const x = LOCKUP_H + LOCKUP_GAP
   const body = [
     '<style>.mark{stroke:#4C8DF6}@media (prefers-color-scheme: light){.mark{stroke:#2F6FE4}}</style>',
+    `<g transform="scale(${LOCKUP_SCALE})">`,
     mark,
-    `<text class="t1" x="${x}" y="10" font-size="11" font-weight="600">PulseWise</text>`,
-    `<text class="t3" x="${x}" y="20.5" font-size="9">by Zoke</text>`,
+    `<path class="t1" transform="translate(${r2(LOCKUP_TEXT_X)} ${r2(NAME_BASELINE)})" d="${LOCKUP_NAME_D}"/>`,
+    `<path class="t3" transform="translate(${r2(LOCKUP_TEXT_X)} ${r2(BY_BASELINE)})" d="${LOCKUP_BY_D}"/>`,
+    '</g>',
   ].join('')
   return <Svg key="credit" source={svgDoc(LOCKUP_H, body)} alt={CREDIT} width={LOCKUP_W} height={LOCKUP_H} />
 }
@@ -4307,26 +4362,31 @@ const tipLeft = (at: number, cols: number, room: number) => Math.max(-Math.floor
 /** About how many columns a hover box needs for its text (`charPx` px a character), with its padding. */
 const tipColumns = (text: string, charPx = 6.4) => Math.ceil((text.length * charPx) / PX_PER_COLUMN) + 2
 
-/** About how wide the app draws one of the band's buttons, in px: its label at 14 px, and 10 px each side of it. */
-const buttonWidth = (label: string) => Math.ceil(textWidth(label) * 1.12) + 20
+/** The room the app leaves each side of a band button's label, in px. */
+const BUTTON_PAD = 10
+
+/** About how wide the app draws one of the band's buttons, in px: its label at 14 px, and BUTTON_PAD each side of it. */
+const buttonWidth = (label: string) => Math.ceil(textWidth(label) * 1.12) + BUTTON_PAD * 2
 
 /**
  * The hover boxes of a row of buttons (their labels, in the order drawn): what each button does, shown while the
  * pointer is on it (inside the button's own keyed box, the only place the app shows a hover). Each lies just above its
  * own button, in the empty row over the button row: under it would be cut off at the band's edge, and beside it would
  * cover the next button. It starts at its button's left edge, pulled left where it would run off the band. Returns the
- * box for the button at `index`, or null for a button not in the row.
+ * box for the button at `index`, or null for a button not in the row. The buttons wrap within the band less `beside`
+ * px (what the row holds on their right: the credit lockup).
  */
-function buttonTips(ui: Ui, labels: string[], width: number) {
+function buttonTips(ui: Ui, labels: string[], width: number, beside = 0) {
   const widths = labels.map(buttonWidth)
   const room = Math.floor(width / PX_PER_COLUMN)
+  const lineRoom = (width - beside) / PX_PER_COLUMN
   return (index: number, text: string) => {
     if (index < 0) return null
     // The buttons before it on its own line (the row wraps where they don't fit), with the one-column gaps between them.
     let before = 0
     for (let i = 0; i < index; i += 1) {
       const w = (widths[i] ?? 0) / PX_PER_COLUMN + 1
-      before = before + w + (widths[index] ?? 0) / PX_PER_COLUMN > room ? 0 : before + w
+      before = before + w + (widths[index] ?? 0) / PX_PER_COLUMN > lineRoom ? 0 : before + w
     }
     // Whole inside the band: never past its right edge, never before its left one.
     const cols = Math.min(tipColumns(text), room - 1)
@@ -4422,6 +4482,12 @@ export const register: Register = (on, options) => {
       .then(text => {
         const svg = String(text).trim()
         markPath = svg.startsWith('<svg') ? (/<path[^>]*\sd="([^"]+)"/.exec(svg)?.[1] ?? '') : ''
+      })
+      .catch(() => undefined)
+    void Promise.resolve($.fs.read(`${$.plugin.root}/fonts/PulseWiseText.woff2`, { as: 'bytes' }))
+      .then(bytes => {
+        const base64 = (bytes as { base64?: unknown } | null)?.base64
+        fontBase64 = typeof base64 === 'string' && /^[A-Za-z0-9+/]+=*$/.test(base64) ? base64 : ''
       })
       .catch(() => undefined)
     await registerTools($)
@@ -4837,7 +4903,7 @@ export const register: Register = (on, options) => {
       const sideCols = Math.ceil(buttonWidth(sideLabel) / PX_PER_COLUMN) + 1
       return (
         <Box flexDirection="column" rowGap={1}>
-          <Box flexDirection="row" alignItems="center" minHeight={1}>
+          <Box flexDirection="row" alignItems="center" minHeight={LOCKUP_H / ROW_PX}>
             <Box position="absolute" top={0} right={0}>
               {creditMark(ui)}
             </Box>
@@ -5059,11 +5125,14 @@ export const register: Register = (on, options) => {
       if (hasList && seg && (lane.point ?? -1) >= 0) void pick(key, seg)
     }
     const jobs = lanes.length ? miniBarsPicture(lanes, width, 'l', LANES_CAPTION) : null
-    // The button row, in the order drawn: each button's label, and its hover box (see buttonTips).
-    const doneLabel = `${isDoneOpen ? '▾' : '▸'} Done · ${m.log.length}`
+    // The button row, in the order drawn: each button's label as drawn, and its hover box (see buttonTips). The Done
+    // button's label leaves room on its left for its chevron (doneChevron), and names it without that room.
+    const doneName = `Done · ${m.log.length}`
+    const doneLabel = `${DONE_ROOM}${doneName}`
+    const chevronPic = doneChevron(isDoneOpen)
     const nudgeLabel = now - nudgedAt < NUDGED_MS ? 'Nudged ✓' : 'Nudge'
     const rowLabels = [m.log.length > 0 ? doneLabel : '', m.side.length > 0 ? sideLabel : '', showNudge ? nudgeLabel : ''].filter(Boolean)
-    const rowTips = buttonTips(ui, rowLabels, width)
+    const rowTips = buttonTips(ui, rowLabels, width, LOCKUP_W + PX_PER_COLUMN)
     const rowTip = (label: string, text: string) => rowTips(rowLabels.indexOf(label), text)
 
     return (
@@ -5146,7 +5215,13 @@ export const register: Register = (on, options) => {
           <Box flexDirection="row" columnGap={1} rowGap={1} flexWrap="wrap" flexShrink={1}>
           {m.log.length > 0 && (
             <Box key="b-done">
-              <Button key="toggle-done" label={doneLabel} onPress={() => update($, showDone, open => !open)} />
+              {/* The chevron first, so the button lies over it: a press on the chevron is the button's. */}
+              <Box position="absolute" top={0} left={0} height="100%" flexDirection="column" justifyContent="center">
+                <Svg source={chevronPic.source} alt={isDoneOpen ? 'open' : 'closed'} width={chevronPic.width} height={DONE_CHEVRON_H} />
+              </Box>
+              <Button key="toggle-done" label={doneName} onPress={() => update($, showDone, open => !open)}>
+                {doneLabel}
+              </Button>
               {rowTip(doneLabel, DONE_TIP)}
             </Box>
           )}
@@ -5172,7 +5247,7 @@ export const register: Register = (on, options) => {
             </Box>
           )}
           </Box>
-          {/* The mod's name and credit, small and dim, at the right end of the button row. */}
+          {/* The credit lockup, at the right end of the button row. */}
           {(
             <Box flexShrink={0} marginLeft={1}>
               {creditMark(ui)}

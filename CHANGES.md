@@ -3,6 +3,38 @@
 Newest first, each entry dated. A version number can stay the same from one entry to the next, so an update goes by the
 date: the entries after the date a tool's copy was installed on a computer are new there.
 
+## 2026-12-05 · One logo lockup in every tool (number unchanged)
+
+- **Folio:** the panel's lockup follows the shared spec: "Folio" in Bespoke Sans ExtraBold 14 px over "by Zoke" in
+  Hubot Sans 10.5 px, drawn as outlines from the fonts bundled in `images/fonts/` (each with its licence beside it), so
+  it looks the same on every computer. The mark is 88% of the height from the capitals' top to the baseline of "by",
+  centred on it, 8 px from the name.
+- **MarkRoom:** the board header's lockup follows the same spec: the bare M (no tile) in its red, "MarkRoom" in Bespoke
+  Sans ExtraBold 14 px over "by Zoke" in Hubot Sans 10.5 px. The fonts ship in `skills/markroom/assets/fonts/` with
+  their licences and are embedded in each built board for the lockup only (the rest of the board keeps its font). The
+  M runs from the top of the name's capitals to the baseline of "by", 8 px from the name. A board picks it up at its
+  next build or `--append`.
+- **MarkRoom:** one interface font: the board's text is IBM Plex Sans and its timecodes, file names and counts are
+  JetBrains Mono (replacing IBM Plex Mono; the unused Newsreader is gone). Both ship in `skills/markroom/assets/fonts/`
+  with their SIL OFL licences and are embedded in each built board, so a published board no longer loads Google Fonts.
+- **Folio:** the big figure (how much is left to fold) is drawn in the interface font, IBM Plex Sans semibold, embedded
+  in its picture as a cut-down copy renamed "Folio Figure" (as the SIL OFL asks, since "Plex" is a reserved name), from
+  `images/fonts/` with its licence beside it, so it looks the same on every computer. The panel's other words are
+  drawn by the app in its own font, which a mod can't change.
+- **PulseWise:** the credit lockup in the band's corner follows the same spec: the pulse in its blue, "PulseWise" in
+  Bespoke Sans ExtraBold 14 px over "by Zoke" in Hubot Sans 10.5 px, drawn as outlines from the fonts bundled in
+  `fonts/` (each with its licence beside it). The pulse runs from the top of the name's capitals to the baseline of
+  "by", 8 px from the name. PulseWise draws its lockup at 0.85 of the shared size, at Zoke's request (2026-12-05): the
+  whole lockup scales together (name about 12 px, "by Zoke" about 9 px, a 7 px gap), keeping the spec's proportions,
+  and the button row's height follows it.
+- **PulseWise:** one interface font: the band's text is IBM Plex Sans (400 and 500), shipped in `fonts/` with its SIL OFL
+  licence and embedded in each picture that has text, so it reads the same on every computer; the system fonts stay
+  behind it as a fallback. It is cut down to the letters and marks the band draws (16 KB) and so, as its licence asks,
+  renamed "PulseWise Text" (`fonts/PulseWiseText.woff2`). PulseWise shows no code-style text, so it carries no JetBrains Mono. Text the app itself draws
+  (the task list's heading and lines, hover boxes) keeps the app's font: the mod API has no font setting.
+- **PulseWise:** the "Done · N" button's arrow is a drawn chevron (the band's own), pointing right while the list is
+  shut and down while it is open, centred on the label, with the same room on its left as the label has on its right.
+
 ## 2026-12-04 (late) · PulseWise: each beat's name under its own beat, and an agent named for several points (number unchanged)
 
 - **Names under their beats:** every beat's name starts under its own beat. It runs on past the beat only where no

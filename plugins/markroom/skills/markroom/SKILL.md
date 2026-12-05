@@ -54,6 +54,7 @@ the turn, and in a short message too. Never open the board for the user: the lin
 | File | What it is |
 |---|---|
 | `assets/board.html` | The page template. The design and all behaviour live here; the build script fills in the title and the image/video list. |
+| `assets/fonts/` | The lockup's two fonts with their licences beside them (Bespoke Sans 800 for the name, ITF Free Font License; Hubot Sans 400 for "by Zoke", SIL OFL 1.1), and the interface fonts (IBM Plex Sans for all text, JetBrains Mono for timecodes, names and counts; each SIL OFL 1.1 with its licence beside it). The build embeds them in each page; never offer them as loose files to install. |
 | `scripts/build_board.mjs` | Prepares images (size and format) and videos (H.264 under 15 MB, poster, fps, duration; ffmpeg) and writes `index.html`, `img/` and `board.json` into a board folder; `--link` prints the link to one file in the form the published page reads, `--published` records that page, `--chat` records which chat posted each file, and `--find` lists the boards other chats in the project use. Node, no npm dependencies. |
 | `scripts/render_marks.py` | Draws the saved notes onto the images, or onto the video frame at each note's timecode (ffmpeg). It writes a full marked image, one close-up per note and `notes.md`. Needs Pillow. |
 | `scripts/snapshot_board.mjs` | Freezes a board, with its images, marks and notes, into one read-only HTML file to keep or send in chat. |

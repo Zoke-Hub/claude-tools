@@ -879,8 +879,8 @@ test('every picture and its click areas share one ruler: a beat is pressed where
     const found = pictures((await ui.drawn()) as Node, null, [])
     expect(found.length).toBeGreaterThan(opened ? 2 : 1)
     for (const { svg, boxWidth } of found) {
-      // The credit lockup has no click areas over it: its exact px size is its design.
-      if (svg.props?.alt === 'PulseWise · by Zoke') continue
+      // The credit lockup and the Done button's chevron have no click areas over them: their exact px size is their design.
+      if (svg.props?.alt === 'PulseWise · by Zoke' || svg.props?.alt === 'open' || svg.props?.alt === 'closed') continue
       // A px width of its own would let the picture stretch apart from its click areas' columns.
       expect(svg.props?.width).toBeUndefined()
       expect(boxWidth).toBe(band)
@@ -1663,11 +1663,50 @@ test('a job unheard for a while goes silent, not failed, when the process list c
   await ui.unmount()
 })
 
+test("the Done button's chevron is a drawn icon under the label's left room: right while shut, down while open, centred, its hover box in line", async ($, on) => {
+  const { clock } = await windowsJob($, on, 'gone')
+  await clock.advance(10_000)
+  type Node = { type?: string; props?: Record<string, unknown>; children?: Node[] }
+  const find = (node: Node, key: string): Node | undefined =>
+    node.props?.key === key ? node : (node.children ?? []).map(kid => find(kid, key)).find(Boolean)
+  for (const bodyColumns of [90, 40]) {
+    const ui = await $.ui.mount({ ...BAND, props: { ...BAND.props, bodyColumns }, surface: 'desktop' })
+    for (const isOpen of [false, true]) {
+      const done = find((await ui.drawn()) as Node, 'b-done')
+      const [chevronBox, button, tip] = done?.children ?? []
+      // The chevron first, so the button lies over it (a press on it is the button's); no text glyph anywhere.
+      expect(chevronBox?.props).toMatchObject({ position: 'absolute', top: 0, left: 0, height: '100%', justifyContent: 'center' })
+      const svg = chevronBox?.children?.[0]
+      expect(svg?.props?.alt).toBe(isOpen ? 'open' : 'closed')
+      expect(JSON.stringify(done)).not.toMatch(/[▸▾]/)
+      // Its ink starts 10 px in (the label's room on the right) and is centred on the label, a little under the middle.
+      const path = /d="([^"]+)"/.exec(String(svg?.props?.source))?.[1] ?? ''
+      const points = [...path.matchAll(/(-?[\d.]+) (-?[\d.]+)/g)].map(m => [Number(m[1]), Number(m[2])] as const)
+      const xs = points.map(p => p[0])
+      const ys = points.map(p => p[1])
+      expect(Math.min(...xs) - 0.75).toBe(isOpen ? 10 : 11.75)
+      expect((Math.min(...ys) + Math.max(...ys)) / 2).toBe(7.75)
+      // Down: wider than tall, its middle point lowest; right: taller than wide, its middle point furthest right.
+      if (isOpen) expect([Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys), points[1]?.[1]]).toEqual([7, 3.5, Math.max(...ys)])
+      else expect([Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys), points[1]?.[0]]).toEqual([3.5, 7, Math.max(...xs)])
+      // The button: named "Done · 1", its label leaving the chevron's room.
+      expect(button?.props).toMatchObject({ label: 'Done · 1' })
+      expect(JSON.stringify(button)).toContain(`${' '.repeat(4)}Done · 1`)
+      // Its hover box: the first button's, just above it at its left edge, whole inside the band.
+      expect(tip?.props).toMatchObject({ position: 'absolute', top: -1, left: 0 })
+      expect(Number(tip?.props?.width)).toBeLessThan(bodyColumns)
+      if (!isOpen) await ui.press({ key: 'toggle-done' })
+    }
+    await ui.press({ key: 'toggle-done' })
+    await ui.unmount()
+  }
+})
+
 test('on Windows a job whose process is gone fails once, and its end is written to its file', async ($, on) => {
   const { clock, writes } = await windowsJob($, on, 'gone')
   await clock.advance(10_000)
   const ui = await $.ui.mount({ ...BAND, surface: 'desktop' })
-  expect(await drawnText(ui)).toContain('"label":"▸ Done · 1"')
+  expect(await drawnText(ui)).toContain('"label":"Done · 1"')
   await ui.press({ key: 'toggle-done' })
   expect(await drawnText(ui)).toContain('Intro frames · stopped (the script ended without finishing)')
   await ui.unmount()
@@ -1745,7 +1784,7 @@ test("an agent is not taken for ended when its status can't be read or reads idl
   await agentTurnEnds()
   await agentTurnEnds()
   ui = await $.ui.mount({ ...BAND, surface: 'desktop' })
-  expect(await drawnText(ui)).toContain('"label":"▸ Done · 1"')
+  expect(await drawnText(ui)).toContain('"label":"Done · 1"')
   expect(await drawnText(ui)).toContain('Check the pack · Test: done')
   await ui.unmount()
 })
@@ -4052,11 +4091,45 @@ test("with no list of its own, the Other pulses button's hover box opens beside 
     const box = /"top":0,"left":(\d+),"width":(\d+)/.exec(drawn)
     expect(Number(box?.[1])).toBeGreaterThan(0)
     expect(Number(box?.[1]) + Number(box?.[2])).toBeLessThanOrEqual(bodyColumns)
-    // The credit: the lockup, the mark beside "PulseWise" over "by Zoke".
-    expect(drawn).toContain('font-weight=\\"600\\">PulseWise</text>')
-    expect(drawn).toContain('>by Zoke</text>')
+    // The credit: the lockup, the mark beside "PulseWise" over "by Zoke", both words outlined from the bundled fonts, the
+    // whole lockup drawn at 0.85 of the shared size (Zoke's pick, 2026-12-05) in a 92 x 23 px picture.
+    expect(drawn).toMatch(/<g transform=\\"scale\(0\.85\)\\">.*<path class=\\"t1\\" transform=\\"translate\(36\.73 11\.27\)\\" d=\\"M4\.17 /)
+    expect(drawn).toMatch(/<path class=\\"t3\\" transform=\\"translate\(36\.73 24\.34\)\\" d=\\"M[^"]*"\/><\/g>/)
+    expect(drawn).toMatch(/"alt":"PulseWise · by Zoke"[^{}]*"width":92[^{}]*"height":23/)
+    expect(drawn).not.toContain('<text')
     await ui.unmount()
   }
+})
+
+test('the pictures with text carry the bundled interface font; the outlined lockup does not', async ($, on) => {
+  mock.clock(on, { now: Date.now() })
+  mock.env(on, { HOME: '/home/me', CLAUDE_CODE_HOST_SESSION_ID: 'local_x', COMPUTERNAME: 'TESTPC' })
+  inProject(on)
+  on('tool.call', () => ({ result: {} }))
+  const stored = new Map<string, string>()
+  on('fs.list', () => ({ value: [] }))
+  on('fs.exists', (_, e) => ({ value: stored.has(pathOf(e)) }))
+  on('fs.read', (_, e) => {
+    if (pathOf(e).endsWith('/fonts/PulseWiseText.woff2')) return { value: { base64: 'd09GMgAB' } }
+    const text = stored.get(pathOf(e))
+    if (text === undefined) throw new Error('missing')
+    return { value: text }
+  })
+  on('fs.write', (_, e) => {
+    stored.set(pathOf(e), String((e as { text?: unknown }).text ?? ''))
+    return { value: undefined }
+  })
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  await $.tool.call({ tool: PLAN, scope: 'first_task', items: [{ content: 'Edit the pages', status: 'in_progress' }, { content: 'Report back', status: 'pending' }] })
+  await $.tool.call({ tool: COUNT, point: 1, done: 3, total: 5, unit: 'edits' })
+  const ui = await $.ui.mount({ ...BAND, surface: 'desktop' })
+  const drawn = await drawnText(ui)
+  expect(drawn).toContain('<text')
+  expect(drawn).toContain("@font-face{font-family:'PulseWise Text';font-style:normal;font-weight:400 500;src:url(data:font/woff2;base64,d09GMgAB)")
+  expect(drawn).toContain("text{font-family:'PulseWise Text', -apple-system")
+  // The lockup is outlines: its picture starts straight with the band's own style.
+  expect(drawn).toContain(`height=\\"23\\"><style>text{font-family:`)
+  await ui.unmount()
 })
 
 test("the opened beat's % keeps a clear gap from the readout's ×", async ($, on) => {

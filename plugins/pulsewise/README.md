@@ -10,7 +10,7 @@ remembering to update anything. It spends no Claude tokens while it runs.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/pulsewise-dark.png">
-  <img alt="PulseWise above the prompt box: a six-point task list at 46%, two tracks (a render and an agent), and the Done, Other pulses and Nudge buttons" src="images/pulsewise-light.png" width="792">
+  <img alt="PulseWise above the prompt box: a six-point task list under its heading at 50%, two tracks (a render and an agent), the Done and Nudge buttons, and the PulseWise lockup" src="images/pulsewise-light.png" width="792">
 </picture>
 
 ## Install

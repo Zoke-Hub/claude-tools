@@ -179,6 +179,17 @@ test('U13: the big figure ends 4 px under its baseline, as a footnote line does,
   expect(figure.source).toContain('y="25"')
 })
 
+test('the big figure is in the interface font, IBM Plex Sans semibold, embedded so it needs no installed font, and stays under the Svg size limit', () => {
+  const figure = heavyTextSvg('839k', 26, { text: 'of 650k to fold', size: 15, gap: 7 }, 0.64)
+  expect(figure.source).toContain("@font-face{font-family:'Folio Figure'")
+  expect(figure.source).toContain('url(data:font/woff2;base64,')
+  expect(figure.source).toContain(`font-family="'Folio Figure',`)
+  expect(figure.source).toContain('font-weight="600"')
+  expect(figure.source).not.toContain('font-weight="800"')
+  expect(figure.source).not.toContain('Plex')
+  expect(figure.source.length).toBeLessThan(131072)
+})
+
 test("Recent activity's marks are icons in a column of their own where pictures are drawn, and text marks on the terminal", async ($, on) => {
   const fold = { id: 'a2', kind: 'fold', at: Date.now(), text: 'Folded 1 part', detail: '9k tokens out', chunkIds: ['c0'], items: [{ kind: 'chunk', chunkId: 'c0', text: 'Title 0', detail: 'summary' }] }
   const activity = [{ id: 'a1', kind: 'recall', at: Date.now(), text: 'Recall · decisions', chunkIds: [] }, fold]

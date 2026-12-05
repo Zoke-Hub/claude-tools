@@ -424,7 +424,7 @@ async function drawPanelBody($: EngineInterface, e: Parameters<EngineInterface['
     <Box flexDirection="column" gap="xs">
       {/* Top-aligned: the lockup's top level with the mode buttons' top, their line under them. */}
       <Box flexDirection="row" justifyContent="space-between" alignItems="flex-start" gap="sm">
-        {/* Folio's lockup: the mark as tall as the name over "by Zoke"; words alone where no picture is drawn. */}
+        {/* Folio's lockup (logo.ts): the mark beside the name over "by Zoke"; words alone where no picture is drawn. */}
         {Svg !== null ? (
           <Box flexShrink={0}>
             <Svg source={LOCKUP.source} alt="Folio by Zoke" width={LOCKUP.width} height={LOCKUP.height} />
@@ -462,7 +462,7 @@ async function drawPanelBody($: EngineInterface, e: Parameters<EngineInterface['
   const foldable = foldableOf(v, context)
   const isOver = isKnown && foldable >= settings.foldCeiling
   const figureText = isKnown ? `${shortTokens(foldable)} of ${shortTokens(settings.foldCeiling)} to fold${isOver ? ', past the ceiling' : ''}` : 'Not measured yet'
-  // The heavy figures are wider than an average letter.
+  // The semibold figures are wider than an average letter.
   const figure = heavyTextSvg(isKnown ? shortTokens(foldable) : '—', 26, isKnown ? { text: `of ${shortTokens(settings.foldCeiling)} to fold`, size: 15, gap: 7 } : undefined, 0.64, isOver ? OVER : undefined)
   // Under the bar, at the right of its hover line: what Folio has kept out so far.
   const saved = (
