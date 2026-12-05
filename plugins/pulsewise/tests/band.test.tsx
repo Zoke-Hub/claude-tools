@@ -4123,8 +4123,13 @@ test("with no list of its own, the Other pulses button's hover box opens beside 
     expect(Number(box?.[1]) + Number(box?.[2])).toBeLessThanOrEqual(bodyColumns)
     // The credit: the lockup, the mark beside "PulseWise" over "by Zoke", both words outlined from the bundled fonts, the
     // whole lockup drawn at 0.85 of the shared size (Zoke's pick, 2026-12-05) in a 92 x 23 px picture.
-    expect(drawn).toMatch(/<g transform=\\"scale\(0\.85\)\\">.*<path class=\\"t1\\" transform=\\"translate\(36\.73 11\.27\)\\" d=\\"M4\.17 /)
-    expect(drawn).toMatch(/<path class=\\"t3\\" transform=\\"translate\(36\.73 24\.34\)\\" d=\\"M[^"]*"\/><\/g>/)
+    expect(drawn).toMatch(/<g transform=\\"scale\(0\.85\)\\">.*<path class=\\"t1\\" transform=\\"translate\(36\.73 11\.27\)\\" d=\\"m4\.2-3\.2/)
+    expect(drawn).toMatch(/<path class=\\"t3\\" transform=\\"translate\(36\.73 24\.34\)\\" d=\\"m[^"]*"\/><\/g>/)
+    // Kept light: the app turns every picture into an image again on each click, and the full-precision outlines (about
+    // 6,000 characters) made opening a beat slow (2026-12-05).
+    const credit = /"source":"((?:[^"\\]|\\.)*)","alt":"PulseWise · by Zoke"/.exec(drawn)?.[1] ?? ''
+    expect(credit.length).toBeGreaterThan(1000)
+    expect(credit.length).toBeLessThan(4000)
     expect(drawn).toMatch(/"alt":"PulseWise · by Zoke"[^{}]*"width":92[^{}]*"height":23/)
     expect(drawn).not.toContain('<text')
     await ui.unmount()

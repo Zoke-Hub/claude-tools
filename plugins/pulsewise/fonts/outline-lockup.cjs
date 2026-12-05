@@ -9,8 +9,73 @@
 // (LOCKUP_SCALE, at Zoke's request, 2026-12-05), which scales the outlines exactly, so they stay at these sizes here.
 // Run again only if the fonts or sizes change: node outline-lockup.cjs
 // fontkit: FONTKIT=<its folder>, or `npm i fontkit` here.
-const fontkit = require(process.env.FONTKIT || 'fontkit')
 const path = require('path')
+
+// A path made light for the band (2026-12-05: the full-precision outlines made every click slow, as the app turns the
+// band's pictures into images again on each one): every point on a 0.1 px grid (a twentieth of a pixel off at the
+// band's size), relative commands (l, h, v, q, c, m), a command letter only where it changes, and the shortest number
+// forms (.3, -.3). It never drifts: each point is placed on the grid first, so the relative steps add up exactly.
+function compact(d) {
+  const tokens = d.match(/[MLHVQCZmlhvqcz]|-?\d*\.?\d+(?:e-?\d+)?/g) || []
+  const tenth = n => Math.round(Number(n) * 10)
+  const num = t => {
+    const v = (t / 10).toFixed(1).replace(/\.0$/, '')
+    return v.replace(/^(-?)0\./, '$1.')
+  }
+  let out = ''
+  let last = '' // the command the numbers just written belong to
+  let lastNum = '' // the number just written ('' right after a letter)
+  // A gap only where the two numbers would run together: none before a minus, none before ".5" after a number
+  // that already has its point.
+  const put = n => {
+    const gap = lastNum && !n.startsWith('-') && !(n.startsWith('.') && lastNum.includes('.'))
+    out += (gap ? ' ' : '') + n
+    lastNum = n
+  }
+  const emit = (cmd, nums) => {
+    if (cmd !== last) {
+      out += cmd
+      lastNum = ''
+    }
+    nums.map(num).forEach(put)
+    // Pairs after an m with no letter of their own are l.
+    last = cmd === 'm' ? 'l' : cmd
+  }
+  let i = 0
+  let [x, y, sx, sy] = [0, 0, 0, 0]
+  while (i < tokens.length) {
+    const c = tokens[i++]
+    const take = k => tokens.slice(i, (i += k)).map(tenth)
+    if (c === 'Z' || c === 'z') {
+      out += 'z'
+      last = 'z'
+      lastNum = ''
+      ;[x, y] = [sx, sy]
+    } else if (c === 'M') {
+      const [ax, ay] = take(2)
+      emit('m', [ax - x, ay - y])
+      ;[x, y, sx, sy] = [ax, ay, ax, ay]
+    } else if (c === 'L') {
+      const [ax, ay] = take(2)
+      if (ay === y) emit('h', [ax - x])
+      else if (ax === x) emit('v', [ay - y])
+      else emit('l', [ax - x, ay - y])
+      ;[x, y] = [ax, ay]
+    } else if (c === 'Q') {
+      const [qx, qy, ax, ay] = take(4)
+      emit('q', [qx - x, qy - y, ax - x, ay - y])
+      ;[x, y] = [ax, ay]
+    } else if (c === 'C') {
+      const [c1x, c1y, c2x, c2y, ax, ay] = take(6)
+      emit('c', [c1x - x, c1y - y, c2x - x, c2y - y, ax - x, ay - y])
+      ;[x, y] = [ax, ay]
+    } else throw new Error(`outline-lockup: a path command it doesn't handle: ${c}`)
+  }
+  return out
+}
+module.exports = { compact }
+if (require.main !== module) return
+const fontkit = require(process.env.FONTKIT || 'fontkit')
 
 const round = d => d.replace(/-?\d+(\.\d+)?(e-?\d+)?/g, n => String(Math.round(Number(n) * 100) / 100))
 for (const [file, text, size, spacing] of [
@@ -28,5 +93,5 @@ for (const [file, text, size, spacing] of [
     x += at.xAdvance + spacing * font.unitsPerEm
   })
   const first = run.glyphs[0].bbox
-  console.log(JSON.stringify({ file, size, ascent: font.ascent * s, descent: -font.descent * s, firstTop: first.maxY * s, firstBottom: -first.minY * s, width: x * s, d: round(d) }))
+  console.log(JSON.stringify({ file, size, ascent: font.ascent * s, descent: -font.descent * s, firstTop: first.maxY * s, firstBottom: -first.minY * s, width: x * s, d: compact(round(d)) }))
 }
