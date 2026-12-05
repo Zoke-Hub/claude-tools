@@ -25,6 +25,8 @@ date: the entries after the date a tool's copy was installed on a computer are n
   "by", 8 px from the name. PulseWise draws its lockup at 0.85 of the shared size, at Zoke's request (2026-12-05): the
   whole lockup scales together (name about 12 px, "by Zoke" about 9 px, a 7 px gap), keeping the spec's proportions,
   and the button row's height follows it.
+- **PulseWise:** on Windows the credit lockup is drawn at 82/90 of its Mac size: the app shows the same picture about a
+  tenth larger there beside the band's text (measured on screenshots of both), so it now looks the same size on both.
 - **PulseWise:** opening a beat or Other pulses is instant again. The credit lockup's outlined words were drawn at full
   precision (about 6,000 characters), and the app turns every picture into an image again on each click; they are now
   on a 0.1 px grid with relative commands (about 3,400 characters for the whole lockup), the same shapes to the eye.

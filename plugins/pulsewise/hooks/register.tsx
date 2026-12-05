@@ -4345,42 +4345,47 @@ const LOCKUP_BY_D =
 // its leading plus its font's ascent (13.72 px and 11.445 px; descents 3.78 and 3.36). The picture starts LOCKUP_CROP px
 // down that stack, just above the "l" (10.86 px over the name's baseline), and ends just under the "y" (1.75 px below).
 // All of this is the set's shared size. PulseWise draws its lockup at 0.85 of it, at Zoke's request (2026-12-05): the
-// picture scales it whole (LOCKUP_SCALE), so the name is about 11.9 px, "by Zoke" about 8.9 px and the gap 6.8 px, in
-// the spec's proportions and alignment; the outlines scale with it, exactly, and the button row's height follows LOCKUP_H.
-const LOCKUP_SCALE = 0.85
+// picture scales it whole (lockupScale), so the name is about 11.9 px, "by Zoke" about 8.9 px and the gap 6.8 px, in
+// the spec's proportions and alignment; the outlines scale with it, exactly, and the button row's height follows the
+// lockup's height. On Windows the app shows the same picture about a tenth larger next to the band's text than the Mac
+// does (measured on Zoke's screenshots, 2026-12-05: 90 px wide against 82, the band's text the same size), so there it
+// is drawn at 0.85 x 82/90 (lockupScale), to look the size it does on the Mac.
+const LOCKUP_SCALE_MAC = 0.85
+const LOCKUP_SCALE_WINDOWS = 0.85 * (82 / 90)
+let lockupScale = LOCKUP_SCALE_MAC
 const LOCKUP_CROP = 1.7
 const NAME_BASELINE = (16 - 17.5) / 2 + 13.72 - LOCKUP_CROP
 const BY_BASELINE = 16 + (12 - 14.805) / 2 + 11.445 - LOCKUP_CROP
-const LOCKUP_H = Math.ceil((BY_BASELINE + 1.75) * LOCKUP_SCALE + 0.4)
+const lockupH = () => Math.ceil((BY_BASELINE + 1.75) * lockupScale + 0.4)
 // The mark's ink runs from the top of the name's capitals ("P", 9.97 px tall) to the baseline of "by Zoke". The pulse is
 // a 24-wide round stroke on a 256 box, its ink from y 36 to 220 and x 12 to 244: its box is sized so those rows meet
 // the two lines (LOCKUP_NUDGE moves it down, as measured on the 4x renders), and its ink starts half a px in (once scaled).
 const CAP_TOP = NAME_BASELINE - 9.97
 const MARK_BOX = ((BY_BASELINE - CAP_TOP) * 256) / 184
 const LOCKUP_NUDGE = 0
-const MARK_INK_LEFT = 0.5 / LOCKUP_SCALE
-const MARK_INK_RIGHT = MARK_INK_LEFT + (232 / 256) * MARK_BOX
+const markInkLeft = () => 0.5 / lockupScale
 // 8 px from the mark's ink to the name's ("P" starts 0.91 px after its pen).
-const LOCKUP_TEXT_X = MARK_INK_RIGHT + 8 - 0.91
-const LOCKUP_W = Math.ceil((LOCKUP_TEXT_X + 69.83) * LOCKUP_SCALE + 0.5)
+const lockupTextX = () => markInkLeft() + (232 / 256) * MARK_BOX + 8 - 0.91
+const lockupW = () => Math.ceil((lockupTextX() + 69.83) * lockupScale + 0.5)
 const r2 = (n: number) => Math.round(n * 100) / 100
 
 /** The credit lockup's picture (its text the CREDIT, for a reader that can't see it). */
 function creditMark(ui: Ui) {
   const { Svg } = ui
-  const [boxX, boxY] = [MARK_INK_LEFT - (12 / 256) * MARK_BOX, CAP_TOP - (36 / 256) * MARK_BOX + LOCKUP_NUDGE]
+  const LOCKUP_TEXT_X = lockupTextX()
+  const [boxX, boxY] = [markInkLeft() - (12 / 256) * MARK_BOX, CAP_TOP - (36 / 256) * MARK_BOX + LOCKUP_NUDGE]
   const mark = markPath
     ? `<svg x="${r2(boxX)}" y="${r2(boxY)}" width="${r2(MARK_BOX)}" height="${r2(MARK_BOX)}" viewBox="0 0 256 256" overflow="visible"><path class="mark" d="${esc(markPath)}" fill="none" stroke-width="24" stroke-linecap="round" stroke-linejoin="round"/></svg>`
     : ''
   const body = [
     '<style>.mark{stroke:#4C8DF6}@media (prefers-color-scheme: light){.mark{stroke:#2F6FE4}}</style>',
-    `<g transform="scale(${LOCKUP_SCALE})">`,
+    `<g transform="scale(${r2(lockupScale * 100) / 100})">`,
     mark,
     `<path class="t1" transform="translate(${r2(LOCKUP_TEXT_X)} ${r2(NAME_BASELINE)})" d="${LOCKUP_NAME_D}"/>`,
     `<path class="t3" transform="translate(${r2(LOCKUP_TEXT_X)} ${r2(BY_BASELINE)})" d="${LOCKUP_BY_D}"/>`,
     '</g>',
   ].join('')
-  return <Svg key="credit" source={svgDoc(LOCKUP_H, body)} alt={CREDIT} width={LOCKUP_W} height={LOCKUP_H} />
+  return <Svg key="credit" source={svgDoc(lockupH(), body)} alt={CREDIT} width={lockupW()} height={lockupH()} />
 }
 
 /**
@@ -4503,6 +4508,8 @@ export const register: Register = (on, options) => {
     // Windows sets USERPROFILE, not HOME, and writes paths with backslashes.
     home = ((await $.env.get('HOME')) ?? (await $.env.get('USERPROFILE')) ?? '').replace(/\\/g, '/')
     appData = ((await $.env.get('APPDATA')) ?? '').replace(/\\/g, '/')
+    // Only Windows sets APPDATA: there the app shows the lockup larger, so it is drawn smaller (see LOCKUP_SCALE_WINDOWS).
+    lockupScale = appData ? LOCKUP_SCALE_WINDOWS : LOCKUP_SCALE_MAC
     localAppData = ((await $.env.get('LOCALAPPDATA')) ?? '').replace(/\\/g, '/')
     project = await $.session.root().catch(() => '')
     jobsDir = `${home}/.claude/progress/jobs`
@@ -4927,7 +4934,7 @@ export const register: Register = (on, options) => {
       const sideCols = Math.ceil(buttonWidth(sideLabel) / PX_PER_COLUMN) + 1
       return (
         <Box flexDirection="column" rowGap={1}>
-          <Box flexDirection="row" alignItems="center" minHeight={LOCKUP_H / ROW_PX}>
+          <Box flexDirection="row" alignItems="center" minHeight={lockupH() / ROW_PX}>
             <Box position="absolute" top={0} right={0}>
               {creditMark(ui)}
             </Box>
@@ -5156,7 +5163,7 @@ export const register: Register = (on, options) => {
     const chevronPic = doneChevron(isDoneOpen)
     const nudgeLabel = now - nudgedAt < NUDGED_MS ? 'Nudged ✓' : 'Nudge'
     const rowLabels = [m.log.length > 0 ? doneLabel : '', m.side.length > 0 ? sideLabel : '', showNudge ? nudgeLabel : ''].filter(Boolean)
-    const rowTips = buttonTips(ui, rowLabels, width, LOCKUP_W + PX_PER_COLUMN)
+    const rowTips = buttonTips(ui, rowLabels, width, lockupW() + PX_PER_COLUMN)
     const rowTip = (label: string, text: string) => rowTips(rowLabels.indexOf(label), text)
 
     return (

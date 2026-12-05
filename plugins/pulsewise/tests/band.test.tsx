@@ -4098,6 +4098,19 @@ test('a count with pieces to go keeps its point on the bar after wrap_up, as run
   await ui.unmount()
 })
 
+test('on Windows (APPDATA set) the lockup is drawn at 82/90 of the Mac size, as the app shows it larger there', async ($, on) => {
+  mock.env(on, { HOME: '/home/me', USERPROFILE: 'C:\\Users\\me', APPDATA: 'C:\\Users\\me\\AppData\\Roaming', CLAUDE_CODE_HOST_SESSION_ID: 'local_x' })
+  inProject(on)
+  on('tool.call', () => ({ result: {} }))
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  await $.tool.call({ tool: PLAN, scope: 'first_task', items: [{ content: 'One', status: 'in_progress' }, { content: 'Two', status: 'pending' }] })
+  const ui = await $.ui.mount({ ...BAND, surface: 'desktop' })
+  const drawn = await drawnText(ui)
+  expect(drawn).toMatch(/<g transform=\\"scale\(0\.7744\)\\">/)
+  expect(drawn).toMatch(/"alt":"PulseWise · by Zoke"[^{}]*"width":84[^{}]*"height":21/)
+  await ui.unmount()
+})
+
 test("with no list of its own, the Other pulses button's hover box opens beside it in its row, whole, with no padding row; the credit is the lockup", async ($, on) => {
   const clock = mock.clock(on, { now: Date.now() })
   mock.env(on, { HOME: '/home/me', CLAUDE_CODE_HOST_SESSION_ID: 'local_x' })
