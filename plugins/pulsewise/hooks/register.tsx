@@ -868,7 +868,7 @@ const ownFraction = (m: Model, index: number) => {
 }
 
 /** One of a point's sub-tasks as the bar shows it: as Claude listed it (`s`), with the job that fills it (`task`). */
-type SubView = { name: string; s: SubTask | null; task: Task | null }
+type SubView = { name: string; s: SubTask | null; task: Task | null; step?: number }
 
 /**
  * A point's sub-tasks with its background work matched in: each job or agent of the point fills the sub-task named
@@ -895,8 +895,39 @@ function subViews(m: Model, index: number): SubView[] {
       }
     })
     const found = views[best]
-    if (found) found.task = t
-    else views.push({ name: t.name, s: null, task: t })
+    if (found) {
+      found.task = t
+      continue
+    }
+    // A job whose steps are the point's sub-tasks (named after them, as its brief's lines ask) fills each one with its
+    // step, so a sub-task is drawn once, as the segment its step moves, never again in the list under the bar. Every
+    // step must name a free sub-task; else the job stays a part of its own.
+    const steps = sourceOf(m, t).steps
+    if (steps.length > 1) {
+      const picks: number[] = []
+      for (const st of steps) {
+        let pick = -1
+        let fit = 0
+        views.forEach((v, j) => {
+          if (v.task || !v.s || picks.includes(j)) return
+          const f = workFit(st.name, v.name)
+          if (f > fit) {
+            pick = j
+            fit = f
+          }
+        })
+        if (pick < 0) break
+        picks.push(pick)
+      }
+      if (picks.length === steps.length) {
+        picks.forEach((j, i) => {
+          const v = views[j]
+          if (v) Object.assign(v, { task: t, step: i })
+        })
+        continue
+      }
+    }
+    views.push({ name: t.name, s: null, task: t })
   }
   if (drawing?.m === m) drawing.views.set(index, views)
   return views
@@ -911,6 +942,8 @@ function subViewFraction(m: Model, v: SubView): number {
   const s = v.s
   const own = !s ? 0 : s.none ? (s.finished ? 1 : 0) : Math.min(1, s.done / Math.max(1, s.total))
   if (!v.task) return own
+  const step = v.step !== undefined ? sourceOf(m, v.task).steps[v.step] : undefined
+  if (step) return Math.max(own, stepFraction(step))
   const job = v.task.state === 'done' ? 1 : v.task.state === 'failed' ? 0 : (taskFraction(sourceOf(m, v.task)) ?? 0)
   return Math.max(own, job)
 }
@@ -1714,6 +1747,10 @@ function closeUpSegs(m: Model, segs: Seg[], index: number, now: number): Seg[] {
     const seg = own[j]
     if (!seg || (!v.task && !isBar)) return []
     const weight = Math.max(1, (claude * (v.s?.none ? 1 : Math.max(1, v.s?.total ?? 1))) / Math.max(1, pieces))
+    if (v.task && v.step !== undefined) {
+      const step = stepSegs(sourceOf(m, v.task), now)[v.step]
+      if (step) return [{ ...step, key: seg.key, name: v.name, weight, fill: subViewFraction(m, v) }]
+    }
     return [v.task ? { ...taskSeg(v.task, now, m), key: seg.key, name: v.name, weight, fill: subViewFraction(m, v) } : { ...seg, weight }]
   })
   // Beside other work, Claude's sub-tasks drawn as a list under the bar still sit in it, as one segment, so the bar adds

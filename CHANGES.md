@@ -25,6 +25,9 @@ date: the entries after the date a tool's copy was installed on a computer are n
   "by", 8 px from the name. PulseWise draws its lockup at 0.85 of the shared size, at Zoke's request (2026-12-05): the
   whole lockup scales together (name about 12 px, "by Zoke" about 9 px, a 7 px gap), keeping the spec's proportions,
   and the button row's height follows it.
+- **PulseWise:** a job whose steps are the point's sub-tasks (named after them) fills each one with its step: each
+  sub-task is one segment of the opened beat's bar, with its step's count, and no longer also a list under the bar
+  with no numbers beside a "Listed below" segment.
 - **PulseWise:** the bars draw again. A version earlier today embedded a font in every picture with text, and the
   desktop draws such a picture as nothing but its description (the bars and beat names vanished). No picture carries a
   font now: the band's text is in the system fonts, as before.

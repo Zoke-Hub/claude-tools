@@ -3526,6 +3526,36 @@ test('a render listed as a sub-task is filled by its job when it runs: one entry
   await ui.unmount()
 })
 
+test("one job whose steps are the point's sub-tasks fills each with its step: one segment each with its count, no list under the bar", async ($, on) => {
+  const clock = mock.clock(on, { now: Date.now() })
+  mock.env(on, { HOME: '/home/me', CLAUDE_CODE_HOST_SESSION_ID: 'local_x' })
+  inProject(on)
+  on('tool.call', () => ({ result: {} }))
+  const { files } = jobFolder(on)
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  await $.tool.call({ tool: PLAN, scope: 'first_task', items: [{ content: 'Any-site layer', status: 'completed' }, { content: 'Up next pad, YouTube fixes', status: 'in_progress' }, { content: 'Test t24', status: 'pending' }] })
+  // Claude lists the two parts by name only; the agent's job runs them as its steps, with the same names.
+  await $.tool.call({ tool: COUNT, point: 2, subs: [{ name: 'Rows grow only with ring', none: true }, { name: 'Sideways one finger', none: true }] })
+  const now = Date.now()
+  const steps = [
+    { name: 'Rows grow only with ring', state: 'done', done: 6, total: 6, unit: 'files', weight: null, est_ms: null, started: now - 60_000, ended: now - 30_000 },
+    { name: 'Sideways one finger', state: 'running', done: 1, total: 3, unit: 'files', weight: null, est_ms: null, started: now - 30_000, ended: null },
+  ]
+  files.set('j-pad', { mtime: 1, body: () => jobBody({ id: 'j-pad', name: 'Up next pad, YouTube fixes', point: '2', steps }) })
+  await clock.advance(1100)
+  const ui = await $.ui.mount({ ...BAND, surface: 'desktop' })
+  await ui.press({ key: 'open-p:1' })
+  const drawn = await drawnText(ui)
+  // Each part is one segment of the bar, moving with its step, its count beside it.
+  expect(drawn).toContain('Sideways one finger: 1 / 3')
+  expect(drawn).toContain('Rows grow only with ring: done')
+  // Never again as a list under the bar, nor as a "Listed below" stand-in for one.
+  expect(drawn).not.toContain('Listed below')
+  expect(drawn).not.toContain('Sideways one finger; ')
+  expect(drawn).not.toMatch(/Rows grow only with ring; Sideways one finger/)
+  await ui.unmount()
+})
+
 test("a list's layout that never came back is asked again after a minute, twice in all, and only while the list still wants one", () => {
   const base = { points: [{ name: 'Work the notes', state: 'running' }], tasks: [], actions: [], log: [], side: [], finishedAt: null, list: { started: 100 } }
   const lost = (extra: Record<string, unknown>, now: number) => isLayoutLost({ ...base, ...extra } as never, now)
