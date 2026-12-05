@@ -3,7 +3,7 @@
 
 import type { ChunkRecord, PickerView } from '../types'
 import type { BarMark, BarPart } from './bars'
-import { FOLIO_FIGURE_WOFF2 } from './fonts'
+
 import { isInChat, shortTokens } from './chunks'
 import { keptParts, realOf, tokensOf, workChunks, workTokens } from './measure'
 import { settingsOf } from './store'
@@ -316,10 +316,8 @@ export const ZIP_ICON =
   '<path d="M14 3v4a1 1 0 0 0 1 1h4"/><path d="M17 21H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h7l5 5v11a2 2 0 0 1-2 2z"/>' +
   '<path d="M11 5h1M11 8h1M11 11h1"/><rect x="10" y="13" width="3" height="4" rx="1"/></svg>'
 
-// Display text in the interface font, IBM Plex Sans, which the panel's own
-// text can't use (the app picks its font): the work figure, semibold (600),
-// with the font embedded so no computer needs it installed. The embedded copy
-// is a renamed subset, "Folio Figure" (see fonts.ts). The colour follows the
+// Display text: the work figure, semibold (600), in the system font (an
+// embedded font makes the desktop draw the picture as nothing, 2026-12-05). The colour follows the
 // light or dark theme unless `color` is given; `after` follows in a smaller,
 // lighter face.
 // `perLetter` is the width of a letter as a share of the size: a word of wide
@@ -334,8 +332,10 @@ export function heavyTextSvg(text: string, size: number, after: { text: string; 
   // bottom, sits on the same baseline.
   const baseline = Math.round(size * 0.98)
   const height = baseline + 4
-  const font = "'Folio Figure',-apple-system,BlinkMacSystemFont,'Segoe UI',system-ui,sans-serif"
-  const style = `<style>@font-face{font-family:'Folio Figure';font-weight:400 600;src:url(data:font/woff2;base64,${FOLIO_FIGURE_WOFF2}) format('woff2')}.h{fill:#1b1b1b}@media (prefers-color-scheme: dark){.h{fill:#f4f4f4}}</style>`
+  const font = "-apple-system,BlinkMacSystemFont,'Segoe UI',system-ui,sans-serif"
+  // No embedded font (2026-12-05): the desktop draws a picture whose style embeds a font as a data URL as nothing at
+  // all, so the figure is set in the system font until the font can be drawn as outlines.
+  const style = `<style>.h{fill:#1b1b1b}@media (prefers-color-scheme: dark){.h{fill:#f4f4f4}}</style>`
   const tail = after ? `<tspan dx="${after.gap}" font-size="${after.size}" font-weight="400" fill="${GREY}">${after.text}</tspan>` : ''
   const source =
     `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">${style}` +

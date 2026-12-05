@@ -179,11 +179,10 @@ test('U13: the big figure ends 4 px under its baseline, as a footnote line does,
   expect(figure.source).toContain('y="25"')
 })
 
-test('the big figure is in the interface font, IBM Plex Sans semibold, embedded so it needs no installed font, and stays under the Svg size limit', () => {
+test('the big figure embeds no font or data URL (the desktop draws such a picture as nothing), semibold, under the Svg size limit', () => {
   const figure = heavyTextSvg('839k', 26, { text: 'of 650k to fold', size: 15, gap: 7 }, 0.64)
-  expect(figure.source).toContain("@font-face{font-family:'Folio Figure'")
-  expect(figure.source).toContain('url(data:font/woff2;base64,')
-  expect(figure.source).toContain(`font-family="'Folio Figure',`)
+  expect(figure.source).not.toContain('@font-face')
+  expect(figure.source).not.toContain('url(data:')
   expect(figure.source).toContain('font-weight="600"')
   expect(figure.source).not.toContain('font-weight="800"')
   expect(figure.source).not.toContain('Plex')

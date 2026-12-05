@@ -1391,17 +1391,9 @@ const CORNER_MID = CORNER_INSET * PX_PER_COLUMN + CORNER_SIZE / 2
 const PCT_GAP = 12
 // How far down its picture a close-up's bar sits, under the hairline.
 const DETAIL_TOP = 10
-// The interface font, IBM Plex Sans, as fonts/PulseWiseText.woff2: one variable file for weights 400 to 500, cut down to
-// printable ASCII and the few marks the band draws (· × – — ‘ ’ “ ” …), 16 KB; renamed "PulseWise Text", as its SIL
-// OFL licence (beside it) asks of a cut-down copy. Read once a session as base64 and embedded in every picture with
-// text, as no computer can be relied on to have it. The system fonts after it stand in until it is read, and for letters
-// it doesn't have.
-let fontBase64 = ''
-const FONT = "'PulseWise Text', -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif"
-const fontFace = () =>
-  fontBase64
-    ? `<style>@font-face{font-family:'PulseWise Text';font-style:normal;font-weight:400 500;src:url(data:font/woff2;base64,${fontBase64}) format('woff2')}</style>`
-    : ''
+// The pictures' text font. No embedded font (2026-12-05): the desktop draws a picture whose style embeds a font as a
+// data URL as nothing at all (only its alt text shows), so the text is set in the system fonts for now.
+const FONT = "-apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif"
 
 const SVG_STYLE = [
   '<style>',
@@ -1420,9 +1412,8 @@ const toColumns = (px: number) => Math.max(0, Math.round((px / PX_PER_COLUMN) * 
 /** A percentage of the picture's width, so it fills whatever width the desktop gives it. */
 const pc = (px: number, width: number) => `${((px / width) * 100).toFixed(3)}%`
 
-// The font goes only into pictures with text: the bars and the lockup (outlines) don't carry it.
 const svgDoc = (height: number, body: string) =>
-  `<svg xmlns="http://www.w3.org/2000/svg" width="100%" height="${height}">${body.includes('<text') ? fontFace() : ''}${SVG_STYLE}${body}</svg>`
+  `<svg xmlns="http://www.w3.org/2000/svg" width="100%" height="${height}">${SVG_STYLE}${body}</svg>`
 
 // How far in from the picture's left edge a bar starts: the app's renderer leaves stray pixels beside a rounded corner
 // lying on that edge, and only there.
@@ -4482,12 +4473,6 @@ export const register: Register = (on, options) => {
       .then(text => {
         const svg = String(text).trim()
         markPath = svg.startsWith('<svg') ? (/<path[^>]*\sd="([^"]+)"/.exec(svg)?.[1] ?? '') : ''
-      })
-      .catch(() => undefined)
-    void Promise.resolve($.fs.read(`${$.plugin.root}/fonts/PulseWiseText.woff2`, { as: 'bytes' }))
-      .then(bytes => {
-        const base64 = (bytes as { base64?: unknown } | null)?.base64
-        fontBase64 = typeof base64 === 'string' && /^[A-Za-z0-9+/]+=*$/.test(base64) ? base64 : ''
       })
       .catch(() => undefined)
     await registerTools($)

@@ -4101,7 +4101,7 @@ test("with no list of its own, the Other pulses button's hover box opens beside 
   }
 })
 
-test('the pictures with text carry the bundled interface font; the outlined lockup does not', async ($, on) => {
+test('no picture embeds a font or a data URL: the desktop draws such a picture as nothing but its alt text', async ($, on) => {
   mock.clock(on, { now: Date.now() })
   mock.env(on, { HOME: '/home/me', CLAUDE_CODE_HOST_SESSION_ID: 'local_x', COMPUTERNAME: 'TESTPC' })
   inProject(on)
@@ -4110,7 +4110,6 @@ test('the pictures with text carry the bundled interface font; the outlined lock
   on('fs.list', () => ({ value: [] }))
   on('fs.exists', (_, e) => ({ value: stored.has(pathOf(e)) }))
   on('fs.read', (_, e) => {
-    if (pathOf(e).endsWith('/fonts/PulseWiseText.woff2')) return { value: { base64: 'd09GMgAB' } }
     const text = stored.get(pathOf(e))
     if (text === undefined) throw new Error('missing')
     return { value: text }
@@ -4125,8 +4124,9 @@ test('the pictures with text carry the bundled interface font; the outlined lock
   const ui = await $.ui.mount({ ...BAND, surface: 'desktop' })
   const drawn = await drawnText(ui)
   expect(drawn).toContain('<text')
-  expect(drawn).toContain("@font-face{font-family:'PulseWise Text';font-style:normal;font-weight:400 500;src:url(data:font/woff2;base64,d09GMgAB)")
-  expect(drawn).toContain("text{font-family:'PulseWise Text', -apple-system")
+  expect(drawn).not.toContain('@font-face')
+  expect(drawn).not.toContain('url(data:')
+  expect(drawn).toContain('text{font-family:-apple-system')
   // The lockup is outlines: its picture starts straight with the band's own style.
   expect(drawn).toContain(`height=\\"23\\"><style>text{font-family:`)
   await ui.unmount()

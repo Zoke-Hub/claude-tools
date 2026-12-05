@@ -17,21 +17,17 @@ date: the entries after the date a tool's copy was installed on a computer are n
 - **MarkRoom:** one interface font: the board's text is IBM Plex Sans and its timecodes, file names and counts are
   JetBrains Mono (replacing IBM Plex Mono; the unused Newsreader is gone). Both ship in `skills/markroom/assets/fonts/`
   with their SIL OFL licences and are embedded in each built board, so a published board no longer loads Google Fonts.
-- **Folio:** the big figure (how much is left to fold) is drawn in the interface font, IBM Plex Sans semibold, embedded
-  in its picture as a cut-down copy renamed "Folio Figure" (as the SIL OFL asks, since "Plex" is a reserved name), from
-  `images/fonts/` with its licence beside it, so it looks the same on every computer. The panel's other words are
-  drawn by the app in its own font, which a mod can't change.
+- **Folio:** the big figure (how much is left to fold) stays in the system font, semibold. A font embedded in a
+  picture makes the desktop draw that picture as nothing, so no Folio picture carries one.
 - **PulseWise:** the credit lockup in the band's corner follows the same spec: the pulse in its blue, "PulseWise" in
   Bespoke Sans ExtraBold 14 px over "by Zoke" in Hubot Sans 10.5 px, drawn as outlines from the fonts bundled in
   `fonts/` (each with its licence beside it). The pulse runs from the top of the name's capitals to the baseline of
   "by", 8 px from the name. PulseWise draws its lockup at 0.85 of the shared size, at Zoke's request (2026-12-05): the
   whole lockup scales together (name about 12 px, "by Zoke" about 9 px, a 7 px gap), keeping the spec's proportions,
   and the button row's height follows it.
-- **PulseWise:** one interface font: the band's text is IBM Plex Sans (400 and 500), shipped in `fonts/` with its SIL OFL
-  licence and embedded in each picture that has text, so it reads the same on every computer; the system fonts stay
-  behind it as a fallback. It is cut down to the letters and marks the band draws (16 KB) and so, as its licence asks,
-  renamed "PulseWise Text" (`fonts/PulseWiseText.woff2`). PulseWise shows no code-style text, so it carries no JetBrains Mono. Text the app itself draws
-  (the task list's heading and lines, hover boxes) keeps the app's font: the mod API has no font setting.
+- **PulseWise:** the bars draw again. A version earlier today embedded a font in every picture with text, and the
+  desktop draws such a picture as nothing but its description (the bars and beat names vanished). No picture carries a
+  font now: the band's text is in the system fonts, as before.
 - **PulseWise:** the "Done · N" button's arrow is a drawn chevron (the band's own), pointing right while the list is
   shut and down while it is open, centred on the label, with the same room on its left as the label has on its right.
 
