@@ -99,28 +99,36 @@ function entryRef(v: PickerView, a: Activity): string {
   return a.ref ?? ((a.items?.length ?? 0) === 0 ? partNumbers(v, a.chunkIds) : '')
 }
 
-// An entry's words. An older Folio's say "chunk" where Folio now says "part",
-// and its folds counted side messages tidied, which no longer show.
-function entryWords(text: string): string {
+// Saved activity text (an entry, its detail, a recall line) in the words Folio
+// uses now; every older wording is rewritten here, so the next change finds it
+// in one place (the saved text stays as it is). Folio says "chunk": a Folio
+// from 2026-11-21 to 2026-12-07 saved "part" ("Recall · part 32 card" reads
+// "Recall · chunk 32 card"), and an older recall line named its query
+// "Recalled “part 32”". An older Folio's folds counted side messages tidied,
+// which no longer show.
+function oldWords(text: string): string {
   return text
-    .replace(/^(Folded|Restored) (\d+) chunk(s?)\b/, '$1 $2 part$3')
-    .replace(/^(Stripped long tool calls in \d+) chunk(s?)$/, '$1 part$2')
-    .replace(/^(\d+) chunk(s?) as summaries/, '$1 part$2 as summaries')
+    .replace(/^(Folded|Restored) (\d+) part(s?)\b/, '$1 $2 chunk$3')
+    .replace(/^(Stripped long tool calls in \d+) part(s?)$/, '$1 chunk$2')
+    .replace(/^(\d+) part(s?) as summaries/, '$1 chunk$2 as summaries')
+    .replace(/^Recall · part(s?) /, 'Recall · chunk$1 ')
+    .replace(/^Recalled “(?:chunk|part) /i, 'Recalled “chunk ')
     .replace(/ and tidied \d+ side messages?$/, '')
 }
 
-// A recall's one line in Recent activity, and the parts it read when the line
+// A recall's one line in Recent activity, and the chunks it read when the line
 // doesn't name them ("Recall · 3 passages" and "66, 74"). An older Folio wrote
 // "Recalled “<query>”" with how it answered; it reads in the same form.
 function recallLine(v: PickerView, a: Activity): { line: string; parts: string } {
   const parts = a.ref ?? runs(partNos(v.chunks, a.chunkIds))
-  const old = /^Recalled “(.*)”$/.exec(a.text)
-  if (old === null) return { line: a.text, parts }
+  const text = oldWords(a.text)
+  const old = /^Recalled “(.*)”$/.exec(text)
+  if (old === null) return { line: text, parts }
   const query = old[1]!
-  // A part's card or words named the part; words found for a query were passages.
-  if ((a.detail === 'card' || a.detail === 'word for word') && /^part /i.test(query)) return { line: `Recall · ${query} ${a.detail}`, parts: '' }
+  // A chunk's card or words named the chunk; words found for a query were passages.
+  if ((a.detail === 'card' || a.detail === 'word for word') && /^chunk /i.test(query)) return { line: `Recall · ${query} ${a.detail}`, parts: '' }
   if (a.detail === 'passages' || a.detail === 'word for word') return { line: `Recall · ${a.chunkIds.length} passage${a.chunkIds.length === 1 ? '' : 's'}`, parts }
-  if (a.detail === 'by number') return { line: `Recall · part ${query} word for word`, parts: '' }
+  if (a.detail === 'by number') return { line: `Recall · chunk ${query.replace(/^chunk /, '')} word for word`, parts: '' }
   if (isOutputQuery(query)) return { line: `Recall · ${outputLabel(query)}`, parts: '' }
 
   return { line: 'Recall · an answer', parts }
@@ -136,7 +144,7 @@ function taskGroups(v: PickerView): TaskGroup[] {
   for (const c of [...v.chunks].sort((a, b) => b.order - a.order)) {
     const task = c.task === undefined ? undefined : tasks.get(c.task)
     const key = task?.id ?? 'none'
-    const group = groups.get(key) ?? { key, id: task?.id ?? '', title: task === undefined ? 'Parts with no task' : task.title || task.topic || 'Waiting for its summary', status: task?.status ?? null, parts: [] }
+    const group = groups.get(key) ?? { key, id: task?.id ?? '', title: task === undefined ? 'Chunks with no task' : task.title || task.topic || 'Waiting for its summary', status: task?.status ?? null, parts: [] }
     group.parts.push(c)
     groups.set(key, group)
   }
@@ -208,10 +216,10 @@ export async function drawPanel($: EngineInterface, e: Parameters<EngineInterfac
     if (drew.points) {
       const short = await drawPanelBody($, e, columns, rows, layout, true, false)
       const shortSize = JSON.stringify(short).length
-      void note($, `the panel came to ${fullSize} characters, so it was shortened to ${shortSize}${shortSize > DRAWING_LIMIT ? ', then cut to the parts in brief' : ''}`)
+      void note($, `the panel came to ${fullSize} characters, so it was shortened to ${shortSize}${shortSize > DRAWING_LIMIT ? ', then cut to the chunks in brief' : ''}`)
       if (shortSize <= DRAWING_LIMIT) return short
     } else {
-      void note($, `the panel came to ${fullSize} characters, so it was cut to the parts in brief`)
+      void note($, `the panel came to ${fullSize} characters, so it was cut to the chunks in brief`)
     }
 
     return await drawPanelBody($, e, columns, rows, layout, true, true)
@@ -243,6 +251,11 @@ export async function drawPanel($: EngineInterface, e: Parameters<EngineInterfac
 
 // The strategies from the smallest chat to the largest.
 const STRATEGY_ORDER: Strategy[] = ['lean', 'balanced', 'light', 'custom']
+// What each mode does: its button's hover note.
+const MODE_TIPS = {
+  watch: 'Folds only when you press Fold now',
+  auto: 'Folds the oldest work; every fold can be undone',
+} as const
 
 // How the panel gives way as it narrows, in cells of its body: the slider's
 // number goes first, then the slider, and just below that the panel stops
@@ -311,6 +324,7 @@ async function drawPanelBody($: EngineInterface, e: Parameters<EngineInterface['
   const suggestions = suggestionsFor(v)
 
   // A note shown while the pointer rests on what it sits in.
+  // Every note is one short line, written to fit the box it opens beside.
   const tipBox = (text: string, place: { bottom: number; left?: number; right?: number }) => (
     <Box position="absolute" {...place} display="none" hover={{ display: 'flex' }} backgroundColor="#2b2b2b" borderStyle="round" borderColor="#444444" paddingX="sm" paddingY="xs">
       <Text size="footnote" color={LIGHT} wrap="end">
@@ -418,68 +432,55 @@ async function drawPanelBody($: EngineInterface, e: Parameters<EngineInterface['
       </Box>
     ))
   }
-  // The title and the mode's buttons on one row; the mode's one line under
-  // the title, on its edge.
+  // The lockup and the mode's two buttons on one row, inset to the card's text
+  // edge. What each mode does is that button's hover note.
+  const modeButton = (mode: 'watch' | 'auto', label: string) => (
+    <Box key={`mode-${mode}-tip`} position="relative" flexShrink={0}>
+      <Button key={`mode-${mode}`} label={label} {...choice(v.settings.mode === mode)} onPress={setMode(mode)} />
+      {tipBox(MODE_TIPS[mode], { bottom: -2, right: 0 })}
+    </Box>
+  )
   const header = (
-    <Box flexDirection="column" gap="xs">
-      {/* Top-aligned: the lockup's top level with the mode buttons' top, their line under them. */}
-      <Box flexDirection="row" justifyContent="space-between" alignItems="flex-start" gap="sm">
-        {/* Folio's lockup (logo.ts): the mark beside the name over "by Zoke"; words alone where no picture is drawn. */}
-        {Svg !== null ? (
-          <Box flexShrink={0}>
-            <Svg source={LOCKUP.source} alt="Folio by Zoke" width={LOCKUP.width} height={LOCKUP.height} />
-          </Box>
-        ) : (
-          <Box flexDirection="row" alignItems="flex-end" gap="xs" flexShrink={0}>
-            <Text size="title" weight="bold">
-              Folio
-            </Text>
-            <Text size="caption" dimColor wrap="truncate-end">
-              by Zoke
-            </Text>
-          </Box>
-        )}
-        {/* The two modes, with what the chosen one does under them. */}
-        <Box flexDirection="column" alignItems="flex-end" gap="xs" flexShrink={1} minWidth={0}>
+    <Box flexDirection="column" paddingX="md" marginBottom="xs">
+      {edge(
+        <Box flexDirection="row" justifyContent="space-between" alignItems="center" gap="sm">
+          {/* Folio's lockup (logo.ts): the mark beside the name over "by Zoke"; words alone where no picture is drawn. */}
+          {Svg !== null ? (
+            <Box flexShrink={0}>
+              <Svg source={LOCKUP.source} alt="Folio by Zoke" width={LOCKUP.width} height={LOCKUP.height} />
+            </Box>
+          ) : (
+            <Box flexDirection="row" alignItems="flex-end" gap="xs" flexShrink={0}>
+              <Text size="title" weight="bold">
+                Folio
+              </Text>
+              <Text size="caption" dimColor wrap="truncate-end">
+                by Zoke
+              </Text>
+            </Box>
+          )}
           <Box flexDirection="row" gap="xs" flexShrink={0}>
-            <Button key="mode-watch" label="Watch" {...choice(v.settings.mode === 'watch')} onPress={setMode('watch')} />
-            <Button key="mode-auto" label="Automatic" {...choice(v.settings.mode === 'auto')} onPress={setMode('auto')} />
+            {modeButton('watch', 'Watch')}
+            {modeButton('auto', 'Automatic')}
           </Box>
-          <Text size="caption" dimColor wrap="truncate-end">
-            {v.settings.mode === 'auto' ? 'Folds the oldest work by itself. Every fold can be undone.' : "Folds only when you press Fold now; Claude Code's own compaction still runs."}
-          </Text>
-        </Box>
-      </Box>
+        </Box>,
+      )}
     </Box>
   )
 
   // In Watch the line under the strategies already says where Automatic would
   // fold, so the figures have a hover note only in Automatic.
-  const meterTip = v.settings.mode === 'auto' ? `Folds back to ${shortTokens(settings.foldFloor)} when it reaches ${shortTokens(settings.foldCeiling)}` : null
+  const meterTip = v.settings.mode === 'auto' ? `Folds back to ${shortTokens(settings.foldFloor)} at ${shortTokens(settings.foldCeiling)}` : null
   const isKnown = v.context !== null || v.real.tokens !== null || context > 0
-  // The figure is the work a fold can take; the whole context sits small at
-  // the row's right. Past the ceiling, the figure turns red.
+  // The figure is the work a fold can take, its ceiling and the whole context
+  // stacked beside it; what Folio has saved is its own figure at the right.
+  // Past the ceiling, the figure turns red.
   const foldable = foldableOf(v, context)
   const isOver = isKnown && foldable >= settings.foldCeiling
   const figureText = isKnown ? `${shortTokens(foldable)} of ${shortTokens(settings.foldCeiling)} to fold${isOver ? ', past the ceiling' : ''}` : 'Not measured yet'
-  // The semibold figures are wider than an average letter.
-  const figure = heavyTextSvg(isKnown ? shortTokens(foldable) : '—', 26, isKnown ? { text: `of ${shortTokens(settings.foldCeiling)} to fold`, size: 15, gap: 7 } : undefined, 0.64, isOver ? OVER : undefined)
-  // Under the bar, at the right of its hover line: what Folio has kept out so far.
-  const saved = (
-    <Box key="folio-saved" position="relative" flexShrink={0}>
-      {v.savedTokens > 0 ? (
-        <Text size="caption" color="success" wrap="truncate-end">
-          {shortTokens(v.savedTokens)} saved so far
-        </Text>
-      ) : (
-        <Text size="caption" dimColor wrap="truncate-end">
-          Nothing saved yet
-        </Text>
-      )}
-      {tipBox('Context tokens Folio has kept out of this chat so far, by folding and stripping. Undo gives them back.', { bottom: 1, right: 0 })}
-    </Box>
-  )
-  const bar = drawBar(elements, hasSvg, 'bar', contextParts(v), 'Hover for each part', barColumns, saved)
+  // The heavy figures are wider than an average letter.
+  const figure = heavyTextSvg(isKnown ? shortTokens(foldable) : '—', 36, 0.6, isOver ? OVER : undefined, 800)
+  const bar = drawBar(elements, hasSvg, 'bar', contextParts(v), ' ', barColumns)
   // The strategies: where pictures are drawn, a quiet frame round the four,
   // the chosen one filled, so they read as one control.
   const strategyButtons = STRATEGY_ORDER.map(s => <Button key={`strategy-${s}`} label={STRATEGIES[s].label} {...choice(s === v.settings.strategy)} onPress={setStrategy(s)} />)
@@ -522,32 +523,54 @@ async function drawPanelBody($: EngineInterface, e: Parameters<EngineInterface['
       {columns >= VALUE_MIN_COLUMNS && <Box flexShrink={0}>{ceilingText}</Box>}
     </Box>
   )
-  // Three groups, 16 apart: the figure, the bar and its hover line; the
-  // strategies with their slider and line, 4 apart; What fills the context.
+  // Three groups, 16 apart: the figures, the bar with its marks and hover
+  // line; the strategies with their slider and line, 4 apart; What
+  // fills the context.
   // The hover box sits above the figures and shows while the pointer is on them.
   const meter = (
     <Box flexDirection="column">
       {edge(
-        <Box flexDirection="row" alignItems="flex-end" justifyContent="space-between" gap="sm">
-          <Box key="folio-meter" position="relative" flexDirection="row" alignItems="flex-end" flexShrink={0}>
-            {Svg !== null ? (
-              <Svg source={figure.source} alt={figureText} width={figure.width} height={figure.height} />
+        <Box flexDirection="row" alignItems="flex-end" justifyContent="space-between" gap="md">
+          <Box flexDirection="row" alignItems="flex-end" gap="sm" flexShrink={1} minWidth={0}>
+            <Box key="folio-meter" position="relative" flexDirection="row" alignItems="flex-end" flexShrink={0}>
+              {Svg !== null ? (
+                <Svg source={figure.source} alt={figureText} width={figure.width} height={figure.height} />
+              ) : (
+                <Text size="title" weight="bold" tabular color={isOver ? 'error' : undefined}>
+                  {isKnown ? shortTokens(foldable) : '—'}
+                </Text>
+              )}
+              {meterTip !== null && tipBox(meterTip, { bottom: 2, left: 0 })}
+            </Box>
+            {isKnown && (
+              <Box key="folio-context" position="relative" flexDirection="column" flexShrink={1} minWidth={0}>
+                <Text size="heading" wrap="truncate-end">
+                  of {shortTokens(settings.foldCeiling)} to fold
+                </Text>
+                <Text size="caption" dimColor wrap="truncate-end">
+                  {shortTokens(context)} in context
+                </Text>
+                {tipBox(`Whole context · ${shortTokens(settings.neverFolds)} never folds`, { bottom: 2, left: 0 })}
+              </Box>
+            )}
+          </Box>
+          <Box key="folio-saved" position="relative" flexDirection="column" alignItems="flex-end" flexShrink={0}>
+            {v.savedTokens > 0 ? (
+              <Box flexDirection="column" alignItems="flex-end">
+                <Text size="heading" weight="bold" color="success" tabular>
+                  {shortTokens(v.savedTokens)}
+                </Text>
+                <Text size="caption" dimColor>
+                  saved so far
+                </Text>
+              </Box>
             ) : (
-              <Text size="title" weight="bold" tabular color={isOver ? 'error' : undefined}>
-                {isKnown ? `${shortTokens(foldable)} of ${shortTokens(settings.foldCeiling)} to fold` : '—'}
+              <Text size="caption" dimColor>
+                Nothing saved yet
               </Text>
             )}
-            {meterTip !== null && tipBox(meterTip, { bottom: 2, left: 0 })}
+            {tipBox('Kept out of this chat · Undo gives it back', { bottom: 2, right: 0 })}
           </Box>
-          {/* On the figure's baseline: the picture ends as far under it as this line does. */}
-          {isKnown && (
-            <Box key="folio-context" position="relative" flexShrink={1} minWidth={0}>
-              <Text size="footnote" dimColor wrap="truncate-end">
-                {shortTokens(context)} in context
-              </Text>
-              {tipBox(`The whole context. ${shortTokens(settings.neverFolds)} of it never folds: Claude Code's own part, the folded history and the newest work.`, { bottom: 1, right: 0 })}
-            </Box>
-          )}
         </Box>,
         bar,
         v.working !== null && (
@@ -556,7 +579,7 @@ async function drawPanelBody($: EngineInterface, e: Parameters<EngineInterface['
           </Text>
         ),
       )}
-      <Box flexDirection="column" marginTop="md">
+      <Box flexDirection="column" marginTop="sm">
         {edge(
           <Box flexDirection="row" alignItems="center" gap="sm">
             {strategies}
@@ -628,9 +651,9 @@ async function drawPanelBody($: EngineInterface, e: Parameters<EngineInterface['
       {isContextOpen && (
         <Box flexDirection="column" gap="xs" paddingTop="xs">
           {row('Work · what a fold can take', work, work / whole, FULL, true)}
-          {row(`Word for word (${liveChunks.length} part${liveChunks.length === 1 ? '' : 's'})`, Math.round(work * (1 - trimShare)), (work * (1 - trimShare)) / whole, FULL)}
+          {row(`Word for word (${liveChunks.length} chunk${liveChunks.length === 1 ? '' : 's'})`, Math.round(work * (1 - trimShare)), (work * (1 - trimShare)) / whole, FULL)}
           {trimmedChunks.length > 0 && row(`Tool calls, stripped (${trimmedChunks.length})`, Math.round(work * trimShare), (work * trimShare) / whole, TRIMMED)}
-          {row(`Summaries and kept parts · ${shortTokens(kept.total)} of ${shortTokens(settings.keptAim)}`, kept.total, kept.total / whole, isOverAim ? WARN : KEPT, true)}
+          {row(`Summaries and kept chunks · ${shortTokens(kept.total)} of ${shortTokens(settings.keptAim)}`, kept.total, kept.total / whole, isOverAim ? WARN : KEPT, true)}
           {keptChunks.length > 0 && row(`Kept word for word (${keptChunks.length})`, kept.keptChunks, kept.keptChunks / whole, KEPT, false, tag('keep-unused'))}
           {foldedChunks.length > 0 && row(`Folded summaries (${foldedChunks.length})`, kept.summaries, kept.summaries / whole, KEPT)}
           {kept.brief > 0 && row('The brief', kept.brief, kept.brief / whole, KEPT)}
@@ -653,7 +676,7 @@ async function drawPanelBody($: EngineInterface, e: Parameters<EngineInterface['
     stripParts(v, Math.floor(barColumns / MIN_PART_COLUMNS)),
     // The resting line is the strip's colour key, for the states the chat has.
     [
-      'Hover a part',
+      'Hover a chunk',
       ...stripKey(v).flatMap(k => [
         '  ',
         <Text color={k.color}>■</Text>,
@@ -846,7 +869,7 @@ async function drawPanelBody($: EngineInterface, e: Parameters<EngineInterface['
         const shown = items.slice(0, ENTRY_ITEMS_SHOWN)
         // Its words: the parts it names, then what it did. (A list, not a
         // fragment, which the panel would draw as a box inside the text.)
-        const words = [entryRef(v, a) && <Text dimColor>{entryRef(v, a)} </Text>, entryWords(a.text)]
+        const words = [entryRef(v, a) && <Text dimColor>{entryRef(v, a)} </Text>, oldWords(a.text)]
         // A choice whose chunk Claude Code's own compaction has since taken.
         const isTakenSince = a.kind === 'choice' && a.chunkIds.length > 0 && a.chunkIds.every(id => chunkOf(v, id)?.status === 'compacted')
         // A recall is one line: what came back, the parts it read, and when.
@@ -874,7 +897,7 @@ async function drawPanelBody($: EngineInterface, e: Parameters<EngineInterface['
                 items.length > 0 && <Button key={`act-${a.id}`} plain dimColor label={arrow(isOpen)} onPress={toggle(`act:${a.id}`)} />,
                 <Text size="footnote" dimColor wrap="truncate-end">
                   {ago(a.at)}
-                  {a.detail ? ` · ${isTakenSince ? 'since compacted by Claude Code; recall still reads it' : entryWords(a.detail)}` : ''}
+                  {a.detail ? ` · ${isTakenSince ? 'since compacted by Claude Code; recall still reads it' : oldWords(a.detail)}` : ''}
                 </Text>,
               )}
               {canUndo && <Button key={`undo-${a.id}`} plain dimColor label={items.length > 1 ? 'Undo all' : 'Undo'} onPress={said(() => (items.length > 0 ? undoEntry($, a.id) : undo($, a.chunkIds)), 'Undone: back word for word')} />}
@@ -966,7 +989,7 @@ async function drawPanelBody($: EngineInterface, e: Parameters<EngineInterface['
           {BRIEF_LABELS.every(([key]) => brief[key].length === 0) &&
             edge(
               <Text size="footnote" dimColor wrap="truncate-end">
-                Empty so far: it fills as parts are summarised.
+                Empty so far: it fills as chunks are summarised.
               </Text>,
             )}
         </Box>
@@ -1007,7 +1030,7 @@ async function drawPanelBody($: EngineInterface, e: Parameters<EngineInterface['
         <Text>
           {c.summary ||
             (c.id === newestId
-              ? 'The newest part: still growing, so not summarised yet. Haiku summarises it once the next part starts.'
+              ? 'The newest chunk: still growing, so not summarised yet. Haiku summarises it once the next chunk starts.'
               : 'Not summarised yet: Haiku is on its way to it.')}
         </Text>
         {isShut && c.sections.length > 0 && (
@@ -1114,8 +1137,8 @@ async function drawPanelBody($: EngineInterface, e: Parameters<EngineInterface['
           )}
           <Box flexShrink={0}>
             <Text size="footnote" dimColor>
-              {numbers.length === 1 ? 'part' : 'parts'} {runs(numbers)}
-              {numbers.length > 1 ? ` · ${numbers.length} parts` : ''}
+              {numbers.length === 1 ? 'chunk' : 'chunks'} {runs(numbers)}
+              {numbers.length > 1 ? ` · ${numbers.length} chunks` : ''}
               {g.status === null ? '' : ` · ${g.status}`}
             </Text>
           </Box>
@@ -1124,7 +1147,7 @@ async function drawPanelBody($: EngineInterface, e: Parameters<EngineInterface['
           <Box flexDirection="column" paddingLeft="md">
             {(opening !== undefined ? [opening] : g.parts.slice(partPages.start, partPages.end)).map(partRow)}
             {opening !== undefined && (
-              <Button key="chunks-back" plain dimColor label={`← Back to all ${g.parts.length} parts ${g.id === '' ? 'with no task' : `of ${g.id}`}`} onPress={() => void update($, openChunk, () => null)} />
+              <Button key="chunks-back" plain dimColor label={`← Back to all ${g.parts.length} chunks ${g.id === '' ? 'with no task' : `of ${g.id}`}`} onPress={() => void update($, openChunk, () => null)} />
             )}
             {opening === undefined && partPages.controls}
           </Box>
@@ -1161,13 +1184,17 @@ async function drawPanelBody($: EngineInterface, e: Parameters<EngineInterface['
 
   return (
     <Box flexDirection="column" padding="sm" minHeight={rows} minWidth={MIN_PANEL_COLUMNS}>
-      {header}
-      {isShut && (
-        <Text size="footnote" color="warning">
-          Too much was open to show at once, so only the parts and FolioPack stay open, in brief.
-        </Text>
-      )}
-      {card(meter, contextSection)}
+      {/* The header comes last in the tree and shows on top (column-reverse): the panel paints a box only over
+          what it draws before it, so the mode buttons' hover notes cover the meter's card under them. */}
+      <Box flexDirection="column-reverse">
+        {card(meter, contextSection)}
+        {isShut && (
+          <Text size="footnote" color="warning">
+            Too much was open to show at once, so only the chunks and FolioPack stay open, in brief.
+          </Text>
+        )}
+        {header}
+      </Box>
       {card(strip, layout.tasks === 'chat' && !isPacking && <Box flexDirection="column" marginTop="md">{tasks}</Box>)}
       {layout.tasks === 'own' && !isPacking && card(tasks)}
       {!isPacking && card(stack([openTasks, suggestionSection, activity]))}
@@ -1729,7 +1756,7 @@ async function packSection(
                 {row(
                   glyph(r.isChecked ? 'all' : 'none', `rule-${r.path}`, () => patch(d => ({ ...d, rules: d.rules.map(x => (x.path === r.path ? { ...x, isChecked: !x.isChecked } : x)) })), r.label),
                   `rule-${r.path}`,
-                  `${r.label} · used in ${r.uses} parts`,
+                  `${r.label} · used in ${r.uses} chunks`,
                   undefined,
                   true,
                 )}

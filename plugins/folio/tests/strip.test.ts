@@ -68,7 +68,7 @@ test('a stripped input keeps its keys, only its long values become a note naming
   expect(Object.keys(write.input)).toEqual(Object.keys(before.input))
   expect(write.input.file_path).toBe('/p/file0.py')
   const length = (before.input.content as string).length
-  expect(write.input.content).toBe(`[Folio stripped this input to save room: ${length.toLocaleString('en-US')} characters. Recall part 1 for it word for word; don't rebuild it from memory.]`)
+  expect(write.input.content).toBe(`[Folio stripped this input to save room: ${length.toLocaleString('en-US')} characters. Recall chunk 1 for it word for word; don't rebuild it from memory.]`)
   expect(write.input.content).toBe(inputNote(length, 1))
   // A long command goes too; its description stays.
   const script = useOf(out, 'b0')
@@ -77,7 +77,7 @@ test('a stripped input keeps its keys, only its long values become a note naming
   // The big result is a note naming the part; the person's and Claude's words are as they were.
   const result = out.flatMap(m => m.toolResults ?? []).find(r => r.tool_use_id === 'b0')!
   expect(result.text.startsWith('[Folio stripped this Bash result to save room: ')).toBe(true)
-  expect(result.text).toContain('Recall part 1 for it word for word')
+  expect(result.text).toContain('Recall chunk 1 for it word for word')
   for (const text of ['write file 0', 'step w0', 'step b0', 'wrote 0']) expect(out.some(m => m.text === text)).toBe(true)
 })
 
@@ -169,7 +169,7 @@ async function stripSaveUndo($: Engine, on: Parameters<typeof openChat>[1], mess
   await clock.advance(1000)
   const original = JSON.parse(files.get(`${DIR}/originals/${first.id}.json`)!) as Original
   const strip = saved(files).activity.find(a => a.kind === 'trim')!
-  expect(strip.text).toMatch(/^Stripped long tool calls in \d+ parts?$/)
+  expect(strip.text).toMatch(/^Stripped long tool calls in \d+ chunks?$/)
   const ui = await mountPanel($)
   await ui.press({ key: `undo-${strip.id}` })
   await clock.advance(1000)
@@ -333,11 +333,11 @@ test('a call holding a whole Folio note where its text should be is refused, nam
   // The note Claude copied from an old call in its context, in place of the brief.
   const refusal = noteRefusal('SendMessage', { to: 'builder', summary: 'Round g10', message: inputNote(2186, 177) })
   expect(refusal).toContain('Folio refused this call')
-  expect(refusal).toContain('part 177')
+  expect(refusal).toContain('chunk 177')
   expect(noteInCall({ message: inputNote(2186, 177) })).toBe(177)
   // Inside a longer value too (an agent's brief, a file), and a result's note as well.
-  expect(noteRefusal('Agent', { prompt: `Go on from here:\n${inputNote(4091, 176)}` })).toContain('part 176')
-  expect(noteRefusal('Write', { file_path: '/p/brief.md', content: resultNote('Bash', 'ran\nok', 12) })).toContain('part 12')
+  expect(noteRefusal('Agent', { prompt: `Go on from here:\n${inputNote(4091, 176)}` })).toContain('chunk 176')
+  expect(noteRefusal('Write', { file_path: '/p/brief.md', content: resultNote('Bash', 'ran\nok', 12) })).toContain('chunk 12')
   // Looking for a note, recalling one and naming one in passing are fine.
   expect(noteRefusal('Grep', { pattern: inputNote(2186, 177) })).toBeNull()
   expect(noteRefusal('mcp__folio__recall', { query: inputNote(2186, 177) })).toBeNull()

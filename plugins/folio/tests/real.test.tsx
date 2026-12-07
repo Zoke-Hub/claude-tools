@@ -59,7 +59,7 @@ test('the panel draws a long chat (more parts than boxes may nest)', async ($, o
   expect(await ui.find({ type: 'Button', text: /^Browse all 3 tasks ▾$/ })).toBeTruthy()
   expect(await ui.find({ type: 'Text', text: /decision 43\.2/ })).toBeFalsy()
   // One row per task, newest first: its id, its name, its parts, how many and how it stands.
-  expect(await ui.find({ type: 'Text', text: /^parts 31–45 · 15 parts · open$/ })).toBeTruthy()
+  expect(await ui.find({ type: 'Text', text: /^chunks 31–45 · 15 chunks · open$/ })).toBeTruthy()
   expect(await ui.find({ type: 'Button', text: /^Chunk 44 ▸$/ })).toBeFalsy()
   // A task opens to its parts, newest first, each starting with its part number.
   await ui.press({ key: 'task-T3' })
@@ -123,7 +123,7 @@ test('still too big, the panel is cut to the list of tasks in brief, on the page
   await start($)
   const ui = await panel($)
   await openOldest(ui)
-  expect(await ui.find({ type: 'Text', text: /^Too much was open to show at once, so only the parts and FolioPack stay open, in brief\.$/ })).toBeTruthy()
+  expect(await ui.find({ type: 'Text', text: /^Too much was open to show at once, so only the chunks and FolioPack stay open, in brief\.$/ })).toBeTruthy()
   // The opened part stays in view, on the second page, with its card in brief.
   expect(await ui.find({ type: 'Text', text: /^13–14$/ })).toBeTruthy()
   expect(await ui.find({ key: 'chunk-c0' })).toBeTruthy()
@@ -154,7 +154,7 @@ test('a part remembered as open whose task is shut never makes the panel draw it
   expect(await ui.find({ type: 'Text', text: /Too much was open/ })).toBeTruthy()
   await clock.advance(1000)
   const log = [...files].filter(([path]) => path.includes('/log/')).map(([, text]) => text).join('')
-  expect(log).toContain('so it was cut to the parts in brief')
+  expect(log).toContain('so it was cut to the chunks in brief')
   expect(log).not.toContain('shortened to')
   await ui.unmount()
 })

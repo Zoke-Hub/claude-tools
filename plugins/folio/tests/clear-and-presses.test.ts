@@ -154,7 +154,7 @@ test('after /clear Folio works in the new chat: its own folder, no old summaries
   expect(await historyNow($)).not.toContain('zebrafish')
   // Recall answers from the new chat only, not from the old chat's cache.
   expect(JSON.stringify(await callTool($, { tool: 'mcp__folio__recall', query: 'the zebrafish plan', exact: true }))).not.toContain('zebrafish plan\\nClaude')
-  expect(JSON.stringify(await callTool($, { tool: 'mcp__folio__recall', query: 'the zebrafish plan' }))).toContain('Nothing in the saved parts')
+  expect(JSON.stringify(await callTool($, { tool: 'mcp__folio__recall', query: 'the zebrafish plan' }))).toContain('Nothing in the saved chunks')
 })
 
 test('a session that changes without a /clear Folio saw is found at the next turn', async ($, on) => {

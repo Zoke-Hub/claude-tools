@@ -98,7 +98,7 @@ test('a stripped tool result becomes a one-line note with the same call id, nami
   const stripped = out.find(m => m.toolResults?.[0]?.tool_use_id === 't0')!
   expect(stripped.toolResults![0]!.text.startsWith('[Folio stripped this Read result to save room: 20,014 characters.')).toBe(true)
   expect(stripped.toolResults![0]!.text).toContain('line one of 0')
-  expect(stripped.toolResults![0]!.text).toContain("Recall part 1 for it word for word; don't rebuild it from memory.]")
+  expect(stripped.toolResults![0]!.text).toContain("Recall chunk 1 for it word for word; don't rebuild it from memory.]")
 })
 
 test('nothing is folded under the floor', () => {

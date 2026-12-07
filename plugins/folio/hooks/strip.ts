@@ -31,9 +31,11 @@ export function isStripNote(text: string): boolean {
   return text.startsWith(STRIP_MARK) || text.startsWith(TRIM_MARK)
 }
 
-// How every note ends: the part to recall, around its number. The guard
-// (WHOLE_NOTE) is built from the same words, so it matches whatever they say.
-const TAIL_START = 'Recall part'
+// How every note ends: the chunk to recall, around its number. The guard
+// (WHOLE_NOTE) is built from the same words, so it matches whatever they say,
+// and from the older "Recall part" too, which notes in older chats still say.
+const TAIL_START = 'Recall chunk'
+const OLD_TAIL_START = 'Recall part'
 const TAIL_END = "for it word for word; don't rebuild it from memory.]"
 const recallTail = (part: number) => `${TAIL_START} ${part} ${TAIL_END}`
 
@@ -106,7 +108,7 @@ export function stripInput(input: Record<string, unknown>, part: number): { inpu
 // stood, and can take one for the call's text and write it into a new call:
 // the note then reaches whoever gets the call (an agent's brief, a file), who
 // can't recall it, and the words were never written anywhere.
-const WHOLE_NOTE = new RegExp(`${escapeRegExp(STRIP_MARK)} [^\\]\\n]{1,80}? to save room: [\\d,]+ characters\\.[\\s\\S]{0,400}?${escapeRegExp(TAIL_START)} (\\d+) ${escapeRegExp(TAIL_END)}`)
+const WHOLE_NOTE = new RegExp(`${escapeRegExp(STRIP_MARK)} [^\\]\\n]{1,80}? to save room: [\\d,]+ characters\\.[\\s\\S]{0,400}?(?:${escapeRegExp(TAIL_START)}|${escapeRegExp(OLD_TAIL_START)}) (\\d+) ${escapeRegExp(TAIL_END)}`)
 
 /** The part a whole note in a call's input names, the first one found; null when the input holds none. */
 export function noteInCall(input: unknown): number | null {
@@ -135,7 +137,7 @@ export function noteRefusal(tool: string, input: unknown): string | null {
   const part = noteInCall(input)
   if (part === null) return null
 
-  return `Folio refused this call: its input holds a Folio note ("${STRIP_MARK} … Recall part ${part} …]") where text should be. A note only stands in, in your own context, for words shortened there; it is not the text, and whoever gets this call can't recall it. Write the text out in full and call again. If you need the words the note stood for, get them first with ${RECALL_TOOL} (part ${part}).`
+  return `Folio refused this call: its input holds a Folio note ("${STRIP_MARK} … ${TAIL_START} ${part} …]") where text should be. A note only stands in, in your own context, for words shortened there; it is not the text, and whoever gets this call can't recall it. Write the text out in full and call again. If you need the words the note stood for, get them first with ${RECALL_TOOL} (chunk ${part}).`
 }
 
 // Every text value of a value through `fn` (a mask, or the reverse), its

@@ -58,18 +58,18 @@ const CHANGE_RULES = `Changes only, for the ledger. Never repeat an item already
   decisions: choices made and settled, each {"text": "...", "replaces": null}.
   terms: names or words specific to this work, with what they mean, each {"text": "...", "replaces": null}.`
 
-const TASK_RULES = `opened: work this part left unfinished or waiting on the person, one line each, not already an open task.
-- closed: open tasks this part finished, each {"id": "O7", "evidence": "a few words from the part or Claude's recap that show it done"}. None without evidence.
-- worked: ids of open tasks this part worked on without finishing.
+const TASK_RULES = `opened: work this chunk left unfinished or waiting on the person, one line each, not already an open task.
+- closed: open tasks this chunk finished, each {"id": "O7", "evidence": "a few words from the chunk or Claude's recap that show it done"}. None without evidence.
+- worked: ids of open tasks this chunk worked on without finishing.
 - dropped: ids of open rules, decisions, terms or values no longer in force, with nothing new in their place.
-- taskDone: true when this part finishes the work of its task: the person approved it, it was delivered, or Claude's recap says nothing is left.`
+- taskDone: true when this chunk finishes the work of its task: the person approved it, it was delivered, or Claude's recap says nothing is left.`
 
-const HEAD_RULES = `- title: 3 to 6 words naming what the part did.
-- topic: 2 to 4 words naming the wider subject. Reuse the previous part's topic word for word when this part carries on with it, and a listed task's topic word for word when it goes back to that task.
-- carriesOn: true when the part carries on the previous part's work.
-- sideTurn: true only when the whole part is off the work: chatter, or talk about other chats or sessions.`
+const HEAD_RULES = `- title: 3 to 6 words naming what the chunk did.
+- topic: 2 to 4 words naming the wider subject. Reuse the previous chunk's topic word for word when this chunk carries on with it, and a listed task's topic word for word when it goes back to that task.
+- carriesOn: true when the chunk carries on the previous chunk's work.
+- sideTurn: true only when the whole chunk is off the work: chatter, or talk about other chats or sessions.`
 
-const INTRO = `You summarise part of a working chat between a person and Claude, so it can be removed from Claude's context and the summary read in its place. Claude can still look up the original later, so favour what Claude needs to keep working over a full retelling. Messages are numbered [n]. Private items appear as [private: ...] placeholders; never guess or repeat what they hide. Claude's own recap and plan, when given, are hints: the messages are what happened.
+const INTRO = `You summarise a chunk of a working chat between a person and Claude, so it can be removed from Claude's context and the summary read in its place. Claude can still look up the original later, so favour what Claude needs to keep working over a full retelling. Messages are numbered [n]. Private items appear as [private: ...] placeholders; never guess or repeat what they hide. Claude's own recap and plan, when given, are hints: the messages are what happened.
 
 Answer with JSON only, no prose around it.`
 
@@ -85,7 +85,7 @@ ${HEAD_RULES}
 Leave a list empty rather than guessing.`
 }
 
-const PART_SYSTEM = `${INTRO} This is one piece of a long part. The shape:
+const PART_SYSTEM = `${INTRO} This is one piece of a long chunk. The shape:
 {"heading": "...", "body": "...", "points": [], "values": [], "rules": [], "decisions": [], "terms": []}
 
 - heading: 3 to 8 words naming what this piece did, specific enough that someone scanning headings knows whether what they look for is here.
@@ -95,11 +95,11 @@ const PART_SYSTEM = `${INTRO} This is one piece of a long part. The shape:
 - ${CHANGE_RULES}
 Leave a list empty rather than guessing.`
 
-const OUTLINE_SYSTEM = `You name a long part of a working chat between a person and Claude from its outline. Claude's own recap and plan, when given, are hints. Answer with JSON only:
+const OUTLINE_SYSTEM = `You name a long chunk of a working chat between a person and Claude from its outline. Claude's own recap and plan, when given, are hints. Answer with JSON only:
 {"title": "...", "topic": "...", "carriesOn": true|false, "sideTurn": false, "summary": "...", "opened": [], "closed": [], "worked": [], "dropped": [], "taskDone": false}
 
 ${HEAD_RULES}
-- summary: 2 to 3 sentences over the whole part.
+- summary: 2 to 3 sentences over the whole chunk.
 - ${TASK_RULES}`
 
 function clip(text: string): string {
@@ -258,8 +258,8 @@ export async function complete($: EngineInterface, task: LightTask, system: stri
 // Claude's own words for this turn, and the open items it answers against.
 function contextText(ctx: SummaryContext): string {
   const before = ctx.previous
-    ? `The previous part: "${ctx.previous.title}" (topic: ${ctx.previous.topic}${ctx.previous.task ? `, task ${ctx.previous.task}` : ''}). ${ctx.previous.summary}`
-    : 'This is the first part of the chat.'
+    ? `The previous chunk: "${ctx.previous.title}" (topic: ${ctx.previous.topic}${ctx.previous.task ? `, task ${ctx.previous.task}` : ''}). ${ctx.previous.summary}`
+    : 'This is the first chunk of the chat.'
   const tasks = ctx.tasks.length === 0 ? '' : `\n\nTasks so far, newest first (id, topic):\n${ctx.tasks.map(t => `${t.id} ${t.topic || t.title}`).join('\n')}`
   const plan = ctx.plan === undefined ? '' : `\n\nClaude's plan for this turn (a hint)${ctx.plan.scope ? `, scope ${ctx.plan.scope}` : ''}:${ctx.plan.steps.map(x => `\n- ${x}`).join('') || ' no steps'}`
   const recap = ctx.recap === undefined ? '' : `\n\nClaude's own recap of this turn (a hint): ${ctx.recap}`
@@ -278,7 +278,7 @@ export async function summariseChunk($: EngineInterface, messages: readonly Numb
 
   if (parts.length === 1) {
     const length = tokens < SMALL_TOKENS ? 'one line, under 25 words' : '2 to 3 sentences'
-    const json = await complete($, 'summary', chunkSystem(length), `${before}\n\nThe part:\n<part>\n${clip(numbered(messages))}\n</part>`, 5000)
+    const json = await complete($, 'summary', chunkSystem(length), `${before}\n\nThe chunk:\n<chunk>\n${clip(numbered(messages))}\n</chunk>`, 5000)
     if (json === null) return null
     const items = newItemsOf(json)
 
@@ -298,7 +298,7 @@ export async function summariseChunk($: EngineInterface, messages: readonly Numb
     )
     if (json === null) return null
     sections.push({
-      heading: text(json.heading, `Part ${i + 1}`),
+      heading: text(json.heading, `Piece ${i + 1}`),
       body: text(json.body, ''),
       points: strings(json.points).slice(0, 8),
       from: part[0]!.n,
@@ -321,7 +321,7 @@ export async function summariseChunk($: EngineInterface, messages: readonly Numb
 // outline's), with its outline and new items gathered.
 function answerOf(json: Record<string, unknown>, sections: Section[], items: Pick<LedgerChanges, 'rules' | 'decisions' | 'terms' | 'values'>): PartSummary {
   return {
-    title: text(json.title, 'Untitled part'),
+    title: text(json.title, 'Untitled chunk'),
     topic: text(json.topic, 'General'),
     carriesOn: carriesOnOf(json),
     isSideTurn: json.sideTurn === true,
@@ -335,7 +335,7 @@ function answerOf(json: Record<string, unknown>, sections: Section[], items: Pic
   }
 }
 
-const DIGEST_SYSTEM = `You write the digest of one task in a working chat between a person and Claude, so Claude can see at a glance what it was once its parts are folded away. You get the task's parts, oldest first, and Claude's newest recap when there is one. Answer with JSON only:
+const DIGEST_SYSTEM = `You write the digest of one task in a working chat between a person and Claude, so Claude can see at a glance what it was once its chunks are folded away. You get the task's chunks, oldest first, and Claude's newest recap when there is one. Answer with JSON only:
 {"digest": "...", "stands": "..."}
 
 - digest: two sentences: what the task is, and what it came to.
@@ -352,7 +352,7 @@ export async function digestTask(
 ): Promise<{ digest: string; stands: string } | null> {
   const shown = parts.slice(-DIGEST_PARTS)
   const recap = [...parts].reverse().find(p => p.recap !== undefined)?.recap
-  const prompt = `Task ${task.id}: ${task.title} (${task.status}).${parts.length > shown.length ? ` The newest ${shown.length} of its ${parts.length} parts:` : ' Its parts:'}\n${shown.map(p => `${p.n}. ${p.title}: ${p.summary}`).join('\n')}${recap ? `\n\nClaude's newest recap: ${recap}` : ''}`
+  const prompt = `Task ${task.id}: ${task.title} (${task.status}).${parts.length > shown.length ? ` The newest ${shown.length} of its ${parts.length} chunks:` : ' Its chunks:'}\n${shown.map(p => `${p.n}. ${p.title}: ${p.summary}`).join('\n')}${recap ? `\n\nClaude's newest recap: ${recap}` : ''}`
   const json = await complete($, 'digest', DIGEST_SYSTEM, prompt, 1000)
   if (json === null) return null
   const digest = text(json.digest, '')

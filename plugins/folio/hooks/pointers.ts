@@ -120,7 +120,7 @@ export async function pointerLine($: EngineInterface, v: PickerView, text: strin
     return nums.length > PARTS_MOST ? `${shown} (and ${nums.length - PARTS_MOST} older)` : shown
   }
 
-  return `Folded parts that mention ${found.slice(0, NAMES_MOST).map(f => `${f.name}: ${list(f.parts)}`).join('; ')}.`
+  return `Folded chunks that mention ${found.slice(0, NAMES_MOST).map(f => `${f.name}: ${list(f.parts)}`).join('; ')}.`
 }
 
 // A new session reads its own parts.

@@ -115,10 +115,10 @@ function partsNaming(v: PickerView, index: Map<string, Entry>, query: string): A
 // the parts linked to the ones the answer came from. Empty when there are none.
 export function linksNote(v: PickerView, ids: readonly string[], query: string): string {
   const index = keyIndex(v.chunks)
-  const lines = partsNaming(v, index, query).map(p => `Parts that name ${p.label}: ${p.chunks.map(partNo).join(', ')}.`)
+  const lines = partsNaming(v, index, query).map(p => `Chunks that name ${p.label}: ${p.chunks.map(partNo).join(', ')}.`)
   const related = relatedParts(v, index, ids)
   if (related.length > 0) {
-    lines.push(`Related parts (they share files or terms with these): ${related.map(r => `${partNo(r.chunk)} (${r.shared.slice(0, 2).join(', ')})`).join('; ')}.`)
+    lines.push(`Related chunks (they share files or terms with these): ${related.map(r => `${partNo(r.chunk)} (${r.shared.slice(0, 2).join(', ')})`).join('; ')}.`)
   }
 
   return lines.join('\n')

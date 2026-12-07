@@ -19,8 +19,8 @@
     },
     "promptPointers": {
       "type": "boolean",
-      "title": "Point Claude to folded parts",
-      "description": "When a prompt or a subagent's brief names a file, an id such as A29, or a task that only folded parts hold, Folio adds one line for Claude: \"Folded parts that mention A29: 77, 79, 96.\" No model call, about 30 tokens, and only when something matches. On by default; turn it off to add nothing to prompts.",
+      "title": "Point Claude to folded chunks",
+      "description": "When a prompt or a subagent's brief names a file, an id such as A29, or a task that only folded chunks hold, Folio adds one line for Claude: \"Folded chunks that mention A29: 77, 79, 96.\" No model call, about 30 tokens, and only when something matches. On by default; turn it off to add nothing to prompts.",
       "default": true
     },
     "projectLayout": {
@@ -38,13 +38,13 @@
     "projectCopies": {
       "type": "boolean",
       "title": "Keep a copy of each chat in its project",
-      "description": "In a project with a Work folder at its top, Folio writes a copy of its files for each chat into the project: the summaries, part cards, tasks and ledger in Work/Folio/<chat>, and the word-for-word archive and the chat's log in Work/Backup/Folio/<chat>. Folio never makes the Work folder itself. It still reads its own store in ~/.claude/folio, so recall keeps working when the project is moved or its drive is away. The private file is never copied; every other file already holds a placeholder for each private value. Never in the home folder or a code repository. FolioPack leaves these folders out, since it packs the chats itself. On by default; turn it off to stop writing copies (the ones written stay).",
+      "description": "In a project with a Work folder at its top, Folio writes a copy of its files for each chat into the project: the summaries, chunk cards, tasks and ledger in Work/Folio/<chat>, and the word-for-word archive and the chat's log in Work/Backup/Folio/<chat>. Folio never makes the Work folder itself. It still reads its own store in ~/.claude/folio, so recall keeps working when the project is moved or its drive is away. The private file is never copied; every other file already holds a placeholder for each private value. Never in the home folder or a code repository. FolioPack leaves these folders out, since it packs the chats itself. On by default; turn it off to stop writing copies (the ones written stay).",
       "default": true
     },
     "foldNote": {
       "type": "boolean",
       "title": "Ask Claude for a note before a fold",
-      "description": "Before Automatic folds while the prompt cache is still warm, Folio asks Claude itself what is still open, what it is in the middle of, and what in the parts about to fold it needs word for word. The answer closes finished open tasks, writes the map's State now, and can hold a part back from that fold. It costs about one ordinary request a fold, and a fold waits at most 30 seconds for it. Never on a cold fold or Claude Code's own compaction. Off by default until it has been tried in the app.",
+      "description": "Before Automatic folds while the prompt cache is still warm, Folio asks Claude itself what is still open, what it is in the middle of, and what in the chunks about to fold it needs word for word. The answer closes finished open tasks, writes the map's State now, and can hold a chunk back from that fold. It costs about one ordinary request a fold, and a fold waits at most 30 seconds for it. Never on a cold fold or Claude Code's own compaction. Off by default until it has been tried in the app.",
       "default": false
     },
     "tasksPlace": {

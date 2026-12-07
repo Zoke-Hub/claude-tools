@@ -70,7 +70,7 @@ function bigView(n: number, folded: number, ratio: number | null = null): Picker
 // 3–7, 9"), and as headings ("   12. title").
 function numbersIn(text: string): Set<number> {
   const out = new Set<number>()
-  for (const m of text.matchAll(/\bparts? ((?:\d+(?:–\d+)?)(?:, \d+(?:–\d+)?)*)/g)) {
+  for (const m of text.matchAll(/\bchunks? ((?:\d+(?:–\d+)?)(?:, \d+(?:–\d+)?)*)/g)) {
     for (const run of m[1]!.split(', ')) {
       const [a, b] = run.split('–').map(Number)
       for (let k = a!; k <= (b ?? a!); k++) out.add(k)
@@ -126,7 +126,7 @@ test('every folded part is reachable from the map, by its number or through its 
   }
   // A small chat names each task with its parts, and its parts as headings.
   const small = nextMap(bigView(20, 12), null).state!.text
-  expect(small).toContain('T1 Task T1 about one piece of the video · parts 1–5, 7 · open · The task T1 built a piece of the video and went through rounds of notes. It came to a render the person approved.\n')
+  expect(small).toContain('T1 Task T1 about one piece of the video · chunks 1–5, 7 · open · The task T1 built a piece of the video and went through rounds of notes. It came to a render the person approved.\n')
   expect(small).toContain('   1. Work on piece 0 with a title of a fair length · A. Set up for piece 0 · B. Rendered a round for piece 0 · C. Posted for review for piece 0')
   // Points stay in the cards.
   expect(small).not.toContain('point 0')
@@ -161,8 +161,8 @@ test('the map runs stable first and changing last, and says how many side turns 
   const text = nextMap(v, null).state!.text
   const at = (s: string) => text.indexOf(s)
   expect(text.startsWith('[folio: folded history]\n')).toBe(true)
-  expect(at('- By part or task:')).toBeGreaterThan(-1)
-  expect(at('- By part or task:')).toBeLessThan(at('- By kind:'))
+  expect(at('- By chunk or task:')).toBeGreaterThan(-1)
+  expect(at('- By chunk or task:')).toBeLessThan(at('- By kind:'))
   expect(at('- By kind:')).toBeLessThan(at('- By words:'))
   expect(at('- By words:')).toBeLessThan(at("- Another chat's history is not here"))
   expect(at("- Another chat's history is not here")).toBeLessThan(at('Tasks, oldest first.'))
@@ -175,14 +175,15 @@ test('the map runs stable first and changing last, and says how many side turns 
   expect(text).toContain('+35 more')
   expect(text).toContain('+48 more · +1 parked')
   // State now: Claude's newest recap, and the task in hand with its plan.
-  expect(text).toContain('- Newest recap (part 30): Rendered r12 and posted it in the MarkRoom.')
+  expect(text).toContain('- Newest recap (chunk 30): Rendered r12 and posted it in the MarkRoom.')
   expect(text).toContain('- In hand: T6 Task T6 about one piece of the video · done · plan: Render r12; Post it')
 })
 
 test('side turns fold first, with any fold, and get no line in the map', () => {
   const messages = talk(30)
   const slices = chunksOf(splitChunks(messages))
-  const chunks = slices.map((s, order) => normaliseChunk({ id: s.id, order, title: `chunk ${order}`, summary: 's', tokens: s.tokens, isSummarised: true, isSide: order === 2 || order === 28, task: 'T1' }))
+  // Titles that don't read as a chunk number ("chunk 3"), which numbersIn counts.
+  const chunks = slices.map((s, order) => normaliseChunk({ id: s.id, order, title: `turn ${order}`, summary: 's', tokens: s.tokens, isSummarised: true, isSide: order === 2 || order === 28, task: 'T1' }))
   const v = { ...EMPTY_VIEW, chunks }
   // Just over the floor: the side turns go before anything else, even one
   // among the newest work; the open turn never does.
@@ -462,7 +463,7 @@ test('a fold builds the map by rule: no model call, and map.txt holds it as Clau
   const text = files.get(`${DIR}/map.txt`)!
   const state = JSON.parse(files.get(`${DIR}/map.json`)!) as Omit<MapState, 'text'>
   expect(text.startsWith('[folio: folded history]')).toBe(true)
-  expect(state).toMatchObject({ version: 2, why: 'first', since: 0 })
+  expect(state).toMatchObject({ version: 3, why: 'first', since: 0 })
   expect(saved(files)).not.toHaveProperty('map')
   // Built and logged at the fold itself, with why it was built whole.
   const logged = [...files.entries()].filter(([path]) => path.includes('/log/')).flatMap(([, t]) => t.split('\n').filter(Boolean).map(l => JSON.parse(l) as Record<string, unknown>))
@@ -532,14 +533,21 @@ async function withSavedMap($: Engine, on: On, top: string, version: number): Pr
 // slowest here, so they get twice the time the others get.
 test('a saved map is read back at the next load and built on, not built again', { timeoutMs: 2 * TEST_MS }, async ($, on) => {
   const top = '[folio: folded history]\nThe top as an earlier fold left it.'
-  expect((await withSavedMap($, on, top, 2)).startsWith(`${top}\n\n`)).toBe(true)
+  expect((await withSavedMap($, on, top, 3)).startsWith(`${top}\n\n`)).toBe(true)
 })
 
 test('a map of version 1 is built again, so its recall lines name the new ways to recall', { timeoutMs: 2 * TEST_MS }, async ($, on) => {
   const history = await withSavedMap($, on, '[folio: folded history]\nThe top as an older Folio left it: "32" returns part 32 word for word.', 1)
   expect(history).not.toContain('The top as an older Folio left it')
-  expect(history).toContain('part "32" gives part 32\'s card')
+  expect(history).toContain('chunk "32" gives chunk 32\'s card')
   expect(history).toContain('kind "command" finds what was run')
+})
+
+test('a map of version 2, which said "part", is built again in the word Folio uses now', { timeoutMs: 2 * TEST_MS }, async ($, on) => {
+  const history = await withSavedMap($, on, '[folio: folded history]\nEarlier parts of this chat were folded by Folio. part "32" gives part 32\'s card.', 2)
+  expect(history).not.toContain('Earlier parts of this chat')
+  expect(history).toContain('Earlier chunks of this chat')
+  expect(history).toContain('chunk "32" gives chunk 32\'s card')
 })
 
 test('a map an index holds is not read: the map lives in its own files', { timeoutMs: 2 * TEST_MS }, async ($, on) => {

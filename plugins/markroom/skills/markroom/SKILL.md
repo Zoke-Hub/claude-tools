@@ -116,7 +116,10 @@ zoom at the right end. No board name: the artifact's own title names the board.
 - Undo with ⌘Z / Ctrl+Z (it takes back the last mark, move or edit, wherever on the board it was made: a change on another
   file opens that file first, a video at the note's moment, and a short notice names it). Delete or Backspace removes
   the picked mark, or the whole note when no single mark is picked.
-- The eye button hides all marks.
+- The eye button hides all marks. Holding E hides them only while it is held; a mark drawn meanwhile stays in view while
+  E is held and after (the others come back on release, and the next press hides it like any other). Shift + E
+  switches hiding on or off like the button, and starting a new mark brings every mark back. E does nothing while a
+  note or field is being typed in.
 
 **Notes: marks gather into one note until Done**
 - Marks made one after another all join the same numbered note, with no comment box in the way. A dashed frame shows which marks
@@ -165,7 +168,8 @@ zoom at the right end. No board name: the artifact's own title names the board.
 **Several images, and rounds.** A board can hold several images and videos and shows them as tabs. Alt/Option + ←/→
 opens the tab to the left or right, on any tab (Shift + ←/→ does too on an image tab), and a link ending in
 `#open-<id>` (the links Claude sends), or in a plain `#<id>` (older links), opens one file directly. Drag a tab, or press Alt/Option + Shift + ←/→, to move the
-open tab along the row. When the tabs are wider than the board, the row scrolls, and it keeps the open tab in view: when
+open tab along the row. When the tabs are wider than the board, the row scrolls (a wheel, a sideways swipe, or the
+chevron on a faded edge, shown only on a side with more tabs, or the thin bar under the row, which can be dragged), and it keeps the open tab in view: when
 the board opens, when another tab opens, and when the row changes under it (a new round or tab arriving, the window
 resized); a row the reviewer scrolled stays where it is until then. Numbers run across the whole board, so "#7" is unambiguous.
 Rounds of the same thing (built with `--group`) share **one tab**: the tab opens the latest round, and a **Version** dropdown

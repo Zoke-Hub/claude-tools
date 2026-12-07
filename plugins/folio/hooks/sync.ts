@@ -320,7 +320,7 @@ async function summarisePending($: EngineInterface, messages: readonly SessionMe
   const isHouseRule = await houseRules($, await homeDir($), first.cwd)
   for (const [n, chunk] of pending.entries()) {
     if (!isMine()) return
-    await setWorking($, `Summarising ${n + 1} of ${pending.length} parts`)
+    await setWorking($, `Summarising ${n + 1} of ${pending.length} chunks`)
     const slice = sizes.get(chunk.id)
     const part = slice ? messages.slice(slice.start, slice.end) : []
     let numbered: NumberedMessage[]

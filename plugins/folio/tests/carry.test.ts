@@ -149,3 +149,36 @@ test('a third session carried on from the second joins the same chat', async ($,
   expect(saved(files).carriedFrom).toBe('second')
   expect(saved(files).savedTokens).toBe(9_000)
 })
+
+test('a split record whose chat has folded since joins the older one: found by its own first parts, totals and folds add up, each names the other', async ($, on) => {
+  const messages = chat(8)
+  const files = new Map<string, string>()
+  // The old record holds parts 0-5; the new one copied from part 3 on.
+  record(files, OLD, messages.slice(0, 24), { saved: 5_372_789, folds: 27, lastAt: 10 })
+  record(files, DIR, messages.slice(12), { saved: 2_918_417, folds: 10, lastAt: 20 })
+  // The chat has folded and compacted since: its live messages no longer start on the copied run.
+  const live = messages.slice(24)
+  const engine = engineOn(on, files, live)
+  await start($)
+  await engine.clock.advance(1000)
+  const v = saved(files)
+  expect(v.savedTokens).toBe(5_372_789 + 2_918_417)
+  expect(v.folds).toBe(37)
+  expect(v.carriedFrom).toBe('old')
+  expect(JSON.parse(files.get(`${OLD}/index.json`)!).carriedTo).toBe('test-session')
+})
+
+test('a record sharing no calls with another is left alone', async ($, on) => {
+  const messages = chat(8)
+  const files = new Map<string, string>()
+  record(files, OLD, messages.slice(0, 12), { saved: 1_000, folds: 1, lastAt: 10 })
+  record(files, DIR, messages.slice(16), { saved: 2_000, folds: 2, lastAt: 20 })
+  const engine = engineOn(on, files, messages.slice(24))
+  await start($)
+  await engine.clock.advance(1000)
+  const v = saved(files)
+  expect(v.savedTokens).toBe(2_000)
+  expect(v.folds).toBe(2)
+  expect(v.carriedFrom).toBeUndefined()
+  expect(JSON.parse(files.get(`${OLD}/index.json`)!).carriedTo).toBeUndefined()
+})

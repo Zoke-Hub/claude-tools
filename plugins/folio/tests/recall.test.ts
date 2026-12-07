@@ -101,7 +101,7 @@ test('a part number returns that section word for word', async ($, on) => {
   const ran = JSON.stringify(await callTool($, { tool: 'mcp__folio__recall', query: '3.B' }))
   expect(ran).toContain('Amber folds next, blue worth a look.')
   expect(ran).not.toContain('dim dot')
-  expect(JSON.stringify(await callTool($, { tool: 'mcp__folio__recall', query: '9' }))).toContain('no part 9')
+  expect(JSON.stringify(await callTool($, { tool: 'mcp__folio__recall', query: '9' }))).toContain('no chunk 9')
 })
 
 test('a part range returns each part word for word, and a point its line and then its section', async ($, on) => {
@@ -134,8 +134,8 @@ test('the model reads parts in chat order, numbered, and is told the newest wins
   await start($)
   await callTool($, { tool: 'mcp__folio__recall', query: 'where does the footer count sit now, before or after the button?', ask: true })
   // The model reads the passages in chat order, each under its part's number.
-  expect(read.indexOf('[part 2 ')).toBeGreaterThan(-1)
-  expect(read.indexOf('[part 2 ')).toBeLessThan(read.indexOf('[part 3.'))
+  expect(read.indexOf('[chunk 2 ')).toBeGreaterThan(-1)
+  expect(read.indexOf('[chunk 2 ')).toBeLessThan(read.indexOf('[chunk 3.'))
 })
 
 test('the history numbers parts, letters sections and numbers points', () => {
@@ -184,14 +184,14 @@ test('an answer names the parts that share its files, and a file the query names
   stubEngine(on, { files: saved(chunks, originals) })
   await start($)
   const answer = JSON.stringify(await callTool($, { tool: 'mcp__folio__recall', query: 'name the zip after the folder', exact: true }))
-  expect(answer).toContain('Related parts (they share files or terms with these): 2 (pack.ts); 4 (pack.ts).')
+  expect(answer).toContain('Related chunks (they share files or terms with these): 2 (pack.ts); 4 (pack.ts).')
   const named = JSON.stringify(await callTool($, { tool: 'mcp__folio__recall', query: 'what changed in pack.ts', exact: true }))
-  expect(named).toContain('Parts that name pack.ts: 1, 2, 4.')
+  expect(named).toContain('Chunks that name pack.ts: 1, 2, 4.')
   // The term "pack" sits inside the file name the query names: it isn't named too.
-  expect(named).not.toContain('Parts that name pack:')
+  expect(named).not.toContain('Chunks that name pack:')
   // A term links parts too; a file name inside a longer one doesn't count.
   const term = JSON.stringify(await callTool($, { tool: 'mcp__folio__recall', query: 'what is a FolioPack', exact: true }))
-  expect(term).toContain('Parts that name FolioPack: 4.')
+  expect(term).toContain('Chunks that name FolioPack: 4.')
   expect(JSON.stringify(await callTool($, { tool: 'mcp__folio__recall', query: 'see foliopack.ts', exact: true }))).not.toContain('name pack.ts')
 })
 
@@ -220,24 +220,25 @@ test('the older number forms answer word for word as they always have', async ($
 
     return (JSON.parse(JSON.stringify(await callTool($, { tool: 'mcp__folio__recall', query }))) as { result: string }).result
   }
-  const one = 'Part 1, Starting out, word for word:\nUser: what is project zeta?\nClaude: A tool for long chats.'
-  const two = 'Part 2, Footer order, word for word:\nUser: put the count before the button\nClaude: The footer count now sits before the button.'
-  const three = 'Part 3, Footer order again, word for word:\nUser: move the count back after the button\nClaude: The footer count now sits after the button, with a dim dot.\nUser: and the colours?\nClaude: Amber folds next, blue worth a look.'
+  const one = 'Chunk 1, Starting out, word for word:\nUser: what is project zeta?\nClaude: A tool for long chats.'
+  const two = 'Chunk 2, Footer order, word for word:\nUser: put the count before the button\nClaude: The footer count now sits before the button.'
+  const three = 'Chunk 3, Footer order again, word for word:\nUser: move the count back after the button\nClaude: The footer count now sits after the button, with a dim dot.\nUser: and the colours?\nClaude: Amber folds next, blue worth a look.'
   const cut = (text: string) => `${text.slice(0, 16_000)}\n… (cut at 16000 characters; ask about something in it for the rest)`
   expect(await byNumber('1')).toBe(one)
   expect(await byNumber('part 3')).toBe(three)
+  expect(await byNumber('chunk 3')).toBe(three)
   expect(await byNumber('1–2')).toBe(`${one}\n\n${two}`)
   expect(await byNumber('1-3')).toBe(`${one}\n\n${two}\n\n${three}`)
-  expect(await byNumber('4')).toBe(cut(`Part 4, Long part, word for word:\n${longLines.join('\n')}`))
-  expect(await byNumber('2-9')).toBe(cut(`${two}\n\n${three}\n\nPart 4, Long part, word for word:\n${longLines.join('\n')}\n\nPart 5, Old one-text part, word for word:\nUser: what colours for the legend\nClaude: The legend uses amber and teal, as the map does.\nUser: fine`))
-  expect(await byNumber('3.B')).toBe('3.B Footer colours (part 3, Footer order again), word for word:\nUser: and the colours?\nClaude: Amber folds next, blue worth a look.')
+  expect(await byNumber('4')).toBe(cut(`Chunk 4, Long part, word for word:\n${longLines.join('\n')}`))
+  expect(await byNumber('2-9')).toBe(cut(`${two}\n\n${three}\n\nChunk 4, Long part, word for word:\n${longLines.join('\n')}\n\nChunk 5, Old one-text part, word for word:\nUser: what colours for the legend\nClaude: The legend uses amber and teal, as the map does.\nUser: fine`))
+  expect(await byNumber('3.B')).toBe('3.B Footer colours (chunk 3, Footer order again), word for word:\nUser: and the colours?\nClaude: Amber folds next, blue worth a look.')
   expect(await byNumber('3.b')).toBe(await byNumber('3.B'))
-  expect(await byNumber('part 3.A1')).toBe('3.A1: dim dot\n\n3.A Count moved back (part 3, Footer order again), word for word:\nUser: move the count back after the button\nClaude: The footer count now sits after the button, with a dim dot.')
+  expect(await byNumber('part 3.A1')).toBe('3.A1: dim dot\n\n3.A Count moved back (chunk 3, Footer order again), word for word:\nUser: move the count back after the button\nClaude: The footer count now sits after the button, with a dim dot.')
   expect(await byNumber('3.A4')).toBe('3.A has no point 4: it has 1.')
   expect(await byNumber('3.B1')).toBe('3.B has no point 1: it has 0.')
-  expect(await byNumber('3.Z')).toBe('Part 3.Z has no section Z.')
-  expect(await byNumber('9')).toBe("There is no part 9 in this chat's history.")
-  expect(await byNumber('9-12')).toBe("There is no part 9 in this chat's history.")
+  expect(await byNumber('3.Z')).toBe('Chunk 3.Z has no section Z.')
+  expect(await byNumber('9')).toBe("There is no chunk 9 in this chat's history.")
+  expect(await byNumber('9-12')).toBe("There is no chunk 9 in this chat's history.")
   // A section of an original with no messages: where its words gather.
-  expect(await byNumber('5.A')).toBe('5.A Legend colours, the closest passage word for word:\n\n[part 5, p4] Old one-text part:\n…User: what colours for the legend\nClaude: The legend uses amber and teal, as the map does.\nUser: fine…')
+  expect(await byNumber('5.A')).toBe('5.A Legend colours, the closest passage word for word:\n\n[chunk 5, p4] Old one-text part:\n…User: what colours for the legend\nClaude: The legend uses amber and teal, as the map does.\nUser: fine…')
 })

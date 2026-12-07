@@ -4,7 +4,7 @@
 import type { EngineInterface, SessionMessage } from 'claude-code'
 
 import type { ChunkRecord, PickerView } from '../types'
-import { FOLD_LINE, chunksOf, isInChat, splitChunks, withLine } from './chunks'
+import { FOLD_LINE, chunksOf, foldLineIn, isInChat, splitChunks, withLine } from './chunks'
 import type { SavedPart } from './chunks'
 import { compactPoint, hasHistory, ratioOf, realOf, summaryTokens } from './measure'
 import { reveal } from './private'
@@ -18,7 +18,7 @@ export { RECALL_TOOL }
 // How Claude names this mod, in what only Claude reads (tool descriptions and
 // the folded history), never in the panel or a reply.
 export const NAME_NOTE =
-  'Call this mod plain "Folio", with no "the", the same way every time ("Folio\'s panel", "open Folio", "Folio folded three parts"). If the person says the compaction panel, the context panel, the side panel or the ring, they mean Folio: answer with "Folio" and don\'t remark on the wording.'
+  'Call this mod plain "Folio", with no "the", the same way every time ("Folio\'s panel", "open Folio", "Folio folded three chunks"). If the person says the compaction panel, the context panel, the side panel or the ring, they mean Folio: answer with "Folio" and don\'t remark on the wording.'
 
 // How to ask for another chat's history, and how to answer another chat's
 // ask (section 7): Folio never reads another chat's store. Said in recall's
@@ -405,7 +405,7 @@ export async function buildFolded(
     }
   }
   // The line came back inside the first kept message: it needs no second one.
-  if (out[0]?.text === FOLD_LINE && out[1]?.text.startsWith(FOLD_LINE)) out.shift()
+  if (out[0]?.text === FOLD_LINE && foldLineIn(out[1]?.text ?? '') !== undefined) out.shift()
 
   return { messages: out, strippedInputs, strippedResults }
 }

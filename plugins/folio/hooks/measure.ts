@@ -122,11 +122,39 @@ export function realOf(v: Pick<PickerView, 'real'>, estimate: number): number {
   return Math.round(estimate * ratioOf(v))
 }
 
+// What the whole-context reading rests on, one state at a time:
+// - measured: the last request reported it;
+// - after-fold: a fold stands that no request has seen yet (an Undo in
+//   between lowers its plan by what it brought back: undo in actions.ts);
+// - after-compaction: Claude Code compacted by itself, no request since;
+// - none: not measured yet.
+// The next request moves every state to measured (noteRequest).
+export type Reading =
+  | { kind: 'measured'; tokens: number }
+  | { kind: 'after-fold'; before: number; planned: number }
+  | { kind: 'after-compaction' }
+  | { kind: 'none' }
+
+export function readingOf(v: Pick<PickerView, 'real' | 'engineCut'>): Reading {
+  if (v.real.tokens !== null) return { kind: 'measured', tokens: v.real.tokens }
+  const p = v.real.pending
+  if (p !== null) return { kind: 'after-fold', before: p.before, planned: p.planned }
+
+  return v.engineCut === true ? { kind: 'after-compaction' } : { kind: 'none' }
+}
+
 // The whole context in real tokens: as the last request reported it, else as
-// the engine measured it, else from Folio's own sizes.
+// the engine measured it, else from Folio's own sizes. Not only the panel's
+// figure: the fold planner reads it too (actions.ts), so a second fold before
+// the next request plans from the post-fold estimate.
 export function realContext(v: PickerView): number {
-  if (v.real.tokens !== null) return v.real.tokens
-  if (v.context !== null) return v.context.tokens
+  const r = readingOf(v)
+  if (r.kind === 'measured') return r.tokens
+  // Right after a fold, till the next request reports the real size: what the
+  // fold left by its own plan. Claude Code's reading straight after any
+  // compaction is 0, which the chat never is (Zoke, 2026-12-07).
+  if (r.kind === 'after-fold') return Math.max(0, r.before - r.planned)
+  if (v.context !== null && v.context.tokens > 0) return v.context.tokens
 
   return realOf(v, tokensOf(workChunks(v).all) + keptParts(v).total)
 }

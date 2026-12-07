@@ -247,7 +247,7 @@ test('a pack opened here: its parts take the next numbers, recall reaches them, 
   expect(own.nextPart).toBe(4)
   const opened = JSON.stringify(await callTool($, { tool: 'mcp__folio__import_pack', path: '/pack' }))
   await clock.advance(1000)
-  expect(opened).toContain('3 parts as summaries, numbered 5 to 7 in this chat')
+  expect(opened).toContain('3 chunks as summaries, numbered 5 to 7 in this chat')
   const v = saved(files)
   const of = (id: string) => v.chunks.find(c => c.id === id)!
   expect([of('p1').order, of('p2').order, of('p3').order]).toEqual([4, 5, 6])
@@ -275,7 +275,7 @@ test('a pack opened here: its parts take the next numbers, recall reaches them, 
   expect(JSON.stringify(await callTool($, { tool: 'mcp__folio__recall', part: '6' }))).toContain('about the route colours')
   expect(JSON.stringify(await callTool($, { tool: 'mcp__folio__recall', part: '6', depth: 'full' }))).toContain('the route colours are teal')
   // Opened again, it adds nothing.
-  expect(JSON.stringify(await callTool($, { tool: 'mcp__folio__import_pack', path: '/pack' }))).toContain('no new parts')
+  expect(JSON.stringify(await callTool($, { tool: 'mcp__folio__import_pack', path: '/pack' }))).toContain('no new chunks')
   await clock.advance(1000)
   expect(saved(files).chunks).toHaveLength(v.chunks.length)
   expect((JSON.parse(files.get(`${DIR}/tasks.json`)!) as TaskList).tasks).toHaveLength(tasks.tasks.length)
@@ -503,7 +503,7 @@ test("a pack's part whose id isn't one Folio makes is left out, and nothing is w
   files.set('/pack/originals/p2.md', '# p2\n\nUser: which colours?')
   const opened = JSON.stringify(await callTool($, { tool: 'mcp__folio__import_pack', path: '/pack' }))
   await clock.advance(1000)
-  expect(opened).toContain('2 parts as summaries')
+  expect(opened).toContain('2 chunks as summaries')
   expect(saved(files).chunks.some(c => c.id.includes('escape'))).toBe(false)
   expect([...files.keys()].filter(k => k.startsWith(HOME) && k.includes('/../'))).toEqual([])
   expect(files.has(`${DIR}/originals/p2.json`)).toBe(true)

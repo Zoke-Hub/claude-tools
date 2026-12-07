@@ -891,7 +891,7 @@ export function alwaysLines(v: PickerView, draft: PackDraft): Array<{ id: string
   const lines: Array<{ id: string; text: string; bytes?: number; about: string[] }> = [
     {
       id: 'summaries',
-      text: `Summaries of ${summarised.length} part${summarised.length === 1 ? '' : 's'}${outlined > 0 ? ` (${outlined} outlined)` : ''}, with their states${kept > 0 ? `: ${kept} kept word for word` : ''}`,
+      text: `Summaries of ${summarised.length} chunk${summarised.length === 1 ? '' : 's'}${outlined > 0 ? ` (${outlined} outlined)` : ''}, with their states${kept > 0 ? `: ${kept} kept word for word` : ''}`,
       bytes: summaryBytes(summarised),
       about: sorted.slice(0, 30).map(c => `${c.title}${c.decision === 'keep' ? ' (kept word for word)' : ''}`).concat(sorted.length > 30 ? [`+ ${sorted.length - 30} more`] : []),
     },
@@ -902,18 +902,18 @@ export function alwaysLines(v: PickerView, draft: PackDraft): Array<{ id: string
     },
     {
       id: 'originals',
-      text: 'Every part word for word, so recall works there too',
+      text: 'Every chunk word for word, so recall works there too',
       bytes: originalBytes(v.chunks),
-      about: ["Each part's full text in originals/, with private items left out. Recall quotes from these on the other computer."],
+      about: ["Each chunk's full text in originals/, with private items left out. Recall quotes from these on the other computer."],
     },
   ]
   if (draft.scope === 'project' && draft.chats.length > 0) {
     const n = draft.chats.reduce((sum, c) => sum + c.chunks, 0)
     lines.splice(1, 0, {
       id: 'chats',
-      text: `${draft.chats.length} other chat${draft.chats.length === 1 ? '' : 's'} in this project, ${n} parts`,
+      text: `${draft.chats.length} other chat${draft.chats.length === 1 ? '' : 's'} in this project, ${n} chunks`,
       bytes: draft.chats.reduce((sum, c) => sum + c.bytes, 0),
-      about: draft.chats.map(c => `${c.title} · ${c.chunks} parts`),
+      about: draft.chats.map(c => `${c.title} · ${c.chunks} chunks`),
     })
   }
   if (rules > 0) lines.push({ id: 'project-rules', text: `Rules for this project, from the chat · ${rules}`, about: lists.rules })
@@ -958,7 +958,7 @@ function md(v: PickerView, name: string, others: SavedChat[]): { brief: string; 
   const chunkLines = (chunks: ChunkRecord[]) => [...chunks].sort((a, b) => a.order - b.order).map(c => `${outlineText(c)}${c.decision === 'keep' ? '\n  (kept word for word)' : ''}\n`)
   const outline = [
     `# Outline: ${name}\n`,
-    'Oldest first. Each part\'s original is in originals/<id>.md.\n',
+    'Oldest first. Each chunk\'s original is in originals/<id>.md.\n',
     ...(others.length > 0 ? ['## This chat\n'] : []),
     ...chunkLines(sorted),
     ...others.flatMap(o => [`## Another chat: ${chatTitle(o.chunks)}\n`, ...chunkLines(o.chunks)]),
@@ -974,7 +974,7 @@ function startHere(name: string, v: PickerView, draft: PackDraft, files: { name:
 
   return `# ${packName(name)}
 
-A FolioPack: the study, rules and decisions of the project "${name}", from a chat of ${chunks} parts, made ${today()} with Folio. It is for starting the same work in a new chat, on any computer.
+A FolioPack: the study, rules and decisions of the project "${name}", from a chat of ${chunks} chunks, made ${today()} with Folio. It is for starting the same work in a new chat, on any computer.
 
 ## For Claude: start here
 
@@ -986,8 +986,8 @@ First, before reading anything else in this folder:
 Without Folio:
 
 1. Read \`brief.md\`: the project's rules, decisions, terms, files and open tasks.
-2. Read \`outline.md\`: every part of the chat, oldest first. Scan the headings; read a paragraph only when its heading suggests it holds what you need.
-3. \`originals/\` holds every part word for word (\`originals/<id>.md\`, the id is in the outline). Search them when you need exact wording, values or paths.
+2. Read \`outline.md\`: every chunk of the chat, oldest first. Scan the headings; read a paragraph only when its heading suggests it holds what you need.
+3. \`originals/\` holds every chunk word for word (\`originals/<id>.md\`, the id is in the outline). Search them when you need exact wording, values or paths.
 
 Files, with Folio or without:
 
@@ -1442,15 +1442,15 @@ export async function importPack($: EngineInterface, folder: string): Promise<{ 
     return addActivity({ ...merged.view, ledger }, {
       kind: 'import',
       text: `Opened the FolioPack “${name}”`,
-      detail: `${added.length} parts as summaries${wasKept > 0 ? `; ${wasKept} kept word for word there, back from Browse` : ''}`,
+      detail: `${added.length} chunks as summaries${wasKept > 0 ? `; ${wasKept} kept word for word there, back from Browse` : ''}`,
       chunkIds: [],
     })
   })
   const numbers = added.map(c => c.order + 1)
   const parts =
     added.length === 0
-      ? 'no new parts (every one of them is here already)'
-      : `${added.length === 1 ? '1 part as a summary' : `${added.length} parts as summaries`}, numbered ${numbers.length === 1 ? numbers[0] : `${numbers[0]} to ${numbers.at(-1)}`} in this chat`
+      ? 'no new chunks (every one of them is here already)'
+      : `${added.length === 1 ? '1 chunk as a summary' : `${added.length} chunks as summaries`}, numbered ${numbers.length === 1 ? numbers[0] : `${numbers[0]} to ${numbers.at(-1)}`} in this chat`
   const text = `Folio opened the FolioPack "${name}": ${parts}${wasKept > 0 ? ` (${wasKept} were kept word for word in their chat; the person can put them back from Folio's Browse)` : ''}, with their tasks and ledger. They go into your context as one folded history once this reply ends, brief included, so don't read the pack's brief.md or outline.md; recall (${RECALL_TOOL}) reaches them by those numbers and searches every original. ${BOARD_RULE} ${OLD_PACK_NOTE}`
 
   return { text, isOpened: true }

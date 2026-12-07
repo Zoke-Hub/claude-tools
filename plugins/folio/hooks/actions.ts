@@ -694,7 +694,9 @@ async function foldOrPass(
   const settings = settingsOf(v)
 
   // Claude Code's own compaction finds the chat as it is now, which may have
-  // grown since the last request (in the middle of a reply).
+  // grown since the last request (in the middle of a reply). A fold before the
+  // next request (a second press, a rebuild) plans from the post-fold estimate
+  // (realContext's after-fold reading), not from Claude Code's 0.
   const context = why === 'engine' ? contextAt(v, messages) : realContext(v)
   // Parts Claude's note holds back stay as they are in this fold.
   const held = answer === null || noted === null ? new Set<string>() : heldParts(v, answer, noted.ids)
@@ -713,7 +715,7 @@ async function foldOrPass(
       autoAsked = { at: context, step: HELD_STEP }
       void logEvent($, 'fold-skip', { why: 'held by the note', asked: why, context, held: held.size })
 
-      return { skip: "Nothing to fold: Claude's note holds back every part this fold would take." }
+      return { skip: "Nothing to fold: Claude's note holds back every chunk this fold would take." }
     }
     // Says exactly why, so Fold now can tell the person.
     const found = chunksIn(messages, v)
@@ -728,10 +730,10 @@ async function foldOrPass(
     const text = isUnder
       ? `the work a fold can take (${shortTokens(Math.max(0, context - settings.neverFolds))}) is already under ${shortTokens(settings.foldFloor)}, where a fold stops.`
       : found.length === 0
-        ? "Folio couldn't match its parts to the chat's messages."
+        ? "Folio couldn't match its chunks to the chat's messages."
         : free.length === 0
-          ? `the ${found.length} parts in the chat are the newest (kept word for word) or still being summarised.`
-          : 'no part would bring the context down.'
+          ? `the ${found.length} chunks in the chat are the newest (kept word for word) or still being summarised.`
+          : 'no chunk would bring the context down.'
 
     return { skip: `Nothing to fold: ${text}` }
   }
@@ -783,7 +785,7 @@ async function foldOrPass(
       const n = plan.foldIds.length
       y = addActivity(y, {
         kind: 'fold',
-        text: `Folded ${n} part${n === 1 ? '' : 's'}`,
+        text: `Folded ${n} chunk${n === 1 ? '' : 's'}`,
         detail: `${shortTokens(realOf(v, plan.foldSaves))} tokens out`,
         chunkIds: plan.foldIds,
         items: chunkItems(v, plan.foldIds, 'fold'),
@@ -792,7 +794,7 @@ async function foldOrPass(
     if (plan.trimIds.length > 0) {
       y = addActivity(y, {
         kind: 'trim',
-        text: `Stripped long tool calls in ${plan.trimIds.length} part${plan.trimIds.length === 1 ? '' : 's'}`,
+        text: `Stripped long tool calls in ${plan.trimIds.length} chunk${plan.trimIds.length === 1 ? '' : 's'}`,
         detail: `${shortTokens(realOf(v, plan.trimSaves))} tokens out`,
         chunkIds: plan.trimIds,
         items: chunkItems(v, plan.trimIds, 'trim'),
@@ -949,9 +951,18 @@ export async function undo($: EngineInterface, chunkIds: string[]): Promise<bool
       next = patchChunk(next, id, { decision: 'keep', keptAtFold: next.folds })
     }
 
+    // A fold no request has seen yet has added nothing to "saved" (the next
+    // request adds its real drop, which already counts what came back), so
+    // its plan is lowered instead: the reading counts the chunks back at once.
+    const giveBack = realOf(next, back)
+    const p = next.real.pending
+    const settled = p === null
+      ? { ...next, savedTokens: Math.max(0, next.savedTokens - giveBack) }
+      : { ...next, real: { ...next.real, pending: { ...p, planned: p.planned - giveBack } } }
+
     return addActivity(
-      { ...next, savedTokens: Math.max(0, next.savedTokens - realOf(next, back)) },
-      { kind: 'undo', text: `Restored ${restored.length} part${restored.length === 1 ? '' : 's'} word for word`, detail: 'kept from now on', chunkIds: restored },
+      settled,
+      { kind: 'undo', text: `Restored ${restored.length} chunk${restored.length === 1 ? '' : 's'} word for word`, detail: 'kept from now on', chunkIds: restored },
     )
   })
   if (restored.length > 0) await compactNow($, REBUILD_ASK)

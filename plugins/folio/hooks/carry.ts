@@ -16,8 +16,11 @@ import { logEvent } from './debug'
 // on a copy of the old one's messages: the same tool call ids. A session with
 // no record of its own whose first calls a record holds is that chat carried
 // on: the record is copied over (carryOver). A record already split that way
-// is joined to the older one once, when it loads (joinOver). The old folder
-// stays as it was; each names the other (carriedFrom, carriedTo).
+// is joined to the older one once, when it loads (joinOver); when the chat
+// has folded or compacted since the split, its messages no longer start on
+// the copied run, so that record is also found by its own first parts' calls
+// (recordCalls). The old folder stays as it was; each names the other
+// (carriedFrom, carriedTo).
 
 // How many of the chat's first calls are looked at: only a copied run at the
 // very start counts.
@@ -25,6 +28,18 @@ const FIRST_CALLS = 5
 
 export function firstCalls(messages: readonly SessionMessage[]): string[] {
   return messages.flatMap(m => m.toolUses.map(u => u.tool_use_id)).slice(0, FIRST_CALLS)
+}
+
+// The first and last calls of a record's first parts, in order (a
+// FolioPack's copied parts left out): where the chat began when this record
+// was made, even after its live messages have folded or compacted away.
+export function recordCalls(index: Partial<PickerView>): string[] {
+  return (index.chunks ?? [])
+    .filter(c => c.copyOf === undefined)
+    .sort((a, b) => a.order - b.order)
+    .slice(0, FIRST_CALLS)
+    .flatMap(c => [c.firstCall, c.lastCall])
+    .filter((x): x is string => x !== undefined)
 }
 
 // Whether a record holds one of these calls as a part's first or last (a
@@ -171,7 +186,7 @@ export async function carryOn($: EngineInterface, id: string, messages: readonly
   const home = await homeDir($)
   const own = await readJson<Partial<PickerView>>($, `${dirOf(home, id)}/index.json`)
   if (own !== null && (own.carriedFrom !== undefined || own.carriedTo !== undefined)) return null
-  const other = await matchOf($, home, id, firstCalls(messages))
+  const other = await matchOf($, home, id, [...firstCalls(messages), ...(own === null ? [] : recordCalls(own))])
   if (other === null) return null
   if (own === null) {
     await copyTree($, dirOf(home, other.id), dirOf(home, id))

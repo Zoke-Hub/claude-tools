@@ -18,16 +18,16 @@ const tips = (v: PickerView, most = 24) => stripParts(v, most).map(p => p.tip)
 test('a short chat keeps a part per chunk, and the newest unnamed one says it is still growing', () => {
   const v = viewOf([part(0), part(1, { decision: 'fold' }), part(2, { title: '', isSummarised: false })])
   expect(stripParts(v, 24).map(p => p.key)).toEqual(['c0', 'c1', 'c2'])
-  expect(tips(v)).toEqual(['Part 0 · 3k · word for word', 'Part 1 · 3k · fine to fold, goes with the next fold', 'Newest part, still growing · 3k · word for word'])
+  expect(tips(v)).toEqual(['Part 0 · 3k · word for word', 'Part 1 · 3k · fine to fold, goes with the next fold', 'Newest chunk, still growing · 3k · word for word'])
 })
 
 test('chunks out of the chat sit in one part per run, named by their first chunk', () => {
   const v = viewOf([part(0, { status: 'folded' }), part(1, { status: 'folded' }), part(2), part(3, { status: 'compacted', title: '' }), part(4, { status: 'compacted', title: '' }), part(5)])
   expect(tips(v)).toEqual([
-    '2 parts folded into summaries · 6k · from “Part 0”',
+    '2 chunks folded into summaries · 6k · from “Part 0”',
     'Part 2 · 3k · word for word',
     // A compacted part often has no name yet: it reads as the rows do, never “”.
-    '2 parts compacted by Claude Code · 6k · from “Waiting for its summary”',
+    '2 chunks compacted by Claude Code · 6k · from “Waiting for its summary”',
     'Part 5 · 3k · word for word',
   ])
 })
@@ -37,7 +37,7 @@ test('older neighbours of one colour join, counting their chunks', () => {
   const parts = stripParts(v, 24)
   // Sixteen newest stay apart; the fourteen before them are one part.
   expect(parts).toHaveLength(17)
-  expect(parts[0]!.tip).toBe('14 older parts · 42k · from “Part 0”')
+  expect(parts[0]!.tip).toBe('14 older chunks · 42k · from “Part 0”')
   expect(parts.slice(1).map(p => p.key)).toEqual(Array.from({ length: 16 }, (_, i) => `c${i + 14}`))
 })
 
@@ -50,8 +50,8 @@ test('past the width, the oldest join whatever their colour, and still name and 
   // Eight older parts, then the sixteen newest.
   expect(parts).toHaveLength(24)
   // The run and the fifteen parts after it: eighteen chunks.
-  expect(parts[0]!.tip).toMatch(/^18 older parts · \S+ · from “Old A”$/)
-  expect(parts.every(p => !/from “\d+ parts|from “”/.test(p.tip ?? ''))).toBe(true)
+  expect(parts[0]!.tip).toMatch(/^18 older chunks · \S+ · from “Old A”$/)
+  expect(parts.every(p => !/from “\d+ (?:parts|chunks)|from “”/.test(p.tip ?? ''))).toBe(true)
   // Drawn as plain bar parts.
   expect(Object.keys(parts[0]!).sort()).toEqual(['color', 'key', 'size', 'tip'])
 })

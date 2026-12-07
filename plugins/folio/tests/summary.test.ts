@@ -141,7 +141,7 @@ test('Haiku writes a task\'s digest once it reaches six parts', async ($, on) =>
   const engine = stubEngine(on, { files, messages, model: prompt => JSON.stringify(prompt.startsWith('Task ') ? digest : { ...ANSWER, carriesOn: true }) })
   await start($)
   await turnEnds($, engine.clock)
-  const asked = engine.prompts.filter(p => p.startsWith('Task T1: Map routes (open). Its parts:'))
+  const asked = engine.prompts.filter(p => p.startsWith('Task T1: Map routes (open). Its chunks:'))
   expect(asked).toHaveLength(1)
   expect(asked[0]).toContain('6. Map drawn: Drew the map with dashed routes.')
   expect(read<TaskList>(files, 'tasks.json').tasks[0]).toMatchObject({ ...digest, digestBy: 'haiku', digestAt: 6 })

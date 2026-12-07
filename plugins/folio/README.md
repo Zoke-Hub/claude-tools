@@ -3,12 +3,12 @@
 **Folio — a quiet archive that keeps long chats light.**
 
 A long chat fills Claude's context, and Claude Code's own compaction then squeezes all of it into one summary. Folio
-splits the chat into parts as it goes, has Haiku summarise the older ones, and folds them out of the context. Every
+splits the chat into chunks as it goes, has Haiku summarise the older ones, and folds them out of the context. Every
 original stays on your computer word for word, and Claude can bring any of it back with Folio's recall tool.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/folio-panel-dark.png">
-  <img alt="Folio's panel: how full the chat is, its parts from oldest to newest, the open tasks, recent activity, the brief, the tasks with their parts and FolioPack" src="images/folio-panel-light.png" width="480">
+  <img alt="Folio's panel: how full the chat is, its chunks from oldest to newest, the open tasks, recent activity, the brief, the tasks with their chunks and FolioPack" src="images/folio-panel-light.png" width="480">
 </picture>
 
 <picture>
@@ -24,24 +24,24 @@ original stays on your computer word for word, and Claude can bring any of it ba
   or type `/folio`, to open the panel beside the chat. Its meter shows the work a fold can take, in red once it is
   past the point where a fold starts, with the whole context small at its right and the tokens saved under the bar.
 - **Watch or Automatic.** In Watch, Folio shows what it would fold and you press **Fold now**. In Automatic it folds the
-  oldest work by itself. Every fold can be undone: **Restore** for one part, **Undo all** for a fold.
+  oldest work by itself. Every fold can be undone: **Restore** for one chunk, **Undo all** for a fold.
 - **How full a chat gets.** Sizes are real tokens, as Claude's requests count them, of the work a fold can take: the
-  context less what never folds (Claude Code's own part, Folio's folded history and kept parts, and the newest work: the
+  context less what never folds (Claude Code's own part, Folio's folded history and kept chunks, and the newest work: the
   open turn and about 80k before it, which always stays word for word). Light folds at 400k, down to 200k; Balanced at
   300k, down to 150k; Lean at 200k, down to 100k. Custom sets where a fold starts, from 450k to 700k, in chats whose
   context is big enough, and it stops at half of that. In Automatic a fold at the ceiling waits until it frees at least a third of
   what it keeps, and never comes within 30 requests of the last one. After an hour or more idle, when the prompt
   cache has gone, Automatic folds to the floor before the next request.
-- **Quiet connectors.** Once a chat has 20 parts, each fold moves the connectors its newest 20 parts didn't use behind
+- **Quiet connectors.** Once a chat has 20 chunks, each fold moves the connectors its newest 20 chunks didn't use behind
   ToolSearch, for that chat alone: their tools' schemas leave the context, their names stay listed, and Claude can
   load one when it needs it. One used again comes back at the next fold.
-- **Stripped, then folded.** A fold first strips the oldest parts: your words and Claude's stay exactly as they were,
+- **Stripped, then folded.** A fold first strips the oldest chunks: your words and Claude's stay exactly as they were,
   and each big tool input (a script written, a long command, a long edit) and each big output becomes a one-line note
-  that names the part to recall. Short commands and small edits stay whole. A stripped part folds at a later fold.
-  A part you keep is never stripped or folded, and **Fold now** may fold a part at once. A whole turn of side talk
+  that names the chunk to recall. Short commands and small edits stay whole. A stripped chunk folds at a later fold.
+  A chunk you keep is never stripped or folded, and **Fold now** may fold a chunk at once. A whole turn of side talk
   (chatter, or talk about other chats) folds first and leaves no line in the history.
 - **Claude Code's own compaction.** In Automatic, Folio answers it with a fold, in the middle of a long reply too: the
-  older parts fold and the reply goes on. If you lower Claude Code's compaction window
+  older chunks fold and the reply goes on. If you lower Claude Code's compaction window
   (`CLAUDE_CODE_AUTO_COMPACT_WINDOW`), Folio hands the chat back unchanged while it is still under the model's own
   compaction point, in Watch always and in Automatic when nothing can fold, so the chat goes on as if the window were
   not lowered. Past that point Claude Code compacts as before. Claude Code stops a reply when its compaction comes
@@ -52,19 +52,19 @@ original stays on your computer word for word, and Claude can bring any of it ba
   command saves the window for the model, so the last chat switched decides for every chat on it.
 - **What fills the context.** The panel shows each part of the context, the work that counts toward the next fold,
   the newest open tasks, and what Folio did recently, each recall as one line.
-- **Tasks.** Every part belongs to a task. The panel lists the tasks, newest first; a task opens to its parts, and a
-  part to its card, where you can keep it word for word.
-- **The brief.** The rules, decisions, terms, files and open tasks from every part, kept in the context, newest first.
+- **Tasks.** Every chunk belongs to a task. The panel lists the tasks, newest first; a task opens to its chunks, and a
+  chunk to its card, where you can keep it word for word.
+- **The brief.** The rules, decisions, terms, files and open tasks from every chunk, kept in the context, newest first.
 - **Recall.** Claude calls `recall` to look up anything folded, stripped or compacted. With no model, at once, it
   returns the best passages word for word (whole messages), only one kind of content when asked (the commands that
-  were run, your own messages, Claude's replies, outputs, files), a part's card by its number ("32", "31-33", "32.B")
+  were run, your own messages, Claude's replies, outputs, files), a chunk's card by its number ("32", "31-33", "32.B")
   or a task's ("T9"), or the brief's decisions, values and tasks with their status. Asked to, Haiku answers from the
   passages, with checked quotes. Several asks can go in one call, and a passage Claude already has in view is not
   given twice. It works after Claude Code's own compaction too, and in subagents: each brief Claude writes gets a line
-  about recall. Each answer ends with the parts that share its files or terms. Another chat's history stays in that
+  about recall. Each answer ends with the chunks that share its files or terms. Another chat's history stays in that
   chat: Claude asks it there with a message.
-- **Pointers.** When your prompt names a file, an id such as A29, or a task that only folded parts hold, Claude gets
-  one line saying which parts mention it ("Folded parts that mention A29: 77, 79, 96."), with no model call.
+- **Pointers.** When your prompt names a file, an id such as A29, or a task that only folded chunks hold, Claude gets
+  one line saying which chunks mention it ("Folded chunks that mention A29: 77, 79, 96."), with no model call.
 - **Long shell outputs.** A shell command's output over 20,000 characters reaches Claude as its start, its end and a
   note. Folio saves the whole output first, and recall gives any of it back word for word: all of it, a stretch of
   lines, or the lines with some words. Files Claude reads, pages and skill notes always arrive whole, and so does a
@@ -76,8 +76,8 @@ original stays on your computer word for word, and Claude can bring any of it ba
   The files you tick are listed by the project's own folders: a section for each folder at its top, its folders as
   rows, and the `Renders` folder as it is kept (Drafts, then Final, each animation's renders by round). A file never
   leaves its folder. Haiku only splits the files that sit together in one folder by kind (stills apart from boards, say);
-  with no answer from it, each folder is one row. A pack carries each part's card, the tasks and the
-  ledger. Its parts take the next numbers of the chat that opens it, so recall reaches them by number. With **Saves
+  with no answer from it, each folder is one row. A pack carries each chunk's card, the tasks and the
+  ledger. Its chunks take the next numbers of the chat that opens it, so recall reaches them by number. With **Saves
   to** left empty, a pack goes to the project's `Work/Folio/Folio packs` folder (made when needed), or to `~/FolioPacks`
   for a chat with no project folder or in a code repository; earlier packs in that folder are never packed again.
   Looking through a big project can take a minute or two: past 2 seconds, the box shows what it is doing, the time
@@ -174,8 +174,8 @@ are what a new chat starts with until another is picked. FolioPack's **Saves to*
 Plugin settings:
 
 - **Shorten long shell outputs** (`shortenOutputs`), on by default.
-- **Point Claude to folded parts** (`promptPointers`), on by default: the one line added to a prompt or a subagent's
-  brief that names something only folded parts hold.
+- **Point Claude to folded chunks** (`promptPointers`), on by default: the one line added to a prompt or a subagent's
+  brief that names something only folded chunks hold.
 - **Keep project folders organised** (`projectLayout`), on by default: the project-folders rule, about 550 tokens, sent
   at the start of a chat and after each compaction.
 - **Tell Claude where this project keeps its files** (`projectPlaces`), on by default: the note a chat's first
@@ -184,8 +184,8 @@ Plugin settings:
   `Work/Backup/Folio`. Turned off, no new copies are written; the ones written stay.
 - **Ask Claude for a note before a fold** (`foldNote`), off by default until it has been tried in the app. Before
   Automatic folds while the prompt cache is warm, Folio asks Claude itself what is still open, what it is in the middle
-  of, and what in the parts about to fold it needs word for word. The answer closes finished open tasks, writes the
-  map's State now, and can hold a part back from that fold. It costs about one ordinary request a fold, and a fold waits
+  of, and what in the chunks about to fold it needs word for word. The answer closes finished open tasks, writes the
+  map's State now, and can hold a chunk back from that fold. It costs about one ordinary request a fold, and a fold waits
   at most 30 seconds for it. Never on a cold fold or Claude Code's own compaction.
 - **Where the list of tasks sits** (`tasksPlace`): under the chat strip (the default), or in a box of their own.
 - **Where FolioPack sits** (`footerPlace`): pinned at the bottom of the panel under a thin rule (the default), or right
@@ -204,7 +204,7 @@ claude plugin uninstall folio@zoke
 ```
 
 Your saved chats stay in `~/.claude/folio/`. Delete that folder too if you want them gone. Without Folio, folded
-parts stay as their summaries and recall stops working.
+chunks stay as their summaries and recall stops working.
 
 ## Licence
 

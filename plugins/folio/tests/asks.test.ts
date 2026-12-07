@@ -186,7 +186,7 @@ test('a fold whose note holds back every part keeps what the note closed and its
   // Claude holds back every part the fold would take.
   const fork = (prompt: string) => {
     forks.push(prompt)
-    const parts = [...(prompt.split('Parts about to fold:\n')[1] ?? '').split('\n\n')[0]!.matchAll(/^(\d+)\./gm)].map(m => ({ part: Number(m[1]), why: 'all of it' }))
+    const parts = [...(prompt.split('Chunks about to fold:\n')[1] ?? '').split('\n\n')[0]!.matchAll(/^(\d+)\./gm)].map(m => ({ chunk: Number(m[1]), why: 'all of it' }))
     const text = JSON.stringify({ doing: 'Checking the legend', open: ['label the ports'], done: [{ id: 'O1', evidence: 'the legend is checked' }], keep: parts })
 
     return { isAnswered: true as const, text, usage: { input_tokens: 0, output_tokens: 0, cache_creation_input_tokens: 0, cache_read_input_tokens: 0 } }

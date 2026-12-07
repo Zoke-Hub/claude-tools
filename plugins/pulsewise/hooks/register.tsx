@@ -1753,10 +1753,11 @@ function buttonChevron(isOpen: boolean): { source: string; width: number } {
 
 /**
  * A band button that opens a list, with its chevron (Done, Other pulses: both made here, so they cannot drift apart).
- * The chevron picture is placed at the button's left and drawn first, so the button lies over it and a press on the
- * chevron is the button's. The Button has one label, the text it draws (chevronLabel: the chevron's room and the
- * name), so the pill as drawn, chevron included, is its whole press area, and the hover box (buttonTips, measured on
- * the same label) lines up with it. Its keyed box (`b-<key>`) holds nothing else in the flow, so it is the pill's size.
+ * Three layers, in drawing order: the pill (a Button whose one label is the text it draws, chevronLabel: the chevron's
+ * room and the name), the chevron picture over the pill's left (an absolutely placed picture is drawn above the button
+ * and takes a press on it), and on top a clear plain button the pill's size that takes every press on the pill,
+ * chevron included. The hover box (buttonTips, measured on the same label) lines up with the pill. The keyed box
+ * (`b-<key>`) holds nothing else in the flow, so it is the pill's size.
  */
 function chevronButton(ui: Ui, o: { key: string; name: string; isOpen: boolean; onPress: () => void; tip: RenderChildren }) {
   const { Box, Button, Svg } = ui
@@ -1766,19 +1767,30 @@ function chevronButton(ui: Ui, o: { key: string; name: string; isOpen: boolean; 
       <Box position="absolute" top={0} left={0} height="100%" flexDirection="column" justifyContent="center">
         <Svg source={pic.source} alt={o.isOpen ? 'open' : 'closed'} width={pic.width} height={CHEVRON_BUTTON_H} />
       </Box>
+      {/* The pill keeps its own onPress on purpose, as a fallback: the press area over it takes every press it covers,
+          and a strip it might miss (its width is an estimate) still works through the pill. */}
       <Button key={`toggle-${o.key}`} label={chevronLabel(o.name)} onPress={o.onPress} />
       {/* The press area, over everything (Zoke, 2026-12-07: a press on the chevron did nothing, and only the label's
-          text took a press): an absolutely placed picture is drawn above the button and takes the press, so a clear
-          click area the pill's whole size goes on top, the last child, and presses anywhere on the pill. */}
+          text took a press): the picture takes the press, so a clear plain button the pill's size goes on top, the
+          last child, and presses anywhere on the pill. Its label is no-break spaces as wide as the pill's own label
+          (pressLabel, from the pill's width), so the app sizes it, and rounds and places its hover highlight, the way
+          it does the pill's (a window cut to size squared the highlight's corners and set it off). */}
       <Box position="absolute" top={0} left={0} height="100%" flexDirection="column" justifyContent="center">
-        {clickArea(ui, `press-${o.key}`, buttonWidth(chevronLabel(o.name)), CHEVRON_PRESS_H, o.onPress, null, true)}
+        <Button key={`press-${o.key}`} plain label={pressLabel(chevronLabel(o.name))} onPress={o.onPress} />
       </Box>
       {o.tip}
     </Box>
   )
 }
-// The chevron button's press area is this tall: the app's button pill with a little room (its text row is ROW_PX).
-const CHEVRON_PRESS_H = 26
+// The no-break space that click areas and press areas are made of (the desktop squeezes plain spaces together), and
+// its width on buttonWidth's scale: 4.0 on textWidth's, times buttonWidth's 1.12. Measured on the desktop
+// (2026-12-07): a "Done · 4" pill drew 87 px wide, and a press label of 18 spaces (textWidth / 4.0) matched it; at
+// 4.4 on textWidth's scale the hover highlight came out 6 px short.
+const NBSP = String.fromCharCode(0xa0)
+const NBSP_PX = 4.0 * 1.12
+
+/** A press area's label: no-break spaces as wide as the band button with this label (buttonWidth, less its padding). */
+const pressLabel = (label: string) => NBSP.repeat(Math.round((buttonWidth(label) - BUTTON_PAD * 2) / NBSP_PX))
 
 /**
  * The band folded down: this chat's pulse as one row, the way another chat's shows under "Other pulses" (its title,
@@ -4378,9 +4390,11 @@ async function poll($: Api) {
 
 /**
  * A click area exactly w by tall px: an app button cut to that size by a window around it (the button gets more room
- * than its label needs, so the app never shortens it with "…"). Its label is non-breaking spaces: the desktop squeezes
- * plain ones together, which leaves the button a sliver. `extra` (a hover box) sits inside the keyed box, where the
- * app shows a hover.
+ * than its label needs, so the app never shortens it with "…"). Its label is no-break spaces (NBSP): the desktop
+ * squeezes plain ones together, which leaves the button a sliver. It counts them half as many again as NBSP_PX says
+ * the window's width needs (CLICK_AREA_SLACK), since the app draws a space narrower than that (about 3.7 px: the
+ * 87 px Done pill less its padding, over its 18), so the button always runs past the window and the window alone sets
+ * the width. `extra` (a hover box) sits inside the keyed box, where the app shows a hover.
  */
 function clickArea(ui: Ui, key: string, w: number, tall: number, onPress: () => void, extra: RenderChildren = null, isCentred = false) {
   const { Box, Button } = ui
@@ -4392,13 +4406,16 @@ function clickArea(ui: Ui, key: string, w: number, tall: number, onPress: () => 
     <Box key={`${key}-${pressCount}`} width={toColumns(w)} height={tall / ROW_PX} flexShrink={0}>
       <Box width={toColumns(w)} height={tall / ROW_PX} overflow="hidden" {...centre}>
         <Box width={toColumns(w + 60)} height={1} flexShrink={0} {...centre}>
-          <Button key={key} plain label={'\u00a0'.repeat(Math.ceil((w + 40) / 3))} onPress={onPress} />
+          <Button key={key} plain label={NBSP.repeat(Math.ceil(((w + 40) * CLICK_AREA_SLACK) / NBSP_PX))} onPress={onPress} />
         </Box>
       </Box>
       {extra}
     </Box>
   )
 }
+// How many more spaces than NBSP_PX's count a click area's label gets (clickArea): never fewer than before, when it
+// took a space for 3 px (the window sets the width either way).
+const CLICK_AREA_SLACK = 1.5
 
 /**
  * A hover box: one line of text on a solid chip, shown only while the pointer is over the keyed box it is drawn in.

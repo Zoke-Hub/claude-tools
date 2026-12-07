@@ -120,6 +120,12 @@ test('the band follows the task list and its background work, on desktop and ter
   const doneBox = JSON.stringify(await ui.find({ key: 'b-done' }))
   expect(doneBox.lastIndexOf('"press-done"')).toBeGreaterThan(doneBox.lastIndexOf('"toggle-done"'))
   expect(doneBox.lastIndexOf('"press-done"')).toBeGreaterThan(doneBox.indexOf('"source"'))
+  // The press area's label is no-break spaces as wide as the pill, worked out from the pill's own width: for a
+  // "Done · <one digit>" pill, 18 of them (measured 2026-12-07: an 87 px pill matched 18).
+  const pressText = JSON.stringify(await ui.find({ key: 'press-done' }))
+  const doneDigits = /Done · (\d+)/.exec(doneBox)?.[1] ?? ''
+  expect(doneDigits.length).toBe(1)
+  expect(pressText).toContain(`"label":"${' '.repeat(18)}"`)
   await ui.press({ key: 'press-done' })
   expect(await drawnText(ui)).toContain('Render frames')
   await ui.unmount()

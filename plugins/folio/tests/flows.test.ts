@@ -5,6 +5,7 @@ import { expect } from 'claude-code/testing'
 
 import { FOLD_ASK } from '../hooks/actions'
 import { BOARD_RULE } from '../hooks/boards'
+import { realContext } from '../hooks/measure'
 import { outputId, shorten } from '../hooks/shorten'
 import { chunksOf, messageTexts, splitChunks, TIDY_MARK, toolResultsOf, TRIM_MARK } from '../hooks/chunks'
 import type { Original } from '../hooks/store'
@@ -30,9 +31,9 @@ test('every chat carries a line pointing to recall, as a block of its own', asyn
   const { blocks } = await $.prompt.context({ blocks: [{ name: 'currentDate', text: 'today' }] })
   expect(blocks.map(b => b.name)).toEqual(['currentDate', 'folio', 'folio-projects'])
   expect(blocks[1]!.text).toContain('mcp__folio__recall')
-  // It names the new ways in: kinds and a part's card.
+  // It names the new ways in: kinds and a chunk's card.
   expect(blocks[1]!.text).toContain('kind "command"')
-  expect(blocks[1]!.text).toContain('part "32"')
+  expect(blocks[1]!.text).toContain('chunk "32"')
 })
 
 test('a trim or an older tidy in the chat never replaces the saved words, and an older tidy\'s words stay saved', async ($, on) => {
@@ -144,7 +145,7 @@ test("a FolioPack is read by the version of Folio that made it; a newer one isn'
   expect(newer).toContain('made by a newer Folio (version 9')
   expect(saved(files).chunks.some(c => c.id === 'old1')).toBe(false)
   const one = JSON.stringify(await callTool($, { tool: 'mcp__folio__import_pack', path: '/v1' }))
-  expect(one).toContain('Folio opened the FolioPack \\"One chat\\": 1 part as a summary, numbered 5 in this chat')
+  expect(one).toContain('Folio opened the FolioPack \\"One chat\\": 1 chunk as a summary, numbered 5 in this chat')
   await clock.advance(1000)
   expect(saved(files).chunks.find(c => c.id === 'old1')?.status).toBe('folded')
 })
@@ -224,6 +225,44 @@ test('Fold now folds the oldest chunks, even under the floor, and Undo brings th
   for (const c of gone) expect(undone.chunks.find(x => x.id === c.id)?.decision).toBe('keep')
   expect(undone.savedTokens).toBeLessThan(after.savedTokens)
   expect(undone.activity[0]?.kind).toBe('undo')
+})
+
+test('Undo before the next request reads the chunks back at once and leaves "saved" as it was', async ($, on) => {
+  const messages = talk(100)
+  const files = seed(messages, 'watch')
+  const { clock, engine } = await openChat($, on, files, messages)
+  const ui = await mountPanel($)
+  // A first fold, seen by a request: its saving is counted.
+  await request($, engine, 500_000)
+  await clock.advance(100)
+  await ui.press({ key: 'fold-now' })
+  await clock.advance(1000)
+  const left = realContext(saved(files))
+  await request($, engine, left)
+  await clock.advance(100)
+  const counted = saved(files).savedTokens
+  expect(counted).toBe(500_000 - left)
+
+  // A second fold, undone before any request has seen it.
+  await ui.press({ key: 'fold-now' })
+  await clock.advance(1000)
+  const folded = saved(files)
+  expect(folded.folds).toBe(2)
+  expect(realContext(folded)).toBeLessThan(left)
+  await ui.press({ key: `act-${folded.activity[0]!.id}` })
+  const undoButton = await ui.find({ type: 'Button', text: /^Undo/ })
+  await ui.press({ key: undoButton!.key! })
+  await clock.advance(1000)
+  await ui.unmount()
+  const undone = saved(files)
+  // The chunks are back: the reading is the context before that fold again,
+  // and nothing was taken off a saving no request had added.
+  expect(realContext(undone)).toBe(left)
+  expect(undone.savedTokens).toBe(counted)
+  // The next request finds the chat as it was: "saved" stays the first fold's.
+  await request($, engine, left)
+  await clock.advance(100)
+  expect(saved(files).savedTokens).toBe(counted)
 })
 
 test('Automatic folds by itself once the context passes the ceiling', async ($, on) => {

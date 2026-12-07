@@ -3,6 +3,60 @@
 Newest first, each entry dated. A version number can stay the same from one entry to the next, so an update goes by the
 date: the entries after the date a tool's copy was installed on a computer are new there.
 
+## 2026-12-07 · MarkRoom and PulseWise: a clean-up (number unchanged)
+
+- **MarkRoom:** while E is held, an Undo or Delete of an earlier mark of the same note no longer hides the mark drawn
+  during the hold or brings back one drawn before it. Hiding marks is now one state (shown, hidden, E held, E held
+  while hidden), and the marks drawn during a hold carry it with them instead of a place in the note.
+- **MarkRoom:** the tab row's cue redraws once per frame while the row scrolls, looks its pieces up once, and works out
+  the scroll bar's thumb in one place; a resize redraws it once. A repeated style line removed; the E key's line in
+  SKILL.md wrapped like the rest.
+- **PulseWise:** click areas and the Done and Other pulses press areas count one no-break space at one width, and the
+  press area's width comes from the pill's own width (the same widths as before). The pill keeps its own press as a
+  fallback; its comments describe the layers as they are.
+
+## 2026-12-07 · Folio: Undo right after a fold reads true, and a clean-up (number unchanged)
+
+- **Folio:** an Undo after a fold and before Claude's next request now counts the chunks back in the context reading at
+  once, and no longer takes their saving off the "saved" figure (no request had added it yet), so "saved" no longer
+  drifts low.
+- **Folio:** a clean-up with nothing else to see: unused bar labels and a spare bar slot removed, the big figure's
+  unused trailing-words option removed, the older-word rewrites gathered in one place each, stale comments fixed.
+
+## 2026-12-07 · Folio: "chunks" again, everywhere (number unchanged)
+
+- **Folio:** the pieces a chat is kept in are called chunks again, in every word people and Claude read: the panel,
+  Recent activity, the hover notes, toasts, the recall tool and its answers ("chunk 32"), the folded history, the notes
+  that stand in for stripped tool calls ("Recall chunk 41"), the fold note, FolioPack's text and the README.
+- **Folio:** older chats keep working and change over by themselves. Recall takes `chunk` and still takes `part`, and
+  queries such as "part 32" or "parts 31-33"; older "Recall part N" notes and folded-history lines are still read. Saved
+  activity lines from the last few weeks ("Folded 3 parts") show as "chunks" without their files being rewritten, and
+  a chat's folded history is written in the new word at its next fold. Saved data keeps its names.
+
+## 2026-12-07 · Folio: a bolder meter, the modes' lines on hover, split records joined after a fold (number unchanged)
+
+- **Folio:** the panel's top is one row, the lockup and the Watch and Automatic buttons. What each mode does is now that
+  button's hover note instead of a line under them.
+- **Folio:** the meter's figure is larger and heavier, with "of N to fold" and the whole context stacked beside it, and
+  what Folio has saved is its own figure at the right. The bar's two marks are labelled under it ("back to N",
+  "folds at N") and drawn in the text's own colour, so they show on a light theme too.
+- **Folio:** a chat that moved to a new session and has folded or compacted since is still joined to its older record:
+  the match also uses the first calls of the chat's own record, not only those of its live messages.
+
+## 2026-12-07 · MarkRoom: the tab row shows its hidden tabs, and a key for Hide marks (number unchanged)
+
+- **MarkRoom:** when the tabs run past the edge of the tab row, that edge fades out and a small chevron sits on it,
+  shown only while there are more tabs that way; a click scrolls the row by about its width. A row that fits shows
+  neither. The open tab is kept clear of the faded edge, and a click on a chevron leaves a note being typed in its box.
+  The mouse wheel and a sideways swipe still scroll the row. A thin scroll bar under the row (shown only while the tabs
+  run past its edge) shows where the row is scrolled and can be dragged; the header keeps its height.
+- **MarkRoom:** holding E hides the marks while it is held, and they come back on release; a mark drawn while E is held
+  stays in view, also once the board has saved it (it used to vanish when the store's copy of the note came back), and
+  after E is let go; the next press hides it like any other. Shift + E switches hiding on or off like the eye button,
+  and while hiding is on, starting a new mark brings every mark back and turns it off. E does nothing while a note or
+  field is being typed in, key repeat is ignored, and switching to another window lets go of a held E. The eye button's
+  hover box and the shortcut line under the image name the key.
+
 ## 2026-12-07 · PulseWise: uneven steps' time left, and the Other pulses chevron (number unchanged)
 
 - **PulseWise:** a job started from a shell can size its steps: `progress.py start "Board" --steps "Encode:12,Stills:0.5"`

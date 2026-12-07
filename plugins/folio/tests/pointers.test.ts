@@ -68,10 +68,10 @@ const spawn = ($: Engine, prompt: string) =>
 test('a prompt that names what only folded parts hold gets one line naming them', async ($, on) => {
   const got = await opened($, on)
   await submit($, 'do A29 the way keyframes_v02.png was made')
-  expect(got.context()).toEqual(['Folded parts that mention A29: 1, 2; keyframes_v02.png: 1.'])
+  expect(got.context()).toEqual(['Folded chunks that mention A29: 1, 2; keyframes_v02.png: 1.'])
   // A task's title points at its parts.
   await submit($, 'back to the Premiere pace labels')
-  expect(got.context()).toEqual(['Folded parts that mention Premiere pace labels: 2.'])
+  expect(got.context()).toEqual(['Folded chunks that mention Premiere pace labels: 2.'])
 })
 
 test('no line when nothing matches, or when the chat holds the name already', async ($, on) => {
@@ -95,21 +95,21 @@ test("a subagent's brief gets the recall line, and pointers when it names what o
   await spawn($, 'Find how the A29 stills were made.')
   expect(got.brief()).toContain('Find how the A29 stills were made.\n\nFolio keeps the parent chat')
   expect(got.brief()).toContain('call mcp__folio__recall instead of guessing')
-  expect(got.brief()).toContain('Folded parts that mention A29: 1, 2.')
+  expect(got.brief()).toContain('Folded chunks that mention A29: 1, 2.')
   // A fork holds the chat already: its brief is left as it is.
   await $.agent.spawn({ tool_use_id: 'toolu_fork', prompt: 'Carry on with A29.', description: 'a fork', subagentType: 'fork', provider: { plugin: 'engine', tier: 'core' }, parentModel: 'test', background: false, fork: true })
   expect(got.brief()).toBe('Carry on with A29.')
   // A brief that names nothing folded gets the recall line alone.
   await spawn($, 'Check the spelling in README.')
   expect(got.brief()).toContain('call mcp__folio__recall instead of guessing')
-  expect(got.brief()).not.toContain('Folded parts that mention')
+  expect(got.brief()).not.toContain('Folded chunks that mention')
 })
 
 test("with the setting off, a subagent's brief still gets the recall line but no pointers", { options: { promptPointers: false } }, async ($, on) => {
   const got = await opened($, on)
   await spawn($, 'Find how the A29 stills were made.')
   expect(got.brief()).toContain('call mcp__folio__recall instead of guessing')
-  expect(got.brief()).not.toContain('Folded parts that mention')
+  expect(got.brief()).not.toContain('Folded chunks that mention')
 })
 
 test('the line stays short: two names, the newest five parts each, and no name most folded parts hold', async ($, on) => {
@@ -133,5 +133,5 @@ test('the line stays short: two names, the newest five parts each, and no name m
   await engine.clock.advance(1000)
   // Q4 is a third name: the line points at two.
   await submit($, 'compare A1, K7, M3, Q4 and Z9')
-  expect(entered).toEqual(['Folded parts that mention K7: 6, 7, 8, 9, 10 (and 3 older); M3: 6.'])
+  expect(entered).toEqual(['Folded chunks that mention K7: 6, 7, 8, 9, 10 (and 3 older); M3: 6.'])
 })

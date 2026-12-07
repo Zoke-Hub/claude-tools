@@ -159,14 +159,14 @@ export function contextParts(v: PickerView): Array<BarPart | BarMark> {
     { key: 'ceiling', mark: true, wide: true },
     { key: 'fine:2', size: finePast, color: FINE, tip: `Fine to fold · ${shortTokens(Math.round(finePast))} · past the ceiling, goes with the next fold` },
     { key: 'over', size: past - finePast, color: WARN, tip: `Past the ceiling by ${shortTokens(past)}` },
-    { key: 'kept', size: kept, color: KEPT, tip: `Summaries and kept parts · ${shortTokens(kept)}` },
+    { key: 'kept', size: kept, color: KEPT, tip: `Summaries and kept chunks · ${shortTokens(kept)}` },
     { key: 'fixed', size: fixed, color: FIXED, tip: `Claude Code's own: tools, prompt, skills, memory · ${shortTokens(fixed)}` },
   ]
 }
 
 // A chunk's name: its title, or, before Haiku has named it, what it's waiting for.
 export function chunkTitle(c: ChunkRecord, isNewest: boolean): string {
-  return c.title || (isNewest ? 'Newest part, still growing' : 'Waiting for its summary')
+  return c.title || (isNewest ? 'Newest chunk, still growing' : 'Waiting for its summary')
 }
 
 export function chunkState(c: ChunkRecord): string {
@@ -201,7 +201,7 @@ function mergeOlder(parts: StripPart[], most: number): StripPart[] {
     const count = group.reduce((sum, p) => sum + p.count, 0)
     const first = group[0]!
 
-    return { key: `join-${first.key}`, size, color: first.color, tip: `${count} older parts · ${shortTokens(size)} · from “${first.title}”`, title: first.title, count }
+    return { key: `join-${first.key}`, size, color: first.color, tip: `${count} older chunks · ${shortTokens(size)} · from “${first.title}”`, title: first.title, count }
   }
   const out: StripPart[] = []
   let group: StripPart[] = []
@@ -273,7 +273,7 @@ export function stripParts(v: PickerView, most: number): BarPart[] {
       key: `run-${first.id}`,
       size: tokens,
       color: run.kind === 'compacted' ? COMPACTED : FOLDED,
-      tip: count === 1 ? `${title} · ${shortTokens(tokens)} · ${label}` : `${count} parts ${label} · ${shortTokens(tokens)} · from “${title}”`,
+      tip: count === 1 ? `${title} · ${shortTokens(tokens)} · ${label}` : `${count} chunks ${label} · ${shortTokens(tokens)} · from “${title}”`,
       title,
       count,
     })
@@ -316,17 +316,15 @@ export const ZIP_ICON =
   '<path d="M14 3v4a1 1 0 0 0 1 1h4"/><path d="M17 21H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h7l5 5v11a2 2 0 0 1-2 2z"/>' +
   '<path d="M11 5h1M11 8h1M11 11h1"/><rect x="10" y="13" width="3" height="4" rx="1"/></svg>'
 
-// Display text: the work figure, semibold (600), in the system font (an
-// embedded font makes the desktop draw the picture as nothing, 2026-12-05). The colour follows the
-// light or dark theme unless `color` is given; `after` follows in a smaller,
-// lighter face.
+// Display text: the work figure, semibold (600) unless `weight` says, in the
+// system font (an embedded font makes the desktop draw the picture as nothing,
+// 2026-12-05). The colour follows the light or dark theme unless `color` is given.
 // `perLetter` is the width of a letter as a share of the size: a word of wide
 // letters needs more, a short word of narrow ones less.
-export function heavyTextSvg(text: string, size: number, after: { text: string; size: number; gap: number } | undefined, perLetter: number, color?: string): { source: string; width: number; height: number } {
-  // Close to the drawn width, so whatever sits beside it sits close.
-  // Figures run wider than letters, so the trailing words are measured as
-  // figures; a little room to spare is better than a cut-off last digit.
-  const width = Math.ceil(text.length * size * perLetter + (after ? after.gap + after.text.length * after.size * 0.62 : 0)) + 4
+export function heavyTextSvg(text: string, size: number, perLetter: number, color?: string, weight = 600): { source: string; width: number; height: number } {
+  // Close to the drawn width, so whatever sits beside it sits close; a little
+  // room to spare is better than a cut-off last digit.
+  const width = Math.ceil(text.length * size * perLetter) + 4
   // The text has no letters below the line, so the picture ends 4 px under it,
   // where a footnote line ends under its own: text beside it, set to the
   // bottom, sits on the same baseline.
@@ -336,10 +334,9 @@ export function heavyTextSvg(text: string, size: number, after: { text: string; 
   // No embedded font (2026-12-05): the desktop draws a picture whose style embeds a font as a data URL as nothing at
   // all, so the figure is set in the system font until the font can be drawn as outlines.
   const style = `<style>.h{fill:#1b1b1b}@media (prefers-color-scheme: dark){.h{fill:#f4f4f4}}</style>`
-  const tail = after ? `<tspan dx="${after.gap}" font-size="${after.size}" font-weight="400" fill="${GREY}">${after.text}</tspan>` : ''
   const source =
     `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">${style}` +
-    `<text ${color === undefined ? 'class="h"' : `fill="${color}"`} x="0" y="${baseline}" font-family="${font}" font-size="${size}" font-weight="600">${text}${tail}</text></svg>`
+    `<text ${color === undefined ? 'class="h"' : `fill="${color}"`} x="0" y="${baseline}" font-family="${font}" font-size="${size}" font-weight="${weight}">${text}</text></svg>`
 
   return { source, width, height }
 }

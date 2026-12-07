@@ -73,7 +73,7 @@ test("U5: Fold now sits on the chat box's title row, above the strip", async ($,
   await start($)
   const row = smallest(await drawnPanel($), n => textOf(n).includes('Chat, oldest → newest') && keysOf(n).includes('fold-now'))!
   expect(row.props.flexDirection ?? 'row').toBe('row')
-  expect(textOf(row)).not.toContain('Hover a part')
+  expect(textOf(row)).not.toContain('Hover a chunk')
 })
 
 test('U6: Open tasks and Suggestions show only while they have something', async ($, on) => {
@@ -143,16 +143,32 @@ test('U1: on the desktop, plain text starts where a plain button starts its word
   expect(terminal.some(n => n.type === 'Svg')).toBe(false)
 })
 
-test("U2, U3, U10, U14: the mode's line sits under the title; each title has its count in its words and its hint beside it", async ($, on) => {
+test("U2, U3, U10, U14: the header is one row, the lockup and the two mode buttons, each mode's line its button's hover note; each title has its count in its words and its hint beside it", async ($, on) => {
   stubEngine(on, { files: savedView({ chunks: [chunk(0)] }), usage: { tokens: 300_000, fixed: 20_000, window: 1_000_000 } })
   await start($)
   const tree = (await drawnPanel($)) as Node
-  // The header: the lockup at the left; at the right, the two mode buttons with the mode's line under them (Zoke,
-  // 2026-12-04), right-aligned in their own column.
-  const modes = smallest(tree, n => ['mode-watch', 'mode-auto'].every(k => keysOf(n).includes(k)) && /Folds only when you press Fold now/.test(textOf(n)))!
-  expect(modes.props.flexDirection).toBe('column')
-  expect(modes.props.alignItems).toBe('flex-end')
-  expect(textOf((modes.children ?? []).flat().filter(isNode)[1])).toMatch(/^Folds only when you press Fold now/)
+  // The header (option C, Zoke 2026-12-07): one row, the lockup at the left and the two mode buttons at the right.
+  const header = smallest(tree, n => ['mode-watch', 'mode-auto'].every(k => keysOf(n).includes(k)) && [...walk(n)].some(x => x.type === 'Svg' && x.props.alt === 'Folio by Zoke'))!
+  expect(header.props.flexDirection).toBe('row')
+  expect(header.props.alignItems).toBe('center')
+  // Each mode's line is its own button's hover note, shown only while the pointer is on it; no line under the header.
+  for (const [mode, line] of [
+    ['watch', 'Folds only when you press Fold now'],
+    ['auto', 'Folds the oldest work; every fold can be undone'],
+  ] as const) {
+    const box = smallest(tree, n => keysOf(n).includes(`mode-${mode}`) && textOf(n).includes(line))!
+    expect(box.props.key).toBe(`mode-${mode}-tip`)
+    expect(box.props.position).toBe('relative')
+    const tip = [...walk(box)].find(x => x.type === 'Box' && x.props.position === 'absolute')!
+    expect(tip.props.display).toBe('none')
+    // (The drawn tree leaves out `hover`, which shows it while the pointer is on the button.)
+    // A short line that fits on one row, never wrapped or cut (Zoke, 2026-12-07).
+    expect(tip.props.width).toBeUndefined()
+    expect(line.length).toBeLessThanOrEqual(50)
+    expect(textOf(tip)).toBe(line)
+    // Said once, in the hover note only.
+    expect([...walk(tree)].filter(x => x.type === 'Text' && textOf(x) === line).length).toBe(1)
+  }
   // What fills the context: its size right beside its title, as the brief has its hint.
   const fills = smallest(tree, n => keysOf(n).includes('open-context') && /\d+k of 1M/.test(textOf(n)))!
   expect(textOf(fills)).toMatch(/^What fills the context ▸\d+k of 1M$/)
@@ -173,24 +189,55 @@ test('U11, U12: the four strategies sit in one frame on the desktop, and the Cus
   expect(plain.props.borderStyle).toBeUndefined()
 })
 
-test('U13: the big figure ends 4 px under its baseline, as a footnote line does, so the saved line beside it shares the baseline', () => {
-  const figure = heavyTextSvg('839k', 26, { text: 'of 650k', size: 15, gap: 7 }, 0.64)
-  expect(figure.height).toBe(29)
-  expect(figure.source).toContain('y="25"')
+test('U13: the big figure (36 px, weight 800, as the panel draws it) ends 4 px under its baseline, as a footnote line does, so the lines beside it share the baseline', () => {
+  const figure = heavyTextSvg('839k', 36, 0.6, undefined, 800)
+  expect(figure.height).toBe(39)
+  expect(figure.source).toContain('y="35"')
 })
 
-test('the big figure embeds no font or data URL (the desktop draws such a picture as nothing), semibold, under the Svg size limit', () => {
-  const figure = heavyTextSvg('839k', 26, { text: 'of 650k to fold', size: 15, gap: 7 }, 0.64)
+test('option C: the big figure is 36 px at weight 800 alone, its ceiling and the context stacked beside it, and what is saved its own figure at the right', async ($, on) => {
+  stubEngine(on, { files: savedView({ settings: { mode: 'watch', strategy: 'light' }, chunks: [chunk(0)], savedTokens: 6_300_000 }), usage: { tokens: 300_000, fixed: 20_000, window: 1_000_000 } })
+  await start($)
+  const tree = (await drawnPanel($)) as Node
+  const figure = [...walk(tree)].find(n => n.type === 'Svg' && /to fold$/.test(String(n.props.alt)))!
+  expect(String(figure.props.source)).toContain('font-size="36"')
+  expect(String(figure.props.source)).toContain('font-weight="800"')
+  expect(String(figure.props.source)).not.toContain('to fold')
+  expect(String(figure.props.source)).not.toContain('@font-face')
+  const context = smallest(tree, n => keysOf(n).includes('folio-context'))!
+  const beside = (context.children ?? []).flat().filter(isNode).filter(n => n.type === 'Text')
+  expect(context.props.flexDirection).toBe('column')
+  expect(beside.map(textOf)).toEqual(['of 400k to fold', `${textOf(beside[1]).split(' ')[0]} in context`])
+  const saved = smallest(tree, n => keysOf(n).includes('folio-saved') && textOf(n).includes('saved so far'))!
+  expect(saved.props.alignItems).toBe('flex-end')
+  const figureText = [...walk(saved)].find(n => n.type === 'Text' && textOf(n) === '6.3M')!
+  expect(figureText.props).toMatchObject({ size: 'heading', weight: 'bold', color: 'success' })
+})
+
+test('the bar\'s two marks carry no numbers under them (Zoke, 2026-12-07), in the text\'s own colour so they show on a light theme', async ($, on) => {
+  stubEngine(on, { files: savedView({ settings: { mode: 'watch', strategy: 'light' }, chunks: [chunk(0)] }), usage: { tokens: 300_000, fixed: 20_000, window: 1_000_000 } })
+  await start($)
+  const tree = (await drawnPanel($)) as Node
+  const texts = [...walk(tree)].filter(n => n.type === 'Text')
+  expect(texts.some(n => /^(back to|folds at) /.test(textOf(n)))).toBe(false)
+  // The marks themselves carry no fixed light colour, which vanished on a light panel.
+  const marks = texts.filter(n => ['│', '┃'].includes(textOf(n)))
+  expect(marks.length).toBe(2)
+  for (const m of marks) expect(m.props.color).toBeUndefined()
+})
+
+test('the big figure, as the panel draws it, embeds no font or data URL (the desktop draws such a picture as nothing), at weight 800, under the Svg size limit', () => {
+  const figure = heavyTextSvg('839k', 36, 0.6, undefined, 800)
   expect(figure.source).not.toContain('@font-face')
   expect(figure.source).not.toContain('url(data:')
-  expect(figure.source).toContain('font-weight="600"')
-  expect(figure.source).not.toContain('font-weight="800"')
+  expect(figure.source).toContain('font-weight="800"')
+  expect(figure.source).not.toContain('font-weight="600"')
   expect(figure.source).not.toContain('Plex')
   expect(figure.source.length).toBeLessThan(131072)
 })
 
 test("Recent activity's marks are icons in a column of their own where pictures are drawn, and text marks on the terminal", async ($, on) => {
-  const fold = { id: 'a2', kind: 'fold', at: Date.now(), text: 'Folded 1 part', detail: '9k tokens out', chunkIds: ['c0'], items: [{ kind: 'chunk', chunkId: 'c0', text: 'Title 0', detail: 'summary' }] }
+  const fold = { id: 'a2', kind: 'fold', at: Date.now(), text: 'Folded 1 chunk', detail: '9k tokens out', chunkIds: ['c0'], items: [{ kind: 'chunk', chunkId: 'c0', text: 'Title 0', detail: 'summary' }] }
   const activity = [{ id: 'a1', kind: 'recall', at: Date.now(), text: 'Recall · decisions', chunkIds: [] }, fold]
   stubEngine(on, { files: savedView({ chunks: [chunk(0, { status: 'folded' })], activity }) })
   await start($)
@@ -199,7 +246,7 @@ test("Recent activity's marks are icons in a column of their own where pictures 
   expect(desk.some(n => n.type === 'Svg' && n.props.source === ACTIVITY_ICONS.recall)).toBe(true)
   expect(desk.some(n => n.type === 'Text' && textOf(n) === 'Recall · decisions')).toBe(true)
   // An entry that opens has its arrow after its words, so every mark starts on the text edge.
-  const line = smallest(tree, n => keysOf(n).includes('act-a2') && textOf(n).includes('Folded 1 part'))!
+  const line = smallest(tree, n => keysOf(n).includes('act-a2') && textOf(n).includes('Folded 1 chunk'))!
   expect(line.children!.map(c => (isNode(c) ? c.type : typeof c))).toEqual(['Text', 'Button'])
   const terminal = [...walk(await drawnPanel($, 'terminal'))]
   expect(terminal.some(n => n.type === 'Text' && textOf(n) === '⌕ Recall · decisions')).toBe(true)

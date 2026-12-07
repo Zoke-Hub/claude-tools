@@ -60,7 +60,7 @@ export function suggestionsFor(v: PickerView): Suggestion[] {
       id,
       kind: 'keep-unused',
       title: `Summarise “${c.title}” this time?`,
-      detail: `Kept word for word ${folds} folds ago. Not recalled since, and its files and terms haven't come up in the last ${recent.length} parts. Saves about ${shortTokens(saves)}.`,
+      detail: `Kept word for word ${folds} folds ago. Not recalled since, and its files and terms haven't come up in the last ${recent.length} chunks. Saves about ${shortTokens(saves)}.`,
       saves,
       chunkIds: [c.id],
     })
@@ -74,7 +74,7 @@ export function suggestionsFor(v: PickerView): Suggestion[] {
       id: 'connectors',
       kind: 'connectors',
       title: `${idle.length} connector${idle.length === 1 ? ' wasn’t' : 's weren’t'} used in this chat`,
-      detail: `Their tools take about ${shortTokens(idleTokens)} on every turn: ${idle.map(s => s.name).slice(0, 5).join(', ')}${idle.length > 5 ? '…' : ''}. Once the chat has ${QUIET_PARTS} parts, each fold moves the ones its newest parts didn't use behind ToolSearch, for this chat only. To turn them off in every chat, use Connectors.`,
+      detail: `Their tools take about ${shortTokens(idleTokens)} on every turn: ${idle.map(s => s.name).slice(0, 5).join(', ')}${idle.length > 5 ? '…' : ''}. Once the chat has ${QUIET_PARTS} chunks, each fold moves the ones its newest chunks didn't use behind ToolSearch, for this chat only. To turn them off in every chat, use Connectors.`,
       saves: idleTokens,
       chunkIds: [],
     })

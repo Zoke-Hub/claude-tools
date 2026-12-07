@@ -53,11 +53,11 @@ test('B2: the parts are listed by task, newest first; a task opens to its parts 
   // One row per task, newest first: id, title, part numbers, how many, and how it stands.
   const rows = (await ui.findAll({ type: 'Button' })).map(b => b.key ?? '').filter(k => k.startsWith('task-'))
   expect(rows).toEqual(['task-none', 'task-T3', 'task-T2', 'task-T1'])
-  expect(await ui.find({ type: 'Text', text: /^part 8$/ })).toBeTruthy()
-  expect(await ui.find({ type: 'Text', text: /^parts 6–7 · 2 parts · open$/ })).toBeTruthy()
-  expect(await ui.find({ type: 'Text', text: /^part 5 · done$/ })).toBeTruthy()
-  expect(await ui.find({ type: 'Text', text: /^parts 1–4 · 4 parts · parked$/ })).toBeTruthy()
-  expect(await ui.find({ type: 'Button', text: /^Parts with no task ▸$/ })).toBeTruthy()
+  expect(await ui.find({ type: 'Text', text: /^chunk 8$/ })).toBeTruthy()
+  expect(await ui.find({ type: 'Text', text: /^chunks 6–7 · 2 chunks · open$/ })).toBeTruthy()
+  expect(await ui.find({ type: 'Text', text: /^chunk 5 · done$/ })).toBeTruthy()
+  expect(await ui.find({ type: 'Text', text: /^chunks 1–4 · 4 chunks · parked$/ })).toBeTruthy()
+  expect(await ui.find({ type: 'Button', text: /^Chunks with no task ▸$/ })).toBeTruthy()
   expect(await ui.find({ type: 'Text', text: 'T3' })).toBeTruthy()
   // No part shows until its task opens; then its parts, newest first.
   expect(await ui.find({ key: 'chunk-c3' })).toBeFalsy()
@@ -138,7 +138,7 @@ test('D2: each recall is one line in Recent activity, with the parts it read and
   const lines = (await ui.findAll({ type: 'Text', text: /^Recall · / })).map(t => t.text)
   expect(lines[0]).toBe('Recall · T1')
   expect(lines[1]).toBe('Recall · decisions')
-  expect(lines[2]).toBe('Recall · part 3 card')
+  expect(lines[2]).toBe('Recall · chunk 3 card')
   expect(lines[3]).toMatch(/^Recall · \d+ passages? · \d/)
   expect(lines.slice(4)).toEqual(['Recall · 2 passages · 3–4', 'Recall · an answer · 2'])
   expect(await ui.find({ type: 'Text', text: /Recalled/ })).toBeFalsy()
@@ -150,9 +150,14 @@ test('D2: each recall is one line in Recent activity, with the parts it read and
   await ui.unmount()
 })
 
-test('E2: the panel says "parts" where it said "chunks"', async ($, on) => {
-  // The newest part has no summary yet.
-  const files = savedView({ chunks: [0, 1, 2].map(i => chunk(i, i < 2 ? { summary: 'summary' } : { title: '', summary: '', isSummarised: false })), activity: [{ id: 'a1', kind: 'fold', at: 1, text: 'Folded 2 chunks and tidied 1 side message', detail: '9k tokens out', chunkIds: ['c0', 'c1'], items: [] }] })
+test('E2: the panel says "chunks", as Folio does again since 2026-12-07', async ($, on) => {
+  // The newest chunk has no summary yet. The entries were saved by older
+  // Folios: one that said "chunks" (with side messages tidied), one that said "parts".
+  const activity = [
+    { id: 'a1', kind: 'fold', at: 1, text: 'Folded 2 chunks and tidied 1 side message', detail: '9k tokens out', chunkIds: ['c0', 'c1'], items: [] },
+    { id: 'a2', kind: 'undo', at: 2, text: 'Restored 2 parts word for word', detail: 'kept from now on', chunkIds: ['c0', 'c1'] },
+  ]
+  const files = savedView({ chunks: [0, 1, 2].map(i => chunk(i, i < 2 ? { summary: 'summary' } : { title: '', summary: '', isSummarised: false })), activity })
   stubEngine(on, { files })
   await start($)
   const ui = await panel($)
@@ -161,15 +166,16 @@ test('E2: the panel says "parts" where it said "chunks"', async ($, on) => {
   await ui.press({ key: 'task-T1' })
   await ui.press({ key: 'chunk-c2' })
   const said = await words(ui)
-  expect(said.filter(w => /chunk/i.test(w))).toEqual([])
-  expect(said.some(w => w.startsWith('Hover a part'))).toBe(true)
-  expect(said.some(w => /^Word for word \(3 parts\)$/.test(w))).toBe(true)
-  expect(said).toContain('Newest part, still growing ▾')
-  expect(said).toContain('The newest part: still growing, so not summarised yet. Haiku summarises it once the next part starts.')
+  expect(said.filter(w => /\bparts?\b/i.test(w))).toEqual([])
+  expect(said.some(w => w.startsWith('Hover a chunk'))).toBe(true)
+  expect(said.some(w => /^Word for word \(3 chunks\)$/.test(w))).toBe(true)
+  expect(said).toContain('Newest chunk, still growing ▾')
+  expect(said).toContain('The newest chunk: still growing, so not summarised yet. Haiku summarises it once the next chunk starts.')
   // With nothing to suggest, Suggestions is not shown at all.
   expect(said.some(w => /^Suggestions/.test(w))).toBe(false)
-  // An older Folio's entry reads in the same words.
-  expect(said.some(w => /Folded 2 parts$/.test(w))).toBe(true)
+  // The older Folios' entries read in the same words.
+  expect(said.some(w => /Folded 2 chunks$/.test(w))).toBe(true)
+  expect(said.some(w => /Restored 2 chunks word for word$/.test(w))).toBe(true)
   await ui.unmount()
 })
 

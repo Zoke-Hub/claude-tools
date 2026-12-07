@@ -19,7 +19,7 @@ import { parseJsonObject } from './summarize'
 // compaction, and a fold never waits more than NOTE_WAIT_MS for it; whatever
 // goes wrong is logged and the fold goes on without it.
 
-export const NOTE_ASK = 'List what is still open, what you are in the middle of, and anything in the parts about to fold that you will need word for word.'
+export const NOTE_ASK = 'List what is still open, what you are in the middle of, and anything in the chunks about to fold that you will need word for word.'
 
 // The longest a fold waits for the note.
 export const NOTE_WAIT_MS = 30_000
@@ -56,11 +56,11 @@ function notePrompt(v: Pick<PickerView, 'chunks' | 'ledger'>, foldIds: readonly 
     .map(x => `${x.id} ${x.text}`)
 
   return [
-    "Folio is about to fold older parts of this chat: each becomes a short entry in Folio's map, and its words leave your context (recall still has them). This answer has no tools: answer straight away from what you know, without thinking it over.",
-    `Parts about to fold:\n${parts.join('\n')}`,
+    "Folio is about to fold older chunks of this chat: each becomes a short entry in Folio's map, and its words leave your context (recall still has them). This answer has no tools: answer straight away from what you know, without thinking it over.",
+    `Chunks about to fold:\n${parts.join('\n')}`,
     open.length > 0 ? `Open tasks Folio holds for this chat:\n${open.join('\n')}` : 'Folio holds no open tasks for this chat.',
     NOTE_ASK,
-    'Answer with one JSON object and nothing else: {"doing": "what you are in the middle of, in a sentence or two", "open": ["each thing still open, one line each"], "done": [{"id": "O3", "evidence": "the words that show it is done"}], "keep": [{"part": 41, "why": "what you need from it word for word"}]}. In "done", only open tasks listed above that are finished. In "keep", only parts listed above, and only what you need word for word; else leave it empty.',
+    'Answer with one JSON object and nothing else: {"doing": "what you are in the middle of, in a sentence or two", "open": ["each thing still open, one line each"], "done": [{"id": "O3", "evidence": "the words that show it is done"}], "keep": [{"chunk": 41, "why": "what you need from it word for word"}]}. In "done", only open tasks listed above that are finished. In "keep", only chunks listed above, and only what you need word for word; else leave it empty.',
   ].join('\n\n')
 }
 
@@ -76,7 +76,9 @@ function parseNote(text: string): NoteAnswer | null {
     return line(o.id) === '' ? [] : [{ id: line(o.id), evidence: line(o.evidence) }]
   })
   const hold = list(json.keep).flatMap(x => {
-    const n = typeof x === 'number' ? x : Number((x as Record<string, unknown> | null)?.part)
+    const o = x as Record<string, unknown> | null
+    // `chunk` is the key asked for now; `part` is the older one, still read.
+    const n = typeof x === 'number' ? x : Number(o?.chunk ?? o?.part)
 
     return Number.isInteger(n) && n > 0 ? [n] : []
   })

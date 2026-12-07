@@ -3,11 +3,11 @@
 
 import type { ElementConstructor, EngineInterface, RenderChildren, SvgProps } from 'claude-code'
 
-import { GREY, LIGHT } from './colors'
+import { GREY } from './colors'
 
 // The bars are drawn from the panel's own boxes, so a change updates them in
 // place instead of reloading a picture. They keep the look of a drawn bar: a
-// thin strip of coloured parts with rounded ends, thin light marks, and one
+// thin strip of coloured parts with rounded ends, thin marks, and one
 // line under it that names the part under the pointer. Box sizes are in lines or percents, so the
 // bar is one line tall and its parts are shares of it. A change shows at once:
 // a slide redrew the panel for every frame, and the app rebuilt the button
@@ -98,9 +98,8 @@ const LINE_BACK = '#191919'
 // Columns a hover line runs past the width the bar was given, so it reaches the bar's real end.
 const HOVER_SLACK = 8
 
-// One bar with its hover line. Parts and marks are drawn in the order given;
-// `right` sits at the line's right end (a button). `hasPictures`: the surface
-// draws pictures, so each part gets its rounded ends.
+// One bar with its hover line. Parts and marks are drawn in the order given.
+// `hasPictures`: the surface draws pictures, so each part gets its rounded ends.
 export function drawBar(
   elements: Elements,
   hasPictures: boolean,
@@ -108,7 +107,6 @@ export function drawBar(
   parts: Array<BarPart | BarMark>,
   idle: RenderChildren,
   columns: number,
-  right?: RenderChildren,
 ): RenderChildren {
   const { Box, Text } = elements
   // The caps' picture element (the `in` only tells the type checker it is there).
@@ -147,7 +145,8 @@ export function drawBar(
   // both ways, so it stands at the very centre between the two parts.
   const mark = (m: BarMark, side: 'left' | 'right') => (
     <Box position="absolute" top={0} {...(side === 'left' ? { left: 0 } : { right: 0 })} width={0} height="100%" flexDirection="row" justifyContent="center" alignItems="center">
-      <Text color={LIGHT} weight={m.wide ? 'bold' : 'regular'}>
+      {/* In the text's own colour, so it reads on light and dark themes alike. */}
+      <Text weight={m.wide ? 'bold' : 'regular'}>
         {m.wide ? '┃' : '│'}
       </Text>
     </Box>
@@ -175,7 +174,7 @@ export function drawBar(
   // shortest on top, so the one under the pointer is the hovered part's own;
   // its line starts exactly where the resting line does and runs the bar's
   // whole width, so it covers that line and what sits at its right (the
-  // strip's colour keys, the meter's saved figure) while it shows. They sit
+  // strip's colour keys) while it shows. They sit
   // side by side in the tree, keeping it shallow.
   let reach = 0
   const areas = shown.flatMap(p => {
@@ -206,7 +205,6 @@ export function drawBar(
             {idle}
           </Text>
         </Box>
-        {right}
       </Box>
       <Box position="relative" flexDirection="row" alignItems="center" height={1}>
         {shown.map((p, i) => leaf(p, i === shown.length - 1))}

@@ -38,7 +38,7 @@ test('the footer: Folio and the tokens saved in a dim button, with no count afte
   await start($)
   const footer = await mountFooter($)
   const button = await footer.find({ type: 'Button', key: 'footer-ring' })
-  expect(button?.text).toBe('Folio ↓1.3k')
+  expect(button?.text).toBe('Folio · 1.3k saved')
   expect(button?.props?.dimColor).toBe(true)
   expect(await footer.find({ type: 'Text', text: /^ \d+$/ })).toBeFalsy()
   expect(await footer.findAll({ type: 'Svg' })).toHaveLength(0)
@@ -58,7 +58,7 @@ test('the panel starts in Watch with nothing to ask, on every surface', async ($
     const lockup = (await ui.findAll({ type: 'Svg' })).some(p => p.props?.alt === 'Folio by Zoke')
     expect(lockup || (await ui.find({ type: 'Text', text: 'by Zoke' })) !== undefined).toBe(true)
     expect(lockup).toBe(surface !== 'terminal')
-    expect(await ui.find({ type: 'Text', text: /^Folds only when you press Fold now; Claude Code's own compaction still runs\.$/ })).toBeTruthy()
+    expect(await ui.find({ type: 'Text', text: /^Folds only when you press Fold now$/ })).toBeTruthy()
     // The strip no longer marks what would fold, so Watch's line doesn't say it does.
     expect(await ui.find({ type: 'Text', text: /Shows what it would fold/ })).toBeFalsy()
     // With nothing open and nothing to suggest, neither section shows.
@@ -72,8 +72,10 @@ test('Automatic in the panel switches the mode', async ($, on) => {
   stubEngine(on)
   await start($)
   const ui = await panel($)
+  expect((await ui.find({ key: 'mode-auto' }))?.props?.variant).toBeUndefined()
   await ui.press({ key: 'mode-auto' })
-  expect(await ui.find({ type: 'Text', text: /Folds the oldest work by itself/ })).toBeTruthy()
+  expect((await ui.find({ key: 'mode-auto' }))?.props?.variant).toBe('secondary')
+  expect((await ui.find({ key: 'mode-watch' }))?.props?.variant).toBeUndefined()
   await ui.unmount()
 })
 
@@ -81,7 +83,7 @@ test('recall answers through the tool, even with nothing folded yet', async ($, 
   const seen = stubEngine(on)
   await start($)
   const ran = await callTool($, { tool: 'mcp__folio__recall', query: 'table column widths' })
-  expect(JSON.stringify(ran)).toContain('Nothing in the saved parts')
+  expect(JSON.stringify(ran)).toContain('Nothing in the saved chunks')
   expect(seen.prompts).toEqual([])
 })
 
@@ -105,14 +107,16 @@ test('the meter counts the whole context against the ceiling, and FolioPack open
   stubEngine(on, { chunks: [chunk(0)] })
   await start($)
   const ui = await panel($)
-  expect(await ui.find({ type: 'Text', text: 'Hover for each part' })).toBeTruthy()
+  // The line under the bar stays blank (no hint, no labels under the marks) till a part's hover line shows.
+  expect(await ui.find({ type: 'Text', text: 'Hover for each part' })).toBeFalsy()
+  expect(await ui.find({ type: 'Text', text: 'folds at 300k' })).toBeTruthy()
   // In Watch the line under the strategies names the two numbers, and the
   // figures have no hover note saying them again.
   expect(await ui.find({ type: 'Text', text: /^Automatic folds at 300k, down to 150k$/ })).toBeTruthy()
   expect(await ui.find({ type: 'Text', text: /folds it back to|Folds back to/ })).toBeFalsy()
   // In Automatic the figures' hover note says them.
   await ui.press({ key: 'mode-auto' })
-  expect(await ui.find({ type: 'Text', text: 'Folds back to 150k when it reaches 300k' })).toBeTruthy()
+  expect(await ui.find({ type: 'Text', text: 'Folds back to 150k at 300k' })).toBeTruthy()
   await ui.press({ key: 'mode-watch' })
   await ui.press({ key: 'folio-pack' })
   expect(await ui.find({ type: 'Button', text: 'Pack up' })).toBeTruthy()
@@ -145,9 +149,9 @@ test('What fills the context starts shut each time the panel opens, and opens an
   expect(await ui.find({ type: 'Text', text: /Work · what a fold can take/ })).toBeFalsy()
   await ui.press({ key: 'open-context' })
   expect(await ui.find({ type: 'Text', text: /Work · what a fold can take/ })).toBeTruthy()
-  expect(await ui.find({ type: 'Text', text: /Summaries and kept parts · \S+ of / })).toBeTruthy()
+  expect(await ui.find({ type: 'Text', text: /Summaries and kept chunks · \S+ of / })).toBeTruthy()
   await ui.press({ key: 'open-context' })
-  expect(await ui.find({ type: 'Text', text: /Summaries and kept parts · \S+ of / })).toBeFalsy()
+  expect(await ui.find({ type: 'Text', text: /Summaries and kept chunks · \S+ of / })).toBeFalsy()
   // Left open, it is shut again the next time the panel opens.
   await ui.press({ key: 'open-context' })
   await ui.unmount()
@@ -187,7 +191,7 @@ test('Recent activity and the brief start open, fold up, and stay as left (Open 
   await start($)
   let ui = await panel($)
   expect(await ui.find({ type: 'Text', text: /Folds, strips, recalls/ })).toBeTruthy()
-  expect(await ui.find({ type: 'Text', text: /^Empty so far: it fills as parts are summarised\.$/ })).toBeTruthy()
+  expect(await ui.find({ type: 'Text', text: /^Empty so far: it fills as chunks are summarised\.$/ })).toBeTruthy()
   await ui.press({ key: 'section-activity' })
   await ui.press({ key: 'section-brief' })
   expect(await ui.find({ type: 'Text', text: /Folds, strips, recalls/ })).toBeFalsy()
@@ -228,7 +232,7 @@ test('an opened part has one way back under it, and its name still shuts it', as
   await ui.press({ key: 'open-chunks' })
   await ui.press({ key: 'task-T1' })
   await ui.press({ key: 'chunk-c1' })
-  expect(await ui.findAll({ type: 'Button', text: /^← Back to all 3 parts of T1$/ })).toHaveLength(1)
+  expect(await ui.findAll({ type: 'Button', text: /^← Back to all 3 chunks of T1$/ })).toHaveLength(1)
   expect(await ui.find({ key: 'chunks-back' })).toBeTruthy()
   // Pressing the chunk's name again shuts it, back to the whole list.
   await ui.press({ key: 'chunk-c1' })
@@ -267,7 +271,7 @@ test('an entry in Recent activity names its parts as runs, as recall does', asyn
   await start($)
   const ui = await panel($)
   // On the desktop its mark is an icon beside the words.
-  expect(await ui.find({ type: 'Text', text: /^1–2, 4 Restored 3 parts word for word$/ })).toBeTruthy()
+  expect(await ui.find({ type: 'Text', text: /^1–2, 4 Restored 3 chunks word for word$/ })).toBeTruthy()
   await ui.unmount()
 })
 
@@ -389,7 +393,7 @@ test('kept parts past the aim are marked, and say nothing is removed by itself',
   await start($)
   const ui = await panel($)
   await ui.press({ key: 'open-context' })
-  expect(await ui.find({ type: 'Text', text: /^Summaries and kept parts · 50k of 38k/ })).toBeTruthy()
+  expect(await ui.find({ type: 'Text', text: /^Summaries and kept chunks · 50k of 38k/ })).toBeTruthy()
   expect(await ui.find({ type: 'Text', text: 'Over the aim. Nothing is removed by itself: the suggestions show what could go.' })).toBeTruthy()
   await ui.unmount()
 })
@@ -398,7 +402,8 @@ test('the tokens saved so far, or that nothing is saved yet', async ($, on) => {
   stubEngine(on, { chunks: [chunk(0)], savedTokens: 12_000 })
   await start($)
   const ui = await panel($)
-  expect(await ui.find({ type: 'Text', text: '12k saved so far' })).toBeTruthy()
+  expect(await ui.find({ type: 'Text', text: '12k' })).toBeTruthy()
+  expect(await ui.find({ type: 'Text', text: 'saved so far' })).toBeTruthy()
   expect(await ui.find({ type: 'Text', text: 'Nothing saved yet' })).toBeFalsy()
   await ui.unmount()
 })
@@ -429,7 +434,7 @@ test("a choice whose part Claude Code's own compaction took since says recall st
 // Each surface as it really draws: the engine hands every surface every
 // element and draws one it lacks as nothing, so the panel goes by the surface.
 
-test('on the terminal, which draws no pictures, the title and the figure are text, red past the ceiling, and the bars have no rounded ends', async ($, on) => {
+test('on the terminal, which draws no pictures, the title and the figure are text (its ceiling beside it), red past the ceiling, and the bars have no rounded ends', async ($, on) => {
   const { clock } = stub(on, { files: savedView({ chunks: [chunk(0)] }), model: () => '{"found": false}', usage: { tokens: 500_000, fixed: 100_000 } })
   await start($)
   await clock.advance(1000)
@@ -437,7 +442,8 @@ test('on the terminal, which draws no pictures, the title and the figure are tex
   const drawn = JSON.stringify(await ui.drawn())
   expect(drawn).not.toContain('"type":"Svg"')
   expect((await ui.find({ type: 'Text', text: /^Folio$/ }))?.props).toMatchObject({ size: 'title', weight: 'bold' })
-  expect((await ui.find({ type: 'Text', text: /^320k of 300k to fold$/ }))?.props).toMatchObject({ weight: 'bold', color: 'error' })
+  expect((await ui.find({ type: 'Text', text: /^320k$/ }))?.props).toMatchObject({ weight: 'bold', color: 'error' })
+  expect(await ui.find({ type: 'Text', text: 'of 300k to fold' })).toBeTruthy()
   await ui.unmount()
 })
 

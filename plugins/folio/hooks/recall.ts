@@ -23,15 +23,15 @@ import { isStripNote } from './strip'
 const view = atom({ plugin: 'folio', key: 'view' } as const, EMPTY_VIEW)
 
 export const RECALL_DESCRIPTION = [
-  'Looks up earlier parts of this chat that were folded, stripped or compacted out of your context. No model runs unless you ask, so it answers at once.',
+  'Looks up earlier chunks of this chat that were folded, stripped or compacted out of your context. No model runs unless you ask, so it answers at once.',
   '- `query`: words to find, or a question. Alone it returns the best passages word for word, each a whole message: a command, its result, the person\'s words, your reply.',
-  '- `kind` narrows the search to one type of content: "command" (what was run: each call\'s input), "said" (only the person\'s own messages), "reply" (your words), "output" (what tools gave back), "file" (paths and the calls that touched them). "decision", "value" and "task" list the brief\'s decisions, values and open tasks, and the chat\'s tasks, each with its status and the part it came from.',
-  '- `part`: "32", "31-33", "32.B" or "T9" (a task). Alone it returns the card: the summary, outline, values, what the part ran and its files. Add `depth` "full" for the words themselves, or a `query` for the best passages inside it.',
+  '- `kind` narrows the search to one type of content: "command" (what was run: each call\'s input), "said" (only the person\'s own messages), "reply" (your words), "output" (what tools gave back), "file" (paths and the calls that touched them). "decision", "value" and "task" list the brief\'s decisions, values and open tasks, and the chat\'s tasks, each with its status and the chunk it came from.',
+  '- `chunk`: "32", "31-33", "32.B" or "T9" (a task). Alone it returns the card: the summary, outline, values, what the chunk ran and its files. Add `depth` "full" for the words themselves, or a `query` for the best passages inside it. `part` is its older name and still works.',
   '- `amount`: "small" (about 2,000 characters), "medium" (about 8,000, the default for passages) or "large" (about 20,000).',
-  "- `ask: true` with a `query`: a light model answers from the passages, its quotes checked against them; with a `part`, from that part's alone. Slow (about 15 s); use it only when the passages don't answer plainly.",
+  "- `ask: true` with a `query`: a light model answers from the passages, its quotes checked against them; with a `chunk`, from that chunk's alone. Slow (about 15 s); use it only when the passages don't answer plainly.",
   '- `asks`: several of these in one call, as a list. They are answered together, in labelled sections, with no passage given twice.',
-  'A passage already given and still in your context is not given again; the answer says in one line what it skipped. Every answer names its part numbers (a higher number came later: where parts disagree, the higher one is the current state) and ends with the parts linked to it.',
-  'Older forms still work: a query of just a part number ("32", "31–33", "32.B", "32.B2") returns it word for word; `exact: true` is the same as a plain query; "output <id>" (all of it), "output <id> lines 200-260" (a stretch) or "output <id>: <words>" (the lines that hold them) reads back a shell output Folio shortened.',
+  'A passage already given and still in your context is not given again; the answer says in one line what it skipped. Every answer names its chunk numbers (a higher number came later: where chunks disagree, the higher one is the current state) and ends with the chunks linked to it.',
+  'Older forms still work: `part` in place of `chunk`; a query of just a chunk number ("32", "chunk 32", "part 32", "31–33", "32.B", "32.B2") returns it word for word; `exact: true` is the same as a plain query; "output <id>" (all of it), "output <id> lines 200-260" (a stretch) or "output <id>: <words>" (the lines that hold them) reads back a shell output Folio shortened.',
   OTHER_CHATS,
   NAME_NOTE,
 ].join('\n')
@@ -45,8 +45,9 @@ type Amount = keyof typeof AMOUNTS
 
 const ASK_PROPERTIES = {
   query: { type: 'string', description: 'Words to find, or a question.' },
-  part: { type: 'string', description: 'A part ("32"), a range ("31-33"), a section ("32.B") or a task ("T9").' },
-  depth: { type: 'string', enum: DEPTHS, description: 'card: the stored summary (the default for a part); passages: the best stretches word for word (the default for a query); full: the whole stretch word for word.' },
+  chunk: { type: 'string', description: 'A chunk ("32"), a range ("31-33"), a section ("32.B") or a task ("T9").' },
+  part: { type: 'string', description: 'The older name of `chunk`, still accepted.' },
+  depth: { type: 'string', enum: DEPTHS, description: 'card: the stored summary (the default for a chunk); passages: the best stretches word for word (the default for a query); full: the whole stretch word for word.' },
   kind: { type: 'string', enum: KINDS, description: 'Only this type of content: command, said, reply, output, file; or a list of the decisions, values or tasks.' },
   amount: { type: 'string', enum: Object.keys(AMOUNTS), description: 'small (about 2,000 characters), medium (8,000) or large (20,000).' },
   ask: { type: 'boolean', description: 'True: a light model answers from the passages, with checked quotes. Slow.' },
@@ -77,10 +78,11 @@ function askOf(raw: unknown): Ask | string {
 
     return undefined
   }
-  const ask: Ask = { query: text('query'), part: text('part'), depth: pick('depth', DEPTHS), kind: pick('kind', KINDS), amount: pick('amount', Object.keys(AMOUNTS) as Amount[]), ask: o.ask === true }
+  // `chunk` is the argument's name now; `part` is what older text names, so both are read.
+  const ask: Ask = { query: text('query'), part: text('chunk') || text('part'), depth: pick('depth', DEPTHS), kind: pick('kind', KINDS), amount: pick('amount', Object.keys(AMOUNTS) as Amount[]), ask: o.ask === true }
   if (errors.length > 0) return errors.join(' ')
   const isList = ask.kind === 'decision' || ask.kind === 'value' || ask.kind === 'task' || ask.kind === 'file'
-  if (ask.query === '' && ask.part === '' && !isList) return 'Give `query` (words or a question), `part` ("32", "31-33", "32.B", "T9"), or `asks`.'
+  if (ask.query === '' && ask.part === '' && !isList) return 'Give `query` (words or a question), `chunk` ("32", "31-33", "32.B", "T9"), or `asks`.'
 
   return ask
 }
@@ -146,11 +148,11 @@ const sectionMessages = (original: Original, s: Section) => original.messages.sl
 // says nothing of recall, and a block leaves that compaction as the engine made it.
 export const RECALL_BLOCK = {
   name: 'folio',
-  text: `Folio keeps this whole chat word for word, including whatever a compaction or a fold took out of your context. A summary is shorter than what it replaced: when you need a detail it doesn't give (a command, an exact value, a path, what the person said, a decision or the reason for it), call ${RECALL_TOOL} instead of going from memory. A query returns the passages word for word; kind "command" finds what was run and "said" the person's own words; part "32" gives a part's card.`,
+  text: `Folio keeps this whole chat word for word, including whatever a compaction or a fold took out of your context. A summary is shorter than what it replaced: when you need a detail it doesn't give (a command, an exact value, a path, what the person said, a decision or the reason for it), call ${RECALL_TOOL} instead of going from memory. A query returns the passages word for word; kind "command" finds what was run and "said" the person's own words; chunk "32" gives a chunk's card.`,
 }
 
-// The same, for a subagent's brief: it reads the parent chat's parts.
-export const AGENT_LINE = `Folio keeps the parent chat's earlier work word for word, including what was folded out of its context, and you can read it: when you need a detail from it (a command, an exact value, a path, what the person said), call ${RECALL_TOOL} instead of guessing. A query returns passages word for word; kind "command" finds what was run and "said" the person's own words; part "32" gives a part's card.`
+// The same, for a subagent's brief: it reads the parent chat's chunks.
+export const AGENT_LINE = `Folio keeps the parent chat's earlier work word for word, including what was folded out of its context, and you can read it: when you need a detail from it (a command, an exact value, a path, what the person said), call ${RECALL_TOOL} instead of guessing. A query returns passages word for word; kind "command" finds what was run and "said" the person's own words; chunk "32" gives a chunk's card.`
 
 type Weights = Map<string, number>
 
@@ -196,11 +198,17 @@ function placeBoost(rank: number, count: number, query: string): number {
   return 1
 }
 
-// A query that is a part number from the history: "32", "32.B", "32.B2",
-// or "31–33", alone or with "part" before it.
-const REFERENCE = /^\s*(?:part\s+)?(\d{1,4})(?:\s*[–-]\s*(\d{1,4}))?(?:\.([A-Za-z]{1,2})(\d{1,2})?)?\s*$/i
-// A part named inside a query ("part 79 command that wrote …"): it counts more.
-const NAMED_PART = /\bparts?\s+(\d{1,4})\b/gi
+// The word for a chunk in a query: "chunk", or the older "part", one or many.
+// Every recall pattern takes it from here.
+const CHUNK_WORD = '(?:chunk|part)s?'
+// A query that is a chunk number from the history: "32", "32.B", "32.B2",
+// or "31–33", alone or with "chunk" (or the older "part") before it.
+const REFERENCE = new RegExp(`^\\s*(?:${CHUNK_WORD}\\s+)?(\\d{1,4})(?:\\s*[–-]\\s*(\\d{1,4}))?(?:\\.([A-Za-z]{1,2})(\\d{1,2})?)?\\s*$`, 'i')
+// A chunk named inside a query ("chunk 79 command that wrote …", or the older
+// "part 79"): it counts more.
+const NAMED_PART = new RegExp(`\\b${CHUNK_WORD}\\s+(\\d{1,4})\\b`, 'gi')
+// The word before a chunk's number, taken off to leave the number.
+const LEADING_CHUNK_WORD = new RegExp(`^${CHUNK_WORD}\\s+`, 'i')
 const NAMED_BOOST = 3
 // What `part` takes: a part, a range or a section, or a task.
 const TASK_REF = /^\s*(T\d{1,4})\s*$/i
@@ -226,16 +234,16 @@ async function byReference($: EngineInterface, v: PickerView, query: string): Pr
   if (m === null) return null
   const n = Number(m[1])
   const chunk = v.chunks.find(c => partNo(c) === n)
-  if (chunk === undefined) return { text: `There is no part ${n} in this chat's history.`, ids: [] }
+  if (chunk === undefined) return { text: `There is no chunk ${n} in this chat's history.`, ids: [] }
   const target = targetOf(v, query)
   const letter = m[3]?.toUpperCase()
   const label = `${n}.${letter}`
-  // Part n is there, so only a section it lacks is missing.
-  if (typeof target === 'string') return { text: `Part ${label} has no section ${letter}.`, ids: [chunk.id] }
+  // Chunk n is there, so only a section it lacks is missing.
+  if (typeof target === 'string') return { text: `Chunk ${label} has no section ${letter}.`, ids: [chunk.id] }
   const cap = (text: string) => (text.length > REFERENCE_CHARS ? `${text.slice(0, REFERENCE_CHARS)}\n… (cut at ${REFERENCE_CHARS} characters; ask about something in it for the rest)` : text)
   if (target.section === undefined) {
     // A range ("31–33") is each of its parts, oldest first.
-    const texts = await Promise.all(target.chunks.map(async c => `Part ${partNo(c)}, ${titleOf(c)}, word for word:\n${(await readOriginal($, c.id))?.text ?? c.summary}`))
+    const texts = await Promise.all(target.chunks.map(async c => `Chunk ${partNo(c)}, ${titleOf(c)}, word for word:\n${(await readOriginal($, c.id))?.text ?? c.summary}`))
 
     return { text: cap(texts.join('\n\n')), ids: target.chunks.map(c => c.id) }
   }
@@ -248,12 +256,12 @@ async function byReference($: EngineInterface, v: PickerView, query: string): Pr
   const lead = pointText === undefined ? '' : `${label}${point}: ${pointText}\n\n`
   const original = await readOriginal($, chunk.id)
   const lines = original ? sectionMessages(original, section) : []
-  if (lines.length > 0) return { text: `${lead}${label} ${section.heading} (part ${n}, ${titleOf(chunk)}), word for word:\n${cap(lines.join('\n'))}`, ids: [chunk.id] }
+  if (lines.length > 0) return { text: `${lead}${label} ${section.heading} (chunk ${n}, ${titleOf(chunk)}), word for word:\n${cap(lines.join('\n'))}`, ids: [chunk.id] }
   // No message range to cut by: the stretch of the part where the section's words gather.
   const text = original?.text ?? ''
   const terms = [...new Set(words(sectionWords(section)))]
   const at = spot(text.toLowerCase(), terms, weightsOf(terms, [text.toLowerCase()]), WINDOW_CHARS)
-  const found = at.score > 0 ? `${label} ${section.heading}, the closest passage word for word:\n\n[part ${n}, ${chunk.id}] ${titleOf(chunk)}:\n…${text.slice(at.start, at.start + WINDOW_CHARS)}…` : `${label} ${section.heading}: no passage found in the originals.`
+  const found = at.score > 0 ? `${label} ${section.heading}, the closest passage word for word:\n\n[chunk ${n}, ${chunk.id}] ${titleOf(chunk)}:\n…${text.slice(at.start, at.start + WINDOW_CHARS)}…` : `${label} ${section.heading}: no passage found in the originals.`
 
   return { text: lead + found, ids: [chunk.id] }
 }
@@ -345,7 +353,7 @@ export async function recallCall($: EngineInterface, input: Record<string, unkno
     answers.push(asks.length === 1 ? answer : `Ask ${i + 1}${typeof a === 'string' ? '' : `, ${labelOf(a)}`}:\n${answer}`)
   }
   noteGiven(agent, call.callId ?? '', [...work.taken])
-  const skipped = work.skipped.size === 0 ? '' : `\n\nSkipped what was already given and is still in your context (parts ${[...work.skipped].sort((a, b) => a - b).join(', ')}); ask with other words for more.`
+  const skipped = work.skipped.size === 0 ? '' : `\n\nSkipped what was already given and is still in your context (chunks ${[...work.skipped].sort((a, b) => a - b).join(', ')}); ask with other words for more.`
   const links = linksNote(v, [...new Set(work.ids)], queries.join(' '))
   const text = `${answers.join('\n\n')}${skipped}${links === '' ? '' : `\n\n${links}`}`
   const first = asks.find((a): a is Ask => typeof a !== 'string')
@@ -368,7 +376,7 @@ export async function recallCall($: EngineInterface, input: Record<string, unkno
 }
 
 function labelOf(a: Ask): string {
-  const bits = [a.part === '' ? '' : `part ${a.part}`, a.query === '' ? '' : `"${a.query.length > 80 ? `${a.query.slice(0, 79)}…` : a.query}"`, a.kind ?? '', a.depth ?? '']
+  const bits = [a.part === '' ? '' : `chunk ${a.part}`, a.query === '' ? '' : `"${a.query.length > 80 ? `${a.query.slice(0, 79)}…` : a.query}"`, a.kind ?? '', a.depth ?? '']
 
   return bits.filter(Boolean).join(', ')
 }
@@ -382,7 +390,7 @@ async function answerAsk($: EngineInterface, w: Work, a: Ask): Promise<string> {
   if (a.part === '' && REFERENCE.test(a.query)) {
     const found = (await byReference($, w.v, a.query))!
     w.ids.push(...found.ids)
-    await logActivity($, `Recall · part ${a.query.trim().replace(/^part\s+/i, '')} word for word`, [], 'by number', true)
+    await logActivity($, `Recall · chunk ${a.query.trim().replace(LEADING_CHUNK_WORD, '')} word for word`, [], 'by number', true)
 
     return found.text
   }
@@ -483,7 +491,7 @@ function cutAt(text: string, middle: number, most: number, ref: string): string 
   if (end < text.length) end = Math.max(start + 1, back(end, start + Math.floor(most / 2)) - 1)
   const shown = `characters ${start + 1}–${end} of ${countText(text.length)}`
 
-  return `${start > 0 ? '…' : ''}${text.slice(start, end)}${end < text.length ? '…' : ''}\n[Folio cut this message: ${shown} shown. All of it: part "${ref}" with depth "full" and amount "large"${text.length > AMOUNTS.large ? ', or a query with words from the stretch you need' : ''}.]`
+  return `${start > 0 ? '…' : ''}${text.slice(start, end)}${end < text.length ? '…' : ''}\n[Folio cut this message: ${shown} shown. All of it: chunk "${ref}" with depth "full" and amount "large"${text.length > AMOUNTS.large ? ', or a query with words from the stretch you need' : ''}.]`
 }
 
 // A message as a passage, whole, or only its pieces of one type.
@@ -528,13 +536,13 @@ async function passages($: EngineInterface, w: Work, a: Ask, only: ((c: ChunkRec
   const chosen = await findPassages($, w, a, only, amount)
   if (!isLogged) await logActivity($, `Recall · ${chosen.length === 0 ? 'no' : chosen.length} passage${chosen.length === 1 ? '' : 's'}`, chosen.map(p => p.chunk.id), 'passages')
   if (chosen.length === 0) {
-    const none = w.skipped.size > 0 ? 'Nothing new: the best passages for that were already given and are still in your context.' : 'Nothing in the saved parts of this chat matches that. It may still be in your context, or worded differently: try other words, another `kind`, or a part\'s card (`part`).'
+    const none = w.skipped.size > 0 ? 'Nothing new: the best passages for that were already given and are still in your context.' : 'Nothing in the saved chunks of this chat matches that. It may still be in your context, or worded differently: try other words, another `kind`, or a chunk\'s card (`chunk`).'
 
     return none
   }
   const from = [...new Set(chosen.map(p => partNo(p.chunk)))]
 
-  return `Word for word, best first, from ${from.length === 1 ? 'part' : 'parts'} ${from.join(', ')}:\n\n${chosen.map(p => p.text).join('\n\n')}`
+  return `Word for word, best first, from ${from.length === 1 ? 'chunk' : 'chunks'} ${from.join(', ')}:\n\n${chosen.map(p => p.text).join('\n\n')}`
 }
 
 // The oldest part's first message from the person, for "the first thing I asked".
@@ -577,7 +585,7 @@ function choose(w: Work, found: readonly Found[], parts: readonly Searched[], wa
     run.sort((x, y) => x.n - y.n)
     const ref = partRef(f.chunk, f.n)
     const kinds = [...new Set(run.flatMap(x => x.pieces.filter(p => row === undefined || p.type === row).map(pieceLabel)))].join(', ')
-    const head = `[part ${ref} · ${kinds}] ${titleOf(f.chunk)}:\n`
+    const head = `[chunk ${ref} · ${kinds}] ${titleOf(f.chunk)}:\n`
     // What is left of the amount, shared by the run's messages; the first
     // passage always comes, cut to fit if it must.
     const room = amount - used - head.length
@@ -617,16 +625,16 @@ function targetOf(v: PickerView, ref: string): Target | string {
     return { label: id, task, chunks: v.chunks.filter(c => c.task === id).sort((a, b) => a.order - b.order) }
   }
   const m = REFERENCE.exec(ref)
-  if (m === null) return `\`part\` "${ref}" is not a part ("32"), a range ("31-33"), a section ("32.B") or a task ("T9").`
+  if (m === null) return `\`chunk\` "${ref}" is not a chunk ("32"), a range ("31-33"), a section ("32.B") or a task ("T9").`
   const n = Number(m[1])
   const last = m[2] === undefined ? n : Math.max(n, Number(m[2]))
   const chunks = v.chunks.filter(c => partNo(c) >= n && partNo(c) <= last).sort((a, b) => a.order - b.order)
-  if (chunks.length === 0) return n === last ? `There is no part ${n} in this chat's history.` : `There are no parts ${n} to ${last} in this chat's history.`
+  if (chunks.length === 0) return n === last ? `There is no chunk ${n} in this chat's history.` : `There are no chunks ${n} to ${last} in this chat's history.`
   const letter = m[3]?.toUpperCase()
   if (letter === undefined) return { label: n === last ? `${n}` : `${n}–${last}`, chunks }
   const chunk = chunks[0]!
   const index = chunk.sections.findIndex((_, i) => sectionLetter(i) === letter)
-  if (index < 0) return `Part ${n} has no section ${letter}${chunk.sections.length === 0 ? ': it has no outline' : `: its sections are A to ${sectionLetter(chunk.sections.length - 1)}`}.`
+  if (index < 0) return `Chunk ${n} has no section ${letter}${chunk.sections.length === 0 ? ': it has no outline' : `: its sections are A to ${sectionLetter(chunk.sections.length - 1)}`}.`
 
   return { label: `${n}.${letter}`, chunks: [chunk], section: { chunk, index, s: chunk.sections[index]! } }
 }
@@ -685,11 +693,11 @@ async function wordsOf($: EngineInterface, w: Work, a: Ask, target: Target, only
       shown += 1
       w.taken.add(key)
     }
-    if (lines.length > 0) out.push(`Part ${partNo(s.chunk)}, ${titleOf(s.chunk)}${row === undefined ? '' : `, ${LABELS[row]} only`}, word for word:\n${lines.join('\n')}`)
+    if (lines.length > 0) out.push(`Chunk ${partNo(s.chunk)}, ${titleOf(s.chunk)}${row === undefined ? '' : `, ${LABELS[row]} only`}, word for word:\n${lines.join('\n')}`)
   }
   await logActivity($, `Recall · ${partLabel(a.part)} word for word`, parts.map(s => s.chunk.id), 'word for word', true)
-  if (out.length === 0) return total === 0 ? `${target.label === '' ? 'That' : `Part ${target.label}`} holds no ${row === undefined ? 'saved words' : LABELS[row]}.` : 'Nothing new: all of it was already given and is still in your context.'
-  const more = rest === null ? '' : `\n\n[Folio stopped at the amount: ${shown} of ${total} messages shown, up to part ${rest}. For the rest: a section ("${rest.includes('.') ? rest : `${rest}.B`}"), amount "large", or a query.]`
+  if (out.length === 0) return total === 0 ? `${target.label === '' ? 'That' : `Chunk ${target.label}`} holds no ${row === undefined ? 'saved words' : LABELS[row]}.` : 'Nothing new: all of it was already given and is still in your context.'
+  const more = rest === null ? '' : `\n\n[Folio stopped at the amount: ${shown} of ${total} messages shown, up to chunk ${rest}. For the rest: a section ("${rest.includes('.') ? rest : `${rest}.B`}"), amount "large", or a query.]`
 
   return `${out.join('\n\n')}${more}`
 }
@@ -706,9 +714,9 @@ function taskLabel(v: PickerView, id: string | undefined): string {
 // A part's card (S1): what Haiku wrote of it and what its calls say by rule.
 function cardText(v: PickerView, c: ChunkRecord): string {
   const n = partNo(c)
-  const head = [`Part ${n}: ${titleOf(c)}`, c.task === undefined ? '' : `task ${taskLabel(v, c.task)}`, c.copyOf === undefined ? STATUS_WORDS[c.status] : `a copy of part ${partNo(v.chunks.find(x => x.id === c.copyOf) ?? c)}`, `${shortTokens(realOf(v, c.tokens))} tokens word for word`]
+  const head = [`Chunk ${n}: ${titleOf(c)}`, c.task === undefined ? '' : `task ${taskLabel(v, c.task)}`, c.copyOf === undefined ? STATUS_WORDS[c.status] : `a copy of chunk ${partNo(v.chunks.find(x => x.id === c.copyOf) ?? c)}`, `${shortTokens(realOf(v, c.tokens))} tokens word for word`]
   const lines = [head.filter(Boolean).join(' · ')]
-  if (!c.isSummarised) return `${lines[0]}\nNot summarised yet, so it has no card. Its words: part "${n}" with depth "full".`
+  if (!c.isSummarised) return `${lines[0]}\nNot summarised yet, so it has no card. Its words: chunk "${n}" with depth "full".`
   if (c.summary !== '') lines.push(`Summary: ${c.summary}`)
   c.sections.forEach((s, i) => {
     const letter = sectionLetter(i)
@@ -720,9 +728,9 @@ function cardText(v: PickerView, c: ChunkRecord): string {
   if (c.recap !== undefined && c.recap !== '') lines.push(`Claude's recap: ${c.recap}`)
   if ((c.links?.length ?? 0) > 0) {
     const linked = c.links!.flatMap(l => (x => (x === undefined ? [] : [`${partNo(x)} (${l.shared.slice(0, 2).join(', ')})`]))(v.chunks.find(y => y.id === l.id)))
-    if (linked.length > 0) lines.push(`Linked parts: ${linked.join('; ')}`)
+    if (linked.length > 0) lines.push(`Linked chunks: ${linked.join('; ')}`)
   }
-  lines.push(`Its words: part "${n}" with depth "full", or a query with part "${n}".`)
+  lines.push(`Its words: chunk "${n}" with depth "full", or a query with chunk "${n}".`)
 
   return lines.join('\n')
 }
@@ -731,7 +739,7 @@ function sectionCard(t: NonNullable<Target['section']>): string {
   const n = partNo(t.chunk)
   const letter = sectionLetter(t.index)
 
-  return [`Part ${n}.${letter}: ${t.s.heading} (in part ${n}, ${titleOf(t.chunk)})`, t.s.body, ...t.s.points.map((p, k) => `   ${letter}${k + 1}. ${p}`), `Its words: part "${n}.${letter}" with depth "full".`].filter(Boolean).join('\n')
+  return [`Chunk ${n}.${letter}: ${t.s.heading} (in chunk ${n}, ${titleOf(t.chunk)})`, t.s.body, ...t.s.points.map((p, k) => `   ${letter}${k + 1}. ${p}`), `Its words: chunk "${n}.${letter}" with depth "full".`].filter(Boolean).join('\n')
 }
 
 // The most open values a task's card lists: the newest; the rest by kind "value".
@@ -744,13 +752,13 @@ function taskCard(v: PickerView, t: Task, chunks: readonly ChunkRecord[]): strin
   const items = open.filter(x => x.kind !== 'value' || shown.has(x))
   const more = values.length - shown.size
   const lines = [
-    `Task ${t.id}: ${t.title || t.topic || 'Untitled'} · ${t.status} · ${chunks.length === 1 ? 'part' : 'parts'} ${taskRuns(v, chunks.map(partNo), t.id) || 'none yet'}`,
+    `Task ${t.id}: ${t.title || t.topic || 'Untitled'} · ${t.status} · ${chunks.length === 1 ? 'chunk' : 'chunks'} ${taskRuns(v, chunks.map(partNo), t.id) || 'none yet'}`,
     ...(t.digest === '' ? [] : [`Digest: ${t.digest}`]),
     ...(t.stands === '' ? [] : [`Where it stands: ${t.stands}`]),
     ...chunks.map(c => `- ${partNo(c)}. ${titleOf(c)} (${c.copyOf === undefined ? STATUS_WORDS[c.status] : 'a copy'})`),
     ...(items.length === 0 ? [] : ['Its open items:', ...items.map(itemLine)]),
-    ...(more > 0 ? [`+${more} older open ${more === 1 ? 'value' : 'values'}, not listed: kind "value" with part "${t.id}" lists them all.`] : []),
-    `A part's card: part "${chunks[0] === undefined ? 1 : partNo(chunks[0])}". The task's words: part "${t.id}" with depth "full", or a query with part "${t.id}".`,
+    ...(more > 0 ? [`+${more} older open ${more === 1 ? 'value' : 'values'}, not listed: kind "value" with chunk "${t.id}" lists them all.`] : []),
+    `A chunk's card: chunk "${chunks[0] === undefined ? 1 : partNo(chunks[0])}". The task's words: chunk "${t.id}" with depth "full", or a query with chunk "${t.id}".`,
   ]
 
   return lines.join('\n')
@@ -791,7 +799,7 @@ function cards(w: Work, t: Target, amount: number): string {
 
 function itemLine(x: LedgerItem): string {
   const status = x.status === 'replaced' && x.replacedBy !== undefined ? `replaced by ${x.replacedBy}` : x.status
-  const from = x.from === null ? 'from before the ledger' : `part ${x.from + 1}`
+  const from = x.from === null ? 'from before the ledger' : `chunk ${x.from + 1}`
 
   return `- ${x.id} · ${status} · ${from}${x.task === undefined ? '' : ` (${x.task})`}: ${x.text}`
 }
@@ -832,7 +840,7 @@ function ledgerList(w: Work, a: Ask): string {
     const tasks = w.v.tasks.tasks.filter(t => within(null, t.id) || w.v.chunks.some(c => c.task === t.id && within(c.order, c.task)))
     const tScores = matching(tasks.map(t => `${t.id} ${t.title} ${t.topic} ${t.digest}`), a.query)
     const shown = tasks.map((t, i) => ({ t, s: tScores[i]! })).filter(r => r.s > 0).sort((p, q) => q.s - p.s || Number(q.t.id.slice(1)) - Number(p.t.id.slice(1)))
-    const partsOf = (t: Task) => (nums => `${nums.length === 1 ? 'part' : 'parts'} ${taskRuns(w.v, nums, t.id) || 'none yet'}`)(w.v.chunks.filter(c => c.task === t.id).map(partNo))
+    const partsOf = (t: Task) => (nums => `${nums.length === 1 ? 'chunk' : 'chunks'} ${taskRuns(w.v, nums, t.id) || 'none yet'}`)(w.v.chunks.filter(c => c.task === t.id).map(partNo))
     if (shown.length > 0) lines.push('Tasks:', ...shown.map(({ t }) => `- ${t.id} · ${t.status} · ${partsOf(t)}: ${t.title || t.topic}${t.digest === '' ? '' : `. ${t.digest.split(/(?<=[.!?])\s+/)[0]}`}`))
   }
   const label = { decision: 'Decisions', value: 'Values', task: 'Open tasks (the brief\'s)' }[kind]
@@ -859,8 +867,8 @@ async function files($: EngineInterface, w: Work, a: Ask): Promise<string> {
   const scores = matching(paths, a.query)
   const newest = (p: string) => Math.max(...parts.get(p)!)
   const ranked = paths.map((p, i) => ({ p, s: scores[i]! })).filter(r => r.s > 0).sort((x, y) => y.s - x.s || newest(y.p) - newest(x.p)).slice(0, 15)
-  if (ranked.length === 0) return a.query === '' ? 'No files are saved for these parts.' : 'No file the parts touched matches that. Try a plain query, or kind "command".'
-  const lines = ranked.map(r => `- ${r.p} · ${parts.get(r.p)!.size === 1 ? 'part' : 'parts'} ${runs([...parts.get(r.p)!])}`)
+  if (ranked.length === 0) return a.query === '' ? 'No files are saved for these chunks.' : 'No file the chunks touched matches that. Try a plain query, or kind "command".'
+  const lines = ranked.map(r => `- ${r.p} · ${parts.get(r.p)!.size === 1 ? 'chunk' : 'chunks'} ${runs([...parts.get(r.p)!])}`)
   const best = ranked[0]!.p
   const name = best.slice(best.replace(/\\/g, '/').lastIndexOf('/') + 1)
   const amount = AMOUNTS[a.amount ?? 'medium']
@@ -874,10 +882,10 @@ async function files($: EngineInterface, w: Work, a: Ask): Promise<string> {
 type Answer = { found: boolean; answer: string; quotes: Array<{ chunk: string; text: string }>; confidence: string }
 
 const ASK_SYSTEM =
-  'You find what Claude asked for in earlier parts of a chat. Answer with JSON only: ' +
-  '{"found": true|false, "answer": "a short answer", "quotes": [{"chunk": "<part number>", "text": "<exact words copied from the material>"}], "confidence": "high"|"medium"|"low"}. ' +
+  'You find what Claude asked for in earlier chunks of a chat. Answer with JSON only: ' +
+  '{"found": true|false, "answer": "a short answer", "quotes": [{"chunk": "<chunk number>", "text": "<exact words copied from the material>"}], "confidence": "high"|"medium"|"low"}. ' +
   'Quotes must be copied character for character from the material; never reword them. ' +
-  'Parts are numbered in chat order: a higher number came later. Where parts disagree, the highest-numbered one is the current state: answer with it and say what it replaced, and in which part. ' +
+  'Chunks are numbered in chat order: a higher number came later. Where chunks disagree, the highest-numbered one is the current state: answer with it and say what it replaced, and in which chunk. ' +
   'If the material answers only part of the question, answer that part (found: true) and say what is missing. If none of it is there, say found: false.'
 
 async function askModel($: EngineInterface, query: string, material: string): Promise<Answer | null> {
@@ -933,9 +941,9 @@ async function asked($: EngineInterface, w: Work, a: Ask, only: ((c: ChunkRecord
   return `The light model found no clear answer. ${await passages($, w, { ...a, ask: false }, only)}`
 }
 
-// A part or a task as a recall line names it: "part 32", "part 31-33", "T9".
-// A task's card is the task itself ("Recall · T9"); a part's says so ("Recall · part 32 card").
-const partLabel = (part: string) => (TASK_REF.test(part) ? part.trim().toUpperCase() : `part ${part.trim()}`)
+// A chunk or a task as a recall line names it: "chunk 32", "chunk 31-33", "T9".
+// A task's card is the task itself ("Recall · T9"); a chunk's says so ("Recall · chunk 32 card").
+const partLabel = (part: string) => (TASK_REF.test(part) ? part.trim().toUpperCase() : `chunk ${part.trim()}`)
 
 // One line in Recent activity per recall: what came back ("Recall · part 32
 // card", "Recall · 3 passages"), with the parts it read, which count it as

@@ -59,7 +59,7 @@ test('the fold note closes an open task, writes State now and holds a part back'
   const map = files.get(`${DIR}/map.txt`)!
   expect(map).toContain("- In the middle of (Claude's note at this fold): Drawing the route map")
   expect(map).toContain("- Still open (Claude's note): label the ports")
-  expect(map).not.toContain('Newest summary (part')
+  expect(map).not.toContain('Newest summary (chunk')
   expect(notes(files)[0]).toMatchObject({ ok: true, parts: expect.any(Number) })
 })
 
@@ -100,7 +100,7 @@ for (const [why, reply] of failures) {
     const ledger = JSON.parse(files.get(`${DIR}/ledger.json`)!) as Ledger
     expect(ledger.items.find(x => x.id === 'O1')?.status).toBe('open')
     expect(saved(files).chunks.find(c => c.order === 1)!.status).toBe('folded')
-    expect(files.get(`${DIR}/map.txt`)).toContain('Newest summary (part')
+    expect(files.get(`${DIR}/map.txt`)).toContain('Newest summary (chunk')
   })
 }
 

@@ -19,7 +19,15 @@ export const TRIM_MARK = '[trimmed by folio:'
 // next fold goes by. The history itself is in a context block of its own. The
 // line ends at its own end, so a prompt handed back in the same message as it
 // is told apart (C6).
-export const FOLD_LINE = `${FOLD_MARK} Earlier parts of this chat were folded by Folio; Claude has their history, and recall brings any of them back.`
+export const FOLD_LINE = `${FOLD_MARK} Earlier chunks of this chat were folded by Folio; Claude has their history, and recall brings any of them back.`
+// The line as folds wrote it before 2026-12-07 (when Folio's word was "part"):
+// older chats still hold it, so it is read as the line too.
+const OLD_FOLD_LINE = `${FOLD_MARK} Earlier parts of this chat were folded by Folio; Claude has their history, and recall brings any of them back.`
+
+/** The folded-history line a text starts with, the new one or the older one; undefined for none. */
+export function foldLineIn(text: string): string | undefined {
+  return [FOLD_LINE, OLD_FOLD_LINE].find(line => text.startsWith(line))
+}
 
 // How the chat is cut into parts, in real tokens. A part is one turn: a prompt
 // and everything done for it (C1). A turn that grows LEG_TOKENS since its last
@@ -94,13 +102,14 @@ export function withLine(m: SessionMessage): SessionMessage | undefined {
 // The folded-history line and what follows it in the same message, as two
 // messages: the line, and the prompt after it.
 function splitLine(m: SessionMessage): SessionMessage[] {
-  if (m.role !== 'user' || !m.text.startsWith(FOLD_LINE) || (m.toolResults?.length ?? 0) > 0) return [m]
-  const rest = m.text.slice(FOLD_LINE.length).replace(/^\s+/, '')
+  const line = m.role === 'user' ? foldLineIn(m.text) : undefined
+  if (line === undefined || (m.toolResults?.length ?? 0) > 0) return [m]
+  const rest = m.text.slice(line.length).replace(/^\s+/, '')
   if (rest === '') return [m]
   const { handle: _, ...prompt } = { ...m, text: rest }
   sharedLine.set(prompt, m)
 
-  return [{ role: 'user', text: FOLD_LINE, toolUses: [] }, prompt]
+  return [{ role: 'user', text: line, toolUses: [] }, prompt]
 }
 
 // What Claude reads now: the transcript from its last compaction on, a fold's

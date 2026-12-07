@@ -111,10 +111,30 @@ body { margin: 0; background: var(--bg); color: var(--fg); font: 14px/1.45 var(-
 .chip[data-state="saved"]::before { content: ""; display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--ok); margin-right: 6px; vertical-align: 1px; }
 
 /* image switcher */
-/* the tab row scrolls sideways (a wheel or a trackpad, see tabRow's wheel handler) with no bar of its own, so the slim row
-   keeps its height; it keeps the open tab in view */
-.imgtabs { min-width: 0; display: flex; align-items: center; gap: 4px; overflow-x: auto; scrollbar-width: none; }
+/* the tab row scrolls sideways (a wheel or a trackpad, see tabRow's wheel handler) with no native scroll bar, so the slim
+   row keeps its height (a thin bar of its own, .tabbar, lies over its foot); it keeps the open tab in view. When tabs run past an edge, that edge fades out and a chevron sits on
+   it (shown only while there is more that way); a click scrolls the row by about its width. */
+.tabsrow { position: relative; min-width: 0; display: flex; align-items: center; }
+.imgtabs { flex: 1; min-width: 0; display: flex; align-items: center; gap: 4px; overflow-x: auto; scrollbar-width: none;
+  --l0: 0px; --l1: 0px; --r0: 0px; --r1: 0px;
+  -webkit-mask-image: linear-gradient(to right, transparent var(--l0), #000 var(--l1), #000 calc(100% - var(--r1)), transparent calc(100% - var(--r0)));
+          mask-image: linear-gradient(to right, transparent var(--l0), #000 var(--l1), #000 calc(100% - var(--r1)), transparent calc(100% - var(--r0))); }
 .imgtabs::-webkit-scrollbar { display: none; }
+.imgtabs.more-l { --l0: 26px; --l1: 64px; }
+.imgtabs.more-r { --r0: 26px; --r1: 64px; }
+.tabmore { position: absolute; top: 50%; z-index: 1; display: grid; place-items: center; width: 24px; height: 24px; margin-top: -12px; padding: 0;
+  border: 1px solid var(--line); border-radius: 6px; background: var(--surface); color: var(--muted); cursor: pointer; }
+.tabmore:hover { color: var(--fg); background: var(--chip); }
+.tabmore svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.tabmore.l { left: 0; }
+.tabmore.r { right: 0; }
+/* a thin scroll bar under the tabs, only while they overflow: its 3 px thumb lies in the 4 px between the tabs and the
+   header's bottom line (laid over, so the header keeps its height and the labels stay clear); its grab area runs on down
+   into the gap above the image. It shows where the row is scrolled and can be dragged; a click on its track pages. */
+.tabbar { position: absolute; left: 0; right: 0; top: calc(100% + 1px); height: 10px; z-index: 1; touch-action: none; }
+.tabbar::before { content: ""; position: absolute; inset: 0 0 auto; height: 3px; border-radius: 2px; background: var(--line); opacity: .45; }
+.tabbar > i { position: absolute; top: 0; left: 0; height: 3px; border-radius: 2px; background: var(--muted); opacity: .55; cursor: default; }
+.tabbar:hover > i, .tabbar.drag > i { opacity: .9; }
 .row2 .vers { grid-column: 2; }                  /* at the right end, also when a board of one file shows no tabs */
 .brand #save { margin-left: 4px; }               /* the save state beside the MarkRoom lockup */
 .imgtab > span { white-space: nowrap; }
@@ -453,7 +473,7 @@ textarea::placeholder { color: var(--muted); }
       <div class="swatches" id="swatches" role="group" aria-label="Colour"></div>
       <div class="seg">
         <button class="tbtn" id="undo" title="Undo (⌘Z / Ctrl+Z)" aria-label="Undo"><svg viewBox="0 0 24 24"><path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 010 12h-3"/></svg></button>
-        <button class="tbtn" id="hide" title="Hide marks to see the image clean" aria-label="Hide marks" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12z"/><circle cx="12" cy="12" r="2.5"/></svg></button>
+        <button class="tbtn" id="hide" title="Hide marks to see the image clean. Hold E to hide them while held; Shift + E switches hiding on or off" aria-label="Hide marks" aria-keyshortcuts="E Shift+E" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12z"/><circle cx="12" cy="12" r="2.5"/></svg></button>
       </div>
     </div>
     <div class="end">
@@ -469,7 +489,12 @@ textarea::placeholder { color: var(--muted); }
     </div>
    </div>
    <div class="row2">
-    <nav class="imgtabs" id="imgtabs" aria-label="Images on this board" hidden></nav>
+    <div class="tabsrow">
+      <nav class="imgtabs" id="imgtabs" aria-label="Images on this board" hidden></nav>
+      <button class="tabmore l" id="tabsL" tabindex="-1" title="Scroll the tabs left" aria-label="Scroll the tabs left" hidden><svg viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg></button>
+      <button class="tabmore r" id="tabsR" tabindex="-1" title="Scroll the tabs right" aria-label="Scroll the tabs right" hidden><svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button>
+      <div class="tabbar" id="tabBar" aria-hidden="true" hidden><i id="tabThumb"></i></div>
+    </div>
     <!-- the Version list: the closed control shows a short form ("r07 · latest"); the menu itself (a native select laid
          over it, unseen) lists each round's full label -->
     <label class="vers" id="vers" hidden title="Version. Alt/Option + ↑ / ↓ opens the newer or older one"><span class="vshort" id="versShort" aria-hidden="true"></span><svg class="vchev" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5"/></svg><select id="versSel" aria-label="Version"></select></label>
@@ -518,7 +543,7 @@ textarea::placeholder { color: var(--muted); }
   <div class="under">
     <div class="status">
       <span id="readout">Point at the image to read its pixel position.</span>
-      <span class="hint">Scroll to move · ⌘/Ctrl + scroll or pinch to zoom · Space + drag to pan · Enter finishes a note</span>
+      <span class="hint">Scroll to move · ⌘/Ctrl + scroll or pinch to zoom · Space + drag to pan · hold E to hide marks · Enter finishes a note</span>
     </div>
     <div class="mini" id="mini" title="Click or drag to jump" hidden>
       <img id="miniImg" src="__FIRST_SRC__" alt="" draggable="false">
@@ -644,6 +669,15 @@ window.MARKROOM_CFG = /*CFG*/{"title":"MarkRoom","subtitle":"","key":"markroom",
   let tool = "move", color = "red", hoverId = null, focusId = null, pulseId = null, draft = null, spaceDown = false, lastDown = null, hinted = false;
   let draftId = null;                          // video: the note being drawn or typed, kept out of the list until it is saved (Enter or Save in the note box)
   let activeId = null, ui = null;              // the note being made or edited; ui: "collect" (Done button showing) or "edit" (comment box open)
+  // Hide marks, one state: "shown"; "hidden" (the button or Shift + E, until a new mark starts); "peek" (E held: only the
+  // marks drawn meanwhile show); "peek-hidden" (E held while hidden: nothing shows; letting go goes back to hidden).
+  // The button or Shift + E switches shown <-> hidden and peek <-> peek-hidden; E down: shown -> peek, hidden -> peek-hidden;
+  // E up or the window losing focus: back again; a new mark: hidden -> shown, peek-hidden -> peek. The hide-marks class and
+  // the button's aria-pressed come from it (setHide). A mark drawn while E is held carries the hold's number (heldIn = holdNo),
+  // so Undo or Delete of an earlier mark can't shift what shows; carryHeld moves it onto the store's copy of the note.
+  let hide = "shown", holdNo = 0;
+  const isHeld = () => hide === "peek" || hide === "peek-hidden";
+  const isHidden = () => hide === "hidden" || hide === "peek-hidden";
   let tdraft = null;                           // text being typed on the image: { id, i, x, y, color } (id null: a new text mark)
   // one mark picked inside the note in hand by a second click on it: { id, i }. Cleared wherever the note in hand changes
   // or closes (newNote, finish, deleteNote) and wherever its marks are renumbered (Undo, a mark removed).
@@ -930,7 +964,7 @@ window.MARKROOM_CFG = /*CFG*/{"title":"MarkRoom","subtitle":"","key":"markroom",
     nav.hidden = gs.length < 2 && vers.length < 2 && !closed.length;
     $("#scopeSeg").hidden = IMAGES.filter((im) => gs.includes(groupOf(im))).length < 2;
     $("#vers").hidden = nav.hidden || vers.length < 2;
-    if (nav.hidden) return;
+    if (nav.hidden) { tabCue(); return; }
     const solo = gs.length < 2 || RO, sig = JSON.stringify([gs, gs.map((g) => latestOf(g).id), closed.length, solo]);
     if (nav.dataset.sig !== sig) {
       nav.dataset.sig = sig;
@@ -982,24 +1016,78 @@ window.MARKROOM_CFG = /*CFG*/{"title":"MarkRoom","subtitle":"","key":"markroom",
   // being hidden, the window resized). While neither the tab nor the row's layout changes, the row stays where the viewer
   // scrolled it.
   // The check waits for the next frame and reads the row's layout there once, so a redraw never forces a layout of its own.
-  const tabRow = $("#imgtabs");
-  let tabRowSeen = "", tabRowQueued = false;
+  const tabRow = $("#imgtabs"), tabsL = $("#tabsL"), tabsR = $("#tabsR"), tabBar = $("#tabBar"), tabThumb = $("#tabThumb");
+  let tabRowSeen = "", tabRowQueued = false, tabCueQueued = false;
   function showActiveTab() {
     if (tabRowQueued) return;
     tabRowQueued = true;
     requestAnimationFrame(() => {
       tabRowQueued = false;
+      tabCue();
       const on = cur && !tabRow.hidden && tabRow.querySelector('.imgtab[aria-current="true"]'); if (!on) return;
       const key = groupOf(cur) + " " + tabRow.dataset.sig + " " + tabRow.scrollWidth + " " + tabRow.clientWidth;
       if (key === tabRowSeen) return;
       tabRowSeen = key;
+      // the tab clears the faded edge and its chevron (64 px) when the row overflows, else a plain 8 px
       const nr = tabRow.getBoundingClientRect(), t = (on.closest(".tabw") || on).getBoundingClientRect();
-      if (t.left < nr.left || t.right > nr.right) tabRow.scrollLeft += Math.min(t.left - nr.left - 8, t.right - nr.right + 8);
+      const pad = tabRow.scrollWidth > tabRow.clientWidth + 1 ? 64 : 8;
+      if (t.left < nr.left + pad || t.right > nr.right - pad) tabRow.scrollLeft += Math.min(t.left - nr.left - pad, Math.max(0, t.right - nr.right + pad));
     });
   }
-  if (window.ResizeObserver) new ResizeObserver(() => showActiveTab()).observe(tabRow);
+  // the overflow cue: a faded edge and a chevron on each side that has tabs past it, none when the row fits
+  // the thin bar's geometry: the row's width in view (tw), how far it scrolls (max) and the thumb's width (w), the row's share in view
+  function thumbGeom() {
+    const tw = tabRow.clientWidth, sw = tabRow.scrollWidth;
+    return { tw, max: sw - tw, w: Math.max(24, tw * tw / sw) };
+  }
+  function tabCue() {
+    const { tw, max, w } = thumbGeom(), x = tabRow.scrollLeft, on = !tabRow.hidden && max > 1;
+    const l = on && x > 1, r = on && x < max - 1;
+    tabRow.classList.toggle("more-l", l); tabRow.classList.toggle("more-r", r);
+    if (tabsL.hidden === l) tabsL.hidden = !l;
+    if (tabsR.hidden === r) tabsR.hidden = !r;
+    // the thin bar: the thumb placed where the row is scrolled
+    if (tabBar.hidden === on) tabBar.hidden = !on;
+    if (!on) return;
+    tabThumb.style.width = w + "px";
+    tabThumb.style.transform = "translateX(" + (x / max * (tw - w)) + "px)";
+  }
+  // a scroll (each wheel tick, each step of a chevron's smooth scroll) redraws the cue once per frame
+  function queueTabCue() {
+    if (tabCueQueued) return;
+    tabCueQueued = true;
+    requestAnimationFrame(() => { tabCueQueued = false; tabCue(); });
+  }
+  // dragging the thumb scrolls the row along with it; a press on the track beside it pages that way, like the chevrons
+  {
+    const bar = tabBar, thumb = tabThumb;
+    let grab = null;
+    bar.addEventListener("pointerdown", (e) => {
+      if (e.button) return;
+      e.preventDefault();                                        // a note being typed keeps its focus
+      if (e.target !== thumb) { const t = thumb.getBoundingClientRect(); (e.clientX < t.left ? tabsL : tabsR).click(); return; }
+      grab = { id: e.pointerId, x: e.clientX, left: tabRow.scrollLeft };
+      bar.classList.add("drag");
+      try { bar.setPointerCapture(e.pointerId); } catch (_) {}
+    });
+    bar.addEventListener("pointermove", (e) => {
+      if (!grab || e.pointerId !== grab.id) return;
+      const { tw, max, w } = thumbGeom();
+      tabRow.scrollLeft = grab.left + (e.clientX - grab.x) * max / Math.max(1, tw - w);
+    });
+    const drop = (e) => { if (grab && e.pointerId === grab.id) { grab = null; bar.classList.remove("drag"); } };
+    bar.addEventListener("pointerup", drop);
+    bar.addEventListener("pointercancel", drop);
+  }
+  tabRow.addEventListener("scroll", queueTabCue, { passive: true });
+  for (const [b, dir] of [[tabsL, -1], [tabsR, 1]]) {
+    b.addEventListener("pointerdown", (e) => e.preventDefault());   // a note being typed keeps its focus
+    b.addEventListener("click", () => tabRow.scrollBy({ left: dir * Math.max(120, tabRow.clientWidth - 96),
+      behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" }));
+  }
+  if (window.ResizeObserver) new ResizeObserver(() => showActiveTab()).observe(tabRow);   // its frame redraws the cue too
   if (document.fonts) document.fonts.ready.then(() => showActiveTab());
-  // the row has no scroll bar (the slim header keeps its height): a mouse wheel scrolls it sideways; a trackpad's sideways
+  // the row has no native scroll bar (the slim header keeps its height): a mouse wheel scrolls it sideways; a trackpad's sideways
   // swipe already does
   tabRow.addEventListener("wheel", (e) => {
     if (!e.deltaY || Math.abs(e.deltaX) > Math.abs(e.deltaY) || tabRow.scrollWidth <= tabRow.clientWidth) return;
@@ -1265,6 +1353,7 @@ window.MARKROOM_CFG = /*CFG*/{"title":"MarkRoom","subtitle":"","key":"markroom",
       if (!shownNow(m)) continue;
       const hl = m.id === activeId || m.id === hoverId || m.id === focusId, op = m.status === "done" && !hl ? 0.45 : 1, one = selIndex(m);
       m.items.forEach((it, i) => {
+        if (isHeld() && it.heldIn !== holdNo) return;              // E held: only the marks drawn meanwhile show
         const c = COLORS[it.color] || COLORS.red, lit = hl && (one < 0 || one === i);   // a picked mark is lit alone
         s += shapeSVG(it, c, lit, `data-id="${esc(m.id)}" data-i="${i}"`, op);
         if (!(tdraft && tdraft.id === m.id && tdraft.i === i)) h += labelHTML(m, it, i, c, lit);
@@ -1273,7 +1362,7 @@ window.MARKROOM_CFG = /*CFG*/{"title":"MarkRoom","subtitle":"","key":"markroom",
     if (draft) s += shapeSVG(draft, COLORS[draft.color], false, "", 1);
     labelsEl.innerHTML = h;
     const am = activeId && marks.get(activeId);
-    if (am && cur && am.img === cur.id && am.items.length) {      // a dashed frame shows which marks belong to the note in hand (or the one picked)
+    if (am && cur && am.img === cur.id && am.items.length && !isHeld()) {      // a dashed frame shows which marks belong to the note in hand (or the one picked)
       const one = selIndex(am), r = one < 0 ? bundleRect(am) : bundleRect(am, [itemRects(am)[one]]), box = `x="${f(r.x0)}" y="${f(r.y0)}" width="${f(r.x1 - r.x0)}" height="${f(r.y1 - r.y0)}" rx="10" fill="none"`;
       s = `<rect ${box} stroke="#fff" stroke-width="3.5" opacity=".55"/><rect ${box} ${HL} stroke-width="1.6" stroke-dasharray="6 5"/>` + s;
     }
@@ -1309,6 +1398,7 @@ window.MARKROOM_CFG = /*CFG*/{"title":"MarkRoom","subtitle":"","key":"markroom",
   // every new mark joins the active note; with none active it starts a new one
   function addItem(it) {
     roundItem(it);
+    if (isHeld()) it.heldIn = holdNo;                             // drawn while E is held: it stays in view
     let m = activeId && marks.get(activeId);
     if (m && m.img !== cur.id) m = null;
     if (m && VID() && m.t != null && !atNote(m)) { finish(); m = null; }   // the playhead moved: a mark here starts a new note
@@ -2112,13 +2202,14 @@ window.MARKROOM_CFG = /*CFG*/{"title":"MarkRoom","subtitle":"","key":"markroom",
       const remote = fromDoc(id, d); if (!remote.items.length && remote.t == null) continue;     // not a note (a probe doc, say)
       const s = rec(id);
       if (!(ch.doc.metadata && ch.doc.metadata.hasPendingWrites)) { s.stored = true; s.gone = false; }   // the store has it, not only our own write
-      const local = marks.get(id);
+      const local = marks.get(id), before = local && local.items;
       if (local && isDirty(id)) {
         const mine = new Set([...s.groups, ...(s.flying || [])]);
         if (!mine.has("all")) for (const [g, keys] of Object.entries(GROUPS)) if (!mine.has(g)) for (const k of keys) local[k] = remote[k];
         local.reply = remote.reply;
         if (!remote.legacy) local.legacy = false;
       } else marks.set(id, remote);
+      carryHeld(before, marks.get(id).items);
       changed = true;
     }
     // the link came back: a note the store no longer lists was removed meanwhile
@@ -2325,6 +2416,7 @@ window.MARKROOM_CFG = /*CFG*/{"title":"MarkRoom","subtitle":"","key":"markroom",
     if (activeId && typing && !VID()) { finish(); return; }       // a click outside the comment box only closes it (on video the box is docked)
     if (tool === "move" || RO) { if (activeId) finish(); act = { type: "pan", last: p }; viewer.classList.add("panning"); return; }
     const [ix, iy] = toI(p.x, p.y);
+    if (isHidden()) setHide(isHeld() ? "peek" : "shown");         // a new mark brings every mark back
     if (tool === "pin" || tool === "text") { act = { type: "place", kind: tool, start: p }; return; }
     if (tool === "arrow" || tool === "box") { draft = { kind: tool, color, x: ix, y: iy, x2: ix, y2: iy }; act = { type: "draw", last: p }; schedule(); return; }
     if (tool === "pen") { draft = { kind: "pen", color, p: [ix, iy] }; act = { type: "draw", last: p }; schedule(); }
@@ -2401,7 +2493,7 @@ window.MARKROOM_CFG = /*CFG*/{"title":"MarkRoom","subtitle":"","key":"markroom",
   viewer.addEventListener("pointerleave", () => { if (!act) $("#readout").textContent = "Point at the image to read its pixel position."; });
   // clicking anywhere else on the page finishes the note in hand
   document.addEventListener("pointerdown", (e) => {
-    if ((activeId || tdraft) && !e.target.closest(".viewer, .tools, .zoom, .cards, .imgtabs, .tabpop, .mini, .copybox, #compose, .transport, .picview")) finish();
+    if ((activeId || tdraft) && !e.target.closest(".viewer, .tools, .zoom, .cards, .tabsrow, .tabpop, .mini, .copybox, #compose, .transport, .picview")) finish();
   });
 
   viewer.addEventListener("wheel", (e) => {
@@ -2479,7 +2571,24 @@ window.MARKROOM_CFG = /*CFG*/{"title":"MarkRoom","subtitle":"","key":"markroom",
   const pickColor = (k) => { color = k; paintSwatches($("#swatches"), color, pickColor); toolCursor(); };
   pickColor("red");
   $("#undo").addEventListener("click", doUndo);
-  $("#hide").addEventListener("click", (e) => { const on = viewer.classList.toggle("hide-marks"); e.currentTarget.setAttribute("aria-pressed", String(on)); });
+  function setHide(next) {
+    if (next === hide) return;
+    if (!isHeld() && (next === "peek" || next === "peek-hidden")) holdNo++;   // a new hold: no earlier mark counts as drawn in it
+    hide = next;
+    viewer.classList.toggle("hide-marks", isHidden());
+    $("#hide").setAttribute("aria-pressed", String(hide !== "shown"));
+    schedule();
+  }
+  // the button and Shift + E: hidden on or off, the hold (if any) going on
+  const toggleHide = () => setHide({ shown: "hidden", hidden: "shown", peek: "peek-hidden", "peek-hidden": "peek" }[hide]);
+  const endHold = () => { if (isHeld()) setHide(hide === "peek" ? "shown" : "hidden"); };
+  // a store copy that replaces a note's marks during a hold: the marks drawn in it stay marked (matched by what they are)
+  function carryHeld(from, to) {
+    if (!isHeld() || !from || !to || from === to) return;
+    const sigs = from.filter((it) => it.heldIn === holdNo).map((it) => JSON.stringify(itemDoc(it)));
+    for (const it of to) { const k = sigs.indexOf(JSON.stringify(itemDoc(it))); if (k >= 0) { it.heldIn = holdNo; sigs.splice(k, 1); } }
+  }
+  $("#hide").addEventListener("click", toggleHide);
   $("#zin").addEventListener("click", () => zoomAt(vw / 2, vh / 2, 1.3));
   $("#zout").addEventListener("click", () => zoomAt(vw / 2, vh / 2, 1 / 1.3));
   $("#fit").addEventListener("click", () => { view.z = fitZ(); autoFit = true; clampView(); schedule(); });
@@ -2488,6 +2597,7 @@ window.MARKROOM_CFG = /*CFG*/{"title":"MarkRoom","subtitle":"","key":"markroom",
 
   window.addEventListener("keydown", (e) => {
     const typing = e.target.closest && e.target.closest("textarea, input");
+    if (isHeld() && e.repeat && e.key.toLowerCase() === "e") { e.preventDefault(); return; }   // a held E typing on into a box just opened
     if (typing) { if (e.key === "Escape" && e.target !== popText && e.target !== tedit) e.target.blur(); return; }   // those two handle their own keys
     if (e.key === "Escape") {                                     // a picked mark goes back to its whole note, then the note closes
       if (selIndex(marks.get(activeId)) >= 0) { selMark = null; setHint(); renderAll(); }
@@ -2514,6 +2624,12 @@ window.MARKROOM_CFG = /*CFG*/{"title":"MarkRoom","subtitle":"","key":"markroom",
       return;
     }
     if (e.metaKey || e.ctrlKey || e.altKey) return;
+    if (e.key.toLowerCase() === "e") {                            // hold E: marks hidden until it's let go; Shift + E: on / off
+      e.preventDefault();
+      if (e.repeat) return;
+      if (e.shiftKey) toggleHide(); else if (!isHeld()) setHide(hide === "hidden" ? "peek-hidden" : "peek");
+      return;
+    }
     if (VID()) {                                                  // video keys: Space / K play, arrows step, I range, C type
       const vk = e.key.toLowerCase();
       if (e.key === " " || vk === "k") { e.preventDefault(); togglePlay(); return; }
@@ -2539,8 +2655,11 @@ window.MARKROOM_CFG = /*CFG*/{"title":"MarkRoom","subtitle":"","key":"markroom",
     if (zoomKey) $(zoomKey).click();
     else if (["1", "2", "3", "4"].includes(k)) pickColor(Object.keys(COLORS)[+k - 1]);
   });
-  window.addEventListener("keyup", (e) => { if (e.key === " ") { spaceDown = false; viewer.classList.remove("grab"); } });
-  window.addEventListener("blur", () => { spaceDown = false; viewer.classList.remove("grab"); });
+  window.addEventListener("keyup", (e) => {
+    if (e.key === " ") { spaceDown = false; viewer.classList.remove("grab"); }
+    if (e.key.toLowerCase() === "e" || e.code === "KeyE") endHold();   // the code too: Option held turns the key into an accent
+  });
+  window.addEventListener("blur", () => { spaceDown = false; viewer.classList.remove("grab"); endHold(); });
 
   // ---------- copy all ----------
   function notesText() {

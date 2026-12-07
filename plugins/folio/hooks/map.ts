@@ -28,8 +28,10 @@ import { readOriginal } from './store'
 // budget (F9).
 
 // 2: the recall lines name recall's parameters (milestone 2d), so a map of
-// version 1 is built again with them.
-const MAP_VERSION = 2
+// version 1 is built again with them. 3: the map says "chunk" where it said
+// "part" (2026-12-07), so an older chat's map is built again in the new words
+// at its next fold.
+const MAP_VERSION = 3
 export const END_MARK = '[folio: end of folded history]'
 
 // About 38k real tokens, of which the values take up to 8,000 characters (brief.ts).
@@ -105,7 +107,7 @@ export function taskRuns(v: Pick<PickerView, 'chunks'>, nums: readonly number[],
 }
 
 function partsWord(nums: readonly number[]): string {
-  return nums.length === 1 ? 'part' : 'parts'
+  return nums.length === 1 ? 'chunk' : 'chunks'
 }
 
 // The parts of one task the map lists, and the task itself (absent for parts
@@ -126,7 +128,7 @@ function groupsOf(v: Pick<PickerView, 'tasks'>, parts: readonly ChunkRecord[]): 
 }
 
 function taskName(g: Pick<Group, 'key' | 'task'>): string {
-  if (g.key === '') return 'Parts with no task'
+  if (g.key === '') return 'Chunks with no task'
 
   return `${g.key} ${cut(g.task?.title || g.task?.topic || 'Untitled', TITLE_CHARS)}`
 }
@@ -154,16 +156,16 @@ function headingLine(c: ChunkRecord): string {
 function headerText(): string {
   return [
     FOLD_MARK,
-    `Earlier parts of this chat were folded by Folio to keep the context small. Their originals are kept word for word; the recall tool (${RECALL_TOOL}) reads them at once, with no model unless you ask.`,
-    `- By part or task: parts are numbered in chat order (1 is the oldest). part "32" gives part 32's card (summary, outline, values, what it ran, its files); "31-33", "32.B" and "T9" (a task) likewise. Add depth "full" for the words themselves, or a query for the best passages inside. Each task below lists its parts' numbers.`,
-    `- By kind: kind "command" finds what was run, "said" the person's own words, "reply", "output" or "file" that type alone; "decision", "value" and "task" list the brief's items and the tasks with their status and part.`,
-    `- By words: a query returns the best passages word for word, whole messages; amount "small", "medium" or "large" sets how much; ask: true has a light model answer (slow); asks: [...] takes several at once. Where parts disagree, the higher number is the current state.`,
+    `Earlier chunks of this chat were folded by Folio to keep the context small. Their originals are kept word for word; the recall tool (${RECALL_TOOL}) reads them at once, with no model unless you ask.`,
+    `- By chunk or task: chunks are numbered in chat order (1 is the oldest). chunk "32" gives chunk 32's card (summary, outline, values, what it ran, its files); "31-33", "32.B" and "T9" (a task) likewise. Add depth "full" for the words themselves, or a query for the best passages inside. Each task below lists its chunks' numbers. (Older notes say "part": the same thing, and recall still takes it.)`,
+    `- By kind: kind "command" finds what was run, "said" the person's own words, "reply", "output" or "file" that type alone; "decision", "value" and "task" list the brief's items and the tasks with their status and chunk.`,
+    `- By words: a query returns the best passages word for word, whole messages; amount "small", "medium" or "large" sets how much; ask: true has a light model answer (slow); asks: [...] takes several at once. Where chunks disagree, the higher number is the current state.`,
     `- ${OTHER_CHATS}`,
     NAME_NOTE,
   ].join('\n')
 }
 
-const TASKS_HEAD = '\n\nTasks, oldest first. Each lists its folded parts; its newest ones follow as headings:'
+const TASKS_HEAD = '\n\nTasks, oldest first. Each lists its folded chunks; its newest ones follow as headings:'
 const SINCE_HEAD = '\n\nFolded since (a task named again here stands as written here):'
 
 // The share of a rebuilt top kept for the newest parts' headings, whatever
@@ -256,7 +258,7 @@ function tailOf(v: PickerView, stated: Readonly<Record<string, string>>): Tail {
   const work = v.chunks.filter(c => c.copyOf === undefined && c.isSide !== true).sort((a, b) => b.order - a.order)
   const recap = work.find(c => c.recap !== undefined && c.recap !== '')
   const summary = work.find(c => c.isSummarised && c.summary !== '')
-  const said = recap ? `- Newest recap (part ${partNo(recap)}): ${cut(recap.recap!, RECAP_CHARS)}` : summary ? `- Newest summary (part ${partNo(summary)}): ${cut(summary.summary, RECAP_CHARS)}` : ''
+  const said = recap ? `- Newest recap (chunk ${partNo(recap)}): ${cut(recap.recap!, RECAP_CHARS)}` : summary ? `- Newest summary (chunk ${partNo(summary)}): ${cut(summary.summary, RECAP_CHARS)}` : ''
   const newest = work[0]
   const task = newest?.task === undefined ? undefined : titles.get(newest.task)
   const plan = work.find(c => c.task === newest?.task && (c.plan?.steps.length ?? 0) > 0)?.plan

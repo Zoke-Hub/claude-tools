@@ -168,7 +168,7 @@ test('a load that fails leaves every file as it was: no change, press or request
   const { clock, toasts } = engine
   await start($)
   await clock.advance(1000)
-  expect(toasts.some(t => t.startsWith("Folio couldn't open this chat's saved parts (") && t.endsWith('changes none of its files until Claude Code starts again.'))).toBe(true)
+  expect(toasts.some(t => t.startsWith("Folio couldn't open this chat's saved chunks (") && t.endsWith('changes none of its files until Claude Code starts again.'))).toBe(true)
   // A request's size, a press and a turn's end each come and go.
   await request($, engine, 100_000)
   const ui = await mountPanel($)

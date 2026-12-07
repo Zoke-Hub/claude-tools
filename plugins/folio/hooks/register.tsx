@@ -76,7 +76,7 @@ async function rebind($: EngineInterface, id: string) {
     if (damaged.length > 0) void logEvent($, 'damaged', { files: damaged })
   } catch (err) {
     void note($, `the chat's saved files could not be opened: ${errorText(err, true)}`)
-    $.ui.toast(`Folio couldn't open this chat's saved parts (${errorText(err)}). It leaves this chat alone and changes none of its files until Claude Code starts again.`)
+    $.ui.toast(`Folio couldn't open this chat's saved chunks (${errorText(err)}). It leaves this chat alone and changes none of its files until Claude Code starts again.`)
   }
   if (was !== null) void note($, `the chat went on as session ${id}: Folio closed ${was} and opened ${id}`)
   await bindCopies($).catch(err => note($, `the project's copy could not be set up: ${errorText(err)}`))
@@ -291,7 +291,7 @@ export const register: Register = (on, options) => {
     void logEvent($, 'recall', { ...log, ms: Date.now() - start })
 
     return { result: text }
-  }).catch(() => ({ result: "Recall ran out of time. Try a narrower query, a `kind`, or a part's card." }))
+  }).catch(() => ({ result: "Recall ran out of time. Try a narrower query, a `kind`, or a chunk's card." }))
 
   // A call whose input holds one of Folio's notes where its text should be
   // never runs: Claude copied the note from an old call in its context, and
@@ -447,8 +447,8 @@ export const register: Register = (on, options) => {
   on('ui.render', { component: 'SessionMode' }, async ($, e) => {
     const v = await read($, view)
     const { Box, Button, Text } = $.ui.resolve(e)
-    // "↓" stands for saved, to keep the footer short.
-    const saved = v.savedTokens > 0 ? ` ↓${savedShort(v.savedTokens)}` : ''
+    // The saved tokens in words ("6.3M saved"): a text arrow standing in for "saved" sat badly beside the name.
+    const saved = v.savedTokens > 0 ? ` · ${savedShort(v.savedTokens)} saved` : ''
 
     return (
       <Box flexDirection="row" alignItems="center">
