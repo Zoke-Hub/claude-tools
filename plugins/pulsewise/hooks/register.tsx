@@ -55,8 +55,9 @@ type JobFile = {
     done: number | null
     total: number | null
     unit?: string | null
-    weight: number | null
-    est_ms: number | null
+    /** Missing in a file from an older helper. */
+    weight?: number | null
+    est_ms?: number | null
     started: number | null
     ended: number | null
   }[]
@@ -380,6 +381,7 @@ export const longJobsBlock = (isOrganising: boolean) => ({
     '  - a command or tool that prints its own progress: `progress.py run --name "<what it does>" --point N -- <command>` (it reads ffmpeg\'s `time=`, `NN%` and `done/total` lines; a quick inline script prints one `done/total` line per item, flushed; a command that prints one line per item and no count gets `--count-lines "<regex>" --total N --unit <things>`, or is fed through its step);',
     '  - a Python script: `sys.path.insert(0, os.path.expanduser("~/.claude/progress")); import progress`, then `with progress.job(name, steps=[...], point="N"):`, `progress.step(name, done, total)`, `progress.track(items, name)`;',
     '  - step by step from a shell: `progress.py start "<name>" --point N --steps "A,B,C"`, then `progress.py step "<name>" B` as each step starts, then `progress.py finish "<name>"`.',
+    '  - when a job\'s steps differ a lot in size, give each its weight or item count at `start` (`--steps "Encode:12,Stills:0.5"`, a rough length after the last colon; `--totals "Encode:12 videos"`), else every step counts as an equal share and the time left goes wrong.',
     '  - a step\'s numbers count the items inside it as they finish (`progress.py step "<name>" Tests 14 16 --unit tests`), never the step\'s own place in the list: a step that runs tests counts their checks (the run\'s own passed / total), one that fixes failures counts the failures; leave them out only when there is nothing inside it to count. Steps are named in one to three plain words.',
     '- Each background job, command and agent gets its own name: the name of the part it does, so it fills that part (one no part names joins its point as a new part). PulseWise adds the progress lines to each agent\'s brief itself, and hands them to it again after every follow-up message, with its point as the list stands: don\'t write your own. One agent doing several jobs: each job is still its own point (a big one split into named parts), and its brief names every point it does by number ("points 5-8"), so PulseWise gives it one progress job per point, each stepped through to the last part; never one job for several points beside empty part names. A redo of a stopped job passes `--redoes "<old name>"` (in Python, `redoes=`). Background work joins the point you last counted, so send that point\'s count in the same message that starts it. A piece of work belongs to the point that names its kind of work (tests to the test point, a render to the render point, an install to the install point), even when it runs early beside another point: start that point and count the piece there.',
     '- A server or watcher left running is not progress, nor is a timer or wait you start for yourself (to check back later, to be told when a file lands): it stays off the bar (a plain sleep or wait loop by itself; else tell the count tool so, with work and service: true). The work being waited on is what the bar shows, counted as you check it.',
@@ -578,12 +580,27 @@ function taskFraction(t: Task): number | null {
   if (t.steps.length === 0) return null
   const counted = t.steps.some(s => s.total) || t.steps.length > 1
   if (!counted) return null
-  const known = t.steps.map(s => s.estMs ?? (s.weight !== null ? s.weight * 10_000 : null))
-  const fallback = known.filter((w): w is number => w !== null)
-  const average = fallback.length ? fallback.reduce((a, b) => a + b, 0) / fallback.length : 1
-  const weights = known.map(w => w ?? average)
-  const total = weights.reduce((a, b) => a + b, 0) || 1
-  return t.steps.reduce((sum, s, i) => sum + stepFraction(s) * (weights[i] ?? average), 0) / total
+  const { shares } = stepShares(t)
+  const total = shares.reduce((a, b) => a + b, 0) || 1
+  return t.steps.reduce((sum, s, i) => sum + stepFraction(s) * (shares[i] ?? 0), 0) / total
+}
+
+/** A step's items as a count of things (not a % or a time share), or null. */
+const stepItems = (s: TaskStep) => (s.total && s.total > 0 && s.unit !== '%' ? s.total : null)
+
+/**
+ * Each step's share of its job, in one measure: past runs' times (est_ms), else the weight given at its start, else,
+ * where every step has its items from the start and none has a time or weight, its items. A step with none takes the
+ * others' average; with nothing known at all, every step is an equal share (`isEven`). A job file from an older helper
+ * may carry no weight at all: the same as none.
+ */
+function stepShares(t: Task): { shares: number[]; isEven: boolean } {
+  const known = t.steps.map(s => s.estMs ?? (s.weight != null ? s.weight * 10_000 : null))
+  const isByItems = known.every(w => w === null) && t.steps.every(s => stepItems(s) !== null)
+  const sized = isByItems ? t.steps.map(stepItems) : known
+  const given = sized.filter((w): w is number => w !== null)
+  const average = given.length ? given.reduce((a, b) => a + b, 0) / given.length : 1
+  return { shares: sized.map(w => w ?? average), isEven: !given.length }
 }
 
 /** A task's expected length in ms: real when done, extrapolated from its count when running. */
@@ -595,17 +612,64 @@ function taskWeight(t: Task, now: number): number {
   return elapsed * 1.3 + 5000
 }
 
+/** A task's time left: ms, about how many steps where no time can be told, or null until it can tell. */
+type Left = number | { steps: number } | null
+
 /**
- * About how long a running task has left, in ms: its time so far stretched by how far its count has come (past runs'
- * step times weigh the steps). Null until it can tell: no count yet, under 3 % done, or under 8 s in.
+ * About how long a running task has left: its time so far stretched by how far its count has come (the steps weighed
+ * by past runs' times, their weights or their items: stepShares). Where nothing sizes the steps and they ran very
+ * unevenly, see unevenLeft. Null until it can tell: no count yet, under 3 % done, or under 8 s in.
  */
-function taskLeft(t: Task, now: number): number | null {
+export function taskLeftAt(t: Task, now: number): Left {
   if (t.state !== 'running') return null
   const f = taskFraction(t)
   const elapsed = now - t.started
   if (f === null || f < 0.03 || f >= 1 || elapsed < 8000) return null
-  return (elapsed * (1 - f)) / f
+  const uneven = unevenLeft(t, now)
+  return uneven !== undefined ? uneven : (elapsed * (1 - f)) / f
 }
+
+/** A task's time left in ms, where it can tell one (the whole bar's and a point's time left add up only these). */
+function taskLeft(t: Task, now: number): number | null {
+  const left = taskLeftAt(t, now)
+  return typeof left === 'number' ? left : null
+}
+
+// Finished steps this many times apart in length ran unevenly: their average says nothing of the steps still to come.
+const UNEVEN_RATIO = 3
+
+/**
+ * The time left of a job whose steps nothing sizes (stepShares: no weight, past time or items from the start) and
+ * whose finished steps took very different times (UNEVEN_RATIO): not the average step times the steps left (one slow
+ * step would make every step ahead as slow), but the time per item of its counted steps times the items still to do,
+ * when every step ahead has its count; else about how many steps are left. Undefined where the steps ran evenly or
+ * something sizes them.
+ */
+function unevenLeft(t: Task, now: number): Left | undefined {
+  if (!stepShares(t).isEven) return undefined
+  const finished = t.steps.filter(s => s.state === 'done' && s.started !== null && s.ended !== null)
+  const lengths = finished.map(s => Math.max(1, (s.ended as number) - (s.started as number)))
+  if (lengths.length < 2 || Math.max(...lengths) < UNEVEN_RATIO * Math.min(...lengths)) return undefined
+  const ahead = t.steps.filter(s => s.state !== 'done')
+  const running = ahead.find(s => s.state === 'running' && s.started !== null && (s.done ?? 0) > 0 && stepItems(s) !== null)
+  let [items, spent] = [0, 0]
+  finished.forEach((s, i) => {
+    if (stepItems(s) === null) return
+    items += stepItems(s) as number
+    spent += lengths[i] as number
+  })
+  if (running) {
+    items += running.done as number
+    spent += Math.max(0, now - (running.started as number))
+  }
+  const toDo = ahead.map(s => (stepItems(s) === null ? null : (stepItems(s) as number) - (s.state === 'running' ? s.done ?? 0 : 0)))
+  if (!items || toDo.some(n => n === null)) return { steps: ahead.length }
+  return (spent / items) * toDo.reduce((a: number, b) => a + (b ?? 0), 0)
+}
+
+/** A time left as a few words (leftText), or about how many steps are left; null when it cannot tell. */
+const leftWords = (left: Left): string | null =>
+  left === null ? null : typeof left === 'number' ? leftText(left) : `about ${left.steps} step${left.steps === 1 ? '' : 's'} left`
 
 /** A time left as a few words: seconds in fives under a minute, then whole minutes (rounded up), then hours. */
 function leftText(ms: number): string {
@@ -618,8 +682,8 @@ function leftText(ms: number): string {
 /** A running task's status, with its time left when it can tell (left out where the time left shows beside it). */
 function taskStatus(m: Model, t: Task, now: number, withLeft = true): string {
   const status = taskStatusBare(t, now)
-  const left = withLeft ? taskLeft(t, now) : null
-  return left !== null ? `${status} · ${leftText(left)}` : status
+  const left = withLeft ? leftWords(taskLeftAt(t, now)) : null
+  return left !== null ? `${status} · ${left}` : status
 }
 
 function taskStatusBare(t: Task, now: number): string {
@@ -1142,15 +1206,21 @@ function mainSegs(m: Model, now: number, isWorking: boolean): Seg[] {
 }
 
 /** A job's steps as segments, each sized by its time (real once done, estimated before). */
-function stepSegs(t: Task, now: number): Seg[] {
+export function stepSegs(t: Task, now: number): Seg[] {
   {
     const known = t.steps.filter(s => s.started !== null).map(s => ((s.ended ?? now) - (s.started as number)))
     const average = known.length ? known.reduce((a, b) => a + b, 0) / known.length : 10_000
+    // Where weights or items size the steps, a step ahead is drawn at the pace the finished ones kept per share.
+    const { shares, isEven } = stepShares(t)
+    const finished = t.steps.map((s, i) => i).filter(i => t.steps[i]?.state === 'done' && t.steps[i]?.started != null)
+    const finishedShares = finished.reduce((a, i) => a + (shares[i] ?? 0), 0)
+    const finishedMs = finished.reduce((a, i) => a + ((t.steps[i]?.ended ?? now) - (t.steps[i]?.started ?? now)), 0)
+    const perShare = !isEven && finishedShares > 0 ? finishedMs / finishedShares : null
     return t.steps.map((s, i) => {
       const elapsed = s.started !== null ? (s.ended ?? now) - s.started : 0
       const f = stepFraction(s)
-      const weight =
-        s.state === 'done' ? elapsed : s.state === 'running' && f > 0.03 ? elapsed / f : s.estMs ?? (s.weight ?? 1) * average
+      const ahead = s.estMs ?? (perShare !== null ? (shares[i] ?? 1) * perShare : (s.weight ?? 1) * average)
+      const weight = s.state === 'done' ? elapsed : s.state === 'running' && f > 0.03 ? elapsed / f : ahead
       return {
         key: `s:${t.id}:${i}`,
         name: s.name,
@@ -1351,7 +1421,7 @@ function laneRows(m: Model, now: number): Lane[] {
       else if (!isBusy || t.service) segs = segs.map(seg => ({ ...seg, stripe: false }))
       const fraction = isCarrying ? carriedFraction(m, t.point, t) : taskFraction(source)
       const elapsed = fmt((t.ended ?? t.pausedAt ?? now) - t.started)
-      const left = isBusy ? taskLeft(source, now) : null
+      const left = isBusy ? leftWords(taskLeftAt(source, now)) : null
       const right = isEnded
         ? t.state === 'failed'
           ? 'stopped'
@@ -1361,7 +1431,7 @@ function laneRows(m: Model, now: number): Lane[] {
           : t.state === 'betweenTurns'
             ? 'between turns'
             : fraction !== null
-              ? `${Math.round(fraction * 100)}%${left !== null ? ` · ${leftText(left)}` : ''}`
+              ? `${Math.round(fraction * 100)}%${left !== null ? ` · ${left}` : ''}`
               : elapsed
       // The time left shows on the right, so the line under the bar leaves it out.
       const what = !isBusy
@@ -1660,22 +1730,55 @@ function chevronMarkup(isUp: boolean, centerY: number): string {
   return `<svg x="100%" y="${centerY - CORNER_SIZE / 2}" width="1" height="${CORNER_SIZE}" overflow="visible"><path class="chev" d="${path}"/></svg>`
 }
 
-// The "Done · N" button's chevron: the corner chevron's shape (7 by 3.5 px, its stroke), pointing down while the list
-// is open and right while it is shut, drawn under the button's label where the label leaves it room (DONE_ROOM, four
-// no-break spaces, about 15 px). Its ink starts BUTTON_PAD in from the button's left edge, the room the label has on its
-// right; it is centred on the label's middle, a little under the button's (DONE_CHEVRON_NUDGE).
-const DONE_ROOM = ' '.repeat(4)
-const DONE_CHEVRON_H = 14
-const DONE_CHEVRON_NUDGE = 0.75
+// The chevron of a button that opens a list under the band ("Done · N", "Other pulses · …"): the corner chevron's shape
+// (7 by 3.5 px, its stroke), pointing down while the list is open and right while it is shut, drawn under the button's
+// label where the label leaves it room (CHEVRON_BUTTON_ROOM, four no-break spaces, about 15 px). Its ink starts
+// BUTTON_PAD in from the button's left edge, the room the label has on its right; it is centred on the label's middle,
+// a little under the button's (CHEVRON_BUTTON_NUDGE).
+const CHEVRON_BUTTON_ROOM = ' '.repeat(4)
+const CHEVRON_BUTTON_H = 14
+const CHEVRON_BUTTON_NUDGE = 0.75
 
-/** The Done button's chevron picture, as wide as the button's left room and the chevron. */
-function doneChevron(isOpen: boolean): { source: string; width: number } {
-  const [cx, cy] = [BUTTON_PAD + 4.25, DONE_CHEVRON_H / 2 + DONE_CHEVRON_NUDGE]
+/** A chevron button's label as drawn: the chevron's room, then its name. */
+const chevronLabel = (name: string) => `${CHEVRON_BUTTON_ROOM}${name}`
+
+/** A chevron button's chevron picture, as wide as the button's left room and the chevron. */
+function buttonChevron(isOpen: boolean): { source: string; width: number } {
+  const [cx, cy] = [BUTTON_PAD + 4.25, CHEVRON_BUTTON_H / 2 + CHEVRON_BUTTON_NUDGE]
   const path = isOpen
     ? `M${cx - 3.5} ${cy - 1.75} L${cx} ${cy + 1.75} L${cx + 3.5} ${cy - 1.75}`
     : `M${cx - 1.75} ${cy - 3.5} L${cx + 1.75} ${cy} L${cx - 1.75} ${cy + 3.5}`
-  return { source: svgDoc(DONE_CHEVRON_H, `<path class="chev" d="${path}"/>`), width: Math.ceil(cx + 5) }
+  return { source: svgDoc(CHEVRON_BUTTON_H, `<path class="chev" d="${path}"/>`), width: Math.ceil(cx + 5) }
 }
+
+/**
+ * A band button that opens a list, with its chevron (Done, Other pulses: both made here, so they cannot drift apart).
+ * The chevron picture is placed at the button's left and drawn first, so the button lies over it and a press on the
+ * chevron is the button's. The Button has one label, the text it draws (chevronLabel: the chevron's room and the
+ * name), so the pill as drawn, chevron included, is its whole press area, and the hover box (buttonTips, measured on
+ * the same label) lines up with it. Its keyed box (`b-<key>`) holds nothing else in the flow, so it is the pill's size.
+ */
+function chevronButton(ui: Ui, o: { key: string; name: string; isOpen: boolean; onPress: () => void; tip: RenderChildren }) {
+  const { Box, Button, Svg } = ui
+  const pic = buttonChevron(o.isOpen)
+  return (
+    <Box key={`b-${o.key}`}>
+      <Box position="absolute" top={0} left={0} height="100%" flexDirection="column" justifyContent="center">
+        <Svg source={pic.source} alt={o.isOpen ? 'open' : 'closed'} width={pic.width} height={CHEVRON_BUTTON_H} />
+      </Box>
+      <Button key={`toggle-${o.key}`} label={chevronLabel(o.name)} onPress={o.onPress} />
+      {/* The press area, over everything (Zoke, 2026-12-07: a press on the chevron did nothing, and only the label's
+          text took a press): an absolutely placed picture is drawn above the button and takes the press, so a clear
+          click area the pill's whole size goes on top, the last child, and presses anywhere on the pill. */}
+      <Box position="absolute" top={0} left={0} height="100%" flexDirection="column" justifyContent="center">
+        {clickArea(ui, `press-${o.key}`, buttonWidth(chevronLabel(o.name)), CHEVRON_PRESS_H, o.onPress, null, true)}
+      </Box>
+      {o.tip}
+    </Box>
+  )
+}
+// The chevron button's press area is this tall: the app's button pill with a little room (its text row is ROW_PX).
+const CHEVRON_PRESS_H = 26
 
 /**
  * The band folded down: this chat's pulse as one row, the way another chat's shows under "Other pulses" (its title,
@@ -3170,8 +3273,8 @@ const stepsOf = (d: JobFile): TaskStep[] =>
     total: s.total,
     started: s.started,
     ended: s.ended,
-    estMs: s.est_ms,
-    weight: s.weight,
+    estMs: s.est_ms ?? null,
+    weight: s.weight ?? null,
     unit: s.unit ?? null,
   }))
 
@@ -4908,7 +5011,10 @@ export const register: Register = (on, options) => {
     const sideBusy = m.side.filter(chat => chat.busy && !chat.needsInput).length
     const sideCounts = [sideBusy ? `${sideBusy} working` : '', sideWaiting ? `${sideWaiting} need${sideWaiting === 1 ? 's' : ''} input` : ''].filter(Boolean).join(' · ')
     // Short labels, so the three buttons fit in one row; each explains itself in a hover box.
-    const sideLabel = `${isSideOpen ? '▾' : '▸'} Other pulses · ${sideCounts || `${m.side.length} done`}`
+    // The desktop draws the button's chevron (chevronButton); the terminal, which draws no pictures, a text arrow.
+    const sideName = `Other pulses · ${sideCounts || `${m.side.length} done`}`
+    const sideLabel = chevronLabel(sideName)
+    const sideText = `${isSideOpen ? '▾' : '▸'} ${sideName}`
     const SIDE_TIP = 'Pulses of the other chats on this computer'
     const DONE_TIP = 'Finished beats and tracks in this chat'
     const NUDGE_TIP = 'Ask Claude to update the list and its counts'
@@ -4919,14 +5025,14 @@ export const register: Register = (on, options) => {
         const { Box, Text, Button } = $.ui.resolve(e)
         return (
           <Box flexDirection="column">
-            <Button key="toggle-side" plain dimColor label={sideLabel} onPress={toggleSide} />
+            <Button key="toggle-side" plain dimColor label={sideText} onPress={toggleSide} />
             {isSideOpen && m.side.map(chat => <Text dimColor wrap="truncate-end">{`${chat.title} · ${chatState(chat)} · ${sideLine(chat)}`}</Text>)}
           </Box>
         )
       }
       if (e.surface !== 'desktop') return next(e)
       const ui = $.ui.resolve(e)
-      const { Box, Button } = ui
+      const { Box } = ui
       const width = Math.round(e.props.bodyColumns * PX_PER_COLUMN)
       // One row: the button, and the credit lockup in the corner. The button's hover box opens beside it, in the row
       // (the band's edge would cut off a box above a band of one row); the lockup is drawn first, so the box lies over it.
@@ -4938,10 +5044,13 @@ export const register: Register = (on, options) => {
             <Box position="absolute" top={0} right={0}>
               {creditMark(ui)}
             </Box>
-            <Box key="b-side">
-              <Button key="toggle-side" label={sideLabel} onPress={toggleSide} />
-              {hoverBox(ui, SIDE_TIP, { top: 0, left: sideCols, cols: Math.max(4, Math.min(tipColumns(SIDE_TIP), room - sideCols - 1)) })}
-            </Box>
+            {chevronButton(ui, {
+              key: 'side',
+              name: sideName,
+              isOpen: isSideOpen,
+              onPress: toggleSide,
+              tip: hoverBox(ui, SIDE_TIP, { top: 0, left: sideCols, cols: Math.max(4, Math.min(tipColumns(SIDE_TIP), room - sideCols - 1)) }),
+            })}
           </Box>
           {isSideOpen && otherPulses(ui, $, m.side, width)}
         </Box>
@@ -5033,7 +5142,7 @@ export const register: Register = (on, options) => {
               <Text dimColor wrap="truncate-end">{`${lane.title} · ${lane.line}`}</Text>
             </Box>
           ))}
-          {m.side.length > 0 && <Button key="toggle-side" plain dimColor label={sideLabel} onPress={toggleSide} />}
+          {m.side.length > 0 && <Button key="toggle-side" plain dimColor label={sideText} onPress={toggleSide} />}
           {isSideOpen && m.side.map(chat => <Text dimColor wrap="truncate-end">{`${chat.title} · ${chatState(chat)} · ${sideLine(chat)}`}</Text>)}
         </Box>
       )
@@ -5157,10 +5266,9 @@ export const register: Register = (on, options) => {
     }
     const jobs = lanes.length ? miniBarsPicture(lanes, width, 'l', LANES_CAPTION) : null
     // The button row, in the order drawn: each button's label as drawn, and its hover box (see buttonTips). The Done
-    // button's label leaves room on its left for its chevron (doneChevron), and names it without that room.
+    // and Other pulses labels leave room on their left for their chevrons (chevronButton).
     const doneName = `Done · ${m.log.length}`
-    const doneLabel = `${DONE_ROOM}${doneName}`
-    const chevronPic = doneChevron(isDoneOpen)
+    const doneLabel = chevronLabel(doneName)
     const nudgeLabel = now - nudgedAt < NUDGED_MS ? 'Nudged ✓' : 'Nudge'
     const rowLabels = [m.log.length > 0 ? doneLabel : '', m.side.length > 0 ? sideLabel : '', showNudge ? nudgeLabel : ''].filter(Boolean)
     const rowTips = buttonTips(ui, rowLabels, width, lockupW() + PX_PER_COLUMN)
@@ -5244,24 +5352,9 @@ export const register: Register = (on, options) => {
         )}
         <Box flexDirection="row" minHeight={1} justifyContent="space-between" alignItems="center">
           <Box flexDirection="row" columnGap={1} rowGap={1} flexWrap="wrap" flexShrink={1}>
-          {m.log.length > 0 && (
-            <Box key="b-done">
-              {/* The chevron first, so the button lies over it: a press on the chevron is the button's. */}
-              <Box position="absolute" top={0} left={0} height="100%" flexDirection="column" justifyContent="center">
-                <Svg source={chevronPic.source} alt={isDoneOpen ? 'open' : 'closed'} width={chevronPic.width} height={DONE_CHEVRON_H} />
-              </Box>
-              <Button key="toggle-done" label={doneName} onPress={() => update($, showDone, open => !open)}>
-                {doneLabel}
-              </Button>
-              {rowTip(doneLabel, DONE_TIP)}
-            </Box>
-          )}
-          {m.side.length > 0 && (
-            <Box key="b-side">
-              <Button key="toggle-side" label={sideLabel} onPress={toggleSide} />
-              {rowTip(sideLabel, SIDE_TIP)}
-            </Box>
-          )}
+          {m.log.length > 0 &&
+            chevronButton(ui, { key: 'done', name: doneName, isOpen: isDoneOpen, onPress: () => update($, showDone, open => !open), tip: rowTip(doneLabel, DONE_TIP) })}
+          {m.side.length > 0 && chevronButton(ui, { key: 'side', name: sideName, isOpen: isSideOpen, onPress: toggleSide, tip: rowTip(sideLabel, SIDE_TIP) })}
           {showNudge && (
             <Box key="b-nudge">
               <Button

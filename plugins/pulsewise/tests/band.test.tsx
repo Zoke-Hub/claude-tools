@@ -5,7 +5,7 @@ import { expect, mock, test } from 'claude-code/testing'
 import type { Engine } from 'claude-code/testing'
 import type { AgentInfo, AgentStatus, On } from 'claude-code'
 
-import { cleanLabel, etaRecord, holdsSecret, isLabelOf, isLayoutLost, isWaitOnly, jobToTask, organisePrompt, parsePlan, pointFill, pointWeight, RESTART_TEXT, scrubSecrets, settleOverdue, subForm } from '../hooks/register'
+import { cleanLabel, etaRecord, holdsSecret, isLabelOf, isLayoutLost, isWaitOnly, jobToTask, organisePrompt, parsePlan, pointFill, pointWeight, RESTART_TEXT, scrubSecrets, settleOverdue, stepSegs, subForm, taskLeftAt } from '../hooks/register'
 
 const BAND = {
   plugin: 'pulsewise',
@@ -115,7 +115,12 @@ test('the band follows the task list and its background work, on desktop and ter
   const ui = await $.ui.mount({ ...BAND, surface: 'desktop' })
   expect(await drawnText(ui)).toContain('Progress 100%')
   expect(await ui.find({ key: 'toggle-done' })).toBeDefined()
-  await ui.press({ key: 'toggle-done' })
+  // The whole pill takes a press (2026-12-07: a press on the chevron did nothing, and only the text took one): a click
+  // area the pill's size lies over the chevron picture and the button, the keyed box's last child.
+  const doneBox = JSON.stringify(await ui.find({ key: 'b-done' }))
+  expect(doneBox.lastIndexOf('"press-done"')).toBeGreaterThan(doneBox.lastIndexOf('"toggle-done"'))
+  expect(doneBox.lastIndexOf('"press-done"')).toBeGreaterThan(doneBox.indexOf('"source"'))
+  await ui.press({ key: 'press-done' })
   expect(await drawnText(ui)).toContain('Render frames')
   await ui.unmount()
 })
@@ -1673,7 +1678,9 @@ test("the Done button's chevron is a drawn icon under the label's left room: rig
     const ui = await $.ui.mount({ ...BAND, props: { ...BAND.props, bodyColumns }, surface: 'desktop' })
     for (const isOpen of [false, true]) {
       const done = find((await ui.drawn()) as Node, 'b-done')
-      const [chevronBox, button, tip] = done?.children ?? []
+      const [chevronBox, button, press, tip] = done?.children ?? []
+      // Over both, the whole pill's press area (a press on the chevron did nothing, 2026-12-07).
+      expect(press?.props).toMatchObject({ position: 'absolute', top: 0, left: 0, height: '100%' })
       // The chevron first, so the button lies over it (a press on it is the button's); no text glyph anywhere.
       expect(chevronBox?.props).toMatchObject({ position: 'absolute', top: 0, left: 0, height: '100%', justifyContent: 'center' })
       const svg = chevronBox?.children?.[0]
@@ -1689,9 +1696,8 @@ test("the Done button's chevron is a drawn icon under the label's left room: rig
       // Down: wider than tall, its middle point lowest; right: taller than wide, its middle point furthest right.
       if (isOpen) expect([Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys), points[1]?.[1]]).toEqual([7, 3.5, Math.max(...ys)])
       else expect([Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys), points[1]?.[0]]).toEqual([3.5, 7, Math.max(...xs)])
-      // The button: named "Done · 1", its label leaving the chevron's room.
-      expect(button?.props).toMatchObject({ label: 'Done · 1' })
-      expect(JSON.stringify(button)).toContain(`${' '.repeat(4)}Done · 1`)
+      // The button: "Done · 1", its label (the text it draws) leaving the chevron's room.
+      expect(button?.props).toMatchObject({ label: `${' '.repeat(4)}Done · 1` })
       // Its hover box: the first button's, just above it at its left edge, whole inside the band.
       expect(tip?.props).toMatchObject({ position: 'absolute', top: -1, left: 0 })
       expect(Number(tip?.props?.width)).toBeLessThan(bodyColumns)
@@ -1706,7 +1712,7 @@ test('on Windows a job whose process is gone fails once, and its end is written 
   const { clock, writes } = await windowsJob($, on, 'gone')
   await clock.advance(10_000)
   const ui = await $.ui.mount({ ...BAND, surface: 'desktop' })
-  expect(await drawnText(ui)).toContain('"label":"Done · 1"')
+  expect(await drawnText(ui)).toContain('Done · 1"')
   await ui.press({ key: 'toggle-done' })
   expect(await drawnText(ui)).toContain('Intro frames · stopped (the script ended without finishing)')
   await ui.unmount()
@@ -1784,7 +1790,7 @@ test("an agent is not taken for ended when its status can't be read or reads idl
   await agentTurnEnds()
   await agentTurnEnds()
   ui = await $.ui.mount({ ...BAND, surface: 'desktop' })
-  expect(await drawnText(ui)).toContain('"label":"Done · 1"')
+  expect(await drawnText(ui)).toContain('Done · 1"')
   expect(await drawnText(ui)).toContain('Check the pack · Test: done')
   await ui.unmount()
 })
@@ -4303,4 +4309,190 @@ test("an agent's own job that named its point by number follows it into a list w
   // The part moves with the agent's job (two of its three steps done), not Claude's 0 / 7, and no beat stands beside the list.
   expect(drawn).not.toContain('PulseWise fixes · 0 / 7 fixes')
   expect(drawn).not.toContain('5. PulseWise fixes')
+})
+
+// ---- uneven steps' time left (2026-12-06) ------------------------------------------------------------------------
+
+/** A job made from a helper file's steps, `minutes` after it started, and that moment. */
+const unevenJob = (steps: Record<string, unknown>[]) => {
+  const m = { points: [], tasks: [] as unknown[], actions: [], log: [], side: [], finishedAt: null, phase: 'idle', phaseAt: null, turn: 0, listTurn: -1, closedJobs: {} }
+  return jobToTask(m as never, jobBody({ id: 'j-uneven', name: 'Build the board', started: T0, updated: T0, steps }) as never)
+}
+const T0 = 1_800_000_000_000
+const MIN = 60_000
+/** A step as the helper writes it; `extra` over it (a file from an older helper leaves out weight and est_ms). */
+const stepOf = (name: string, state: string, from: number | null, to: number | null, extra: Record<string, unknown> = {}) => ({
+  name, state, done: null, total: null, unit: null, weight: null, est_ms: null, started: from, ended: to, ...extra,
+})
+// The board job seen on the Mac: eight steps, three of them re-encoding 12, 5 and 9 videos, five quick stills; its
+// first step took 11 minutes.
+const BOARD = ['Scene', 'Puppet test', 'Walk tests', 'Women', 'Namboothiris', 'Sheet B', 'Ezhava', 'Warrior']
+const boardSteps = (size: (i: number) => Record<string, unknown>) =>
+  BOARD.map((name, i) => stepOf(name, i === 0 ? 'done' : i === 1 ? 'running' : 'pending', i === 0 ? T0 : i === 1 ? T0 + 11 * MIN : null, i === 0 ? T0 + 11 * MIN : null, size(i)))
+
+test("a job whose steps carry weights from the shell tells its time left by them: about 15 minutes, not 77", () => {
+  const weights = [12, 5, 9, 0.3, 0.3, 0.3, 0.3, 0.3]
+  const job = unevenJob(boardSteps(i => ({ weight: weights[i] })))
+  const now = T0 + 11 * MIN + 10_000
+  const left = taskLeftAt(job as never, now)
+  expect(typeof left).toBe('number')
+  expect(left as number).toBeGreaterThan(13 * MIN)
+  expect(left as number).toBeLessThan(20 * MIN)
+  // A step ahead is drawn as long as its weight at the pace the finished step kept (Walk tests: 9/12 of 11 minutes),
+  // not as its weight times the average step.
+  const segs = stepSegs(job as never, now)
+  expect(segs[2]!.weight).toBeGreaterThan(7 * MIN)
+  expect(segs[2]!.weight).toBeLessThan(9 * MIN)
+  expect(segs[4]!.weight).toBeLessThan(MIN)
+})
+
+test('a job whose steps have their items from the start is weighed by them', () => {
+  const items = [12, 5, 9, 1, 1, 1, 1, 1]
+  const job = unevenJob(boardSteps(i => ({ total: items[i], done: i === 0 ? 12 : null, unit: 'videos' })))
+  const left = taskLeftAt(job as never, T0 + 11 * MIN + 10_000)
+  // 19 of 31 items to go at 11 minutes for 12: about 18 minutes; as eight equal shares it would be 77.
+  expect(left as number).toBeGreaterThan(15 * MIN)
+  expect(left as number).toBeLessThan(20 * MIN)
+})
+
+test('a step name with a colon in it, and a file from an older helper with no weights, still tell a time left', () => {
+  const steps = [
+    stepOf('Sheet: B', 'done', T0, T0 + MIN),
+    stepOf('Ratio 16:9 frames', 'running', T0 + MIN, null),
+    stepOf('Tidy', 'pending', null, null),
+  ].map(s => Object.fromEntries(Object.entries(s).filter(([key]) => key !== 'weight' && key !== 'est_ms')))
+  const job = unevenJob(steps)
+  expect(job.steps.map(s => s.name)).toEqual(['Sheet: B', 'Ratio 16:9 frames', 'Tidy'])
+  const left = taskLeftAt(job as never, T0 + MIN + 10_000)
+  expect(Number.isFinite(left)).toBe(true)
+  expect(left as number).toBeGreaterThan(MIN)
+  expect(left as number).toBeLessThan(3 * MIN)
+})
+
+test('steps with no sizes that ran very unevenly: the time left goes by the time per item, else about how many steps are left', async ($, on) => {
+  // Counted: 20 items took 10 minutes, a quick step 1 minute, then 2 of 4 items in a minute; 2 + 4 items to go.
+  const counted = unevenJob([
+    stepOf('Encode', 'done', T0, T0 + 10 * MIN, { done: 20, total: 20 }),
+    stepOf('Stills', 'done', T0 + 10 * MIN, T0 + 11 * MIN),
+    stepOf('Trims', 'running', T0 + 11 * MIN, null, { done: 2, total: 4 }),
+    stepOf('Masters', 'pending', null, null, { total: 4 }),
+  ])
+  const left = taskLeftAt(counted as never, T0 + 12 * MIN)
+  expect(left as number).toBeGreaterThan(2.5 * MIN)
+  expect(left as number).toBeLessThan(3.5 * MIN)
+  // Not counted: a precise time would only repeat the slow step, so the job says about how many steps are left.
+  const plain = unevenJob([
+    stepOf('Encode', 'done', T0, T0 + 10 * MIN),
+    stepOf('Stills', 'done', T0 + 10 * MIN, T0 + 11 * MIN),
+    stepOf('Sheet A', 'running', T0 + 11 * MIN, null),
+    ...['Sheet B', 'Sheet C', 'Sheet D'].map(name => stepOf(name, 'pending', null, null)),
+  ])
+  expect(taskLeftAt(plain as never, T0 + 11.5 * MIN)).toEqual({ steps: 4 })
+  // Evenly run steps keep the plain time left.
+  const even = unevenJob([
+    stepOf('One', 'done', T0, T0 + 2 * MIN),
+    stepOf('Two', 'done', T0 + 2 * MIN, T0 + 4 * MIN),
+    stepOf('Three', 'running', T0 + 4 * MIN, null),
+    stepOf('Four', 'pending', null, null),
+  ])
+  expect(typeof taskLeftAt(even as never, T0 + 5 * MIN)).toBe('number')
+  // On the bar: the job's line says it.
+  const clock = mock.clock(on, { now: Date.now() })
+  mock.env(on, { HOME: '/home/me', CLAUDE_CODE_HOST_SESSION_ID: 'local_x' })
+  inProject(on)
+  on('tool.call', () => ({ result: {} }))
+  const { files } = jobFolder(on)
+  const now = Date.now()
+  const shift = (s: Record<string, unknown>) => ({ ...s, started: s.started == null ? null : (s.started as number) - T0 - 11.5 * MIN + now, ended: s.ended == null ? null : (s.ended as number) - T0 - 11.5 * MIN + now })
+  files.set('j-uneven', { mtime: 1, body: () => jobBody({ id: 'j-uneven', name: 'Build the board', started: now - 11.5 * MIN, updated: now, steps: plain.steps.map(s => shift({ ...s, est_ms: null })) }) })
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  await $.tool.call({ tool: PLAN, scope: 'first_task', items: [{ content: 'Build the board', status: 'in_progress' }] })
+  await clock.advance(1100)
+  const ui = await $.ui.mount({ ...BAND, surface: 'desktop' })
+  expect(await drawnText(ui)).toContain('about 4 steps left')
+  await ui.unmount()
+})
+
+// ---- the chevron buttons under the band (2026-12-07) ---------------------------------------------------------------
+
+type DrawnNode = { type?: string; props?: Record<string, unknown>; children?: DrawnNode[] }
+const findKey = (node: DrawnNode, key: string): DrawnNode | undefined =>
+  node.props?.key === key ? node : (node.children ?? []).map(kid => findKey(kid, key)).find(Boolean)
+
+/** A band with a finished point (Done · 1), another chat (Other pulses) and Nudge, at `bodyColumns`. */
+const buttonRow = async ($: Engine, on: On) => {
+  const clock = mock.clock(on, { now: Date.now() })
+  mock.env(on, { HOME: '/home/me', CLAUDE_CODE_HOST_SESSION_ID: 'local_x' })
+  inProject(on)
+  on('tool.call', () => ({ result: {} }))
+  const other = { session: 'chat-2', title: 'Other chat', pct: 40, busy: true, line: 'working', updated: Date.now(), segs: [] }
+  on('fs.list', (_, e) => ({ value: pathOf(e).includes('/chats') ? [{ name: 'chat-2.json', kind: 'file', size: 10, mtimeMs: 1, isLink: false }] : [] }))
+  on('fs.read', (_, e) => {
+    if (pathOf(e).endsWith('/chats/chat-2.json')) return { value: JSON.stringify(other) }
+    throw new Error('missing')
+  })
+  on('fs.write', () => ({ value: undefined }))
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  await $.tool.call({ tool: PLAN, scope: 'first_task', items: [{ content: 'Write the notes', status: 'in_progress' }, { content: 'Check them', status: 'pending' }] })
+  await $.tool.call({ tool: PLAN, done: [1] })
+  await clock.advance(1100)
+}
+
+/** The chevron's path points, from a chevron button's picture. */
+const chevronPoints = (svg: DrawnNode | undefined) =>
+  [...(/d="([^"]+)"/.exec(String(svg?.props?.source))?.[1] ?? '').matchAll(/(-?[\d.]+) (-?[\d.]+)/g)].map(p => [Number(p[1]), Number(p[2])] as const)
+
+test('Other pulses draws the same chevron as Done, made by one helper: right while shut, down while open, no text arrow', async ($, on) => {
+  await buttonRow($, on)
+  const ui = await $.ui.mount({ ...BAND, surface: 'desktop' })
+  for (const isOpen of [false, true]) {
+    const tree = (await ui.drawn()) as DrawnNode
+    const side = findKey(tree, 'b-side')
+    const done = findKey(tree, 'b-done')
+    expect(JSON.stringify(side)).toContain('Other pulses · 1 working')
+    expect(JSON.stringify(side)).not.toMatch(/[▸▾]/)
+    // Both buttons are built the same way (chevronButton): the placed chevron first, the Button, the hover box.
+    for (const button of [side, done]) {
+      expect(button?.children?.map(kid => kid.type)).toEqual(['Box', 'Button', 'Box', 'Box'])
+      expect(button?.children?.[0]?.props).toMatchObject({ position: 'absolute', top: 0, left: 0, height: '100%', justifyContent: 'center' })
+    }
+    const sideSvg = side?.children?.[0]?.children?.[0]
+    expect(sideSvg?.props?.alt).toBe(isOpen ? 'open' : 'closed')
+    const points = chevronPoints(sideSvg)
+    const xs = points.map(p => p[0])
+    const ys = points.map(p => p[1])
+    // Down: wider than tall, its middle point lowest; right: taller than wide, its middle point furthest right.
+    if (isOpen) expect([Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys), points[1]?.[1]]).toEqual([7, 3.5, Math.max(...ys)])
+    else expect([Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys), points[1]?.[0]]).toEqual([3.5, 7, Math.max(...xs)])
+    // The same picture, at the same size and place, as the Done button's in the same state.
+    const doneOpen = done?.children?.[0]?.children?.[0]?.props?.alt === 'open'
+    if (doneOpen === isOpen) expect(sideSvg?.props).toEqual(done?.children?.[0]?.children?.[0]?.props)
+    await ui.press({ key: 'toggle-side' })
+  }
+  await ui.unmount()
+})
+
+test('the Done and Other pulses buttons are pressed where they are drawn: one label, the drawn pill with its chevron, hover boxes in line', async ($, on) => {
+  await buttonRow($, on)
+  for (const bodyColumns of [90, 30]) {
+    const ui = await $.ui.mount({ ...BAND, props: { ...BAND.props, bodyColumns }, surface: 'desktop' })
+    const tree = (await ui.drawn()) as DrawnNode
+    for (const [key, name] of [['done', 'Done · 1'], ['side', 'Other pulses · 1 working']] as const) {
+      const box = findKey(tree, `b-${key}`)
+      const [chevronBox, button, press, tip] = box?.children ?? []
+      // The press area: absolutely placed over the chevron picture and the button, the pill's whole width.
+      expect(press?.props).toMatchObject({ position: 'absolute', top: 0, left: 0, height: '100%' })
+      expect(JSON.stringify(press)).toContain(`"key":"press-${key}"`)
+      // The Button's label is the text it draws, the chevron's room and the name, with no other children: the pill
+      // the app draws and presses is that one string, chevron included.
+      expect(button?.props?.label).toBe(`${' '.repeat(4)}${name}`)
+      expect(button?.children ?? []).toEqual([])
+      // The chevron lies inside that pill's left room (10 px padding and four no-break spaces, about 15 px).
+      expect(Number(chevronBox?.children?.[0]?.props?.width)).toBeLessThanOrEqual(25)
+      // Its hover box is placed from the same keyed box, just above it at its left edge, whole inside the band.
+      expect(tip?.props).toMatchObject({ position: 'absolute', top: -1, left: 0 })
+      expect(Number(tip?.props?.width)).toBeLessThan(bodyColumns)
+    }
+    await ui.unmount()
+  }
 })

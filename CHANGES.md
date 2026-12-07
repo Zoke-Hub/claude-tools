@@ -3,6 +3,23 @@
 Newest first, each entry dated. A version number can stay the same from one entry to the next, so an update goes by the
 date: the entries after the date a tool's copy was installed on a computer are new there.
 
+## 2026-12-07 · PulseWise: uneven steps' time left, and the Other pulses chevron (number unchanged)
+
+- **PulseWise:** a job started from a shell can size its steps: `progress.py start "Board" --steps "Encode:12,Stills:0.5"`
+  gives each step a weight after its last colon (a name with a colon and no number after it stays whole), and
+  `--totals "Encode:12 videos"` gives a step its items before it runs. Without them every step counts as an equal
+  share, so one long first step made the time left read 1h 31m where 8 minutes were left. The helper's version is 11.
+- **PulseWise:** the time left follows those sizes, and a step not started yet is drawn at the pace the finished ones
+  kept. Where every step has its items from the start, the steps are weighed by them. Where nothing sizes the steps and
+  the finished ones took very different times, the time left goes by the time per counted item, or reads "about N
+  steps left" when there are no counts. A job file from an older helper with no weights still reads right.
+- **PulseWise:** Claude's guidance and the README say to give steps that differ a lot in size their weight or item
+  count at `start`.
+- **PulseWise:** the Other pulses button draws the same chevron as Done (pointing right while shut, down while open)
+  instead of a text arrow; one helper makes both buttons. Each button's label is now the text it draws, chevron room
+  included, so a press anywhere on the drawn pill, the chevron too, is the button's, and its hover box lines up with
+  it. The terminal keeps the text arrow (it draws no pictures).
+
 ## 2026-12-05 · One logo lockup in every tool (number unchanged)
 
 - **Folio:** the panel's lockup follows the shared spec: "Folio" in Bespoke Sans ExtraBold 14 px over "by Zoke" in

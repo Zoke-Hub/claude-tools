@@ -151,6 +151,12 @@ python3 ~/.claude/progress/progress.py run --name "Render" -- ffmpeg -i in.mov o
 or `done/total` lines. A Python script can `import progress` from that folder and use `progress.job`,
 `progress.step` and `progress.track`. To try it, run `python3 ~/.claude/progress/demo.py`, a 20-second demo.
 
+When a job's steps differ a lot in size, give each step its weight or item count at `start`, or every step counts as
+an equal share and the time left goes wrong: `progress.py start "Board" --steps "Encode:12,Stills:0.5"` (a rough
+length after the step's last colon; a step with none takes the others' average) and `--totals "Encode:12 videos"`
+(its items, known before it runs). Where nothing sizes the steps and the finished ones took very different times,
+the bar times what is left by the time per item, or says "about N steps left".
+
 ## Where it keeps data
 
 Everything stays in `~/.claude/progress/` on your computer. PulseWise sends two things anywhere, both to Haiku through

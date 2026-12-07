@@ -23,6 +23,7 @@ From a shell or another language, use the command line:
     python3 ~/.claude/progress/progress.py run --name "Review render" -- ffmpeg -i in.mov out.mp4
     python3 ~/.claude/progress/progress.py run --name "Transcribe" --count-lines "^saved:" --total 40 --unit clips -- python3 tx.py
     python3 ~/.claude/progress/progress.py start "Batch" --steps "Fetch,Resize"
+    python3 ~/.claude/progress/progress.py start "Board" --steps "Videos:12,Stills:0.5" --totals "Videos:12 videos"
     python3 ~/.claude/progress/progress.py step "Batch" Resize 3 40 --unit images
     python3 ~/.claude/progress/progress.py finish "Batch"
 
@@ -31,13 +32,18 @@ starts. Its numbers count the items inside it (images resized, tests passed, pag
 checked), never the step's own place in the list; leave them out when there is
 nothing to count: the bar already knows which step of how many it is on.
 
+When the steps differ a lot in size, give each its size at `start`: a weight after
+its name (`--steps "Encode:12,Stills:0.5"`, rough relative lengths; a step with none
+takes the others' average) and/or its items (`--totals "Encode:12 videos"`). Without
+them every step counts as an equal share, and the time left goes wrong.
+
 Each job is one JSON file in ~/.claude/progress/jobs/, replaced in one go
 (temp file + rename) so the mod never reads half a file. The file carries the
 chat's id (CLAUDE_CODE_SESSION_ID), so a chat's bar shows only its own jobs.
 """
 
 # Raised with every change, so PulseWise replaces an older copy in ~/.claude/progress.
-HELPER_VERSION = 10
+HELPER_VERSION = 11
 
 import atexit
 import builtins
@@ -214,7 +220,7 @@ def _clean_old_jobs():
 class Job:
     """One job: a named run with steps, written to its own status file."""
 
-    def __init__(self, name, steps=None, point=None, weights=None, pid=None, heartbeat=True, ttl_ms=None, redoes=None):
+    def __init__(self, name, steps=None, point=None, weights=None, pid=None, heartbeat=True, ttl_ms=None, redoes=None, totals=None):
         JOBS.mkdir(parents=True, exist_ok=True)
         _clean_old_jobs()
         name = _scrub(name)
@@ -251,8 +257,15 @@ class Job:
             "message": None,
             "steps": [],
         }
+        totals = totals or {}
         for step_name in steps or []:
-            self._add_step(step_name, weights.get(step_name), history.get(step_name))
+            added = self._add_step(step_name, weights.get(step_name), history.get(step_name))
+            # Its items, known before it starts (a number, or a number and what an item is): its size on the bar.
+            total = totals.get(step_name)
+            total, unit = total if isinstance(total, tuple) else (total, None)
+            if total:
+                added["total"] = total
+                added["unit"] = unit
         # The first step runs from the start, so the work done before the first report belongs to a step.
         if self.data["steps"]:
             self.data["steps"][0]["state"] = "running"
@@ -480,12 +493,13 @@ def _exit_failure(code):
     return str(code)[:200]
 
 
-def start(name, steps=None, point=None, weights=None, redoes=None):
+def start(name, steps=None, point=None, weights=None, redoes=None, totals=None):
     """Starts a job. `steps` lists step names in order; `point` names the
     task-list point it belongs to when it starts early; `weights` maps step
-    names to rough relative lengths; `redoes` names a job that stopped (its
+    names to rough relative lengths; `totals` maps step names to their items
+    (a number, or (number, unit)); `redoes` names a job that stopped (its
     name or id) which this one redoes, so the bar shows this one in its place."""
-    started = Job(name, steps=steps, point=point, weights=weights, redoes=redoes)
+    started = Job(name, steps=steps, point=point, weights=weights, redoes=redoes, totals=totals)
     with _open_lock:
         _open.append(started)
     return started
@@ -822,6 +836,16 @@ def _change(ref, change, is_strict=True):
         change(found)
 
 
+def _sized(text):
+    """A step as `start --steps` gives it: its name, and the weight after its last colon when that is a number
+    ("Encode:12" is Encode, 12). A name with a colon and no number after it ("Sheet: B") stays whole."""
+    name, sep, size = text.strip().rpartition(":")
+    if sep and name.strip() and re.fullmatch(r"\s*\d+(\.\d+)?\s*", size):
+        weight = float(size)
+        return name.strip(), int(weight) if weight.is_integer() else weight
+    return text.strip(), None
+
+
 def main(argv=None):
     import argparse
 
@@ -839,7 +863,8 @@ def main(argv=None):
 
     start_parser = commands.add_parser("start", help="start a step-by-step job; later calls name it by its name or id")
     start_parser.add_argument("name")
-    start_parser.add_argument("--steps", default="", help="comma-separated step names")
+    start_parser.add_argument("--steps", default="", help='comma-separated step names, each with an optional weight after its last colon: "Encode:12,Stills:0.5"')
+    start_parser.add_argument("--totals", default="", help='the items of each step, known up front: "Encode:12 videos,Stills:40"')
     start_parser.add_argument("--point", help="task-list point this belongs to: its number in the list (or its name)")
     start_parser.add_argument("--redoes", help="name or id of a stopped job this one redoes")
 
@@ -863,10 +888,18 @@ def main(argv=None):
     if args.action == "run":
         _run(args)
     elif args.action == "start":
-        steps = [s.strip() for s in args.steps.split(",") if s.strip()]
+        sized = [_sized(s) for s in args.steps.split(",") if s.strip()]
+        steps = [step_name for step_name, _ in sized]
+        weights = {step_name: size for step_name, size in sized if size is not None}
+        totals = {}
+        for part in args.totals.split(","):
+            step_name, sep, count = part.rpartition(":")
+            found = re.fullmatch(r"\s*(\d+)\s*(.*?)\s*", count) if sep and step_name.strip() else None
+            if found and int(found.group(1)) > 0:
+                totals[step_name.strip()] = (int(found.group(1)), found.group(2) or None)
         # Each call runs in a shell that exits at once, so there is no process to watch: the job stays alive
         # while it keeps reporting (30 minutes after its last step), and ends with finish or fail.
-        started = Job(args.name, steps=steps, point=args.point, heartbeat=False, ttl_ms=30 * 60 * 1000, redoes=args.redoes)
+        started = Job(args.name, steps=steps, point=args.point, weights=weights, totals=totals, heartbeat=False, ttl_ms=30 * 60 * 1000, redoes=args.redoes)
         started.data["argv"] = ""
         started._write(force=True)
         print(started.id)
