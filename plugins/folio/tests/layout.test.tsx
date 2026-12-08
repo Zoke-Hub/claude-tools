@@ -76,7 +76,7 @@ test("U5: Fold now sits on the chat box's title row, above the strip", async ($,
   expect(textOf(row)).not.toContain('Hover a chunk')
 })
 
-test('U6: Open tasks and Suggestions show only while they have something', async ($, on) => {
+test('U6: To-dos and Suggestions show only while they have something', async ($, on) => {
   const item = (n: number) => ({ id: `O${n}`, kind: 'task', text: `open task number ${n}`, status: 'open', from: n, touched: n })
   // Three parts: the fewest a connector suggestion needs.
   const files = savedView({ version: 3, nextPart: 3, settings: { mode: 'watch', strategy: 'balanced' }, chunks: [0, 1, 2].map(i => chunk(i, { task: 'T1' })) })
@@ -87,7 +87,7 @@ test('U6: Open tasks and Suggestions show only while they have something', async
   on('session.usage', () => ({ value: { startedAt: 0, context: { tokens: 100_000, window: 1_000_000, breakdown }, rateLimits: [] } as never }))
   await start($)
   const ui = await panel($)
-  expect(await ui.find({ type: 'Button', text: /^Open tasks · 2 ▾$/ })).toBeTruthy()
+  expect(await ui.find({ type: 'Button', text: /^To-dos · 2 ▾$/ })).toBeTruthy()
   expect(await ui.find({ type: 'Button', text: /^Suggestions · 1 ▸$/ })).toBeTruthy()
   // Got it puts the only suggestion off: the section goes with it.
   await ui.press({ key: 'open-suggestions' })

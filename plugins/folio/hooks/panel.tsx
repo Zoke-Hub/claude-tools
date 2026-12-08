@@ -8,7 +8,7 @@ import type { ClientProps, ElementConstructor, EngineInterface, RenderChildren, 
 import type { Activity, ChunkRecord, LedgerItem, PackDraft, PackGroup, PackStatus, PickerView, Strategy, TaskStatus } from '../types'
 import { compactNow, decide, FOLD_ASK, isFoldPending, isUndoable, snooze, summariseNow, undo, undoChoice, undoEntry, undoSnooze } from './actions'
 import { countText, shortTokens } from './chunks'
-import { keptAndFolded, keptParts, realContext, realOf, summaryTokens, tokensOf, workChunks, workTokens } from './measure'
+import { contextAtFold, keptAndFolded, keptParts, realContext, realOf, summaryTokens, tokensOf, workChunks, workTokens } from './measure'
 import { drawBar, drawProgress, MIN_PART_COLUMNS, PART_PX } from './bars'
 import { elapsedText } from './clock'
 import type { ScanStepName, ScanSteps } from '../types'
@@ -18,7 +18,7 @@ import { cappedBrief } from './brief'
 import type { BriefLines } from './brief'
 import { partNo, partNos, runs } from './fold'
 import { ACTIVITY_ICONS, ROOM, STEP_ICONS, checkboxSvg, chunkState, chunkTitle, contextParts, drawsOf, FIXED, FULL, heavyTextSvg, HIGH, insetSvg, KEPT, miniSvg, OVER, stripKey, stripParts, TRIMMED, WARN, ZIP_ICON } from './pictures'
-import { change, chunkOf, CUSTOM_MAX, CUSTOM_MIN, CUSTOM_STEP, EMPTY_VIEW, foldableOf, homeDir, sessionEpoch, pickSettings, settingsOf, STRATEGIES } from './store'
+import { change, chunkOf, CUSTOM_MAX, CUSTOM_MIN, CUSTOM_STEP, EMPTY_VIEW, foldableOf, homeDir, isShown, sessionEpoch, pickSettings, settingsOf, STRATEGIES } from './store'
 import type { Suggestion } from './suggest'
 import { suggestionsFor } from './suggest'
 import { matchWindow } from './window'
@@ -26,6 +26,8 @@ import { base } from './paths'
 import { isOutputQuery, outputLabel } from './shorten'
 import { DIM, LIGHT, TICK } from './colors'
 import { LOCKUP } from './logo'
+import { rereadsFor } from './rereads'
+import { savedOf, SAVING_VERSION, savingFigure, worthOf } from './saving'
 
 const view = atom({ plugin: 'folio', key: 'view' } as const, EMPTY_VIEW)
 
@@ -56,7 +58,7 @@ const PACK_PAGE = 10
 const ACTIVITY_SHOWN = 6
 // How many of its parts an opened activity entry lists.
 const ENTRY_ITEMS_SHOWN = 12
-// How many open tasks show at the top of the third box.
+// How many to-dos show at the top of the third box.
 const OPEN_TASKS_SHOWN = 5
 // How many items of each list an opened chunk shows.
 const CHUNK_LIST_SHOWN = 5
@@ -66,7 +68,7 @@ const BRIEF_LABELS: Array<[keyof BriefLines, string]> = [
   ['decisions', 'decisions'],
   ['terms', 'terms'],
   ['files', 'files'],
-  ['openTasks', 'open tasks'],
+  ['openTasks', 'to-dos'],
 ]
 
 function ago(at: number): string {
@@ -136,12 +138,13 @@ function recallLine(v: PickerView, a: Activity): { line: string; parts: string }
 
 // The parts by task: each task's parts newest first, the tasks newest first
 // by their newest part. Parts with no task here (saved before tasks, or whose
-// task is gone) make one group of their own, with no id.
+// task is gone) make one group of their own, with no id. Empty chunks (no
+// messages) are left out, so a task of nothing else shows no row.
 type TaskGroup = { key: string; id: string; title: string; status: TaskStatus | null; parts: ChunkRecord[] }
 function taskGroups(v: PickerView): TaskGroup[] {
   const tasks = new Map(v.tasks.tasks.map(t => [t.id, t]))
   const groups = new Map<string, TaskGroup>()
-  for (const c of [...v.chunks].sort((a, b) => b.order - a.order)) {
+  for (const c of [...v.chunks].filter(isShown).sort((a, b) => b.order - a.order)) {
     const task = c.task === undefined ? undefined : tasks.get(c.task)
     const key = task?.id ?? 'none'
     const group = groups.get(key) ?? { key, id: task?.id ?? '', title: task === undefined ? 'Chunks with no task' : task.title || task.topic || 'Waiting for its summary', status: task?.status ?? null, parts: [] }
@@ -150,6 +153,15 @@ function taskGroups(v: PickerView): TaskGroup[] {
   }
 
   return [...groups.values()]
+}
+
+// How much of a task is folded, beside its status: "folded" (every chunk
+// folded or compacted), "12 of 20 folded" (some), "not folded yet" (none).
+export function foldState(parts: ReadonlyArray<Pick<ChunkRecord, 'status'>>): string {
+  const out = parts.filter(c => c.status === 'folded' || c.status === 'compacted').length
+  if (out === 0) return 'not folded yet'
+
+  return out === parts.length ? 'folded' : `${out} of ${parts.length} folded`
 }
 
 // Text zips to about a third of its size (a 4.2 MB pack zipped to 1.2 MB).
@@ -194,12 +206,89 @@ function edgeOf(elements: ReturnType<EngineInterface['ui']['resolve']>, draws: R
     )
 }
 
-// The app refuses a panel drawing past 100,000 characters (its documented
-// bound for a tree), and then keeps showing the last one it took, whose
-// buttons no longer answer. Past this many, the panel is drawn again without an
-// opened chunk's points, and if that is still too big, with only what the
-// person opened last kept open, in brief.
+// The app draws the first 100,000 characters of a tree's texts (its words,
+// its buttons' labels, its pictures' alts, a region's props) and cuts the
+// rest, buttons and all: the tree's structure and its pictures' sources don't
+// count (the engine's documented bound, 2026-12). Past this many, the panel is
+// drawn again without an opened chunk's points, and if that is still too
+// big, with only what the person opened last kept open, in brief. The whole
+// drawing, structure and pictures too, is held under TREE_LIMIT as well, ten
+// times what a long chat's panel comes to, so a drawing that somehow grows
+// past it is still sent in brief.
 const DRAWING_LIMIT = 90_000
+const TREE_LIMIT = 1_000_000
+
+// What of a drawing the app counts against its bound: the texts it draws.
+type Drawn = { type?: string; props?: Record<string, unknown>; children?: unknown[] }
+export function drawnTextSize(n: unknown): number {
+  if (typeof n === 'string' || typeof n === 'number') return String(n).length
+  if (Array.isArray(n)) return n.reduce((sum: number, c) => sum + drawnTextSize(c), 0)
+  if (typeof n !== 'object' || n === null) return 0
+  const { type, props = {}, children = [] } = n as Drawn
+  const label = type === 'Button' && typeof props.label === 'string' ? props.label.length : 0
+  const alt = typeof props.alt === 'string' ? props.alt.length : 0
+  const region = type === 'Client' ? JSON.stringify(props.props ?? {}).length : 0
+
+  return label + alt + region + drawnTextSize(children)
+}
+const sizeOf = (tree: unknown) => ({ text: drawnTextSize(tree), tree: JSON.stringify(tree).length })
+const isTooBig = (size: { text: number; tree: number }) => size.text > DRAWING_LIMIT || size.tree > TREE_LIMIT
+
+// What a drawing is drawn from, read once a draw.
+export type Inputs = { v: PickerView; openList: string[]; openId: string | null; status: PackStatus; packedState: 'packing' | 'done' | null; isFolding: boolean }
+
+// The last drawing of each surface and what it was drawn from. The app asks
+// for the panel again whenever Folio's saved state is written, a few times a
+// second while Folio works, and most writes change nothing the panel shows
+// (a request counted, a word in the map): the panel then hands back the
+// drawing it made last, and draws afresh only when something it shows moved.
+const lastDrawn = new Map<string, { key: string; tree: unknown }>()
+
+// What the panel shows, as one string: everything it draws from, less what
+// it never shows. Null while FolioPack is open or looking through the project,
+// which draw from more than this (the form, the clock, the disk): those are
+// always drawn afresh.
+export function drawKey(i: Inputs, surface: string, columns: number, rows: number, layout: PanelLayout): string | null {
+  if (i.openList.includes('pack') || isScanning || i.status?.phase === 'scanning') return null
+  const { v } = i
+  // The map's words count only by their size; the request count and time only through the re-reads figure.
+  const shown = { ...v, map: v.map === null ? null : v.map.text.length, foldNote: null, real: { ...v.real, requests: null, lastAt: null }, saving: savingText(v), own: ownCostText(v), rereads: rereadsText(v) }
+  // "3 min ago": the minute moves the drawing too.
+  const minute = Math.floor(Date.now() / 60_000)
+
+  return JSON.stringify([surface, columns, rows, layout, minute, isFoldPending(), i.openList, i.openId, i.status, i.packedState, i.isFolding, shown])
+}
+
+// The re-reads figure as the panel shows it: '' while there is none.
+function rereadsText(v: PickerView): string {
+  const n = rereadsFor(v)
+
+  return n > 0 ? shortTokens(n) : ''
+}
+
+// The real saving (saving.ts) as the panel shows it, in tokens' worth at the
+// main model's full input price, a loss as it is: '' until the chat's history
+// has been worked out (in the way of counting this Folio uses) and a fold made.
+export function savingText(v: Pick<PickerView, 'saving' | 'savingBackfilled'>): string {
+  const s = v.saving
+  if (s === undefined || v.savingBackfilled !== true || s.version !== SAVING_VERSION || s.folds === 0) return ''
+
+  return savingFigure(worthOf(s, savedOf(s)))
+}
+
+// What Folio's own calls cost (inside the real cost), in the same tokens'
+// worth: '' while the saving isn't shown or Folio made no call.
+export function ownCostText(v: Pick<PickerView, 'saving' | 'savingBackfilled'>): string {
+  const s = v.saving
+
+  return s === undefined || savingText(v) === '' || s.light <= 0 ? '' : savingFigure(worthOf(s, s.light))
+}
+
+// Its hover note, one line: Folio's own cost, then the re-reads figure, each
+// when there is one.
+export function savingTip(rereads: string, own = ''): string {
+  return [SAVING_TIP, own === '' ? '' : `Folio's own ${own}`, rereads === '' ? '' : `${rereads} not re-read`].filter(Boolean).join(' · ')
+}
 
 // The panel. A drawing error never blanks it: the panel says what went wrong
 // and offers a way back. `rows` is the panel's height in lines: the panel
@@ -207,22 +296,17 @@ const DRAWING_LIMIT = 90_000
 // `layout`: where the tasks and the footer sit (the plugin's settings).
 export async function drawPanel($: EngineInterface, e: Parameters<EngineInterface['ui']['resolve']>[0], columns: number, rows: number, layout: PanelLayout = DEFAULT_LAYOUT) {
   try {
-    const drew = { points: false }
-    const full = await drawPanelBody($, e, columns, rows, layout, false, false, drew)
-    const fullSize = JSON.stringify(full).length
-    if (fullSize <= DRAWING_LIMIT) return full
-    // Shortening leaves an opened part's points out: with none drawn (no part
-    // open, or its task or the list shut) it changes nothing.
-    if (drew.points) {
-      const short = await drawPanelBody($, e, columns, rows, layout, true, false)
-      const shortSize = JSON.stringify(short).length
-      void note($, `the panel came to ${fullSize} characters, so it was shortened to ${shortSize}${shortSize > DRAWING_LIMIT ? ', then cut to the chunks in brief' : ''}`)
-      if (shortSize <= DRAWING_LIMIT) return short
-    } else {
-      void note($, `the panel came to ${fullSize} characters, so it was cut to the chunks in brief`)
-    }
+    // Every value the drawing reads is read here, on every draw, so the panel
+    // is drawn again when any of them is written, the drawing made last too.
+    const inputs: Inputs = { v: await read($, view), openList: await read($, open), openId: await read($, openChunk), status: await read($, pack), packedState: await read($, packed), isFolding: await read($, folding) }
+    const key = drawKey(inputs, e.surface, columns, rows, layout)
+    const last = lastDrawn.get(e.surface)
+    if (key !== null && last?.key === key) return last.tree as Awaited<ReturnType<typeof drawPanelBody>>
+    const drawn = await drawFitted($, e, inputs, columns, rows, layout)
+    if (key === null) lastDrawn.delete(e.surface)
+    else lastDrawn.set(e.surface, { key, tree: drawn })
 
-    return await drawPanelBody($, e, columns, rows, layout, true, true)
+    return drawn
   } catch (err) {
     const { Box, Button, Text } = $.ui.resolve(e)
 
@@ -249,6 +333,27 @@ export async function drawPanel($: EngineInterface, e: Parameters<EngineInterfac
   }
 }
 
+// The panel drawn whole, or shortened to fit the app's bound.
+async function drawFitted($: EngineInterface, e: Parameters<EngineInterface['ui']['resolve']>[0], inputs: Inputs, columns: number, rows: number, layout: PanelLayout) {
+  const drew = { points: false }
+  const full = await drawPanelBody($, e, inputs, columns, rows, layout, false, false, drew)
+  const fullSize = sizeOf(full)
+  if (!isTooBig(fullSize)) return full
+  const said = (s: { text: number; tree: number }) => `${s.text} characters of text (${s.tree} in all)`
+  // Shortening leaves an opened part's points out: with none drawn (no part
+  // open, or its task or the list shut) it changes nothing.
+  if (drew.points) {
+    const short = await drawPanelBody($, e, inputs, columns, rows, layout, true, false)
+    const shortSize = sizeOf(short)
+    void note($, `the panel came to ${said(fullSize)}, so it was shortened to ${said(shortSize)}${isTooBig(shortSize) ? ', then cut to the chunks in brief' : ''}`)
+    if (!isTooBig(shortSize)) return short
+  } else {
+    void note($, `the panel came to ${said(fullSize)}, so it was cut to the chunks in brief`)
+  }
+
+  return await drawPanelBody($, e, inputs, columns, rows, layout, true, true)
+}
+
 // The strategies from the smallest chat to the largest.
 const STRATEGY_ORDER: Strategy[] = ['lean', 'balanced', 'light', 'custom']
 // What each mode does: its button's hover note.
@@ -256,6 +361,8 @@ const MODE_TIPS = {
   watch: 'Folds only when you press Fold now',
   auto: 'Folds the oldest work; every fold can be undone',
 } as const
+// The real saving's hover note: what it is, with the re-reads figure after it.
+const SAVING_TIP = 'Cost without Folio, less the real cost'
 
 // How the panel gives way as it narrows, in cells of its body: the slider's
 // number goes first, then the slider, and just below that the panel stops
@@ -288,7 +395,8 @@ function sliderEndSvg(color: string, side: 'left' | 'right'): string {
 // `isShort` draws an opened part's sections without their points, and
 // `isShut` every section but the list of tasks and FolioPack shut, to keep the
 // drawing small. `drew.points` says whether an opened part's points were drawn.
-async function drawPanelBody($: EngineInterface, e: Parameters<EngineInterface['ui']['resolve']>[0], columns: number, rows: number, layout: PanelLayout, isShort: boolean, isShut: boolean, drew = { points: false }) {
+async function drawPanelBody($: EngineInterface, e: Parameters<EngineInterface['ui']['resolve']>[0], inputs: Inputs, columns: number, rows: number, layout: PanelLayout, isShort: boolean, isShut: boolean, drew = { points: false }) {
+  const { v, openList, openId, status, packedState, isFolding } = inputs
   const elements = $.ui.resolve(e)
   const { Box, Button, Text } = elements
   const draws = drawsOf(e.surface)
@@ -299,8 +407,6 @@ async function drawPanelBody($: EngineInterface, e: Parameters<EngineInterface['
   const Client = draws.slider && 'Client' in elements ? elements.Client : null
   const hasSvg = Svg !== null
   const barColumns = Math.max(MIN_PANEL_COLUMNS, columns) - BAR_INSET
-  const v = await read($, view)
-  const openList = await read($, open)
   // While FolioPack is open, only the two top boxes stay above it, with What
   // fills the context shut until it is opened again (under its own key, so it
   // is as it was once FolioPack closes); the rest come back as they were.
@@ -312,8 +418,6 @@ async function drawPanelBody($: EngineInterface, e: Parameters<EngineInterface['
   const opened = new Set<string>(isShut ? openList.filter(x => x === 'chunks' || x.startsWith('chunks:') || x === 'pack' || (x.startsWith('pack:') && x !== 'pack:context')) : openList)
   const contextKey = isPacking ? 'pack:context' : 'context'
   const isContextOpen = opened.has(contextKey)
-  const openId = await read($, openChunk)
-  const status = await read($, pack)
   const draft = status?.phase === 'ready' ? packForm : null
   const settings = settingsOf(v)
   // The whole context, which the ceiling and the floor measure; the work in
@@ -381,7 +485,6 @@ async function drawPanelBody($: EngineInterface, e: Parameters<EngineInterface['
   // Pressed once, it reads Folding… and takes no second press until Folio
   // confirms the fold or says why none ran; a second press that comes before
   // the panel redraws finds the fold already asked for.
-  const isFolding = await read($, folding)
   const foldNow = () => {
     if (isFoldPending()) return
     void compactNow($, FOLD_ASK).then(({ isDone, why }) => {
@@ -392,13 +495,13 @@ async function drawPanelBody($: EngineInterface, e: Parameters<EngineInterface['
   const said = (fn: () => Promise<unknown>, text: string) => () => void fn().then(() => $.ui.toast(text))
   const quote = (c: ChunkRecord) => `“${chunkTitle(c, false)}”`
 
-  // Open tasks, Recent activity and the brief start open and fold up from
+  // To-dos, Recent activity and the brief start open and fold up from
   // their titles; a section stays as it was left, in this chat's saved state.
   const isSectionShut = (name: string) => v.collapsed.includes(name)
   const toggleSection = (name: string) => () =>
     void change($, x => ({ ...x, collapsed: x.collapsed.includes(name) ? x.collapsed.filter(n => n !== name) : [...x.collapsed, name] }))
   // A title that opens and shuts its section, its count in its own words
-  // ("Open tasks · 20 ▸"), the arrow right after them. The desktop draws the
+  // ("To-dos · 20 ▸"), the arrow right after them. The desktop draws the
   // label; a terminal draws the text inside, in its medium weight.
   const titleButton = (key: string, title: string, isOpen: boolean, onPress: () => void) => (
     <Button key={key} plain label={`${title} ${arrow(isOpen)}`} onPress={onPress}>
@@ -480,6 +583,10 @@ async function drawPanelBody($: EngineInterface, e: Parameters<EngineInterface['
   const figureText = isKnown ? `${shortTokens(foldable)} of ${shortTokens(settings.foldCeiling)} to fold${isOver ? ', past the ceiling' : ''}` : 'Not measured yet'
   // The heavy figures are wider than an average letter.
   const figure = heavyTextSvg(isKnown ? shortTokens(foldable) : '—', 36, 0.6, isOver ? OVER : undefined, 800)
+  const rereads = rereadsText(v)
+  const realSaving = savingText(v)
+  // The whole context the fold starts at, after the strategy's own number (measure.ts).
+  const atFold = contextAtFold(v)
   const bar = drawBar(elements, hasSvg, 'bar', contextParts(v), ' ', barColumns)
   // The strategies: where pictures are drawn, a quiet frame round the four,
   // the chosen one filled, so they read as one control.
@@ -554,22 +661,36 @@ async function drawPanelBody($: EngineInterface, e: Parameters<EngineInterface['
               </Box>
             )}
           </Box>
-          <Box key="folio-saved" position="relative" flexDirection="column" alignItems="flex-end" flexShrink={0}>
-            {v.savedTokens > 0 ? (
-              <Box flexDirection="column" alignItems="flex-end">
-                <Text size="heading" weight="bold" color="success" tabular>
-                  {shortTokens(v.savedTokens)}
+          <Box flexDirection="row" alignItems="flex-end" gap="sm" flexShrink={0}>
+            {/* The real saving (saving.ts), beside saved so far once worked out; the re-reads figure in its hover note. */}
+            {realSaving !== '' && (
+              <Box key="folio-real-saving" position="relative" flexDirection="column" alignItems="flex-end" flexShrink={0}>
+                <Text size="heading" weight="bold" tabular>
+                  {realSaving}
                 </Text>
                 <Text size="caption" dimColor>
-                  saved so far
+                  real saving
                 </Text>
+                {tipBox(savingTip(rereads, ownCostText(v)), { bottom: 2, right: 0 })}
               </Box>
-            ) : (
-              <Text size="caption" dimColor>
-                Nothing saved yet
-              </Text>
             )}
-            {tipBox('Kept out of this chat · Undo gives it back', { bottom: 2, right: 0 })}
+            <Box key="folio-saved" position="relative" flexDirection="column" alignItems="flex-end" flexShrink={0}>
+              {v.savedTokens > 0 ? (
+                <Box flexDirection="column" alignItems="flex-end">
+                  <Text size="heading" weight="bold" color="success" tabular>
+                    {shortTokens(v.savedTokens)}
+                  </Text>
+                  <Text size="caption" dimColor>
+                    saved so far
+                  </Text>
+                </Box>
+              ) : (
+                <Text size="caption" dimColor>
+                  Nothing saved yet
+                </Text>
+              )}
+              {tipBox('Kept out of this chat · Undo gives it back', { bottom: 2, right: 0 })}
+            </Box>
           </Box>
         </Box>,
         bar,
@@ -597,7 +718,8 @@ async function drawPanelBody($: EngineInterface, e: Parameters<EngineInterface['
         <Box flexDirection="column" paddingTop="xs">
           {edge(
             <Text size="footnote" dimColor wrap="truncate-end">
-              {v.settings.mode === 'auto' ? 'Folds' : 'Automatic folds'} at {shortTokens(settings.foldCeiling)}, down to {shortTokens(settings.foldFloor)}
+              {v.settings.mode === 'auto' ? 'Folds' : 'Automatic folds'} at {shortTokens(settings.foldCeiling)} foldable, down to {shortTokens(settings.foldFloor)}
+              {atFold !== null && ` · about ${shortTokens(atFold)} in context`}
             </Text>,
             isCustom && canCustom && customTop < CUSTOM_MAX && (
               <Text size="caption" dimColor wrap="truncate-end">
@@ -731,11 +853,11 @@ async function drawPanelBody($: EngineInterface, e: Parameters<EngineInterface['
           ],
         }
 
-  // Open tasks: the brief's newest open items with their ids, so what is
-  // still to do sits at the top; the rest follow in the brief's Open tasks.
+  // To-dos: the brief's newest open items with their ids, so what is
+  // still to do sits at the top; the rest follow in the brief's To-dos.
   // The brief is worked out once a draw, here, and its lists read from it.
   const ledgerTasks = cappedBrief(v.ledger, v.tasks)
-  // The brief holds the newest open tasks up to its cap; older ones past it
+  // The brief holds the newest to-dos up to its cap; older ones past it
   // are only in the ledger.
   const pastCap = ledgerTasks.more.task ?? 0
   const openCount = ledgerTasks.openTasks.length + pastCap
@@ -748,7 +870,7 @@ async function drawPanelBody($: EngineInterface, e: Parameters<EngineInterface['
       : {
           isOpen: openShown.length > 0,
           node: [
-            titleRow(sectionTitle('open-tasks', `Open tasks · ${openCount}`), 'the newest open items from the ledger'),
+            titleRow(sectionTitle('open-tasks', `To-dos · ${openCount}`), 'the newest open items from the ledger'),
             openShown.length > 0 && (
               <Box flexDirection="column" paddingTop="xs">
                 {edge(
@@ -766,7 +888,7 @@ async function drawPanelBody($: EngineInterface, e: Parameters<EngineInterface['
                   )),
                   openCount > openShown.length && (
                     <Text size="caption" dimColor>
-                      + {inBrief} more in the brief's Open tasks{pastCap > 0 ? `, and ${pastCap} older ${pastCap === 1 ? 'one' : 'ones'} only in the ledger` : ''}
+                      + {inBrief} more in the brief's To-dos{pastCap > 0 ? `, and ${pastCap} older ${pastCap === 1 ? 'one' : 'ones'} only in the ledger` : ''}
                     </Text>
                   ),
                 )}
@@ -1107,6 +1229,8 @@ async function drawPanelBody($: EngineInterface, e: Parameters<EngineInterface['
   // "chunks:task:<id>", with its page after it), to its parts, newest first, a
   // page at a time; with one part opened, the task shows just that part.
   const groups = taskGroups(v)
+  // A run of a task's numbers goes on over an empty chunk's, which no row shows.
+  const emptyNos = new Set(v.chunks.filter(c => !isShown(c)).map(partNo))
   const taskPages = pager('chunks', groups.length, CHUNKS_SHOWN, CHUNKS_SHOWN)
   const taskKey = (g: TaskGroup) => `chunks:task:${g.key}`
   const isInTask = (x: string, key: string) => x === key || x.startsWith(`${key}:`)
@@ -1115,6 +1239,9 @@ async function drawPanelBody($: EngineInterface, e: Parameters<EngineInterface['
     void update($, openChunk, () => null)
     void update($, open, list => (list.includes(key) ? list.filter(x => !isInTask(x, key)) : [...list.filter(x => !x.startsWith('chunks:task:')), key]))
   }
+  // An opened task stands alone, the others hidden until Back (as a chunk
+  // opened in it does): less to draw.
+  const openGroup = groups.find(g => opened.has(taskKey(g)))
   const taskRow = (g: TaskGroup) => {
     const isOpen = opened.has(taskKey(g))
     const opening = isOpen && openId !== null ? g.parts.find(c => c.id === openId) : undefined
@@ -1137,9 +1264,10 @@ async function drawPanelBody($: EngineInterface, e: Parameters<EngineInterface['
           )}
           <Box flexShrink={0}>
             <Text size="footnote" dimColor>
-              {numbers.length === 1 ? 'chunk' : 'chunks'} {runs(numbers)}
+              {numbers.length === 1 ? 'chunk' : 'chunks'} {runs(numbers, k => emptyNos.has(k))}
               {numbers.length > 1 ? ` · ${numbers.length} chunks` : ''}
               {g.status === null ? '' : ` · ${g.status}`}
+              {` · ${foldState(g.parts)}`}
             </Text>
           </Box>
         </Box>
@@ -1159,13 +1287,16 @@ async function drawPanelBody($: EngineInterface, e: Parameters<EngineInterface['
     <Box flexDirection="column">
       {edge(<Text wrap="truncate-end">Tasks · newest first</Text>)}
       <Button key="open-chunks" plain dimColor label={`Browse all ${groups.length} task${groups.length === 1 ? '' : 's'} ${arrow(opened.has('chunks'))}`} onPress={toggleOne('chunks')} />
-      {opened.has('chunks') && groups.slice(taskPages.start, taskPages.end).map(taskRow)}
-      {opened.has('chunks') && taskPages.controls}
+      {opened.has('chunks') && (openGroup !== undefined ? [openGroup] : groups.slice(taskPages.start, taskPages.end)).map(taskRow)}
+      {opened.has('chunks') && openGroup !== undefined && (
+        <Button key="tasks-back" plain dimColor label={`← Back to all ${groups.length} task${groups.length === 1 ? '' : 's'}`} onPress={toggleTask(openGroup)} />
+      )}
+      {opened.has('chunks') && openGroup === undefined && taskPages.controls}
     </Box>
   )
 
   // The boxes: the context; the chat's parts, with its tasks under the strip
-  // or in a box of their own after it; the open tasks and what happened; the
+  // or in a box of their own after it; the to-dos and what happened; the
   // brief; and FolioPack. While FolioPack is open only the top two stay, the
   // tasks left out.
   const card = (...children: RenderChildren[]) => (
@@ -1202,7 +1333,7 @@ async function drawPanelBody($: EngineInterface, e: Parameters<EngineInterface['
       {/* Pinned, FolioPack sits at the very bottom of the panel under its rule and grows upward. */}
       {isPinned && <Box flexGrow={1} />}
       {isPinned && rule}
-      {await packSection($, elements, draws, Client, v, status, draft, opened, toggle, pager, isPinned, barColumns)}
+      {await packSection($, elements, draws, Client, v, status, packedState, draft, opened, toggle, pager, isPinned, barColumns)}
     </Box>
   )
 }
@@ -1345,6 +1476,7 @@ export const stepTime = (ms: number) => (ms < 10_000 ? `${(ms / 1000).toFixed(1)
 // one's project scan, and Pack up as it starts.
 export async function resetPanel($: EngineInterface) {
   packForm = null
+  lastDrawn.clear()
   await update($, open, () => [])
   await update($, openChunk, () => null)
   await update($, pack, () => null)
@@ -1423,6 +1555,8 @@ async function packSection(
   Client: ElementConstructor<ClientProps> | null,
   v: PickerView,
   status: PackStatus,
+  // Pack up's state: packing, done, or not pressed since the panel opened.
+  packedState: 'packing' | 'done' | null,
   draft: PackDraft | null,
   opened: Set<string>,
   toggle: (name: string) => () => void,
@@ -1439,7 +1573,6 @@ async function packSection(
   // checker the element is there: every surface's table has it).
   const Svg = draws.pictures && 'Svg' in elements ? elements.Svg : null
   const isOpen = opened.has('pack')
-  const packedState = await read($, packed)
   const openPack = async () => {
     toggle('pack')()
     if (draft === null && !isScanning) await scan($)

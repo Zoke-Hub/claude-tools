@@ -261,7 +261,7 @@ test('a section gives its card, and with depth "full" its own messages word for 
 
 test('a wrong value for a parameter is said, with the ones that work', async ($, on) => {
   await opened($, on)
-  expect(await ask($, { query: 'stills', kind: 'commands' })).toContain('`kind` "commands" is not one of: said, reply, command, output, file, decision, value, task.')
+  expect(await ask($, { query: 'stills', kind: 'commands' })).toContain('`kind` "commands" is not one of: said, reply, command, output, file, decision, value, todo, task.')
   expect(await ask($, {})).toContain('Give `query`')
   expect(await ask($, { part: '9' })).toContain('There is no chunk 9')
 })

@@ -20,6 +20,7 @@ import { fixedBlocks, FOLDERS_DESCRIPTION, FOLDERS_SCHEMA, foldersCall, resetFol
 import { AGENT_LINE, noteCut, RECALL_DESCRIPTION, RECALL_SCHEMA, recallCall, resetRecall } from './recall'
 import { pointerLine, resetPointers, warmPointers } from './pointers'
 import { mendFoldedChats } from './relink'
+import { backupsAsk, BIN_DESCRIPTION, BIN_SCHEMA, BIN_TOOL, BIN_TOOL_SEEN, binBackupsCall } from './backups'
 import { boundId, change, chunkOf, closeStore, CUSTOM_MAX, CUSTOM_MIN, CUSTOM_STEP, EMPTY_VIEW, folioDir, homeDir, openStore, sessionsDir, pickSettings, storeFailure } from './store'
 import { noteCommand, shortenRow } from './shorten'
 import { noteRefusal } from './strip'
@@ -195,6 +196,8 @@ export const register: Register = (on, options) => {
     await $.tool.register({ name: 'import_pack', description: IMPORT_DESCRIPTION, inputSchema: IMPORT_SCHEMA, isDeferred: true })
     // The person's folder structure, changed by asking Claude; only with the project-folders rule on.
     if (withProjects) await $.tool.register({ name: 'folder_structure', description: FOLDERS_DESCRIPTION, inputSchema: FOLDERS_SCHEMA, isDeferred: true })
+    // Old chat backups to the bin, on the person's yes to Folio's question (backups.ts).
+    await $.tool.register({ name: BIN_TOOL, description: BIN_DESCRIPTION, inputSchema: BIN_SCHEMA, isDeferred: true })
     setFoldersRoot(e.cwd)
     await ensureSession($)
     await change($, v => ({ ...v, cwd: e.cwd }))
@@ -302,6 +305,11 @@ export const register: Register = (on, options) => {
   // which keeps the type check of the hooks within its limit.
   on('tool.call', async ($, e, next) => {
     if (String(e.tool) === 'mcp__folio__folder_structure') return { result: await foldersCall($, e as unknown as Record<string, unknown>).catch(() => 'Folio could not answer. Try the step again.') }
+    if (String(e.tool) === BIN_TOOL_SEEN) {
+      const input = e as unknown as { set?: unknown; answer?: unknown }
+
+      return { result: await binBackupsCall($, await homeDir($), input).catch(() => 'Folio could not move the backups; they stay where they are.') }
+    }
     const refusal = noteRefusal(String(e.tool), e)
     if (refusal === null) return next(e)
     void logEvent($, 'note-refused', { tool: String(e.tool), agent: e.agentId !== undefined })
@@ -350,6 +358,11 @@ export const register: Register = (on, options) => {
     if (options.promptPointers !== false && POINTED.has(e.origin.kind) && e.command === undefined && e.isMeta !== true) {
       const line = await pointersAt($, e.text)
       if (line !== '') context.push(line)
+    }
+    // Old chat backups nothing can be lost from: Claude asks the person, once a day at most (backups.ts).
+    if (e.origin.kind === 'composer' && e.command === undefined && e.isMeta !== true) {
+      const ask = await backupsAsk($, await homeDir($), await $.clock.now()).catch(() => '')
+      if (ask !== '') context.push(ask)
     }
 
     return context.length === (e.context ?? []).length ? next(e) : next({ ...e, context })
@@ -447,8 +460,10 @@ export const register: Register = (on, options) => {
   on('ui.render', { component: 'SessionMode' }, async ($, e) => {
     const v = await read($, view)
     const { Box, Button, Text } = $.ui.resolve(e)
-    // The saved tokens in words ("6.3M saved"): a text arrow standing in for "saved" sat badly beside the name.
-    const saved = v.savedTokens > 0 ? ` · ${savedShort(v.savedTokens)} saved` : ''
+    // The saved tokens after a down arrow, no word ("Folio · ↓6.3M", Zoke,
+    // 2026-12-08). The ↓ character: a Button's children may be only strings
+    // and Text, so an Svg icon can't sit inside the one press.
+    const saved = v.savedTokens > 0 ? ` · ↓${savedShort(v.savedTokens)}` : ''
 
     return (
       <Box flexDirection="row" alignItems="center">

@@ -463,11 +463,11 @@ test('a fold builds the map by rule: no model call, and map.txt holds it as Clau
   const text = files.get(`${DIR}/map.txt`)!
   const state = JSON.parse(files.get(`${DIR}/map.json`)!) as Omit<MapState, 'text'>
   expect(text.startsWith('[folio: folded history]')).toBe(true)
-  expect(state).toMatchObject({ version: 3, why: 'first', since: 0 })
+  expect(state).toMatchObject({ version: 4, why: 'first', since: 0 })
   expect(saved(files)).not.toHaveProperty('map')
   // Built and logged at the fold itself, with why it was built whole.
   const logged = [...files.entries()].filter(([path]) => path.includes('/log/')).flatMap(([, t]) => t.split('\n').filter(Boolean).map(l => JSON.parse(l) as Record<string, unknown>))
-  expect(logged.filter(l => l.kind === 'map-rebuild')).toEqual([expect.objectContaining({ at: 'fold', why: 'first', budget: 66_084 })])
+  expect(logged.filter(l => l.kind === 'map-rebuild')).toEqual([expect.objectContaining({ from: 'fold', why: 'first', budget: 66_084 })])
   // The block Claude reads is that map; asking again changes nothing on disk.
   const history = (await $.prompt.context({ blocks: [] })).blocks.find(b => b.name === 'folio-history')!.text
   expect(history).toBe(text)
@@ -533,7 +533,7 @@ async function withSavedMap($: Engine, on: On, top: string, version: number): Pr
 // slowest here, so they get twice the time the others get.
 test('a saved map is read back at the next load and built on, not built again', { timeoutMs: 2 * TEST_MS }, async ($, on) => {
   const top = '[folio: folded history]\nThe top as an earlier fold left it.'
-  expect((await withSavedMap($, on, top, 3)).startsWith(`${top}\n\n`)).toBe(true)
+  expect((await withSavedMap($, on, top, 4)).startsWith(`${top}\n\n`)).toBe(true)
 })
 
 test('a map of version 1 is built again, so its recall lines name the new ways to recall', { timeoutMs: 2 * TEST_MS }, async ($, on) => {

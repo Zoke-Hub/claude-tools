@@ -8,13 +8,14 @@ import type { ChunkRecord, PickerView } from '../types'
 import { callsInText, callsOf, chunksOf, currentChat, didOf, estimateTokens, isInChat, messageTexts, planOf, recapOf, rowTypes, splitChunks, textTokens, TIDY_MARK, toolRefs, toolResultsOf, TRIM_MARK, writtenOf } from './chunks'
 import type { Call, PartPlace } from './chunks'
 import { houseRules } from './house'
-import { applyChanges, openItemsText } from './ledger'
+import { followUpTest, personName } from './person'
+import { applyChanges, openItemsText, tidyLedger } from './ledger'
 import type { Applied } from './ledger'
 import { stillAsked } from './fold'
 import { cardLinks } from './links'
 import { newestSummarised, ratioOf, realContext } from './measure'
 import { redact } from './private'
-import { change, chunkOf, EMPTY_VIEW, homeDir, normaliseChunk, patchChunk, privateVault, readOriginal, savePrivate, sessionEpoch, setWorking, settingsOf, writeOriginal } from './store'
+import { change, chunkOf, EMPTY_VIEW, homeDir, isEmptyOriginal, markEmpty, normaliseChunk, patchChunk, privateVault, readOriginal, savePrivate, sessionEpoch, setWorking, settingsOf, writeOriginal } from './store'
 import type { Original } from './store'
 import type { NumberedMessage, PartSummary } from './summarize'
 import { digestTask, summariseChunk } from './summarize'
@@ -136,6 +137,8 @@ async function saveChunks($: EngineInterface, messages: readonly SessionMessage[
   const vaultSize = Object.keys(vault).length
   const fresh: ChunkRecord[] = []
   const refs = new Map<string, ReturnType<typeof byRule>>()
+  // Whether each original written now holds any words (store.ts isEmptyOriginal).
+  const empties = new Map<string, boolean>()
 
   for (const [i, slice] of slices.entries()) {
     if (sessionEpoch() !== epoch) return []
@@ -150,7 +153,9 @@ async function saveChunks($: EngineInterface, messages: readonly SessionMessage[
       const results = Object.fromEntries(Object.entries(toolResultsOf(whole)).map(([id, t]) => [id, redact(t, vault)]))
       const rows = whole.map(m => ({ types: rowTypes(m), at: now }))
       const found = { text: texts.filter(Boolean).join('\n'), messages: texts, toolResults: results, rows }
-      await writeOriginal($, slice.id, record === undefined ? found : keepWords(await readOriginal($, slice.id), found))
+      const written = record === undefined ? found : keepWords(await readOriginal($, slice.id), found)
+      await writeOriginal($, slice.id, written)
+      empties.set(slice.id, isEmptyOriginal(written))
     }
     if (record === undefined) {
       fresh.push(normaliseChunk({ id: slice.id, order: next, tokens: slice.tokens, ...placeOf(slice), ...refs.get(slice.id) }))
@@ -186,7 +191,7 @@ async function saveChunks($: EngineInterface, messages: readonly SessionMessage[
         const facts = c.status === 'trimmed' ? { paths: ref.paths, skills: ref.skills, servers: ref.servers } : ref
 
         return { ...c, ...facts, ...placeOf(slice, c), tokens: slice.tokens, status: c.status === 'compacted' ? 'live' : c.status }
-      }),
+      }).map(c => (empties.has(c.id) ? markEmpty(c, empties.get(c.id)!) : c)),
     }
     // Each new part's task by rule, oldest first, so each follows the one before.
     for (const f of added.sort((a, b) => a.order - b.order)) {
@@ -318,6 +323,7 @@ async function summarisePending($: EngineInterface, messages: readonly SessionMe
     .sort((a, b) => a.order - b.order)
   if (pending.length === 0) return
   const isHouseRule = await houseRules($, await homeDir($), first.cwd)
+  const isFollowUp = followUpTest(await personName($, await homeDir($)))
   for (const [n, chunk] of pending.entries()) {
     if (!isMine()) return
     await setWorking($, `Summarising ${n + 1} of ${pending.length} chunks`)
@@ -358,14 +364,14 @@ async function summarisePending($: EngineInterface, messages: readonly SessionMe
     const words = `${numbered.map(m => m.text).join('\n')}\n${record.recap ?? ''}`
     const made: { report: Applied | null } = { report: null }
     await change($, x => {
-      const into = summarisedInto(x, chunk.id, summary, facts, words, isHouseRule)
+      const into = summarisedInto(x, chunk.id, summary, facts, words, isHouseRule, isFollowUp)
       made.report = into.report
 
       return into.view
     })
     const r = made.report
     if (r !== null) {
-      void logEvent($, 'ledger', { part: chunk.order + 1, added: r.added, closed: r.closed, replaced: r.replaced, parked: r.parked, unproven: r.unproven.length, taskRules: r.taskRules.length, houseRules: r.houseRules.length })
+      void logEvent($, 'ledger', { part: chunk.order + 1, added: r.added, closed: r.closed, replaced: r.replaced, parked: r.parked, unproven: r.unproven.length, dropped: r.dropped ?? 0, taskRules: r.taskRules.length, houseRules: r.houseRules.length })
     }
   }
 }
@@ -379,6 +385,7 @@ function summarisedInto(
   facts: Pick<ChunkRecord, 'did' | 'recap' | 'plan'>,
   words: string,
   isHouseRule: (rule: string) => boolean,
+  isFollowUp: (text: string) => boolean = () => false,
 ): { view: PickerView; report: Applied | null } {
   const c = chunkOf(v, id)
   if (c === undefined) return { view: v, report: null }
@@ -409,9 +416,14 @@ function summarisedInto(
     houseRules: applied.houseRules,
   })
   out = noteTaskPart(out, id, summary.isTaskDone)
+  // The ledger stops only growing: values by name, tasks done (a follow-up
+  // for the person stays open), items replaced.
+  const doneTasks = new Map(out.tasks.tasks.filter(t => t.status === 'done').map(t => [t.id, Math.max(-Infinity, ...out.chunks.filter(c => c.task === t.id).map(c => c.order))]))
+  const tidied = tidyLedger(out.ledger, doneTasks, part.order, isFollowUp)
+  out = { ...out, ledger: tidied.ledger }
   out = patchChunk(out, id, { links: cardLinks(out, id) })
 
-  return { view: out, report: applied }
+  return { view: out, report: { ...applied, replaced: applied.replaced + tidied.replaced, closed: applied.closed + tidied.closed, dropped: tidied.dropped } }
 }
 
 function ledgerHad(v: PickerView, id: string): boolean {

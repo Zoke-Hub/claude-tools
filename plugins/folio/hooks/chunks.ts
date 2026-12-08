@@ -4,6 +4,7 @@
 import type { SessionMessage } from 'claude-code'
 
 import type { RowType, TurnPlan } from '../types'
+import { IMAGE_GUESS, imageTokensOf, pastedImages } from './images'
 
 // Marks the messages this mod writes in place of folded chunks, so the next
 // fold finds and rebuilds them instead of treating them as the person's words.
@@ -139,7 +140,9 @@ function isPrompt(m: SessionMessage): boolean {
   )
 }
 
-// A rough count: about four characters a token, over everything the model reads.
+// A rough count: about four characters a token, over everything the model
+// reads, and each picture by its size (images.ts): those in tool results, and
+// those pasted into a prompt.
 export function estimateTokens(m: SessionMessage): number {
   let chars = m.text.length
   for (const use of m.toolUses) {
@@ -149,7 +152,21 @@ export function estimateTokens(m: SessionMessage): number {
     chars += result.text.length
   }
 
-  return Math.ceil(chars / 4)
+  return Math.ceil(chars / 4) + imageTokens(m)
+}
+
+// The pictures a message carries, in tokens (images.ts): those in its tool
+// results, else those pasted into a prompt.
+function imageTokens(m: SessionMessage): number {
+  if ((m.toolResults ?? []).length > 0) return resultImageTokens(m)
+
+  return m.role === 'user' ? pastedImages(m.text) * IMAGE_GUESS : 0
+}
+
+// The pictures in a message's tool results alone: what a fold's rebuild of
+// the message leaves out (fold.ts, PICTURE_NOTE).
+export function resultImageTokens(m: SessionMessage): number {
+  return (m.toolResults ?? []).reduce((sum, r) => sum + imageTokensOf(r.result), 0)
 }
 
 // A rough count for plain text: about four characters a token.
@@ -630,12 +647,8 @@ export function toolResultsOf(messages: readonly SessionMessage[]): Record<strin
   return out
 }
 
-export function shortTokens(n: number): string {
-  if (n >= 1_000_000) return `${+(n / 1_000_000).toFixed(1)}M`
-  if (n >= 1000) return `${Math.round(n / 1000)}k`
-
-  return String(n)
-}
+// Tokens in short form (6.3M, 412k), one copy in saving.ts.
+export { shortTokens } from './saving'
 
 // A count with its thousands marked: 12,345.
 export function countText(n: number): string {

@@ -116,7 +116,7 @@ test('Automatic folds no sooner than 30 requests after the last fold', async ($,
   expect(hasFolded(files, asked)).toBe(true)
 })
 
-test('Automatic folds to the floor once the chat has sat idle past the cache\'s life', async ($, on) => {
+test('Automatic folds once the chat has sat idle past the cache\'s life, under the ceiling',async ($, on) => {
   const messages = talk(80)
   const files = seed(messages, 'auto')
   const { clock, asked, engine } = await openChat($, on, files, messages)
@@ -132,11 +132,12 @@ test('Automatic folds to the floor once the chat has sat idle past the cache\'s 
   expect(logged(files, 'fold')[0]).toMatchObject({ why: 'cold', cold: true, context: 330_000 })
 })
 
-test('no cold fold under the floor plus 50k', async ($, on) => {
+test('no cold fold under where a cold fold stops (the newest work and the brief) plus 50k', async ($, on) => {
   const messages = talk(80)
   const files = seed(messages, 'auto')
   const { clock, asked, engine } = await openChat($, on, files, messages)
-  await request($, engine, 290_000)
+  // What no fold takes is guessed at 100k here: a cold fold stops there.
+  await request($, engine, 140_000)
   await $.turn.complete(turnEnds())
   await clock.advance(1000 + 2 * HOUR)
   expect(hasFolded(files, asked)).toBe(false)

@@ -7,7 +7,7 @@ import type { EngineInterface, SessionMessage } from 'claude-code'
 import type { ChunkRecord, LedgerItem, PickerView, RowType, Section, Task } from '../types'
 import type { Original } from './store'
 import { reveal } from './private'
-import { addActivity, change, chunkOf, EMPTY_VIEW, patchChunk, privateVault, readOriginal } from './store'
+import { addActivity, change, chunkOf, EMPTY_VIEW, isShown, patchChunk, privateVault, readOriginal } from './store'
 import { NAME_NOTE, OTHER_CHATS, partNo, partRef, RECALL_TOOL, runs, sectionLetter } from './fold'
 import { countText, currentChat, shortTokens } from './chunks'
 import { complete } from './summarize'
@@ -25,7 +25,7 @@ const view = atom({ plugin: 'folio', key: 'view' } as const, EMPTY_VIEW)
 export const RECALL_DESCRIPTION = [
   'Looks up earlier chunks of this chat that were folded, stripped or compacted out of your context. No model runs unless you ask, so it answers at once.',
   '- `query`: words to find, or a question. Alone it returns the best passages word for word, each a whole message: a command, its result, the person\'s words, your reply.',
-  '- `kind` narrows the search to one type of content: "command" (what was run: each call\'s input), "said" (only the person\'s own messages), "reply" (your words), "output" (what tools gave back), "file" (paths and the calls that touched them). "decision", "value" and "task" list the brief\'s decisions, values and open tasks, and the chat\'s tasks, each with its status and the chunk it came from.',
+  '- `kind` narrows the search to one type of content: "command" (what was run: each call\'s input), "said" (only the person\'s own messages), "reply" (your words), "output" (what tools gave back), "file" (paths and the calls that touched them). "decision", "value" and "todo" list the brief\'s decisions, values and to-dos, each with its status and the chunk it came from; "task" lists the chat\'s tasks (stretches of work, T1, T2…) with their chunks, and the to-dos.',
   '- `chunk`: "32", "31-33", "32.B" or "T9" (a task). Alone it returns the card: the summary, outline, values, what the chunk ran and its files. Add `depth` "full" for the words themselves, or a `query` for the best passages inside it. `part` is its older name and still works.',
   '- `amount`: "small" (about 2,000 characters), "medium" (about 8,000, the default for passages) or "large" (about 20,000).',
   "- `ask: true` with a `query`: a light model answers from the passages, its quotes checked against them; with a `chunk`, from that chunk's alone. Slow (about 15 s); use it only when the passages don't answer plainly.",
@@ -37,7 +37,9 @@ export const RECALL_DESCRIPTION = [
 ].join('\n')
 
 const DEPTHS = ['card', 'passages', 'full'] as const
-const KINDS = ['said', 'reply', 'command', 'output', 'file', 'decision', 'value', 'task'] as const
+const KINDS = ['said', 'reply', 'command', 'output', 'file', 'decision', 'value', 'todo', 'task'] as const
+// The kinds that list the ledger's items (and, for "task", the chat's tasks).
+const LISTED: ReadonlySet<string> = new Set(['decision', 'value', 'todo', 'task'])
 const AMOUNTS = { small: 2000, medium: 8000, large: 20_000 } as const
 type Depth = (typeof DEPTHS)[number]
 type Kind = (typeof KINDS)[number]
@@ -48,7 +50,7 @@ const ASK_PROPERTIES = {
   chunk: { type: 'string', description: 'A chunk ("32"), a range ("31-33"), a section ("32.B") or a task ("T9").' },
   part: { type: 'string', description: 'The older name of `chunk`, still accepted.' },
   depth: { type: 'string', enum: DEPTHS, description: 'card: the stored summary (the default for a chunk); passages: the best stretches word for word (the default for a query); full: the whole stretch word for word.' },
-  kind: { type: 'string', enum: KINDS, description: 'Only this type of content: command, said, reply, output, file; or a list of the decisions, values or tasks.' },
+  kind: { type: 'string', enum: KINDS, description: 'Only this type of content: command, said, reply, output, file; or a list of the decisions, values, to-dos or tasks.' },
   amount: { type: 'string', enum: Object.keys(AMOUNTS), description: 'small (about 2,000 characters), medium (8,000) or large (20,000).' },
   ask: { type: 'boolean', description: 'True: a light model answers from the passages, with checked quotes. Slow.' },
 }
@@ -81,7 +83,7 @@ function askOf(raw: unknown): Ask | string {
   // `chunk` is the argument's name now; `part` is what older text names, so both are read.
   const ask: Ask = { query: text('query'), part: text('chunk') || text('part'), depth: pick('depth', DEPTHS), kind: pick('kind', KINDS), amount: pick('amount', Object.keys(AMOUNTS) as Amount[]), ask: o.ask === true }
   if (errors.length > 0) return errors.join(' ')
-  const isList = ask.kind === 'decision' || ask.kind === 'value' || ask.kind === 'task' || ask.kind === 'file'
+  const isList = (ask.kind !== undefined && LISTED.has(ask.kind)) || ask.kind === 'file'
   if (ask.query === '' && ask.part === '' && !isList) return 'Give `query` (words or a question), `chunk` ("32", "31-33", "32.B", "T9"), or `asks`.'
 
   return ask
@@ -394,8 +396,9 @@ async function answerAsk($: EngineInterface, w: Work, a: Ask): Promise<string> {
 
     return found.text
   }
-  if (a.kind === 'decision' || a.kind === 'value' || a.kind === 'task' || a.kind === 'file') await logActivity($, `Recall · ${a.kind}s`, [], 'list', true)
-  if (a.kind === 'decision' || a.kind === 'value' || a.kind === 'task') return ledgerList(w, a)
+  const isListed = a.kind !== undefined && LISTED.has(a.kind)
+  if (isListed || a.kind === 'file') await logActivity($, `Recall · ${a.kind === 'todo' ? 'to-dos' : `${a.kind}s`}`, [], 'list', true)
+  if (isListed) return ledgerList(w, a)
   if (a.kind === 'file') return files($, w, a)
   if (a.part !== '') return byPart($, w, a)
   if (a.ask) return asked($, w, a)
@@ -745,7 +748,9 @@ function sectionCard(t: NonNullable<Target['section']>): string {
 // The most open values a task's card lists: the newest; the rest by kind "value".
 const CARD_VALUES = 8
 
-function taskCard(v: PickerView, t: Task, chunks: readonly ChunkRecord[]): string {
+function taskCard(v: PickerView, t: Task, all: readonly ChunkRecord[]): string {
+  // An empty chunk (no messages) is left out of the card; recall still reads it by number.
+  const chunks = all.filter(isShown)
   const open = v.ledger.items.filter(x => x.task === t.id && x.status === 'open' && x.kind !== 'file')
   const values = open.filter(x => x.kind === 'value').sort(newestFirst)
   const shown = new Set(values.slice(0, CARD_VALUES))
@@ -824,29 +829,35 @@ function inParts(w: Work, a: Ask): ((order: number | null, task?: string) => boo
   return (order, task) => (target.task !== undefined && task === target.task.id) || (order !== null && orders.has(order))
 }
 
-// The ledger's decisions, values or open tasks (and, for tasks, the chat's
-// tasks), each with its status and the part it came from: those matching the
-// query best first, else open first and newest first, within the amount.
+// The ledger's decisions, values or to-dos (and, for kind "task", the chat's
+// tasks before the to-dos), each with its status and the part it came from:
+// those matching the query best first, else open first and newest first,
+// within the amount. The to-dos are kept in the ledger as kind "task".
 function ledgerList(w: Work, a: Ask): string {
   const within = inParts(w, a)
   if (typeof within === 'string') return within
   const kind = a.kind === 'decision' ? 'decision' : a.kind === 'value' ? 'value' : 'task'
+  const isTasks = a.kind === 'task'
   const items = w.v.ledger.items.filter(x => x.kind === kind && within(x.from, x.task))
   const scores = matching(items.map(x => x.text), a.query)
   const order = (x: LedgerItem) => (x.status === 'open' ? 1 : 0) * 1e9 + x.touched
   const ranked = items.map((x, i) => ({ x, s: scores[i]! })).filter(r => r.s > 0).sort((p, q) => q.s - p.s || order(q.x) - order(p.x))
   const lines: string[] = []
-  if (kind === 'task') {
-    const tasks = w.v.tasks.tasks.filter(t => within(null, t.id) || w.v.chunks.some(c => c.task === t.id && within(c.order, c.task)))
+  if (isTasks) {
+    // A task of empty chunks only (no messages) is left out, as the panel and the map leave it.
+    const isAllEmpty = (t: Task) => (own => own.length > 0 && !own.some(isShown))(w.v.chunks.filter(c => c.task === t.id))
+    const tasks = w.v.tasks.tasks.filter(t => !isAllEmpty(t) && (within(null, t.id) || w.v.chunks.some(c => c.task === t.id && within(c.order, c.task))))
     const tScores = matching(tasks.map(t => `${t.id} ${t.title} ${t.topic} ${t.digest}`), a.query)
     const shown = tasks.map((t, i) => ({ t, s: tScores[i]! })).filter(r => r.s > 0).sort((p, q) => q.s - p.s || Number(q.t.id.slice(1)) - Number(p.t.id.slice(1)))
-    const partsOf = (t: Task) => (nums => `${nums.length === 1 ? 'chunk' : 'chunks'} ${taskRuns(w.v, nums, t.id) || 'none yet'}`)(w.v.chunks.filter(c => c.task === t.id).map(partNo))
+    const partsOf = (t: Task) => (nums => `${nums.length === 1 ? 'chunk' : 'chunks'} ${taskRuns(w.v, nums, t.id) || 'none yet'}`)(w.v.chunks.filter(c => c.task === t.id && isShown(c)).map(partNo))
     if (shown.length > 0) lines.push('Tasks:', ...shown.map(({ t }) => `- ${t.id} · ${t.status} · ${partsOf(t)}: ${t.title || t.topic}${t.digest === '' ? '' : `. ${t.digest.split(/(?<=[.!?])\s+/)[0]}`}`))
   }
-  const label = { decision: 'Decisions', value: 'Values', task: 'Open tasks (the brief\'s)' }[kind]
+  const label = { decision: 'Decisions', value: 'Values', task: 'To-dos (the brief\'s)' }[kind]
   if (ranked.length > 0) lines.push(`${label}:`, ...ranked.map(r => itemLine(r.x)))
   for (const r of ranked) if (r.x.from !== null) w.ids.push(...w.v.chunks.filter(c => c.order === r.x.from).map(c => c.id))
-  if (lines.length === 0) return a.query === '' ? `This chat's ledger holds no ${kind === 'value' ? 'values' : kind === 'decision' ? 'decisions' : 'tasks'} yet.` : `No ${kind === 'value' ? 'value' : kind} in the ledger matches that. Try other words, or a plain query for the passages.`
+  const plural = kind === 'value' ? 'values' : kind === 'decision' ? 'decisions' : isTasks ? 'tasks or to-dos' : 'to-dos'
+  const single = kind === 'value' ? 'value' : kind === 'decision' ? 'decision' : isTasks ? 'task or to-do' : 'to-do'
+  if (lines.length === 0) return a.query === '' ? `This chat's ledger holds no ${plural} yet.` : `No ${single} in the ledger matches that. Try other words, or a plain query for the passages.`
   const amount = AMOUNTS[a.amount ?? 'medium']
   let used = 0
   const kept = lines.filter(l => (used += l.length + 1) <= amount)

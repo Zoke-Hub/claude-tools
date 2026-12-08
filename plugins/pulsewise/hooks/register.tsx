@@ -153,7 +153,7 @@ const ATTENTION_GAP_MS = 10_000
 const CREDIT = 'PulseWise · by Zoke'
 
 const NUDGE =
-  'PulseWise: the person pressed Nudge, so the bar is behind. Bring the task list up to the real state (tick each point as it really finishes), send mcp__pulsewise__count for each point in progress, and for background work still on the bar that is done or keeps running (a server), send it with work and finished: true or service: true.'
+  'PulseWise: the person pressed Nudge, so the bar is behind. Bring the task list up to the real state (tick each point as it really finishes), send mcp__pulsewise__count for each point in progress (and the parts of any open point that has none), and for background work still on the bar that is done or keeps running (a server), send it with work and finished: true or service: true.'
 // How long the Nudge button reads "Nudged ✓" after a press (in place of a toast, which the app labels in lowercase).
 const NUDGED_MS = 4000
 
@@ -227,7 +227,7 @@ const ESTIMATE_TOOL = 'mcp__pulsewise__estimate'
 // Claude can judge any case by these four, not by a rule for each.
 const AIMS = [
   'What the bar is for: the person follows your work on it instead of reading your messages, so it shows the whole plan from the start and the truth about now.',
-  '1. The whole plan at once. One point per job: two jobs are two points (posting a round and closing its notes are two). As a point starts, lay out all its parts: every change, note, clip or file, and every render, upload or check it will run in the background. Nothing you already know about should first appear when it begins.',
+  '1. The whole plan at once. One point per job: two jobs are two points (posting a round and closing its notes are two). With the list, lay out every point\'s parts at once: every change, note, clip or file, and every render, upload or check it will run in the background, each sized in the real pieces it will finish one by one (functions, edits, checks, screens; never "1 file" for a file that takes many edits). Nothing you already know about should first appear when its point begins.',
   '2. Each piece of work once, in real units. Count the things being worked on (notes, clips, renders, files), never "steps" or "parts". A background job or agent is the part it does: name it as that part, and it fills it. No job, agent or part repeats another point\'s work.',
   '3. The truth about now. Counts move as pieces finish, and before a slow call (a render, an upload, a publish), so the % never sits still while work happens. Work you didn\'t plan (a retry, a re-encode, a format fix, an extra upload) goes on as a new part with its count before it runs.',
   '4. The plan stays current. When the list changes, work and counts follow the list as it now stands; a follow-up message to an agent brings its point as the list now stands (PulseWise adds it).',
@@ -235,7 +235,7 @@ const AIMS = [
 const COUNT_SPEC: ToolSpec = {
   name: 'count',
   description:
-    "PulseWise's bar for your own work, in the things being worked on (notes, clips, renders, files; never \"steps\" or \"parts\"), so the person sees the whole plan and the truth about now. As a point starts, in the same message as its tick, lay out all its parts, in the order they happen: {point, subs: [{name, total, unit}, ...]},every change, note, clip or file, and every render, upload or check it will run in the background (a job or agent named as its part fills it). A subs list is always the whole list, in order: sent again, it replaces the old one (renamed or dropped parts go; one already under way stays until {point, sub: <name>, remove: true}); one part found later goes in alone with {point, sub: <name>, total, unit}, before those not started; work you didn't plan (a retry, a re-encode, a format fix, an extra upload) is such a part, sent before it runs. A point that is one thing or one kind of piece: {point, done: 0, total, unit} (one part alone is no list). Then, as pieces finish, before your next call and above all before a slow one (a render, an upload, a publish): {point, sub: <name>, done} (or {point, done}). Raise total when more turn up. A part that can't be counted: {point, sub: <name>, none: true}, then finished: true when it is done. A search for a cause gets parts too: the code it reads (files), the cause itself by name ({name, none: true}, finished: true once found), the fix (files) and its tests (checks). {point, none: true, why} only for work that can't be split or sized up front. A point handed whole to one agent or job needs no parts or count from you: its steps are its parts and the job's count is the point's count, so never count the same pieces again; a command that prints one line per item and no N/M is counted through its job's step (`progress.py step`), not the point. Send counts with another call, never on their own. Background work the bar can't follow: {work, service: true} (a server or watcher that keeps running) or {work, finished: true}. A timer or wait you start for yourself (to check back later, to be told when a file lands) is not progress: a plain sleep or wait loop stays off the bar by itself; any other, send {work, service: true}. The reply says whether the bar is on screen: never tell the person it shows when the reply says it doesn't.",
+    "PulseWise's bar for your own work, in the things being worked on (notes, clips, renders, files; never \"steps\" or \"parts\"), so the person sees the whole plan and the truth about now. With a new list, in the same message, lay out every point's parts, each point's in the order they happen: {point, subs: [{name, total, unit}, ...]}: every change, note, clip or file, and every render, upload or check it will run in the background (a job or agent named as its part fills it), each sized in the real pieces it will finish one by one (functions, edits, checks, screens), in whatever unit fits it, never \"1 file\" for a file that takes many edits. Parts laid out ahead stay still on the bar until their point is in progress. A subs list is always the whole list, in order: sent again, it replaces the old one (renamed or dropped parts go; one already under way stays until {point, sub: <name>, remove: true}); one part found later goes in alone with {point, sub: <name>, total, unit}, before those not started; work you didn't plan (a retry, a re-encode, a format fix, an extra upload) is such a part, sent before it runs. A point that is one thing or one kind of piece: {point, done: 0, total, unit} (one part alone is no list). Then, as pieces finish, before your next call and above all before a slow one (a render, an upload, a publish): {point, sub: <name>, done} (or {point, done}). Raise total when more turn up. A part that can't be counted: {point, sub: <name>, none: true}, then finished: true when it is done. A search for a cause gets parts too: the code it reads (files), the cause itself by name ({name, none: true}, finished: true once found), the fix (files) and its tests (checks). {point, none: true, why} only for work that can't be split or sized up front. A point handed whole to one agent or job needs no parts or count from you: its steps are its parts and the job's count is the point's count, so never count the same pieces again; a command that prints one line per item and no N/M is counted through its job's step (`progress.py step`), not the point. Send counts with another call, never on their own. Background work the bar can't follow: {work, service: true} (a server or watcher that keeps running) or {work, finished: true}. A timer or wait you start for yourself (to check back later, to be told when a file lands) is not progress: a plain sleep or wait loop stays off the bar by itself; any other, send {work, service: true}. The reply says whether the bar is on screen: never tell the person it shows when the reply says it doesn't.",
   inputSchema: {
     type: 'object',
     properties: {
@@ -273,7 +273,7 @@ const COUNT_SPEC: ToolSpec = {
 const ESTIMATE_SPEC: ToolSpec = {
   name: 'estimate',
   description:
-    "A new task list's heading and estimate, sent once, in the same message as its first call: heading, what the whole list is for in a few words (it stays over the bar the whole time), and minutes for the whole list and for each point, in list order, as long as they will really take you (waits for the person left out). A short list may send its heading alone. The list's total is clock time: points that run side by side count once. Decimals are fine (0.5 is half a minute). PulseWise corrects the estimate by how your past ones turned out, sizes each point on the bar by it until the point is done, and logs both against the real times.",
+    "A new task list's heading and estimate, sent once, in the same message as its first call (with every point's parts, through count): heading, what the whole list is for in a few words (it stays over the bar the whole time), and minutes for the whole list and for each point, in list order, as long as they will really take you (waits for the person left out). A short list may send its heading alone. The list's total is clock time: points that run side by side count once. Decimals are fine (0.5 is half a minute). PulseWise corrects the estimate by how your past ones turned out, sizes each point on the bar by it until the point is done, and logs both against the real times.",
   inputSchema: {
     type: 'object',
     properties: {
@@ -296,9 +296,13 @@ const estimateNote = (isOrganising: boolean) =>
 const headingNote = (isOrganising: boolean) =>
   `PulseWise: a new task list. With your next call, send ${ESTIMATE_TOOL} with its heading (what the list is for, in a few words).${isOrganising ? ORGANISING : ''}`
 
-// A list is asked for an estimate when it is more than three points, or has background work running: a short list
-// done in a few calls tells the time log little.
-const isWorthEstimating = (items: unknown[], m: Model) => items.length > 3 || m.tasks.some(t => t.state === 'running' && !t.service)
+// A list this many points or longer is a long one: asked for an estimate (isWorthEstimating) and for every point's
+// parts (partsNote).
+const LONG_LIST = 4
+
+// A list is asked for an estimate when it is a long one, or has background work running: a short list done in a few
+// calls tells the time log little.
+const isWorthEstimating = (items: unknown[], m: Model) => items.length >= LONG_LIST || m.tasks.some(t => t.state === 'running' && !t.service)
 
 // Read by Claude when a point in progress has gone a while without its count, or background work runs on with none.
 const progressNote = (points: string[], work: string[]) =>
@@ -376,14 +380,14 @@ export const longJobsBlock = (isOrganising: boolean) => ({
     'How to tell it:',
     `- The task list holds the points, in the order they run; your reply itself, and waiting for the person, are not points.${isOrganising ? ' A new list goes to a small model that lays it out against these aims, and its plan comes back with one of your next calls: send it, keeping whatever you know better.' : ''} Mark each point in progress as its own work starts and tick it as it really finishes, one at a time, never in a batch (points running side by side each the moment their work starts).`,
     '- At every reply, before anything else: read the bar\'s jobs (`~/.claude/progress/jobs`) and your agents\' state, tick every point whose work is really finished (an agent or job that did all of a point\'s parts finishes it: nothing else tells you), and send fresh counts for the points still running. PulseWise never ticks a point itself; between replies, its Nudge asks for the same.',
-    `- Counts go through ${COUNT_TOOL}, with another call: a point's parts as it starts ({point, subs: [{name, total, unit}]} for two or more things, or {point, done: 0, total, unit} for one thing or one kind of piece), then each as it moves. A search for a cause gets parts too (the code it reads, the cause by name, the fix, its tests); none: true (with why) only for work that can't be split or sized up front. A new list's heading (what it is for) and estimate go through ${ESTIMATE_TOOL}.`,
+    `- Counts go through ${COUNT_TOOL}, with another call: every point's parts with the list ({point, subs: [{name, total, unit}]} for two or more things, or {point, done: 0, total, unit} for one thing or one kind of piece; each part in the pieces it will finish one by one), then each as it moves; a point's beat stays still until it is in progress. A search for a cause gets parts too (the code it reads, the cause by name, the fix, its tests); none: true (with why) only for work that can't be split or sized up front. A new list's heading (what it is for) and estimate go through ${ESTIMATE_TOOL}.`,
     '- Any script or command you expect to run longer than about half a minute (builds, renders, batch file or image jobs, quick inline scripts too) reports through `~/.claude/progress/progress.py` (`python3`; on Windows `python`, or `py` where only the launcher is installed), with `--point <its point\'s number>`:',
     '  - a command or tool that prints its own progress: `progress.py run --name "<what it does>" --point N -- <command>` (it reads ffmpeg\'s `time=`, `NN%` and `done/total` lines; a quick inline script prints one `done/total` line per item, flushed; a command that prints one line per item and no count gets `--count-lines "<regex>" --total N --unit <things>`, or is fed through its step);',
     '  - a Python script: `sys.path.insert(0, os.path.expanduser("~/.claude/progress")); import progress`, then `with progress.job(name, steps=[...], point="N"):`, `progress.step(name, done, total)`, `progress.track(items, name)`;',
     '  - step by step from a shell: `progress.py start "<name>" --point N --steps "A,B,C"`, then `progress.py step "<name>" B` as each step starts, then `progress.py finish "<name>"`.',
     '  - when a job\'s steps differ a lot in size, give each its weight or item count at `start` (`--steps "Encode:12,Stills:0.5"`, a rough length after the last colon; `--totals "Encode:12 videos"`), else every step counts as an equal share and the time left goes wrong.',
     '  - a step\'s numbers count the items inside it as they finish (`progress.py step "<name>" Tests 14 16 --unit tests`), never the step\'s own place in the list: a step that runs tests counts their checks (the run\'s own passed / total), one that fixes failures counts the failures; leave them out only when there is nothing inside it to count. Steps are named in one to three plain words.',
-    '- Each background job, command and agent gets its own name: the name of the part it does, so it fills that part (one no part names joins its point as a new part). PulseWise adds the progress lines to each agent\'s brief itself, and hands them to it again after every follow-up message, with its point as the list stands: don\'t write your own. One agent doing several jobs: each job is still its own point (a big one split into named parts), and its brief names every point it does by number ("points 5-8"), so PulseWise gives it one progress job per point, each stepped through to the last part; never one job for several points beside empty part names. A redo of a stopped job passes `--redoes "<old name>"` (in Python, `redoes=`). Background work joins the point you last counted, so send that point\'s count in the same message that starts it. A piece of work belongs to the point that names its kind of work (tests to the test point, a render to the render point, an install to the install point), even when it runs early beside another point: start that point and count the piece there.',
+    '- Each background job, command and agent gets its own name: the name of the part it does, so it fills that part (one no part names joins its point as a new part). PulseWise adds the progress lines to each agent\'s brief itself, and hands them to it again after every follow-up message, with its point as the list stands: don\'t write your own. One agent doing several jobs: each job is still its own point (a big one split into named parts), and its brief names every point it does by number ("points 5-8"), so PulseWise gives it one progress job per point, each stepped through to the last part; never one job for several points beside empty part names. A redo of a stopped job passes `--redoes "<old name>"` (in Python, `redoes=`). Background work joins the point in progress you last counted, so send that point\'s count in the same message that starts it. A piece of work belongs to the point that names its kind of work (tests to the test point, a render to the render point, an install to the install point), even when it runs early beside another point: start that point and count the piece there.',
     '- A server or watcher left running is not progress, nor is a timer or wait you start for yourself (to check back later, to be told when a file lands): it stays off the bar (a plain sleep or wait loop by itself; else tell the count tool so, with work and service: true). The work being waited on is what the bar shows, counted as you check it.',
     '- When your turn ends (wrap_up) a point whose work still runs stays on the bar, as running in the background, until that work ends; between turns only progress lines (jobs) move it. Your tools\' replies say whether the bar is on screen: never tell the person it shows when they say it doesn\'t, and give the count in your reply while long work runs between turns.',
     `- Names (points, parts, jobs, commands, agents): ${NAME_LIMIT} characters or fewer, with the words that tell this one from its neighbours first. Leave out what they all share (a round, who does it, the model: the bar shows an agent's model itself).`,
@@ -1116,7 +1120,8 @@ function pointStatus(m: Model, index: number, now: number): string {
       ? isHeld(m)
         ? `${heldWords(m)} · ${fmt(ownNow(m, now) - p.seenAt)}`
         : `${countWords(p) ?? `Claude working ${fmt(now - p.seenAt)}`} · not yet marked in progress`
-      : 'not started'
+      : // Laid out ahead (markCounted): its size shows beside it.
+        `not started${countText(p) ? ` · ${countText(p)}` : ''}`
   if (running.length > 1) return `${running.length} at once · ${Math.round(pointFill(m, index, now) * 100)}%`
   // A job that fills a listed sub-task goes by that sub-task's name: the piece of work, named once. One that carries
   // Claude's count (countJob) says that count until it counts itself.
@@ -1186,13 +1191,16 @@ function mainSegs(m: Model, now: number, isWorking: boolean): Seg[] {
     // A job carrying Claude's count fills the beat by that count: no sweep for it (countJob).
     const carrier = countJob(m, i)
     const isDone = p.state === 'done' && tasks.every(t => t.state !== 'running')
+    // Its work runs: in progress on the list, begun by a count or a step before the list says so, or a job or agent
+    // for it running. Parts laid out ahead are no work running: such a beat stays still (markCounted).
+    const isRunning = p.state === 'running' || p.seenAt != null || tasks.some(t => t.state === 'running')
     return {
       key: `p:${i}`,
       name: labelOf(m, p.name),
       weight: pointWeight(m, i, now),
       fill: pointFill(m, i, now),
-      state: isDone ? (tasks.some(t => t.state === 'failed') ? 'failed' : 'done') : p.state === 'pending' && !tasks.length && p.seenAt == null ? 'pending' : 'running',
-      stripe: ((p.state === 'running' || p.seenAt != null) && !isDone && isWorking && !isHeld(m)) || tasks.some(t => t.state === 'running' && t.id !== carrier?.id && taskFraction(sourceOf(m, t)) === null),
+      state: isDone ? (tasks.some(t => t.state === 'failed') ? 'failed' : 'done') : !isRunning && !tasks.length ? 'pending' : 'running',
+      stripe: (isRunning && !isDone && isWorking && !isHeld(m)) || tasks.some(t => t.state === 'running' && t.id !== carrier?.id && taskFraction(sourceOf(m, t)) === null),
       status: pointStatus(m, i, now),
       badge: tasks.filter(t => t.state === 'running').length > 1 ? `${tasks.filter(t => t.state === 'running').length} at once` : undefined,
     }
@@ -2658,7 +2666,7 @@ function isNewPlan(m: Model, input: Record<string, unknown>): boolean {
 }
 
 /** A task list just written: started now, with no estimate and no waits yet. */
-const newList = (now: number): ListInfo => ({ started: now, estimateMin: null, heldMs: 0, logged: false })
+const newList = (now: number, call: number): ListInfo => ({ started: now, estimateMin: null, heldMs: 0, logged: false, call })
 
 /**
  * The points of a list laid out again (the small model's plan sent back for the list in hand), each carried on by the
@@ -2690,11 +2698,11 @@ function applyPlan(m: Model, input: Record<string, unknown>, now: number, fx: Ef
       // A new list: the one it replaces goes to the time log if it ran; finished work and its log go; work not ended
       // (running, or quiet) loses its point until fileLeftovers finds it one.
       logList(m, now, fx)
-      m.list = newList(now)
+      m.list = newList(now, m.calls ?? 0)
       m.log = []
       dropTasks(m, t => !isFinal(t))
       m.tasks = m.tasks.map(t => ({ ...t, point: -1 }))
-    } else if (!m.list) m.list = newList(now)
+    } else if (!m.list) m.list = newList(now, m.calls ?? 0)
     const carried = isRelaidHere && !isSameList(old, named) ? relaidPoints(old, names) : names.map((_, i) => (isSame ? carriedPoint(old, names, i) : undefined))
     const points: Point[] = named.map((item, i) => {
       const prev = carried[i]
@@ -2912,8 +2920,8 @@ function applyCount(m: Model, input: Record<string, unknown>, now: number, fx: E
   const call = m.calls ?? 0
   if ((typeof input.sub === 'string' && input.sub.trim()) || Array.isArray(input.subs)) return applySubs(m, n, input, now)
   if (input.none === true) {
-    p.activeAt = now
     p.count = { done: 0, total: 0, unit: null, at: now, call, none: true }
+    markCounted(p, now)
     const why = typeof input.why === 'string' && input.why.trim()
     return why ? `Point ${n}: no count (${input.why as string}). Once it can be split, lay out its parts (the code read, the cause by name, the fix, its tests).` : `Point ${n}: no count. A point is counted unless its work can't be sized up front; say why with why: "…".`
   }
@@ -2964,8 +2972,13 @@ const STEP_UNIT = /^(steps?|stages?|phases?|parts?)\b/i
 const stepUnitText = (unit: string) =>
   `"${unit}" counts the work's own stages, so this count was not taken. Send it again with unit set to the things worked on, plural (for example "files", "clips", "checks", "renders").`
 
-/** A point Claude just counted: active now, and (counted before the list marked it) under way from now. */
+/**
+ * A point Claude just counted: active now, and (counted before the list marked it) under way from now. A point not yet
+ * started whose count only lays it out (nothing done) stays as it was: its beat stays still and its work goes nowhere.
+ */
 function markCounted(p: Point, now: number) {
+  const isBegun = p.state !== 'pending' || (p.count != null && !p.count.none && p.count.done > 0) || (p.subs ?? []).some(s => s.done > 0 || s.finished)
+  if (!isBegun) return
   p.activeAt = now
   if (p.state === 'pending' && p.seenAt == null) p.seenAt = now
 }
@@ -3048,7 +3061,7 @@ function progressReminder(m: Model, now: number): string | null {
             ? `${asked}; the plan laid out its parts: ${count}`
             : count
               ? `${asked}; the plan counts it as one kind of piece: ${count}`
-              : `${asked}; the plan names no parts for it: as it starts, list the things it works through ({point: ${i + 1}, subs: [...]}, each by name: the files, tests or clips), or count it as one kind of piece`,
+              : `${asked}; the plan names no parts for it: list the things it works through ({point: ${i + 1}, subs: [...]}, each by name: the files, tests or clips), or count it as one kind of piece`,
     )
   })
   // Background work of Claude's own still running with no count (not a service, not reported by a job).
@@ -3065,7 +3078,32 @@ function progressReminder(m: Model, now: number): string | null {
     const owner = kind >= 0 && kind !== t.point ? `; it is point ${kind + 1} "${m.points[kind]!.name}"'s kind of work: count it there` : ''
     stale.push(`background command "${t.name}" has run ${since >= STALE_CALLS ? `${since} of your calls` : `${minutes} minutes`} with no count${owner}`)
   }
-  return due.length || stale.length ? progressNote(due, stale) : null
+  const notes = [due.length || stale.length ? progressNote(due, stale) : null, partsNote(m, calls)].filter(Boolean)
+  return notes.length ? notes.join('\n') : null
+}
+
+// A new list's points still without parts are asked for them once, this many of Claude's calls after the list came.
+const PARTS_ASK_CALLS = 2
+
+/**
+ * A new list of LONG_LIST or more points whose points not yet started still have no parts or count PARTS_ASK_CALLS
+ * calls in: Claude is asked once to lay them all out now (with the plan's counts where it has them). Checked once per
+ * list; null when not due.
+ */
+function partsNote(m: Model, calls: number): string | null {
+  const list = m.list
+  if (!list || list.partsTold || m.points.length < LONG_LIST || calls - (list.call ?? calls) < PARTS_ASK_CALLS) return null
+  list.partsTold = true
+  const bare = m.points.flatMap((p, i) => (p.state === 'pending' && !p.count && !p.subs?.length && !pointTasks(m, i).length ? [i] : []))
+  if (!bare.length) return null
+  const planned = bare.flatMap(i => {
+    const point = plannedPoint(m, i)
+    const count = point ? plannedCount(point, i + 1) : ''
+    return count ? [count] : []
+  })
+  const which = bare.map(i => i + 1)
+  const named = which.length === 1 ? `point ${which[0]} has` : `points ${which.slice(0, -1).join(', ')} and ${which[which.length - 1]} have`
+  return `PulseWise: this list's ${named} no parts yet. With your next call, lay them out with ${COUNT_TOOL}, every point at once ({point, subs: [{name, total, unit}]}, or {point, done: 0, total, unit}), each part in the pieces it will finish one by one; their beats stay still until each point is in progress.${planned.length ? ` The plan has: ${planned.join('; ')}.` : ''}`
 }
 
 /**
@@ -4082,8 +4120,9 @@ const ORGANISE_SYSTEM = [
   `- heading: what the whole list is for, ${HEADING_LIMIT} characters or fewer.`,
   '- points: the work in the order it runs, one job each. First split every point that joins two jobs: two actions on different things are two points ("Post r02 and close notes" is "Post r02" and "Close the notes"; "Post, reply and close notes" is "Post the round" and "Reply and close the notes"). Keep the draft\'s other points in its words, and its points already done first, as they are.',
   `- names: ${NAME_LIMIT} characters or fewer, the words that tell them apart first.`,
-  '- parts: only for a point that works through two or more things the request, the draft or the work so far name (two notes, FF6 to FF9, three files): one part per thing, named for the thing ("Note 2: photo entrance", "FF7", "r02 render"), never for the work ("Notes read", "Fixes"), so the bar shows which one is under way. Each part has total (its pieces; a note, a render or an upload is 1) and unit (the thing, plural: "notes", "clips", "renders", "uploads", "frames"). The renders, uploads, publishes and checks a point runs are parts of it. A part that can\'t be counted is {"name": ..., "none": true}.',
-  '- A point that is one thing, or pieces of one kind with nothing to tell them apart (one build, one install, 40 frames), has no parts: give the point itself total and unit. A point whose things aren\'t named yet (the tests to update, what a retest finds) gets neither: Claude names them as it starts. Never one part alone, and never a part named like its point.',
+  '- Every point, not only the first, gets its parts or its own count wherever you can tell them: the bar shows the whole plan sized from the start.',
+  '- parts: for a point that works through two or more things the request, the draft or the work so far name (two notes, FF6 to FF9, three files): one part per thing, named for the thing ("Note 2: photo entrance", "FF7", "r02 render"), never for the work ("Notes read", "Fixes"), so the bar shows which one is under way. Each part has total (the real pieces it finishes one by one: edits, checks, screens, functions; a note, a render or an upload is 1) and unit (the pieces, plural: "edits", "checks", "notes", "clips", "renders", "frames"), in whatever unit fits that part. The renders, uploads, publishes and checks a point runs are parts of it. A part that can\'t be counted is {"name": ..., "none": true}.',
+  '- A point that is one thing, or pieces of one kind with nothing to tell them apart (one build, one install, 40 frames), has no parts: give the point itself total and unit. Only a point whose things can\'t be told yet (the tests to update, what a retest finds) gets neither: Claude names them later. Never one part alone, and never a part named like its point.',
   '- Use only what the request, the draft and the work so far say or clearly imply: never invent work or numbers. Where the request names things one by one (notes, rows, files), list each.',
   '- Nothing twice: a check, render or upload that has its own point is not also a part of another.',
   '- Never copy a code, password, key or token into a heading, point or part name: "[code]" in what you read stands for one.',
@@ -4159,7 +4198,7 @@ const plannedCount = (point: PlanPoint, n: number) =>
 /** What Claude reads with the organised plan for its new list. */
 const planNote = (plan: Omit<Plan, 'list' | 'at'>) =>
   [
-    "the plan for this list, laid out by a small model against the bar's four aims. Send what fits, keeping whatever you know better: update_plan with these points (their done and in-progress marks as they stand), the heading through estimate if it differs from yours, and each point's count, in the same message as its tick. A point with no count here works through things the request doesn't name: list them as it starts, each by name (the files, tests or clips), or count it as one kind of piece.",
+    "the plan for this list, laid out by a small model against the bar's four aims. Send what fits, keeping whatever you know better: update_plan with these points (their done and in-progress marks as they stand), the heading through estimate if it differs from yours, and every point's count now, with the list (each beat stays still until its point is in progress). A point with no count here works through things the request doesn't name: list them by name (the files, tests or clips) as soon as you can tell them, or count it as one kind of piece.",
     plan.heading ? `Heading: ${plan.heading}` : '',
     ...plan.points.map((point, i) => {
       const count = plannedCount(point, i + 1)

@@ -3,6 +3,112 @@
 Newest first, each entry dated. A version number can stay the same from one entry to the next, so an update goes by the
 date: the entries after the date a tool's copy was installed on a computer are new there.
 
+## 2026-12-08 · Folio: fixes from a long chat's review (number unchanged)
+
+- **Folio:** mending older folded chats no longer copies big transcripts at every start. A transcript is read a range at
+  a time, never whole, so a chat of any size is read without running out of memory. One over what a single write takes
+  (4 MiB) is never backed up or written: it is read once and recorded in `relinked.json` by its size and time, with the
+  rows it would need, and not read again until it changes. A backup is made only just before a write, and each chat
+  keeps one backup, `~/.claude/folio/relink-backups/<chat>.jsonl`, in place of one per day. A failed read or write is
+  recorded the same way, so the same file is never tried again. Backups already in dated folders stay as they are.
+- **Folio:** a fold on a cold cache (an hour or more idle, when the next request writes the whole cache again anyway)
+  folds deep: down to what no fold takes (Claude Code's own part, the brief and folded history, and the newest ~80k of
+  work), not only to the floor, and parts may fold there with no strip first. The cold fold now runs once the context
+  is 50k over that point. Warm folds at the ceiling are unchanged. The fold's log line names the deep point (`deepTo`).
+- **Folio:** size estimates count pictures, at about width × height / 750 tokens each (the long edge scaled to 1568 px
+  first), read from the tool's record (a Read of an image) or from the image's own header (PNG, GIF, JPEG, WebP), else
+  about 1,500; a prompt's pasted images ("[Image #1]") count too. A fold's plan counts the pictures it drops from the
+  results it keeps (every kept message of results is rebuilt as text), so the planned saving matches what it frees.
+- **Folio:** the brief no longer only grows. After each part, an open value given again under its name keeps only its
+  newest; a done task's open and parked items close with it (unless a later part worked on them); and items something
+  newer replaced leave the ledger (each part's card keeps its own words). The ledger log line counts what left.
+- **Folio:** each log line is written once. A field can no longer stand over the line's own time, chat or kind (pack
+  scan stages logged `"at":"start"`, which made identical lines; the map line's field is now `from`, the relink lines'
+  chat is `of`), and "Claude Code's auto-compact window left as it is" is written once a day per reason, not at every
+  start.
+- **Folio:** the panel is no longer cut on big chats. It measured its drawing by the whole tree (structure and picture
+  sources included), and shortened it past 90,000 characters; the app's bound counts only the texts a drawing shows
+  (words, button labels, picture alts, a region's props). The panel now counts those, as the app does: a long chat's
+  panel with a chunk's whole outline open comes to under 10,000 characters of text in the tests, where the old count
+  read over 90,000 and cut it. Past the bound it still shortens as before; a whole tree past a million characters does too.
+- **Folio:** the panel is drawn afresh only when something it shows moved. A write that changes nothing on it (a
+  request counted, Claude's fold note, a word in the map) hands back the drawing made last, so the 2 to 4 redraws a
+  second while Folio works cost next to nothing. FolioPack, while open or looking through the project, is always drawn
+  afresh. Each draw reads its values once instead of in several places.
+- **Folio:** the panel shows the re-reads figure beside "saved so far": the tokens not read again because of the folds,
+  each fold's real drop times the requests from the first one after it until the next fold (the last fold's until
+  now), captioned "not re-read", with the hover note "Each fold's drop × the requests until the next". The footer
+  keeps its saved figure alone. Each fold's drop is kept with the chat from its first measured result (`foldDrops`), so
+  a chat folded before this version shows the figure from its next fold on.
+- **Folio:** a done task no longer closes the follow-ups it leaves for the person. When the brief is tidied, an open or
+  parked item that names the person (the name in `~/.claude/house-private/me.json`, when there is one) or is addressed
+  to them ("the person / the user / you" to test, check, decide, pick …; "ask the user …"; "your decision") stays as it
+  is. With no `me.json`, only the wording finds one; no name is written in Folio's code.
+- **Folio:** the mend's old chat backups are offered to the person for the Recycle Bin / Trash once nothing in them can
+  be lost: when the chat's live transcript still starts with every byte of the backup, or when it starts with the backup
+  as the mend wrote it and a week has passed since a check first found it so. Any other backup stays and is logged once
+  (`backup-kept`). Checked at a start, once a day at most (`~/.claude/folio/backups-checked.json`): sizes first, then the
+  two files read side by side a range at a time, never whole; an unchanged backup already judged isn't read again. Folio
+  moves nothing by itself: a note with the person's next prompt has Claude ask them, saying how many backups, how much
+  space, and that each chat still holds every byte; on their yes Claude calls Folio's new `bin_backups` tool, which moves
+  exactly that set (each only if unchanged since the check and its chat's transcript is still there). A set is asked
+  about at most once a day; a no isn't asked again until the set grows. The dated folders of older Folios are covered
+  too, and a dated folder left empty is removed. Never a hard delete: on Windows a file goes only where that drive's
+  bin keeps files (not set to delete at once, no policy against it) and is well within its size (Windows would delete a
+  file too big for the bin outright); otherwise it stays where it is.
+- **Folio:** Automatic's warm fold at the ceiling now folds as deep as the cold fold: down to what never folds (Claude
+  Code's own part, the brief and folded history) and the newest ~80k, not only to the floor, so each fold's cache write
+  buys a longer stretch before the next. It folds only chunks already summarised (the summaries every closed chunk gets
+  anyway), so it starts no summary of its own; where summaries aren't ready it folds as deep as the ready ones allow.
+- **Folio:** pictures stay in the newest work. A fold keeps the image blocks of the results it keeps in the newest ~80k
+  (`KEEP_RECENT`), as the model read them (read from the conversation in the API's form, so a picture kept by an earlier
+  fold is kept again); older kept results still go back as text with the note. The plan's `pictureSaves` counts only
+  those older pictures, and a result whose pictures were in a tool's blocks or an MCP result now gets the note too
+  (before, only a Read's image did).
+- **Folio:** the line under the strategies now says what the whole context comes to when a fold starts, after the
+  strategy's own number: "Folds at 500k, down to 250k · about 680k in context". It is the setting with what never folds
+  on top (Claude Code's own part, the brief and folded history, the newest kept work), as the fold check measures it,
+  to the nearest 10k. It shows once the chat's context has been measured; before that, what never folds is only a guess,
+  so the line stays as it was. Custom keeps its meaning and its slider stops.
+- **Folio:** the re-reads figure covers a chat's whole history, not only the folds since this version. Once per chat,
+  at its next request, Folio reads its own log for that chat (`~/.claude/folio/log/<day>/<chat>.jsonl`; the fold,
+  fold-result and measure lines only, never the transcript): each fold's freed tokens, and its place from the next
+  fold's count of requests since it, the last fold placed at the chat's own count. Folds already measured are kept as
+  they are and the logged ones before them go in front. A gap in the log costs only what it can't place; a chat with
+  nothing logged keeps the figure hidden. The chat is marked (`rereadsBackfilled`) so this runs once.
+- The panel shows Folio's real saving beside "saved so far": what the chat would have cost without Folio (Claude Code's own compaction at 96.5% of the window, a ~20k summary, its cache rewritten; the same cold returns) less what it really cost (every request's input, cache reads and writes, output, and Folio's own light-model calls), in uncached input tokens' worth. A loss shows as it is. Its hover note: "Cost without Folio, less the real cost · <re-reads> not re-read"; the re-reads figure no longer has a box of its own. The footer is unchanged.
+- The model lives in hooks/saving.ts (no runtime imports); measure.ts moves it at every request; rereads.ts works it out once per chat from the transcript (streamed a range at a time through relink's linesOf) and Folio's log, and keeps `saving` and `savingBackfilled` in the chat's index.
+- New tools/real-saving.mjs: `node real-saving.mjs <transcript.jsonl> [--log <folio log dir>] [--window <tokens>] [--json]` prints the real cost, the other way's cost, the saving, and the requests, folds, compactions and cold returns behind it, using the panel's own code (Node 22.18+, or older Node 22 with type stripping turned on by itself).
+- Tests: tests/real-saving.test.tsx (the model on a made-up chat, the transcript replay, streaming, the once-per-chat backfill, the panel's text and hover); panel-light and panel-decisions updated for the re-reads figure moving into the hover note.
+- "Open tasks" are "To-dos" wherever Folio shows or writes them: the panel's box ("To-dos · N"), the brief in the history block, the fold note's question, Haiku's summary rules, FolioPack's brief.md and its line, recall's listings, README and comments. Ids (O548) and stored keys (`openTasks`, ledger kind `task`, the `open-tasks` section key) are unchanged. Tasks (T1, T2…) keep their name.
+- recall: new kind "todo" lists the brief's to-dos; kind "task" still lists the chat's tasks and then the to-dos. The history block's recall lines say so (map version 4, so an older map is built again at its next fold).
+- Browse all tasks: each task row shows its fold state beside its status ("folded", "12 of 20 folded", "not folded yet"), on its one line. Opening a task hides the other tasks, with "← Back to all N tasks" under it (less to draw).
+- Empty chunks (no words and no tool input in their original: a compaction's own marks) are left out of the panel's task lists, a task's chunk count and runs (a run goes on over their numbers), the history block's task lines, headings and state now, the fold note's list, and recall's task listing and task cards. Their numbers stay used and recall still reads them by number. A new chunk is marked when its original is written (`isEmpty`); a chat saved before is checked once from the originals of its small chunks (`emptiesChecked`).
+- Folio's own model calls are counted from their real usage: every light-model call (summaries, outlines, digests, recall answers, FolioPack's sorting) logs its real input and output tokens, cache reads and writes, and the model that answered on its `haiku` log line, and goes into the real saving from them (characters at 4 a token only where a reply gives no usage); FolioPack's sorting stays out of the chat's saving. The fold note (a fork on the main model) logs its tokens on its `fold-note` line and is counted too, priced as a request of the chat; the history replay reads both back.
+- The real saving is priced per model from the current price list: each request of the chat at the rates of the model that answered it (a chat can switch models; an unknown one at Opus 5.5's, and the script says so), cache reads at the model's own read price (0.1 of input where none is stated), cache writes at 1.25 (5 minutes) or 2 (1 hour) times input; Folio's light calls at the answering model's rates (Haiku 5.5 when none is named, its dearer tier past 100k tokens in). The panel's figure stays in tokens' worth at the chat's model's full input price; a saving kept in the older way of counting is worked out again once from the chat's history.
+- The real saving's hover note names Folio's own cost: "Cost without Folio, less the real cost · Folio's own 150k · 1.3M not re-read". The script (tools/real-saving.mjs) prints Folio's own cost, dollars beside each figure, and the price basis (each model with its requests or calls and its rates).
+- The footer reads "Folio · ↓6.3M" (a down arrow and the number, no word). A Button's label takes only text, so the arrow is the ↓ character.
+- Folio: the real saving no longer drops the requests and Folio calls made while it is first worked out from a long
+  chat's history; they are added on top once the history is read.
+- Folio: when the person says no to binning old chat backups and Folio can't save that answer, Claude is no longer told
+  the backups couldn't be moved; the answer stands ("Kept").
+
+## 2026-12-08 · PulseWise: every point's parts with the list, still beats until their work runs (number unchanged)
+
+- **PulseWise:** Claude is asked to lay out every point's parts when it writes a task list, not as each point starts,
+  so the bar shows the whole plan sized from the first message. The same words are in what Claude reads at the start,
+  the count and estimate tools, the small model that lays out a new list (now parts or a count for every point it can)
+  and the Nudge. A new list of four or more points whose points not yet started still have no parts a call or two in
+  gets one note asking for them. Parts found later are still added as before.
+- **PulseWise:** each part is sized in the real pieces it finishes one by one (edits, checks, screens, functions), in
+  whatever unit fits it, never "1 file" for a file that takes many edits. Lists and bars under a beat are unchanged.
+- **PulseWise:** a beat moves only while its point's work runs: in progress on the list, begun before the list says so,
+  or a job or agent for it running. Parts laid out for a point not started yet leave its beat still; a done point never
+  moves.
+- **PulseWise:** a point laid out ahead says its size beside "not started" (for example "not started · 0 / 5 edits").
+- **PulseWise:** background work no longer joins a point not yet started just because it was marked as having no count;
+  it joins the point in progress.
+
 ## 2026-12-07 · MarkRoom and PulseWise: a clean-up (number unchanged)
 
 - **MarkRoom:** while E is held, an Undo or Delete of an earlier mark of the same note no longer hides the mark drawn

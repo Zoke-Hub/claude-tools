@@ -8,7 +8,7 @@ import { cappedBrief } from './brief'
 import { FOLD_MARK } from './chunks'
 import { NAME_NOTE, OTHER_CHATS, partNo, RECALL_TOOL, runs, sectionLetter } from './fold'
 import { hasHistory, isInHistory } from './measure'
-import { readOriginal } from './store'
+import { isShown, readOriginal } from './store'
 
 // The map (3.2, section 7): what Claude reads for every folded part, in the
 // history's context block, built by rule with no model call (F7). Stable
@@ -30,8 +30,9 @@ import { readOriginal } from './store'
 // 2: the recall lines name recall's parameters (milestone 2d), so a map of
 // version 1 is built again with them. 3: the map says "chunk" where it said
 // "part" (2026-12-07), so an older chat's map is built again in the new words
-// at its next fold.
-const MAP_VERSION = 3
+// at its next fold. 4: empty chunks (no messages) leave the task lines and
+// headings, and the recall lines name kind "todo" (2026-12-08).
+const MAP_VERSION = 4
 export const END_MARK = '[folio: end of folded history]'
 
 // About 38k real tokens, of which the values take up to 8,000 characters (brief.ts).
@@ -74,9 +75,10 @@ function twoSentences(text: string): string {
   return cut(text.replace(/\s+/g, ' ').trim().split(/(?<=[.!?])\s+/).slice(0, 2).join(' '), DIGEST_CHARS)
 }
 
-// The parts the map lists: folded, no copy of another, not a side turn.
+// The parts the map lists: folded, no copy of another, not a side turn, not
+// empty (no messages: recall still reads it by number).
 function mapParts(v: Pick<PickerView, 'chunks'>): ChunkRecord[] {
-  return v.chunks.filter(c => isInHistory(c) && c.isSide !== true).sort((a, b) => a.order - b.order)
+  return v.chunks.filter(c => isInHistory(c) && c.isSide !== true && isShown(c)).sort((a, b) => a.order - b.order)
 }
 
 // Side turns folded: they get no line, only a count.
@@ -87,11 +89,11 @@ function sideCount(v: Pick<PickerView, 'chunks'>): number {
 // A side turn's number belongs to no task: no run of numbers goes over it.
 const SIDE = '\u0000side'
 
-// Which task each part number belongs to, for every part but copies: a run of
-// numbers goes on only over numbers no other task holds (copies, and numbers
-// no part has).
+// Which task each part number belongs to, for every part but copies and empty
+// chunks: a run of numbers goes on only over numbers no other task holds
+// (copies, empty chunks, and numbers no part has).
 function ownersOf(v: Pick<PickerView, 'chunks'>): Map<number, string> {
-  return new Map(v.chunks.filter(c => c.copyOf === undefined).map(c => [partNo(c), c.isSide === true ? SIDE : (c.task ?? '')]))
+  return new Map(v.chunks.filter(c => c.copyOf === undefined && isShown(c)).map(c => [partNo(c), c.isSide === true ? SIDE : (c.task ?? '')]))
 }
 
 // Part numbers as short runs: "19–26, 31". A run goes on over a number only
@@ -158,7 +160,7 @@ function headerText(): string {
     FOLD_MARK,
     `Earlier chunks of this chat were folded by Folio to keep the context small. Their originals are kept word for word; the recall tool (${RECALL_TOOL}) reads them at once, with no model unless you ask.`,
     `- By chunk or task: chunks are numbered in chat order (1 is the oldest). chunk "32" gives chunk 32's card (summary, outline, values, what it ran, its files); "31-33", "32.B" and "T9" (a task) likewise. Add depth "full" for the words themselves, or a query for the best passages inside. Each task below lists its chunks' numbers. (Older notes say "part": the same thing, and recall still takes it.)`,
-    `- By kind: kind "command" finds what was run, "said" the person's own words, "reply", "output" or "file" that type alone; "decision", "value" and "task" list the brief's items and the tasks with their status and chunk.`,
+    `- By kind: kind "command" finds what was run, "said" the person's own words, "reply", "output" or "file" that type alone; "decision", "value" and "todo" list the brief's items, and "task" the tasks with their status and chunks (and the to-dos).`,
     `- By words: a query returns the best passages word for word, whole messages; amount "small", "medium" or "large" sets how much; ask: true has a light model answer (slow); asks: [...] takes several at once. Where chunks disagree, the higher number is the current state.`,
     `- ${OTHER_CHATS}`,
     NAME_NOTE,
@@ -251,11 +253,11 @@ function tailOf(v: PickerView, stated: Readonly<Record<string, string>>): Tail {
       ['Decisions', b.decisions, b.more.decision ?? 0],
       ['Terms', b.terms, b.more.term ?? 0],
       ['Files', b.files, b.more.file ?? 0],
-      ['Open tasks', b.openTasks, b.more.task ?? 0],
+      ['To-dos', b.openTasks, b.more.task ?? 0],
     ] as const
   ).map(([label, items, more]) => ({ label, items: items.map(item), more }))
   // State now: Claude's newest recap (else the newest summary), and the task in hand.
-  const work = v.chunks.filter(c => c.copyOf === undefined && c.isSide !== true).sort((a, b) => b.order - a.order)
+  const work = v.chunks.filter(c => c.copyOf === undefined && c.isSide !== true && isShown(c)).sort((a, b) => b.order - a.order)
   const recap = work.find(c => c.recap !== undefined && c.recap !== '')
   const summary = work.find(c => c.isSummarised && c.summary !== '')
   const said = recap ? `- Newest recap (chunk ${partNo(recap)}): ${cut(recap.recap!, RECAP_CHARS)}` : summary ? `- Newest summary (chunk ${partNo(summary)}): ${cut(summary.summary, RECAP_CHARS)}` : ''
@@ -283,9 +285,9 @@ function tailOf(v: PickerView, stated: Readonly<Record<string, string>>): Tail {
 function tailText(t: Tail): string {
   const out: string[] = []
   if (t.values.length > 0) out.push(`Values, by task, newest first (a value given again under its name replaces the old one):\n${t.values.map(g => g.join('\n')).join('\n')}`)
-  const lists = t.brief.filter(l => l.items.length > 0 || l.more > 0 || (l.label === 'Open tasks' && t.parked > 0))
+  const lists = t.brief.filter(l => l.items.length > 0 || l.more > 0 || (l.label === 'To-dos' && t.parked > 0))
   if (lists.length > 0) {
-    const counts = (l: Tail['brief'][number]) => [l.more > 0 ? `+${l.more} more` : '', l.label === 'Open tasks' && t.parked > 0 ? `+${t.parked} parked` : ''].filter(Boolean).join(' · ')
+    const counts = (l: Tail['brief'][number]) => [l.more > 0 ? `+${l.more} more` : '', l.label === 'To-dos' && t.parked > 0 ? `+${t.parked} parked` : ''].filter(Boolean).join(' · ')
     out.push(`The brief:\n${lists.map(l => [`${l.label}:`, ...l.items, ...(counts(l) ? [counts(l)] : [])].join('\n')).join('\n')}`)
   }
   if (t.state.length > 0) out.push(`State now:\n${t.state.join('\n')}`)

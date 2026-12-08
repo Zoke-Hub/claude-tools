@@ -2217,15 +2217,145 @@ test("Claude's count fills its point and shows in its close-up; an uncounted Cla
   expect(JSON.stringify(await $.tool.call({ tool: COUNT, point: 7, done: 1, total: 2 }))).toContain('No point 7: the list has 2')
 })
 
-test('a counted point with no jobs fills by its count alone, and a count on a waiting point starts it moving', async ($, on) => {
+test('a counted point with no jobs fills by its count alone; a waiting point is laid out still, and moves once a piece of it is done', async ($, on) => {
   await countedChat($, on)
   await $.tool.call({ tool: COUNT, point: 1, done: 3, total: 4, unit: 'files' })
+  // Laid out ahead, nothing done: still not started.
   await $.tool.call({ tool: COUNT, point: 2, done: 0, total: 2, unit: 'notes' })
+  let ui = await $.ui.mount({ ...BAND, surface: 'desktop' })
+  let drawn = await drawnText(ui)
+  expect(drawn).toContain('Edit the pages: Claude · 3 / 4 files')
+  expect(drawn).not.toContain('not yet marked in progress')
+  // Its size shows beside "not started".
+  expect(drawn).toContain('not started · 0 / 2 notes')
+  await ui.unmount()
+  // A piece of it done before the list marks it: under way.
+  await $.tool.call({ tool: COUNT, point: 2, done: 1, total: 2, unit: 'notes' })
+  ui = await $.ui.mount({ ...BAND, surface: 'desktop' })
+  drawn = await drawnText(ui)
+  expect(drawn).toContain('Claude · 1 / 2 notes · not yet marked in progress')
+  await ui.unmount()
+})
+
+test('a point not started marked as having no count draws no background work to it: that work joins the point in progress', async ($, on) => {
+  inProject(on)
+  on('tool.call', (_, e) =>
+    e.tool === 'Bash' ? { result: { stdout: '', stderr: '', interrupted: false, backgroundTaskId: 'bg9' } } : { result: {} },
+  )
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  await $.tool.call({
+    tool: PLAN,
+    scope: 'first_task',
+    items: [
+      { content: 'Read the notes', status: 'in_progress' },
+      { content: 'Trace the crash', status: 'pending' },
+      { content: 'Retest the page', status: 'pending' },
+    ],
+  })
+  await $.tool.call({ tool: COUNT, point: 2, none: true, why: 'cause not found yet' })
+  await $.tool.call({ tool: 'Bash', command: 'build', description: 'Bundle the scripts', run_in_background: true })
   const ui = await $.ui.mount({ ...BAND, surface: 'desktop' })
   const drawn = await drawnText(ui)
-  expect(drawn).toContain('Edit the pages: Claude · 3 / 4 files')
-  expect(drawn).toContain('Claude · 0 / 2 notes · not yet marked in progress')
+  expect(drawn).toContain('Read the notes: Bundle the scripts')
+  expect(drawn).not.toContain('Trace the crash: Bundle the scripts')
+  expect(drawn).not.toContain('point 2 · running')
   await ui.unmount()
+})
+
+// ---- parts laid out up front, beats still until their work runs (2026-12-08) ------------------------------------
+
+/** Whether each of the pulse's beats is drawn moving (its sweep), in order. */
+const beatsMoving = async (ui: { drawn: () => Promise<unknown> }) => {
+  const find = (node: DrawnNode): string | null => {
+    if (node.type === 'Svg' && String(node.props?.alt).startsWith('Progress')) return String(node.props?.source)
+    for (const kid of node.children ?? []) {
+      const found = find(kid)
+      if (found) return found
+    }
+    return null
+  }
+  const source = find((await ui.drawn()) as DrawnNode) ?? ''
+  return source.split('<rect id="m').slice(1).map(beat => beat.includes('<animate'))
+}
+
+const SIX = ['Read the notes', 'Header edits', 'Footer edits', 'Retest the page', 'Render r02', 'Post r02']
+
+test('parts laid out for points not started keep their beats still; a beat moves once in progress or a job for it runs; a done one never', async ($, on) => {
+  const clock = mock.clock(on, { now: Date.now() })
+  mock.env(on, { HOME: '/home/me', CLAUDE_CODE_HOST_SESSION_ID: 'local_x' })
+  inProject(on)
+  on('tool.call', () => ({ result: {} }))
+  const { files } = jobFolder(on)
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  const list = (running: number) => SIX.map((content, i) => ({ content, status: i < running ? 'completed' : i === running ? 'in_progress' : 'pending' }))
+  await $.tool.call({ tool: PLAN, scope: 'first_task', items: list(0) })
+  // Every point laid out with the list.
+  await $.tool.call({ tool: COUNT, point: 1, done: 0, total: 3, unit: 'notes' })
+  await $.tool.call({ tool: COUNT, point: 2, subs: [{ name: 'Title block', total: 4, unit: 'edits' }, { name: 'Nav links', total: 3, unit: 'edits' }] })
+  await $.tool.call({ tool: COUNT, point: 3, done: 0, total: 5, unit: 'edits' })
+  await $.tool.call({ tool: COUNT, point: 4, done: 0, total: 6, unit: 'checks' })
+  await $.tool.call({ tool: COUNT, point: 5, done: 0, total: 1, unit: 'renders' })
+  await $.tool.call({ tool: COUNT, point: 6, done: 0, total: 1, unit: 'uploads' })
+  let ui = await $.ui.mount({ ...BAND, surface: 'desktop' })
+  let moving = await beatsMoving(ui)
+  await ui.unmount()
+  expect(moving.length).toBe(6)
+  expect(moving.slice(1)).toEqual([false, false, false, false, false])
+  // Point 1 done, point 2 in progress: point 2 moves, point 1 and the laid-out rest stay still.
+  await $.tool.call({ tool: PLAN, scope: 'continuation', items: list(1) })
+  ui = await $.ui.mount({ ...BAND, surface: 'desktop' })
+  moving = await beatsMoving(ui)
+  await ui.unmount()
+  expect(moving).toEqual([false, true, false, false, false, false])
+  // A job for point 5 (the render) starts early: its beat moves while it runs, still pending on the list.
+  files.set('j-r02', { mtime: 1, body: () => jobBody({ id: 'j-r02', name: 'Render r02', point: '5', steps: [{ name: 'Frames', state: 'running', done: null, total: null, unit: null, weight: null, est_ms: null, started: Date.now(), ended: null }] }) })
+  await clock.advance(1100)
+  ui = await $.ui.mount({ ...BAND, surface: 'desktop' })
+  moving = await beatsMoving(ui)
+  await ui.unmount()
+  expect(moving).toEqual([false, true, false, false, true, false])
+})
+
+test("a new list's points still without parts are asked for them once, after a call or two, with the count tool", async ($, on) => {
+  await countedChat($, on)
+  await $.tool.call({ tool: PLAN, scope: 'new_task', items: SIX.map((content, i) => ({ content, status: i === 0 ? 'in_progress' : 'pending' })) })
+  await $.tool.call({ tool: COUNT, point: 1, done: 0, total: 3, unit: 'notes' })
+  await $.tool.call({ tool: COUNT, point: 3, done: 0, total: 5, unit: 'edits' })
+  const call = () => $.tool.call({ tool: 'Read', file_path: '/projects/demo/page.html' })
+  const said: string[] = []
+  for (let i = 0; i < 4; i += 1) said.push(JSON.stringify(await call()))
+  // The first call may go out in the same message as the list; the second gets the ask, naming only the bare points.
+  expect(said[0]).not.toContain('no parts yet')
+  expect(said[1]).toContain("this list's points 2, 4, 5 and 6 have no parts yet")
+  expect(said[1]).toContain('mcp__pulsewise__count')
+  expect(said[1]).toContain('stay still until each point is in progress')
+  // Once per list.
+  expect(said.slice(2).join('')).not.toContain('no parts yet')
+})
+
+test('a new list laid out in full, or a short one, is never asked for its parts', async ($, on) => {
+  await countedChat($, on)
+  const call = () => $.tool.call({ tool: 'Read', file_path: '/projects/demo/page.html' })
+  // countedChat's two-point list: too short to ask.
+  let said = ''
+  for (let i = 0; i < 3; i += 1) said += JSON.stringify(await call())
+  expect(said).not.toContain('no parts yet')
+  await $.tool.call({ tool: PLAN, scope: 'new_task', items: SIX.map((content, i) => ({ content, status: i === 0 ? 'in_progress' : 'pending' })) })
+  for (let n = 1; n <= 6; n += 1) await $.tool.call({ tool: COUNT, point: n, done: 0, total: n + 1, unit: 'edits' })
+  said = ''
+  for (let i = 0; i < 3; i += 1) said += JSON.stringify(await call())
+  expect(said).not.toContain('no parts yet')
+})
+
+test("what Claude reads asks for every point's parts with the list, sized in the pieces each finishes", async ($, on) => {
+  inProject(on)
+  on('prompt.context', (_, e) => ({ blocks: e.blocks }))
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  const block = (await $.prompt.context({ blocks: [] })).blocks.find(b => b.name === 'pulsewise')
+  expect(block?.text).toContain("With the list, lay out every point's parts at once")
+  expect(block?.text).toContain('never "1 file" for a file that takes many edits')
+  expect(block?.text).toContain("every point's parts with the list")
+  expect(block?.text).not.toContain('As a point starts')
 })
 
 test('a point started with no count is asked for one at once, a stale count after 8 calls; none: true stops it', async ($, on) => {
@@ -3468,7 +3598,8 @@ test('Claude is told a one-thing point as a plain count, and asked to name the t
   expect(said).toContain('1. Do last clean-up item S17 · {point: 1, done: 0, total: 1, unit: \\"items\\"}')
   expect(said).toContain('2. Freeze build g10o · {point: 2, done: 0, total: 1, unit: \\"builds\\"}')
   expect(said).toContain('4. Run full retest\\n')
-  expect(said).toContain('list them as it starts, each by name')
+  expect(said).toContain('list them by name (the files, tests or clips) as soon as you can tell them')
+  expect(said).toContain("every point's count now, with the list")
   // The plan sent back with points 1 and 3 started: each is asked for its count as the plan has it.
   await $.tool.call({ tool: PLAN, scope: 'continuation', items: items.map((item, i) => ({ ...item, status: i === 0 || i === 2 ? 'in_progress' : 'pending' })) })
   await $.tool.call({ tool: 'Read', file_path: '/projects/demo/notes.md' })

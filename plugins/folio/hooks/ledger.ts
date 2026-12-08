@@ -5,16 +5,17 @@ import type { BriefDigest, ChunkRecord, Ledger, LedgerItem, LedgerKind, Value } 
 import { escapeRegExp } from './chunks'
 import { isOneChatPath } from './paths'
 
-// The ledger (B1 to B5): every rule, decision, term, value, file and open task
+// The ledger (B1 to B5): every rule, decision, term, value, file and to-do
 // the chat has had, each with an id Haiku can name (R12, D40, O7), its status
 // and the part it came from. Haiku reports only what a part opened, closed or
 // replaced; the brief Claude reads is built from the ledger by rule (brief.ts).
-// Nothing leaves it: an item that closes, is replaced or is parked says so.
+// An item that closes or is parked says so; one something newer replaced
+// leaves it (tidyLedger), its words kept on its part's card.
 
 const LETTER: Record<LedgerKind, string> = { rule: 'R', decision: 'D', term: 'G', value: 'V', file: 'F', task: 'O' }
 const KINDS = Object.keys(LETTER) as LedgerKind[]
 
-// An open task nobody has touched for this many parts is parked: it leaves the
+// A to-do nobody has touched for this many parts is parked: it leaves the
 // brief and stays in the ledger.
 export const PARK_AFTER = 40
 // Haiku is shown the newest open items of each kind, to close or replace by id.
@@ -64,6 +65,8 @@ export type Applied = {
   parked: number
   // Closes Haiku asked for without words in the part to show it.
   unproven: string[]
+  // Items tidyLedger let go (replaced, so out of the ledger).
+  dropped?: number
 }
 
 // Words compared without case, spacing or a closing stop.
@@ -168,10 +171,10 @@ function valueName(text: string): string {
 
 // A part's changes into the ledger: new items added unless they repeat an open
 // one (that one is touched instead); an item Haiku says a new one replaces, or
-// a value given again under its name with a new value, is marked replaced; an
-// open task closes only on evidence from the part's words or Claude's recap; a
+// a value given again under its name with a new value, is marked replaced; a
+// to-do closes only on evidence from the part's words or Claude's recap; a
 // rule is kept only when it applies beyond the current task and Claude's own
-// rules don't already say it. Then open tasks untouched for 40 parts are parked.
+// rules don't already say it. Then to-dos untouched for 40 parts are parked.
 export function applyChanges(
   ledger: Ledger,
   part: { order: number; task?: string },
@@ -227,7 +230,7 @@ export function applyChanges(
     const item = itemOf(w, id)
     if (item?.kind === 'task' && (item.status === 'open' || item.status === 'parked')) touch(w, item, part.order)
   }
-  // Dropped: no longer in force, nothing new in its place. An open task needs evidence to close.
+  // Dropped: no longer in force, nothing new in its place. A to-do needs evidence to close.
   for (const id of changes.dropped) {
     const item = itemOf(w, id)
     if (item !== undefined && item.kind !== 'task' && replace(w, id, item.kind, undefined, part.order)) out.replaced += 1
@@ -284,7 +287,51 @@ export function addRule(ledger: Ledger, text: string, order: number): Ledger {
   return done(w)
 }
 
-// Open tasks nobody has touched for PARK_AFTER parts, as of part `newest`, parked.
+// Keeps the ledger from only growing, after each part's changes (as of part
+// `order`):
+// - an open value given again under its name keeps only its newest (whatever
+//   Haiku named as replaced);
+// - an open or parked task item closes with its task, once that task is done
+//   (`doneTasks`: each done task by its newest part's order), unless a later
+//   part worked on it, or it is a follow-up for the person (`isFollowUp`,
+//   person.ts: it names them or is addressed to them, to test, check or
+//   decide), which stays as it is;
+// - an item something newer replaced (or that was dropped) leaves the ledger:
+//   it is out of the brief already, and the card of the part it came from
+//   keeps its words.
+export function tidyLedger(
+  ledger: Ledger,
+  doneTasks: ReadonlyMap<string, number>,
+  order: number,
+  isFollowUp: (text: string) => boolean = () => false,
+): { ledger: Ledger; replaced: number; closed: number; dropped: number; followUps: number } {
+  const w = workOn(ledger)
+  let replaced = 0
+  let closed = 0
+  let followUps = 0
+  const newestByName = new Map<string, LedgerItem>()
+  for (const x of [...w.items].filter(x => x.kind === 'value' && x.status === 'open').sort(newestFirst)) {
+    const name = valueName(x.text)
+    const newer = newestByName.get(name)
+    if (newer === undefined) newestByName.set(name, x)
+    else if (replace(w, x.id, 'value', newer.id, order)) replaced += 1
+  }
+  for (const x of [...w.items]) {
+    const end = x.kind === 'task' && x.task !== undefined ? doneTasks.get(x.task) : undefined
+    if (end === undefined || (x.status !== 'open' && x.status !== 'parked') || x.touched > end) continue
+    if (isFollowUp(x.text)) {
+      followUps += 1
+      continue
+    }
+    put(w, { ...x, status: 'done', endedIn: order, evidence: `${x.task} is done` })
+    closed += 1
+  }
+  const items = w.items.filter(x => x.status !== 'replaced')
+
+  return { ledger: { version: w.version, next: w.next, items }, replaced, closed, dropped: w.items.length - items.length, followUps }
+}
+
+// To-dos nobody has touched for PARK_AFTER parts, as of part `newest`, parked.
 function parkStale(ledger: Ledger, newest: number): { ledger: Ledger; count: number } {
   let count = 0
   const items = ledger.items.map(x => {
@@ -308,15 +355,15 @@ export function openItemsText(ledger: Ledger): string {
       .map(x => `${x.id} ${x.text}`),
   )
 
-  return lines.length === 0 ? 'Open items: none.' : `Open items (rules R, decisions D, terms G, values V, open tasks O):\n${lines.join('\n')}`
+  return lines.length === 0 ? 'Open items: none.' : `Open items (rules R, decisions D, terms G, values V, to-dos O):\n${lines.join('\n')}`
 }
 
 // The ledger an older Folio's chat starts with, built once (5.1): every item of
-// its merged brief, marked from before the ledger with no source part, open
-// tasks from the merged list (not a summary's whole list), and what parts
+// its merged brief, marked from before the ledger with no source part, to-dos
+// from the merged list (not a summary's whole list), and what parts
 // summarised after the last merge add, with the part each came from. A rule
 // Claude's own rules or memory already say is left out. With no merged brief,
-// every summarised part's items, and the newest summary's open tasks.
+// every summarised part's items, and the newest summary's to-dos.
 export function ledgerFromDigest(
   digest: BriefDigest | null,
   chunks: readonly ChunkRecord[],

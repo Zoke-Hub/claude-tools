@@ -38,7 +38,7 @@ test('the footer: Folio and the tokens saved in a dim button, with no count afte
   await start($)
   const footer = await mountFooter($)
   const button = await footer.find({ type: 'Button', key: 'footer-ring' })
-  expect(button?.text).toBe('Folio · 1.3k saved')
+  expect(button?.text).toBe('Folio · ↓1.3k')
   expect(button?.props?.dimColor).toBe(true)
   expect(await footer.find({ type: 'Text', text: /^ \d+$/ })).toBeFalsy()
   expect(await footer.findAll({ type: 'Svg' })).toHaveLength(0)
@@ -112,7 +112,7 @@ test('the meter counts the whole context against the ceiling, and FolioPack open
   expect(await ui.find({ type: 'Text', text: 'folds at 300k' })).toBeTruthy()
   // In Watch the line under the strategies names the two numbers, and the
   // figures have no hover note saying them again.
-  expect(await ui.find({ type: 'Text', text: /^Automatic folds at 300k, down to 150k$/ })).toBeTruthy()
+  expect(await ui.find({ type: 'Text', text: /^Automatic folds at 300k foldable, down to 150k$/ })).toBeTruthy()
   expect(await ui.find({ type: 'Text', text: /folds it back to|Folds back to/ })).toBeFalsy()
   // In Automatic the figures' hover note says them.
   await ui.press({ key: 'mode-auto' })
@@ -167,22 +167,22 @@ test('the Custom slider shows only while Custom is chosen, and its value sets th
   expect(await ui.find({ key: 'folio-custom-slider' })).toBeFalsy()
   await ui.press({ key: 'strategy-custom' })
   expect(await ui.find({ key: 'folio-custom-slider' })).toBeTruthy()
-  expect(await ui.find({ type: 'Text', text: /^Automatic folds at 500k, down to 250k$/ })).toBeTruthy()
+  expect(await ui.find({ type: 'Text', text: /^Automatic folds at 500k foldable, down to 250k$/ })).toBeTruthy()
   // A drag ends on a stop, and the numbers follow it.
   await ui.resize({ columns: 100, rows: 1, in: 'folio-custom-slider' })
   await ui.pointer({ type: 'down', x: 99, y: 0, button: 'left', in: 'folio-custom-slider' })
   await ui.pointer({ type: 'up', x: 99, y: 0, button: 'left', in: 'folio-custom-slider' })
-  expect(await ui.find({ type: 'Text', text: /^Automatic folds at 700k, down to 350k$/ })).toBeTruthy()
+  expect(await ui.find({ type: 'Text', text: /^Automatic folds at 700k foldable, down to 350k$/ })).toBeTruthy()
   // From 550k up the fill turns light amber; below it stays the bars' blue.
   expect(JSON.stringify(await ui.drawn({ in: 'folio-custom-slider' }))).toContain('#e3b063')
   await ui.pointer({ type: 'down', x: 20, y: 0, button: 'left', in: 'folio-custom-slider' })
   await ui.pointer({ type: 'up', x: 20, y: 0, button: 'left', in: 'folio-custom-slider' })
-  expect(await ui.find({ type: 'Text', text: /^Automatic folds at 500k, down to 250k$/ })).toBeTruthy()
+  expect(await ui.find({ type: 'Text', text: /^Automatic folds at 500k foldable, down to 250k$/ })).toBeTruthy()
   expect(JSON.stringify(await ui.drawn({ in: 'folio-custom-slider' }))).not.toContain('#e3b063')
   // Any other strategy takes the slider away.
   await ui.press({ key: 'strategy-lean' })
   expect(await ui.find({ key: 'folio-custom-slider' })).toBeFalsy()
-  expect(await ui.find({ type: 'Text', text: /^Automatic folds at 200k, down to 100k$/ })).toBeTruthy()
+  expect(await ui.find({ type: 'Text', text: /^Automatic folds at 200k foldable, down to 100k$/ })).toBeTruthy()
   await ui.unmount()
 })
 
@@ -236,7 +236,9 @@ test('an opened part has one way back under it, and its name still shuts it', as
   expect(await ui.find({ key: 'chunks-back' })).toBeTruthy()
   // Pressing the chunk's name again shuts it, back to the whole list.
   await ui.press({ key: 'chunk-c1' })
-  expect(await ui.findAll({ type: 'Button', text: /^← Back to all/ })).toHaveLength(0)
+  expect(await ui.findAll({ type: 'Button', text: /^← Back to all \d+ chunks/ })).toHaveLength(0)
+  // The task stays open, alone, with its own way back to all the tasks.
+  expect(await ui.find({ key: 'tasks-back' })).toBeTruthy()
   expect(await ui.find({ key: 'chunk-c0' })).toBeTruthy()
 })
 
@@ -299,8 +301,8 @@ test('a chat set to Custom whose context is too small for it says it is using Ba
   const ui = await panel($)
   expect(await ui.find({ type: 'Text', text: "This chat's context is too small for Custom, so it's using Balanced." })).toBeTruthy()
   expect(await ui.find({ key: 'folio-custom-slider' })).toBeFalsy()
-  // Balanced's numbers, under what this chat can hold.
-  expect(await ui.find({ type: 'Text', text: /^Automatic folds at 0, down to 0$/ })).toBeTruthy()
+  // Balanced's numbers, under what this chat can hold, with what never folds on top.
+  expect(await ui.find({ type: 'Text', text: /^Automatic folds at 0 foldable, down to 0 · about 100k in context$/ })).toBeTruthy()
   await ui.unmount()
 })
 
@@ -480,15 +482,15 @@ test('Custom on the terminal: − and + step the ceiling and say where they stop
   expect(await ui.find({ key: 'folio-slider-ends' })).toBeFalsy()
   expect(await ui.find({ type: 'Text', text: /^500k$/ })).toBeTruthy()
   await ui.press({ key: 'custom-more' })
-  expect(await ui.find({ type: 'Text', text: /^Automatic folds at 550k, down to \S+$/ })).toBeTruthy()
+  expect(await ui.find({ type: 'Text', text: /^Automatic folds at 550k foldable, down to \S+$/ })).toBeTruthy()
   // Two steps down reach 450k; a third says it is the lowest.
   for (let i = 0; i < 2; i++) await ui.press({ key: 'custom-less' })
-  expect(await ui.find({ type: 'Text', text: /^Automatic folds at 450k, down to \S+$/ })).toBeTruthy()
+  expect(await ui.find({ type: 'Text', text: /^Automatic folds at 450k foldable, down to \S+$/ })).toBeTruthy()
   expect(toasts).toEqual([])
   await ui.press({ key: 'custom-less' })
   expect(toasts).toEqual(['450k is the lowest Custom ceiling.'])
   for (let i = 0; i < 10; i++) await ui.press({ key: 'custom-more' })
-  expect(await ui.find({ type: 'Text', text: /^Automatic folds at 700k, down to \S+$/ })).toBeTruthy()
+  expect(await ui.find({ type: 'Text', text: /^Automatic folds at 700k foldable, down to \S+$/ })).toBeTruthy()
   expect(toasts.at(-1)).toBe('700k is the highest this chat can take.')
   await ui.unmount()
 })
@@ -499,9 +501,9 @@ test('Custom on VS Code and mobile, which draw no slider region: − and +, and 
   for (const surface of ['vscode', 'mobile'] as const) {
     const ui = await panel($, { surface })
     expect(await ui.find({ key: 'folio-slider-ends' })).toBeFalsy()
-    expect(await ui.find({ type: 'Text', text: /^Automatic folds at 500k, down to 250k$/ })).toBeTruthy()
+    expect(await ui.find({ type: 'Text', text: /^Automatic folds at 500k foldable, down to 250k$/ })).toBeTruthy()
     await ui.press({ key: 'custom-more' })
-    expect(await ui.find({ type: 'Text', text: /^Automatic folds at 550k, down to \S+$/ })).toBeTruthy()
+    expect(await ui.find({ type: 'Text', text: /^Automatic folds at 550k foldable, down to \S+$/ })).toBeTruthy()
     await ui.press({ key: 'custom-less' })
     await ui.unmount()
   }

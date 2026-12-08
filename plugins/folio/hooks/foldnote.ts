@@ -7,6 +7,9 @@ import type { PickerView } from '../types'
 import { errorText } from './debug'
 import { partNo } from './fold'
 import { applyChanges, newestFirst, noChanges } from './ledger'
+import { ownCallOf } from './saving'
+import type { OwnCall } from './saving'
+import { isShown } from './store'
 import { parseJsonObject } from './summarize'
 
 // The fold note (3.5, N3): before a warm fold in Automatic, Folio asks Claude
@@ -24,27 +27,28 @@ export const NOTE_ASK = 'List what is still open, what you are in the middle of,
 // The longest a fold waits for the note.
 export const NOTE_WAIT_MS = 30_000
 
-// The open tasks Claude is shown, by id, newest first.
+// The to-dos Claude is shown, by id, newest first.
 const OPEN_SHOWN = 20
 
 // Claude's note, as Folio reads it: what it is in the middle of, what is still
-// open, the open tasks it says are done (with the words that show it), and the
+// open, the to-dos it says are done (with the words that show it), and the
 // parts it needs word for word. `text` is the whole answer.
 type NoteAnswer = { doing: string; open: string[]; done: Array<{ id: string; evidence: string }>; hold: number[]; text: string }
 
 // What came of asking: the answer, or why there is none (`nothing-to-fork`,
 // `api-error`, `empty-reply`, `aborted`, `time-out`, `not JSON`, or an error's
 // words), and how long it took.
-export type NoteResult = { answer: NoteAnswer | null; why: string; ms: number; cacheRead: number | null }
+// `usage`: what the call really cost, where the reply gave it.
+export type NoteResult = { answer: NoteAnswer | null; why: string; ms: number; cacheRead: number | null; usage?: OwnCall }
 
 // The parts a fold is about to fold that Claude is asked about: side turns
-// leave no line in the map and are not named.
+// leave no line in the map and are not named, nor are empty chunks.
 export function notedParts(v: Pick<PickerView, 'chunks'>, foldIds: readonly string[]) {
-  return foldIds.map(id => v.chunks.find(c => c.id === id)).filter((c): c is NonNullable<typeof c> => c !== undefined && c.isSide !== true)
+  return foldIds.map(id => v.chunks.find(c => c.id === id)).filter((c): c is NonNullable<typeof c> => c !== undefined && c.isSide !== true && isShown(c))
 }
 
 // The one message the fork answers: what is about to happen, the parts about
-// to fold and the open tasks by id, the question, and the answer's shape. No
+// to fold and the to-dos by id, the question, and the answer's shape. No
 // effort is named (a changed effort can cost the cache), so the ask for haste
 // is in the words.
 function notePrompt(v: Pick<PickerView, 'chunks' | 'ledger'>, foldIds: readonly string[]): string {
@@ -58,9 +62,9 @@ function notePrompt(v: Pick<PickerView, 'chunks' | 'ledger'>, foldIds: readonly 
   return [
     "Folio is about to fold older chunks of this chat: each becomes a short entry in Folio's map, and its words leave your context (recall still has them). This answer has no tools: answer straight away from what you know, without thinking it over.",
     `Chunks about to fold:\n${parts.join('\n')}`,
-    open.length > 0 ? `Open tasks Folio holds for this chat:\n${open.join('\n')}` : 'Folio holds no open tasks for this chat.',
+    open.length > 0 ? `To-dos Folio holds for this chat:\n${open.join('\n')}` : 'Folio holds no to-dos for this chat.',
     NOTE_ASK,
-    'Answer with one JSON object and nothing else: {"doing": "what you are in the middle of, in a sentence or two", "open": ["each thing still open, one line each"], "done": [{"id": "O3", "evidence": "the words that show it is done"}], "keep": [{"chunk": 41, "why": "what you need from it word for word"}]}. In "done", only open tasks listed above that are finished. In "keep", only chunks listed above, and only what you need word for word; else leave it empty.',
+    'Answer with one JSON object and nothing else: {"doing": "what you are in the middle of, in a sentence or two", "open": ["each thing still open, one line each"], "done": [{"id": "O3", "evidence": "the words that show it is done"}], "keep": [{"chunk": 41, "why": "what you need from it word for word"}]}. In "done", only to-dos listed above that are finished. In "keep", only chunks listed above, and only what you need word for word; else leave it empty.',
   ].join('\n\n')
 }
 
@@ -95,15 +99,23 @@ export async function askNote($: EngineInterface, v: Pick<PickerView, 'chunks' |
   const timeOut = new Promise<'time-out'>(resolve => {
     timer = $.clock.after(NOTE_WAIT_MS, () => resolve('time-out'))
   })
-  const result = async (why: string, answer: NoteAnswer | null = null, cacheRead: number | null = null): Promise<NoteResult> => ({ answer, why, ms: (await $.clock.now()) - start, cacheRead })
+  const result = async (why: string, answer: NoteAnswer | null = null, cacheRead: number | null = null, usage?: OwnCall): Promise<NoteResult> => ({
+    answer,
+    why,
+    ms: (await $.clock.now()) - start,
+    cacheRead,
+    ...(usage === undefined ? {} : { usage }),
+  })
   try {
     const reply = await Promise.race([$.model.fork({ prompt: notePrompt(v, foldIds) }), timeOut])
     if (reply === 'time-out') return result('time-out')
     if (!reply.isAnswered) return result(reply.reason === 'api-error' ? `api-error ${reply.status ?? ''}`.trim() : reply.reason)
     const answer = parseNote(reply.text)
-    const cacheRead = reply.usage.cache_read_input_tokens
+    const u = reply.usage
+    const cacheRead = u?.cache_read_input_tokens ?? null
+    const usage = ownCallOf(u)
 
-    return answer === null ? result('not JSON', null, cacheRead) : result('', answer, cacheRead)
+    return answer === null ? result('not JSON', null, cacheRead, usage) : result('', answer, cacheRead, usage)
   } catch (err) {
     return result(errorText(err))
   } finally {
@@ -119,7 +131,7 @@ export function heldParts(v: Pick<PickerView, 'chunks'>, answer: NoteAnswer, ids
   return new Set(ids.filter(id => v.chunks.some(c => c.id === id && numbers.has(partNo(c)))))
 }
 
-// The note into the chat's view at fold `fold`: the open tasks it says are
+// The note into the chat's view at fold `fold`: the to-dos it says are
 // done close in the ledger, with the answer as their evidence (B5), and State
 // now is Claude's own until the next fold. Says how many closed.
 export function withNote(v: PickerView, answer: NoteAnswer, fold: number, at: number): { view: PickerView; closed: number } {

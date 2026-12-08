@@ -8,7 +8,7 @@ original stays on your computer word for word, and Claude can bring any of it ba
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/folio-panel-dark.png">
-  <img alt="Folio's panel: how full the chat is, its chunks from oldest to newest, the open tasks, recent activity, the brief, the tasks with their chunks and FolioPack" src="images/folio-panel-light.png" width="480">
+  <img alt="Folio's panel: how full the chat is, its chunks from oldest to newest, the to-dos, recent activity, the brief, the tasks with their chunks and FolioPack" src="images/folio-panel-light.png" width="480">
 </picture>
 
 <picture>
@@ -51,14 +51,15 @@ original stays on your computer word for word, and Claude can bring any of it ba
   a model that takes that many; pressing Watch puts back what was there before (`auto`, or the window you set). The
   command saves the window for the model, so the last chat switched decides for every chat on it.
 - **What fills the context.** The panel shows each part of the context, the work that counts toward the next fold,
-  the newest open tasks, and what Folio did recently, each recall as one line.
-- **Tasks.** Every chunk belongs to a task. The panel lists the tasks, newest first; a task opens to its chunks, and a
-  chunk to its card, where you can keep it word for word.
-- **The brief.** The rules, decisions, terms, files and open tasks from every chunk, kept in the context, newest first.
+  the newest to-dos, and what Folio did recently, each recall as one line.
+- **Tasks.** Every chunk belongs to a task. The panel lists the tasks, newest first, each with how much of it is
+  folded; a task opens to its chunks (the other tasks step aside until you go back), and a chunk to its card, where you
+  can keep it word for word. Empty chunks (a compaction's own marks, with no messages) are left out of the lists.
+- **The brief.** The rules, decisions, terms, files and to-dos from every chunk, kept in the context, newest first.
 - **Recall.** Claude calls `recall` to look up anything folded, stripped or compacted. With no model, at once, it
   returns the best passages word for word (whole messages), only one kind of content when asked (the commands that
   were run, your own messages, Claude's replies, outputs, files), a chunk's card by its number ("32", "31-33", "32.B")
-  or a task's ("T9"), or the brief's decisions, values and tasks with their status. Asked to, Haiku answers from the
+  or a task's ("T9"), or the brief's decisions, values and to-dos, and the chat's tasks, with their status. Asked to, Haiku answers from the
   passages, with checked quotes. Several asks can go in one call, and a passage Claude already has in view is not
   given twice. It works after Claude Code's own compaction too, and in subagents: each brief Claude writes gets a line
   about recall. Each answer ends with the chunks that share its files or terms. Another chat's history stays in that
@@ -184,7 +185,7 @@ Plugin settings:
   `Work/Backup/Folio`. Turned off, no new copies are written; the ones written stay.
 - **Ask Claude for a note before a fold** (`foldNote`), off by default until it has been tried in the app. Before
   Automatic folds while the prompt cache is warm, Folio asks Claude itself what is still open, what it is in the middle
-  of, and what in the chunks about to fold it needs word for word. The answer closes finished open tasks, writes the
+  of, and what in the chunks about to fold it needs word for word. The answer closes finished to-dos, writes the
   map's State now, and can hold a chunk back from that fold. It costs about one ordinary request a fold, and a fold waits
   at most 30 seconds for it. Never on a cold fold or Claude Code's own compaction.
 - **Where the list of tasks sits** (`tasksPlace`): under the chat strip (the default), or in a box of their own.

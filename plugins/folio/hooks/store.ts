@@ -116,6 +116,39 @@ export type Original = {
   rows?: Array<{ types: RowType[]; at: number }>
 }
 
+// An empty chunk: its original holds no message with words and no tool input
+// (a compaction's own marks). Read from the original, never from the title.
+export function isEmptyOriginal(o: Pick<Original, 'text' | 'messages' | 'toolInputs'>): boolean {
+  return o.text.trim() === '' && o.messages.every(m => m.trim() === '') && Object.keys(o.toolInputs ?? {}).length === 0
+}
+
+// A chunk marked empty or not, as its original says: `isEmpty` only when it is.
+export function markEmpty(c: ChunkRecord, isEmpty: boolean): ChunkRecord {
+  if (isEmpty) return c.isEmpty === true ? c : { ...c, isEmpty: true }
+  if (c.isEmpty === undefined) return c
+  const { isEmpty: _, ...rest } = c
+
+  return rest
+}
+
+// Shown in lists: a chunk with words in it.
+export const isShown = (c: Pick<ChunkRecord, 'isEmpty'>) => c.isEmpty !== true
+
+// The most tokens a chunk saved before `isEmpty` was kept may have and still
+// be read for it: an empty one is a few hundred at most, so the big ones are
+// never read.
+const EMPTY_CHECK_TOKENS = 2_000
+
+// Once a chat: the small chunks saved before `isEmpty` was kept, marked from
+// their originals.
+async function markEmpties($: EngineInterface, dir: string, chunks: ChunkRecord[]): Promise<ChunkRecord[]> {
+  const asked = chunks.filter(c => c.isEmpty === undefined && c.tokens <= EMPTY_CHECK_TOKENS)
+  const found = await Promise.all(asked.map(async c => [c.id, (o => o !== null && isEmptyOriginal(o))(await readOriginal($, c.id, dir))] as const))
+  const empty = new Set(found.filter(([, is]) => is).map(([id]) => id))
+
+  return empty.size === 0 ? chunks : chunks.map(c => (empty.has(c.id) ? markEmpty(c, true) : c))
+}
+
 // The home folder, on any system: Windows sets USERPROFILE, not HOME.
 export async function homeDir($: EngineInterface): Promise<string> {
   return slash((await $.env.get('HOME')) ?? (await $.env.get('USERPROFILE')) ?? '')
@@ -459,8 +492,15 @@ async function loadStore($: EngineInterface, dir: string, home: string): Promise
     return { ...found, view: { ...loaded, ...done.view, version: INDEX_VERSION }, written, upgrade: done.report, isOwed: true }
   }
   const missing = new Set<string>()
+  const isChecked = loaded.emptiesChecked === true
+  const carded = async () => {
+    const all = await withCards($, dir, loaded.chunks ?? [], missing)
+
+    return isChecked ? all : markEmpties($, dir, all)
+  }
+  loaded = { ...loaded, emptiesChecked: true }
   const [chunks, ledger, tasks, map] = await Promise.all([
-    withCards($, dir, loaded.chunks ?? [], missing),
+    carded(),
     readFound($, `${dir}/ledger.json`, isLedger),
     readFound($, `${dir}/tasks.json`, isTasks),
     readMap($, dir),

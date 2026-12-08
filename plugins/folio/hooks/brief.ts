@@ -7,7 +7,7 @@ import { isOneChatPath } from './paths'
 
 // The brief Claude reads, built by rule from the ledger, never by a model (B2,
 // B3): each kind's open items, newest first, up to its cap. An item leaves it
-// only by being closed, replaced or parked; open tasks past the cap or parked
+// only by being closed, replaced or parked; to-dos past the cap or parked
 // are counted, so the map can say "+N parked". Values come grouped by task,
 // newest first, up to VALUES_CHARS; past that the oldest closed tasks' values
 // go first (they stay in the cards).
@@ -22,7 +22,7 @@ type CappedBrief = {
   files: LedgerItem[]
   openTasks: LedgerItem[]
   values: Array<{ task: string | null; items: LedgerItem[] }>
-  // Open tasks parked, and open items of each kind past its cap.
+  // To-dos parked, and open items of each kind past its cap.
   parked: number
   more: Partial<Record<LedgerKind, number>>
 }

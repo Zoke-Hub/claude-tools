@@ -17,6 +17,7 @@ import { fixedBlocks } from './folders'
 import { contextAt, hasHistory, IDLE_MS, measureRatio, needsFold, ownCompactPoint, realContext, realOf, refreshContext, setDueTokens, summaryTokens } from './measure'
 import { isQuietChanged, quietServersFor } from './quiet'
 import { redact } from './private'
+import { noteOwnCall } from './rereads'
 import { addActivity, change, chunkOf, EMPTY_VIEW, patchChunk, privateVault, readOriginal, savePrivate, settingsOf, writeOriginal } from './store'
 import { mapStrings } from './strip'
 import { catchUp, saveChat } from './sync'
@@ -401,9 +402,20 @@ const HELD_STEP = 50_000
 
 // A cold fold: once the chat has sat idle past the cache's life, the next
 // request writes the whole context again anyway, so a fold first costs nothing
-// more and makes that write, and every read after it, smaller. It runs when
-// the context is at least this far over the floor.
+// more and makes that write, and every read after it, smaller. So it folds
+// deep, past the floor, to coldFloorOf: Claude Code's own part, the brief and
+// folded history, and the newest work (KEEP_RECENT, about 80k). It runs when
+// the context is at least this far over that.
 const COLD_OVER = 50_000
+
+// Where a fold on a cold cache stops: what no fold takes (Claude Code's own
+// part, Folio's kept parts and folded history, and the newest KEEP_RECENT
+// tokens), never above the floor.
+function coldFloorOf(v: PickerView): number {
+  const settings = settingsOf(v)
+
+  return Math.min(settings.floor, settings.neverFolds)
+}
 let idleTimer: { cancel: () => void } | null = null
 
 // Waits out the cache's life from the last request, then looks for a cold
@@ -437,9 +449,9 @@ async function idleLook($: EngineInterface) {
   else if (look === 'later' && idleTimer === null) idleTimer = $.clock.after(IDLE_RETRY_MS, () => void idleLook($))
 }
 
-// Folds to the floor before the next request once the cache has gone cold: in
-// Automatic, idle IDLE_MS or more, the context at least COLD_OVER over the
-// floor, and no fold since the last request. From the idle timer, or the
+// Folds deep (coldFloorOf) before the next request once the cache has gone
+// cold: in Automatic, idle IDLE_MS or more, the context at least COLD_OVER
+// over where it stops, and no fold since the last request. From the idle timer, or the
 // session's start when the timer couldn't run (the app was closed). Not from
 // the next prompt: Claude Code refuses a compaction from prompt.submit, and
 // by turn.start the request's turn is under way. Says whether a fold was
@@ -456,9 +468,9 @@ async function coldLook($: EngineInterface, from: 'timer' | 'start'): Promise<'a
   if (isReplying || request.kind !== 'idle') return 'later'
   if ((await $.clock.now()) - v.real.lastAt < IDLE_MS) return 'early'
   const context = realContext(v)
-  const floor = settingsOf(v).floor
+  const floor = coldFloorOf(v)
   if (context < floor + COLD_OVER) return 'no'
-  const plan = planFold(currentChat(await $.session.messages()), v, context)
+  const plan = planFor(currentChat(await $.session.messages()), v, context, 'cold')
   const skip = (why: string) => void logEvent($, 'fold-skip', { why, cold: true, from, context, floor })
   if (!hasWork(plan)) {
     skip('nothing to fold')
@@ -512,11 +524,11 @@ export async function currentHistory($: EngineInterface): Promise<string | null>
 // A map built at a fold, or anew when the history is asked for, in the log:
 // its size against its budget, whether it was built whole and why, and how
 // much of it was added since the last rebuild.
-function logMap($: EngineInterface, v: PickerView, built: NextMap, at: 'fold' | 'history') {
+function logMap($: EngineInterface, v: PickerView, built: NextMap, from: 'fold' | 'history') {
   const map = built.state
   if (map === null) return
   void logEvent($, built.rebuilt === null ? 'map' : 'map-rebuild', {
-    at,
+    from,
     ...(built.rebuilt === null ? {} : { why: built.rebuilt }),
     chars: map.text.length,
     budget: mapBudget(v),
@@ -647,7 +659,11 @@ async function noteFor($: EngineInterface, messages: readonly SessionMessage[], 
   const parts = notedParts(v, plan.foldIds)
   if (parts.length === 0) return null
   const result = await askNote($, v, plan.foldIds)
-  void logEvent($, 'fold-note', { ok: result.answer !== null, ...(result.why === '' ? {} : { why: result.why }), ms: result.ms, parts: parts.length, cacheRead: result.cacheRead })
+  // Its real cost, on its log line and into the saving.
+  const u = result.usage
+  const used = u === undefined ? {} : { tokensIn: u.input, cacheWrite: u.cacheWrite, tokensOut: u.output }
+  if (u !== undefined) void noteOwnCall($, u)
+  void logEvent($, 'fold-note', { ok: result.answer !== null, ...(result.why === '' ? {} : { why: result.why }), ms: result.ms, parts: parts.length, cacheRead: result.cacheRead, ...used })
 
   return { result, ids: [...plan.foldIds, ...plan.trimIds] }
 }
@@ -701,6 +717,8 @@ async function foldOrPass(
   // Parts Claude's note holds back stay as they are in this fold.
   const held = answer === null || noted === null ? new Set<string>() : heldParts(v, answer, noted.ids)
   let isRebuild = !asks.includes(FOLD_ASK)
+  // Whether the cache had gone cold (logged; Automatic's fold goes deep either way, planFor).
+  const isCold = why === 'cold' || (v.real.lastAt !== null && (await $.clock.now()) - v.real.lastAt >= IDLE_MS)
   const plan = isRebuild ? noPlan() : planFor(messages, v, context, why, held)
   // A fold that finds nothing still makes the rebuild asked for with it.
   if (!hasWork(plan) && !isRebuild && asks.includes(REBUILD_ASK)) isRebuild = true
@@ -753,7 +771,6 @@ async function foldOrPass(
   // save that came while the fold read the originals is kept.
   const freed = freedOf(v, plan)
   const now = await $.clock.now()
-  const isCold = why === 'cold' || (v.real.lastAt !== null && now - v.real.lastAt >= IDLE_MS)
   const fold = v.folds + 1
   // A chunk restored from a strip is live again once rebuilt.
   const restored = v.chunks.filter(c => c.status === 'trimmed' && c.decision === 'keep').map(c => c.id)
@@ -763,7 +780,7 @@ async function foldOrPass(
     for (const id of plan.trimIds) y = patchChunk(y, id, { status: 'trimmed' })
     for (const id of restored) y = patchChunk(y, id, { status: 'live' })
     if (isRebuild) return { view: y, closed: 0 }
-    // Claude's note closes the open tasks it says are done and writes State now.
+    // Claude's note closes the to-dos it says are done and writes State now.
     const fromNote = answer === null ? null : withNote(y, answer, fold, now)
     if (fromNote !== null) y = fromNote.view
     y = {
@@ -813,6 +830,7 @@ async function foldOrPass(
       context,
       ceiling: settings.ceiling,
       floor: settings.floor,
+      ...(isDeepFold(why) ? { deepTo: coldFloorOf(v) } : {}),
       ratio: v.real.ratio,
       freed,
       kept: Math.max(0, context - freed),
@@ -865,10 +883,20 @@ async function foldOrPass(
 // folds: under the floor it takes everything but the newest work and what
 // they keep, and a part may fold with no strip first (F8). A fold for parts
 // the person asked to summarise takes those, and strips the rest first; when
-// none of them can fold yet, it folds nothing more.
+// none of them can fold yet, it folds nothing more. Automatic's fold goes
+// deeper, to coldFloorOf (what never folds and the newest ~80k): on a cold
+// cache (the cold fold) and at the ceiling, warm or cold, so each fold's
+// cache write buys a longer stretch before the next. It folds only parts
+// summarised already (planFold), the summaries every closed part gets anyway
+// (sync.ts; a fold waits for those still due, summariesFirst): going deeper
+// starts no summary of its own, and where summaries aren't ready it folds as
+// deep as the ready ones allow.
+const isDeepFold = (why: FoldWhy) => why === 'cold' || why === 'ceiling'
+
 function planFor(messages: readonly SessionMessage[], v: PickerView, context: number, why: FoldWhy, held: ReadonlySet<string> = new Set()): FoldPlan {
   // A carried-on chat's fold takes again only the parts its record had folded.
   if (why === 'carried') return planFold(messages, v, context, context, { held })
+  if (isDeepFold(why)) return planFold(messages, v, context, coldFloorOf(v), { held, isDeep: true })
   const o = { isPersonFold: why === 'asked' && v.foldAsked.length === 0, held }
   const plan = planFold(messages, v, context, undefined, o)
 

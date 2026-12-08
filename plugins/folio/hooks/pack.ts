@@ -720,10 +720,10 @@ function chatTitle(chunks: ChunkRecord[]): string {
 // ends has a start line and no end).
 async function stage<T>($: EngineInterface, kind: string, name: string, work: () => Promise<T>, fields: (r: T) => Record<string, unknown> = () => ({})): Promise<T> {
   const start = await $.clock.now()
-  void logEvent($, kind, { stage: name, at: 'start' })
+  void logEvent($, kind, { stage: name, step: 'start' })
   try {
     const r = await work()
-    void logEvent($, kind, { stage: name, at: 'end', ms: (await $.clock.now()) - start, ...fields(r) })
+    void logEvent($, kind, { stage: name, step: 'end', ms: (await $.clock.now()) - start, ...fields(r) })
 
     return r
   } catch (err) {
@@ -897,8 +897,8 @@ export function alwaysLines(v: PickerView, draft: PackDraft): Array<{ id: string
     },
     {
       id: 'brief',
-      text: `The brief: ${[rules ? `${rules} rules` : '', decisions ? `${decisions} decisions` : '', terms ? `${terms} terms` : '', tasks ? `${tasks} open tasks` : ''].filter(Boolean).join(', ') || 'empty so far'}`,
-      about: ['The rules, decisions, terms, files and open tasks gathered from the whole chat, in brief.md: what the other chat reads first.'],
+      text: `The brief: ${[rules ? `${rules} rules` : '', decisions ? `${decisions} decisions` : '', terms ? `${terms} terms` : '', tasks ? `${tasks} to-dos` : ''].filter(Boolean).join(', ') || 'empty so far'}`,
+      about: ['The rules, decisions, terms, files and to-dos gathered from the whole chat, in brief.md: what the other chat reads first.'],
     },
     {
       id: 'originals',
@@ -951,7 +951,7 @@ function md(v: PickerView, name: string, others: SavedChat[]): { brief: string; 
     list('Decisions', all('decisions')),
     list('Terms', all('terms')),
     list('Files', all('files')),
-    list('Open tasks', lists.openTasks),
+    list('To-dos', lists.openTasks),
   ]
     .filter(Boolean)
     .join('\n')
@@ -985,7 +985,7 @@ First, before reading anything else in this folder:
 
 Without Folio:
 
-1. Read \`brief.md\`: the project's rules, decisions, terms, files and open tasks.
+1. Read \`brief.md\`: the project's rules, decisions, terms, files and to-dos.
 2. Read \`outline.md\`: every chunk of the chat, oldest first. Scan the headings; read a paragraph only when its heading suggests it holds what you need.
 3. \`originals/\` holds every chunk word for word (\`originals/<id>.md\`, the id is in the outline). Search them when you need exact wording, values or paths.
 

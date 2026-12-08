@@ -9,6 +9,9 @@ import { briefLines } from './brief'
 import type { BriefLines } from './brief'
 import { estimateTokens, isInChat, textTokens } from './chunks'
 import { logEvent } from './debug'
+import { backfillHistory, holdRequest, withFoldDrop } from './rereads'
+import { COMPACT_SHARE, HOUR_TTL, otherWayOf, savingNow, stepRequest } from './saving'
+import type { RequestUsage } from './saving'
 import { change, CUSTOM_MAX, CUSTOM_STEP, EMPTY_VIEW, KEEP_RECENT, settingsOf } from './store'
 
 const view = atom({ plugin: 'folio', key: 'view' } as const, EMPTY_VIEW)
@@ -93,13 +96,12 @@ export function contextAt(v: PickerView, messages: readonly SessionMessage[]): n
   return Math.max(realContext(v), counted)
 }
 
-// Claude's own compaction, where it is turned off, would run about here.
-const COMPACT_SHARE = 0.965
 // Room left for one long reply to run past the ceiling before a fold.
 const CUSTOM_MARGIN = 50_000
 
 // Where Claude Code compacts this chat by itself, in real tokens of the whole
 // context; Infinity while the context hasn't been measured.
+// COMPACT_SHARE (saving.ts): where its own compaction would run when turned off.
 export function compactPoint(fill: Pick<ContextFill, 'compactAt' | 'window'> | null): number {
   return fill === null ? Infinity : (fill.compactAt ?? fill.window * COMPACT_SHARE)
 }
@@ -161,24 +163,37 @@ export function realContext(v: PickerView): number {
 
 // The prompt cache lives an hour after its last use; a request after this
 // long finds it cold.
-export const IDLE_MS = 61 * 60_000
+export const IDLE_MS = HOUR_TTL
 
 // One request of the main chat, as its response reported it: the real context
 // it carried (uncached, cache-written and cache-read together), when, and the
 // count. The first request after a fold gives the fold's real result: the
 // drop from the request before it is what it saved.
-export async function noteRequest($: EngineInterface, usage: ModelUsage): Promise<void> {
+export async function noteRequest($: EngineInterface, usage: ModelUsage & { model?: string; ephemeral_1h_input_tokens?: number; ephemeral_5m_input_tokens?: number }): Promise<void> {
   const tokens = usage.input_tokens + usage.cache_read_input_tokens + usage.cache_creation_input_tokens
   const now = await $.clock.now()
   const v = await read($, view)
   const cache = { cacheRead: usage.cache_read_input_tokens, cacheWrite: usage.cache_creation_input_tokens, uncached: usage.input_tokens }
   const pending = v.real.pending
-  const seen = (x: PickerView): PickerView => ({ ...x, real: { ...x.real, requests: x.real.requests + 1, lastAt: now, tokens, pending: null } })
+  // The real saving moves too (saving.ts): this request on both sides, at
+  // the price of the model that answered it.
+  const split = usage.ephemeral_1h_input_tokens === undefined ? {} : { write1h: usage.ephemeral_1h_input_tokens, write5m: usage.ephemeral_5m_input_tokens ?? 0 }
+  const named = typeof usage.model === 'string' && usage.model !== '' ? { model: usage.model } : {}
+  const asked: RequestUsage = { at: now, input: usage.input_tokens, cacheRead: usage.cache_read_input_tokens, cacheWrite: usage.cache_creation_input_tokens, output: usage.output_tokens, isFoldResult: pending !== null, ...split, ...named }
+  const wayOf = (x: PickerView) => otherWayOf(x.context?.window, x.context?.fixed ?? 0)
+  const seen = (x: PickerView): PickerView => ({
+    ...x,
+    real: { ...x.real, requests: x.real.requests + 1, lastAt: now, tokens, pending: null },
+    saving: stepRequest(savingNow(x.saving), asked, wayOf(x)),
+  })
+  // A backfill reading now lays it on the history it reads (rereads.ts).
+  holdRequest(asked, wayOf(v))
   if (pending !== null) {
     // Parts folded again (a carried-on chat's copy) were counted when they first folded.
     const drop = Math.max(0, pending.before - tokens - (pending.refolded ?? 0))
-    await change($, x => ({ ...seen(x), savedTokens: x.savedTokens + drop }))
+    await change($, x => withFoldDrop({ ...seen(x), savedTokens: x.savedTokens + drop }, drop, x.real.requests))
     void logEvent($, 'fold-result', { fold: pending.fold, why: pending.why, cold: pending.isCold, before: pending.before, after: tokens, freed: pending.before - tokens, planned: pending.planned, ...cache })
+    backfillHistory($)
 
     return
   }
@@ -187,6 +202,8 @@ export async function noteRequest($: EngineInterface, usage: ModelUsage): Promis
   }
   // Kept in memory; the next change of the chat saves it.
   await update($, view, seen)
+  // The re-reads figure and the real saving from the chat's whole history, once per chat (rereads.ts).
+  backfillHistory($)
 }
 
 // A chat too small to measure the ratio by: the fixed part would swamp it.
@@ -256,7 +273,7 @@ export function briefLists(v: Pick<PickerView, 'ledger' | 'tasks'>): BriefLists 
   return lists
 }
 
-// The open tasks Claude reads: the ledger's open ones, newest first, up to its cap.
+// The to-dos Claude reads: the ledger's open ones, newest first, up to its cap.
 export function openTasksOf(v: Pick<PickerView, 'ledger' | 'tasks'>): string[] {
   return briefLines(v.ledger, v.tasks).openTasks
 }
@@ -295,4 +312,16 @@ export function workTokens(v: PickerView): number {
 // The whole context counts toward the ceiling (the strategy's own, with what never folds on top).
 export function needsFold(v: PickerView): boolean {
   return realContext(v) >= settingsOf(v).ceiling || v.foldAsked.length > 0
+}
+
+// The whole context a fold starts at, as the fold check measures it (the
+// strategy's own ceiling with what never folds on top: Claude Code's own part,
+// the brief and folded history, the newest kept work), to the nearest 10k for
+// the panel's line; null until this chat's context has been measured, as what
+// never folds is only a guess till then (Zoke, 2026-12-08).
+const AT_FOLD_ROUND = 10_000
+export function contextAtFold(v: PickerView): number | null {
+  if (v.context === null) return null
+
+  return Math.round(settingsOf(v).ceiling / AT_FOLD_ROUND) * AT_FOLD_ROUND
 }

@@ -95,7 +95,8 @@ A beat fills from what it is told, never from a guess:
 - **What the bar is for (always on).** Once per conversation, and again after every compaction, PulseWise tells Claude
   in plain words what the bar is for, so Claude can judge any case by it rather than by a rule for each (about 1,000
   tokens in all): you follow its work on the bar instead of reading its messages, so the bar shows (1) the whole plan
-  at once: one point per job, and each point's parts laid out as it starts, the renders, uploads and checks included;
+  at once: one point per job, and every point's parts laid out with the list, the renders, uploads and checks included,
+  each in the pieces it finishes one by one (a beat stays still until its point's work runs);
   (2) each piece of work once, counted in the things worked on (notes, clips, renders, files), never "steps", with a
   job named as the part it does so it fills it; (3) the truth about now: counts move as pieces finish and before a
   slow call; (4) the plan current: work and counts follow the list as it now stands. Then how to tell it: the task

@@ -7,7 +7,7 @@ import { callTool, DIR, openPanel, saved, savedView, seed, stubEngine, start, ta
 import type { Engine } from './engine'
 
 // Zoke's picks for the panel (2026-11-21): A1 the strategy row, B2 the parts
-// grouped by task, C2 Open tasks, D2 one line per recall, E2 the word "parts",
+// grouped by task, C2 To-dos, D2 one line per recall, E2 the word "parts",
 // and the meter in red past the ceiling.
 
 const chunk = (i: number, patch: object = {}) => ({ id: `c${i}`, order: i, title: `Title ${i}`, topic: 'topic', tokens: 10_000, isSummarised: true, status: 'live', ...patch })
@@ -24,16 +24,16 @@ test('A1: the four strategies keep their names, with where a fold starts and whe
   const ui = await panel($)
   for (const name of ['Lean', 'Balanced', 'Light', 'Custom']) expect(await ui.find({ type: 'Button', text: name })).toBeTruthy()
   // In Watch the line is Automatic's, and names the two numbers and nothing else.
-  expect(await ui.find({ type: 'Text', text: /^Automatic folds at 300k, down to 150k$/ })).toBeTruthy()
+  expect(await ui.find({ type: 'Text', text: /^Automatic folds at 300k foldable, down to 150k$/ })).toBeTruthy()
   expect(await ui.find({ type: 'Text', text: /stays word for word/ })).toBeFalsy()
   await ui.press({ key: 'mode-auto' })
-  expect(await ui.find({ type: 'Text', text: /^Folds at 300k, down to 150k$/ })).toBeTruthy()
+  expect(await ui.find({ type: 'Text', text: /^Folds at 300k foldable, down to 150k$/ })).toBeTruthy()
   await ui.press({ key: 'strategy-light' })
-  expect(await ui.find({ type: 'Text', text: /^Folds at 400k, down to 200k$/ })).toBeTruthy()
+  expect(await ui.find({ type: 'Text', text: /^Folds at 400k foldable, down to 200k$/ })).toBeTruthy()
   // Custom keeps its one slider; the stop follows at half.
   await ui.press({ key: 'strategy-custom' })
   expect(await ui.find({ key: 'folio-custom-slider' })).toBeTruthy()
-  expect(await ui.find({ type: 'Text', text: /^Folds at 500k, down to 250k$/ })).toBeTruthy()
+  expect(await ui.find({ type: 'Text', text: /^Folds at 500k foldable, down to 250k$/ })).toBeTruthy()
   await ui.unmount()
 })
 
@@ -53,10 +53,10 @@ test('B2: the parts are listed by task, newest first; a task opens to its parts 
   // One row per task, newest first: id, title, part numbers, how many, and how it stands.
   const rows = (await ui.findAll({ type: 'Button' })).map(b => b.key ?? '').filter(k => k.startsWith('task-'))
   expect(rows).toEqual(['task-none', 'task-T3', 'task-T2', 'task-T1'])
-  expect(await ui.find({ type: 'Text', text: /^chunk 8$/ })).toBeTruthy()
-  expect(await ui.find({ type: 'Text', text: /^chunks 6–7 · 2 chunks · open$/ })).toBeTruthy()
-  expect(await ui.find({ type: 'Text', text: /^chunk 5 · done$/ })).toBeTruthy()
-  expect(await ui.find({ type: 'Text', text: /^chunks 1–4 · 4 chunks · parked$/ })).toBeTruthy()
+  expect(await ui.find({ type: 'Text', text: /^chunk 8 · not folded yet$/ })).toBeTruthy()
+  expect(await ui.find({ type: 'Text', text: /^chunks 6–7 · 2 chunks · open · not folded yet$/ })).toBeTruthy()
+  expect(await ui.find({ type: 'Text', text: /^chunk 5 · done · not folded yet$/ })).toBeTruthy()
+  expect(await ui.find({ type: 'Text', text: /^chunks 1–4 · 4 chunks · parked · not folded yet$/ })).toBeTruthy()
   expect(await ui.find({ type: 'Button', text: /^Chunks with no task ▸$/ })).toBeTruthy()
   expect(await ui.find({ type: 'Text', text: 'T3' })).toBeTruthy()
   // No part shows until its task opens; then its parts, newest first.
@@ -71,14 +71,16 @@ test('B2: the parts are listed by task, newest first; a task opens to its parts 
   expect(await ui.find({ key: 'chunk-c3' })).toBeFalsy()
   await ui.press({ key: 'chunks-back' })
   expect(await ui.find({ key: 'chunk-c3' })).toBeTruthy()
-  // Opening another task shuts this one.
+  // An opened task stands alone; back to all of them, another opens.
+  expect(await ui.find({ key: 'task-T3' })).toBeFalsy()
+  await ui.press({ key: 'tasks-back' })
   await ui.press({ key: 'task-T3' })
   expect(await ui.find({ key: 'chunk-c3' })).toBeFalsy()
   expect(await ui.find({ key: 'chunk-c6' })).toBeTruthy()
   await ui.unmount()
 })
 
-test('C2: Open tasks, where Worth a look was, shows the newest five open items of the ledger with their ids', async ($, on) => {
+test('C2: To-dos, where Worth a look was, shows the newest five open items of the ledger with their ids', async ($, on) => {
   const item = (n: number, status = 'open') => ({ id: `O${n}`, kind: 'task', text: `open task number ${n}`, status, from: n, touched: n })
   const files = savedView({ version: 3, nextPart: 1, settings: { mode: 'watch', strategy: 'balanced' }, chunks: [chunk(0, { task: 'T1' })] })
   files.set(`${DIR}/ledger.json`, JSON.stringify({ version: 2, next: { O: 10 }, items: [...[1, 2, 3, 4, 5, 6, 7, 8].map(n => item(n)), item(9, 'done')] }))
@@ -87,14 +89,14 @@ test('C2: Open tasks, where Worth a look was, shows the newest five open items o
   const ui = await panel($)
   expect(await ui.find({ type: 'Text', text: /Worth a look/ })).toBeFalsy()
   // The count sits in the title's own words, in its colour.
-  expect(await ui.find({ type: 'Button', text: /^Open tasks · 8 ▾$/ })).toBeTruthy()
+  expect(await ui.find({ type: 'Button', text: /^To-dos · 8 ▾$/ })).toBeTruthy()
   expect(await ui.find({ type: 'Text', text: /^· 8$/ })).toBeFalsy()
   expect(await ui.find({ type: 'Text', text: /the newest open items from the ledger/ })).toBeTruthy()
   const shown = (await ui.findAll({ type: 'Text', text: /^O\d+$/ })).map(t => t.text)
   expect(shown).toEqual(['O8', 'O7', 'O6', 'O5', 'O4'])
   expect(await ui.find({ type: 'Text', text: 'open task number 8' })).toBeTruthy()
   expect(await ui.find({ type: 'Text', text: 'open task number 9' })).toBeFalsy()
-  expect(await ui.find({ type: 'Text', text: "+ 3 more in the brief's Open tasks" })).toBeTruthy()
+  expect(await ui.find({ type: 'Text', text: "+ 3 more in the brief's To-dos" })).toBeTruthy()
   // It folds up from its title and stays so.
   await ui.press({ key: 'section-open-tasks' })
   expect(await ui.find({ type: 'Text', text: 'open task number 8' })).toBeFalsy()
@@ -108,10 +110,10 @@ test('C2 past the brief\'s cap: the count is every open task, and the line under
   stubEngine(on, { files })
   await start($)
   const ui = await panel($)
-  expect(await ui.find({ type: 'Button', text: /^Open tasks · 20 ▾$/ })).toBeTruthy()
+  expect(await ui.find({ type: 'Button', text: /^To-dos · 20 ▾$/ })).toBeTruthy()
   expect((await ui.findAll({ type: 'Text', text: /^O\d+$/ })).map(t => t.text)).toEqual(['O20', 'O19', 'O18', 'O17', 'O16'])
   // Five here, seven more in the brief (its cap is twelve), eight only in the ledger.
-  expect(await ui.find({ type: 'Text', text: "+ 7 more in the brief's Open tasks, and 8 older ones only in the ledger" })).toBeTruthy()
+  expect(await ui.find({ type: 'Text', text: "+ 7 more in the brief's To-dos, and 8 older ones only in the ledger" })).toBeTruthy()
   await ui.unmount()
 })
 

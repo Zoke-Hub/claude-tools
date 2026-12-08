@@ -253,6 +253,10 @@ export type ListInfo = {
   logged: boolean
   /** The request the list is for, in a few words (the estimate tool's `heading`): shown over the pulse. */
   heading?: string | null
+  /** Claude's call count when the list started, for the ask to lay out every point's parts (partsNote). */
+  call?: number
+  /** That ask was checked once for this list (sent, or not needed). */
+  partsTold?: boolean
 }
 
 declare module 'claude-code' {

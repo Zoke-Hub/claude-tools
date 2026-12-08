@@ -44,7 +44,7 @@
     "foldNote": {
       "type": "boolean",
       "title": "Ask Claude for a note before a fold",
-      "description": "Before Automatic folds while the prompt cache is still warm, Folio asks Claude itself what is still open, what it is in the middle of, and what in the chunks about to fold it needs word for word. The answer closes finished open tasks, writes the map's State now, and can hold a chunk back from that fold. It costs about one ordinary request a fold, and a fold waits at most 30 seconds for it. Never on a cold fold or Claude Code's own compaction. Off by default until it has been tried in the app.",
+      "description": "Before Automatic folds while the prompt cache is still warm, Folio asks Claude itself what is still open, what it is in the middle of, and what in the chunks about to fold it needs word for word. The answer closes finished to-dos, writes the map's State now, and can hold a chunk back from that fold. It costs about one ordinary request a fold, and a fold waits at most 30 seconds for it. Never on a cold fold or Claude Code's own compaction. Off by default until it has been tried in the app.",
       "default": false
     },
     "tasksPlace": {

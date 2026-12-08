@@ -6,6 +6,8 @@ import type { EngineInterface, ModelEffort } from 'claude-code'
 import { logEvent } from './debug'
 import { noChanges } from './ledger'
 import type { LedgerChanges, NewItem } from './ledger'
+import { noteLightCall } from './rereads'
+import { ownCallOf } from './saving'
 
 import type { Section, Task, TurnPlan, Value } from '../types'
 
@@ -58,9 +60,9 @@ const CHANGE_RULES = `Changes only, for the ledger. Never repeat an item already
   decisions: choices made and settled, each {"text": "...", "replaces": null}.
   terms: names or words specific to this work, with what they mean, each {"text": "...", "replaces": null}.`
 
-const TASK_RULES = `opened: work this chunk left unfinished or waiting on the person, one line each, not already an open task.
-- closed: open tasks this chunk finished, each {"id": "O7", "evidence": "a few words from the chunk or Claude's recap that show it done"}. None without evidence.
-- worked: ids of open tasks this chunk worked on without finishing.
+const TASK_RULES = `opened: work this chunk left unfinished or waiting on the person, one line each, not already an open to-do.
+- closed: to-dos this chunk finished, each {"id": "O7", "evidence": "a few words from the chunk or Claude's recap that show it done"}. None without evidence.
+- worked: ids of to-dos this chunk worked on without finishing.
 - dropped: ids of open rules, decisions, terms or values no longer in force, with nothing new in their place.
 - taskDone: true when this chunk finishes the work of its task: the person approved it, it was delivered, or Claude's recap says nothing is left.`
 
@@ -243,13 +245,22 @@ export async function complete($: EngineInterface, task: LightTask, system: stri
   const start = Date.now()
   const reply = await $.model.complete({ model: LIGHT_MODEL, system, prompt, maxTokens, timeoutMs, ...(effort === undefined ? {} : { effort }) })
   const call = { task, charsIn: system.length + prompt.length, ms: Date.now() - start }
+  // Its real cost: the tokens its usage gives (cache reads and writes counted
+  // in), on its log line and into the saving; characters only where it has
+  // none (a usage of all zeros says nothing).
+  const u = ownCallOf(reply.isAnswered ? reply.usage : undefined)
+  const tokens = u === undefined ? undefined : { in: u.input + u.cacheRead + u.cacheWrite, out: u.output }
+  const used = u === undefined ? {} : { tokensIn: tokens!.in, tokensOut: tokens!.out, ...(u.cacheRead ? { cacheRead: u.cacheRead } : {}), ...(u.cacheWrite ? { cacheWrite: u.cacheWrite } : {}) }
+  // The model that answered, as the reply names it (Folio asks for 'haiku').
+  const model = reply.isAnswered && typeof reply.model === 'string' && reply.model !== '' ? reply.model : undefined
+  void noteLightCall($, task, call.charsIn, reply.isAnswered ? reply.text.length : 0, tokens, model)
   if (!reply.isAnswered) {
     void logEvent($, 'haiku', { ...call, charsOut: 0, ok: false, why: reply.reason })
 
     return null
   }
   const json = parseJsonObject(reply.text)
-  void logEvent($, 'haiku', { ...call, charsOut: reply.text.length, ok: json !== null, ...(json === null ? { why: 'not JSON', cap: maxTokens } : {}) })
+  void logEvent($, 'haiku', { ...call, charsOut: reply.text.length, ...used, ...(model === undefined ? {} : { model }), ok: json !== null, ...(json === null ? { why: 'not JSON', cap: maxTokens } : {}) })
 
   return json
 }

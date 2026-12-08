@@ -271,7 +271,7 @@ function disk(open: string[]) {
     },
   }
 
-  return { $: $ as never, files, transcript: (id: string) => `${home}/.claude/projects/-w/${id}.jsonl`, backup: (id: string) => `${home}/.claude/folio/relink-backups/2026-12-04/${id}.jsonl` }
+  return { $: $ as never, files, transcript: (id: string) => `${home}/.claude/projects/-w/${id}.jsonl`, backup: (id: string) => `${home}/.claude/folio/relink-backups/${id}.jsonl` }
 }
 
 test('closed folded chats are mended once, after a backup; the running chat and chats open elsewhere are left alone', async () => {

@@ -4,8 +4,9 @@
 import type { EngineInterface, SessionMessage } from 'claude-code'
 
 import type { ChunkRecord, PickerView } from '../types'
-import { FOLD_LINE, chunksOf, foldLineIn, isInChat, splitChunks, withLine } from './chunks'
+import { FOLD_LINE, chunksOf, estimateTokens, foldLineIn, isInChat, resultImageTokens, splitChunks, withLine } from './chunks'
 import type { SavedPart } from './chunks'
+import { apiPictures, imageTokensOf, keptPictureContent } from './images'
 import { compactPoint, hasHistory, ratioOf, realOf, summaryTokens } from './measure'
 import { reveal } from './private'
 import { privateVault, readOriginal, settingsOf } from './store'
@@ -42,6 +43,10 @@ export type FoldPlan = {
   // What of foldSaves comes from parts the record had folded already, back in
   // the chat in a copy (carry.ts): folded again, their saving not counted twice.
   refoldSaves?: number
+  // The pictures in the tool results the fold keeps from before the newest
+  // work: it rebuilds every message of results, and those go back as text,
+  // which leaves them out (PICTURE_NOTE); the newest work keeps its pictures.
+  pictureSaves?: number
 }
 
 export function noPlan(): FoldPlan {
@@ -58,13 +63,16 @@ function toolNames(messages: readonly SessionMessage[]): Map<string, string> {
   return new Map(messages.flatMap(m => m.toolUses.map(u => [u.tool_use_id, u.tool] as [string, string])))
 }
 
+// The newest work's size, in Folio's own count (keepRecent is in real tokens).
+const keepRecentOf = (v: PickerView) => settingsOf(v).keepRecent / ratioOf(v)
+
 // The chunks holding the newest work, which always stays word for word: the
 // newest chunk (the open turn is in it), then whole chunks before it while
 // they fit in about `keepRecent` real tokens. A big older chunk that reaches
 // past that can fold, and so can a stripped one: it is no longer word for
 // word, so the newest work ends there, however small it now is.
 export function protectedIds(messages: readonly SessionMessage[], v: PickerView): Set<string> {
-  const keepRecent = settingsOf(v).keepRecent / ratioOf(v)
+  const keepRecent = keepRecentOf(v)
   const records = new Map(v.chunks.map(c => [c.id, c]))
   let recent = 0
   const out = new Set<string>()
@@ -77,9 +85,24 @@ export function protectedIds(messages: readonly SessionMessage[], v: PickerView)
   return out
 }
 
+// Where the newest work starts, by message: the messages from there to the
+// end fit in about `keepRecent` real tokens (as protectedIds measures). A fold
+// keeps the pictures in the results it keeps there (buildFolded), and only
+// those before it go (PICTURE_NOTE).
+export function recentFrom(messages: readonly SessionMessage[], v: PickerView): number {
+  const keepRecent = keepRecentOf(v)
+  let recent = 0
+  for (let i = messages.length - 1; i >= 0; i--) {
+    recent += estimateTokens(messages[i]!)
+    if (recent > keepRecent) return i + 1
+  }
+
+  return 0
+}
+
 // What a plan frees, in real tokens.
 export function freedOf(v: Pick<PickerView, 'real'>, plan: FoldPlan): number {
-  return realOf(v, plan.foldSaves + plan.trimSaves)
+  return realOf(v, plan.foldSaves + plan.trimSaves + (plan.pictureSaves ?? 0))
 }
 
 export function hasWork(plan: FoldPlan): boolean {
@@ -100,9 +123,12 @@ export function stillAsked(v: Pick<PickerView, 'chunks' | 'foldAsked'>): string[
 }
 
 // How a fold may plan: `isPersonFold`, the person's own Fold now, which may
-// take a part from word for word to folded at once (F8); `held`, parts held
-// back from this fold (Claude's fold note), neither stripped nor folded.
-type PlanOptions = { isPersonFold?: boolean; held?: ReadonlySet<string> }
+// take a part from word for word to folded at once (F8); `isDeep`, a fold on a
+// cold cache, which may too, since the next request writes the whole cache
+// again anyway and a strip now would only fold at a later, paid rewrite;
+// `held`, parts held back from this fold (Claude's fold note), neither
+// stripped nor folded.
+type PlanOptions = { isPersonFold?: boolean; isDeep?: boolean; held?: ReadonlySet<string> }
 
 // What to fold and strip to bring the whole context, `context` real
 // tokens, down to `to` (the floor unless given), in the order of 3.2: side
@@ -181,7 +207,7 @@ export function planFold(messages: readonly SessionMessage[], v: PickerView, con
     if (isProtected.has(slice.id) || !record?.isSummarised || record.decision === 'keep' || held.has(slice.id) || plan.foldIds.includes(slice.id)) continue
     // Stripped before it folds (F8), unless the person said otherwise.
     const isStripped = record.status === 'trimmed' || stripOf(slice, record) < slice.tokens * STRIPPED_AS_IT_STANDS
-    if (!isStripped && !isAsked && record.decision !== 'fold' && o.isPersonFold !== true) continue
+    if (!isStripped && !isAsked && record.decision !== 'fold' && o.isPersonFold !== true && o.isDeep !== true) continue
     // A chunk stripped now saves only what its strip left; its strip then
     // counts as part of the fold.
     const trimmed = trimSaves.get(slice.id) ?? 0
@@ -191,6 +217,17 @@ export function planFold(messages: readonly SessionMessage[], v: PickerView, con
     plan.trimSaves -= trimmed
     plan.trimIds = plan.trimIds.filter(id => id !== slice.id)
     excess -= saves
+  }
+  // A fold also takes the pictures out of the results it keeps from before
+  // the newest work (the newest work keeps its own).
+  if (hasWork(plan)) {
+    const recent = recentFrom(messages, v)
+    let pictures = 0
+    for (const s of slices) {
+      if (plan.foldIds.includes(s.id)) continue
+      for (let i = s.start; i < Math.min(s.end, recent); i++) pictures += resultImageTokens(messages[i]!)
+    }
+    if (pictures > 0) plan.pictureSaves = pictures
   }
 
   return plan
@@ -314,17 +351,14 @@ type Built = {
 // back rebuilt, with no handle: the engine then writes it after the row before
 // it, its own call's (relink.ts mends chats folded before this).
 //
-// A rebuilt result is text alone, so a picture in one is left out, with this
-// note in its place.
+// A rebuilt result is its text, so a picture in one is left out, with this
+// note in its place; but in the newest work (recentFrom) a result with
+// pictures goes back as its blocks, pictures and all (keptPictures).
 export const PICTURE_NOTE = '[A picture was here. Folio folded the chat and rewrote this result as text, which leaves pictures out: read the file again to see it.]'
 
-// Whether a tool's stored record is a picture (Read of an image file).
-function isPicture(result: unknown): boolean {
-  if (typeof result !== 'object' || result === null) return false
-  const r = result as { type?: unknown; file?: { base64?: unknown } }
-
-  return r.type === 'image' || typeof r.file?.base64 === 'string'
-}
+// Whether a tool's stored record holds a picture (a Read of an image file, a
+// tool's or an MCP result's image blocks).
+const isPicture = (result: unknown) => imageTokensOf(result) > 0
 
 // The conversation after a fold: the fold's one line (the history goes to
 // Claude in its context block), then every chunk not folded, stripped where
@@ -356,6 +390,8 @@ export async function buildFolded(
   // original are put back, as recall does on this computer.
   const vault = privateVault()
   if (hasHistory(v)) out.push({ role: 'user', text: FOLD_LINE, toolUses: [] })
+  const recent = recentFrom(messages, v)
+  const pictures = await keptPictures($, messages, recent)
 
   for (const piece of pieces) {
     // The last fold's message (a line, or a whole history from before the
@@ -367,7 +403,8 @@ export async function buildFolded(
     const part = record === undefined ? 0 : partNo(record)
     const original = record ? await readOriginal($, piece.id) : null
     const isRestore = record?.decision === 'keep' && record.status === 'live'
-    for (const m of messages.slice(piece.start, piece.end)) {
+    for (let at = piece.start; at < piece.end; at++) {
+      const m = messages[at]!
       const results = m.toolResults ?? []
       const big = isStrip ? bigResultsOf(m, tools, isRecallTool) : []
       for (const r of big) strippedResults.push({ chunkId: piece.id, id: r.tool_use_id, text: r.text })
@@ -399,6 +436,11 @@ export async function buildFolded(
           if (big.includes(r)) return { tool_use_id: r.tool_use_id, text: resultNote(tools.get(r.tool_use_id) ?? 'tool', r.text, part), isError: r.isError }
           if (toRestore.includes(r)) return { tool_use_id: r.tool_use_id, text: reveal(original!.toolResults[r.tool_use_id]!, vault), isError: r.isError }
 
+          const kept = at >= recent ? keptPictureContent(r, pictures) : null
+          // The engine writes a built result's `text` as its content, so its
+          // blocks go there whole: text and pictures, as the model read them.
+          if (kept !== null) return { tool_use_id: r.tool_use_id, text: kept as unknown as string, isError: r.isError }
+
           return { tool_use_id: r.tool_use_id, text: r.text === '' && isPicture(r.result) ? PICTURE_NOTE : r.text, isError: r.isError }
         }),
       })
@@ -408,6 +450,24 @@ export async function buildFolded(
   if (out[0]?.text === FOLD_LINE && foldLineIn(out[1]?.text ?? '') !== undefined) out.shift()
 
   return { messages: out, strippedInputs, strippedResults }
+}
+
+// The results with pictures in the newest work (from message `recent`), by
+// call id, from the conversation in the API's form: each one's blocks as the
+// model read them, a picture a fold kept before included (its row holds no
+// record to rebuild it from). Read only when the newest work has a result
+// with a picture or with no record, and only the newest messages; when the
+// read fails, the records' pictures stand in (keptPictureContent).
+async function keptPictures($: EngineInterface, messages: readonly SessionMessage[], recent: number): Promise<Map<string, Array<{ type: string; [field: string]: unknown }>>> {
+  const results = messages.slice(recent).flatMap(m => m.toolResults ?? [])
+  if (!results.some(r => r.result === undefined || imageTokensOf(r.result) > 0)) return new Map()
+  try {
+    const api = await $.session.messages({ as: 'api', last: Math.min(4096, messages.length - recent + 8) })
+
+    return Array.isArray(api) ? apiPictures(api) : new Map()
+  } catch {
+    return new Map()
+  }
 }
 
 // Every tool call in `messages` has its result after it, as the API requires.

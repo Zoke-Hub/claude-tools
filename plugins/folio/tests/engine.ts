@@ -72,6 +72,8 @@ type StubOptions = {
   messages?: SessionMessage[]
   // The light model's answer to a prompt; null for none.
   model?: (prompt: string) => string | null | Promise<string | null>
+  // What each light-model answer reports it cost (all zeros unless given).
+  modelUsage?: ModelUsage
   // What Claude Code measures of the context: its size and its own fixed part,
   // and where it compacts; `raw` and `source`: the compaction window it measures
   // against and who set it (`env` when CLAUDE_CODE_AUTO_COMPACT_WINDOW lowered it).
@@ -211,7 +213,7 @@ export function stubEngine(on: On, o: StubOptions = {}) {
     systems.push(typeof e.system === 'string' ? e.system : JSON.stringify(e.system ?? ''))
     const text = (await o.model?.(e.prompt)) ?? null
 
-    return { value: text === null ? { isAnswered: false, reason: 'empty-reply', text: '', usage: NO_USAGE } : { isAnswered: true, text, usage: NO_USAGE } }
+    return { value: text === null ? { isAnswered: false, reason: 'empty-reply', text: '', usage: NO_USAGE } : { isAnswered: true, text, usage: o.modelUsage ?? NO_USAGE } }
   })
   const forks: string[] = []
   on('model.fork', async (_, e) => {

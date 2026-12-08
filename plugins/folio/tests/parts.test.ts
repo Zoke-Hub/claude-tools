@@ -90,7 +90,7 @@ test('what always goes in a pack is described from this chat', () => {
   const ledger = ledgerOf([{ rules: [{ text: 'r1', isBeyondTask: true }], decisions: [{ text: 'd1' }, { text: 'd2' }], opened: ['t1'] }])
   const lines = alwaysLines(viewWith({ chunks, ledger }), draft(['diagram-maker']))
   expect(lines[0]!.text).toBe('Summaries of 2 chunks (1 outlined), with their states: 1 kept word for word')
-  expect(lines[1]!.text).toBe('The brief: 1 rules, 2 decisions, 1 open tasks')
+  expect(lines[1]!.text).toBe('The brief: 1 rules, 2 decisions, 1 to-dos')
   expect(lines.find(l => l.id === 'project-rules')!.about).toEqual(['r1'])
   expect(lines.at(-1)!.text).toBe('Needs the skills: diagram-maker')
 })

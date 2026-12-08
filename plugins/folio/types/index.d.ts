@@ -85,7 +85,7 @@ export type TurnPlan = { scope?: string; steps: string[] }
 
 // A ledger item's kind. Its id is the kind's letter and a number: R rule,
 // D decision, G term (a name or word of this work, with what it means),
-// V value, F file, O open task.
+// V value, F file, O to-do (kept as kind 'task', its stored name).
 export type LedgerKind = 'rule' | 'decision' | 'term' | 'value' | 'file' | 'task'
 export type ItemStatus = 'open' | 'done' | 'replaced' | 'parked'
 
@@ -100,8 +100,8 @@ export type LedgerItem = {
   // The part it came from, by order; null for one from before the ledger
   // (an older Folio's merged brief) or from a FolioPack (`isOld`).
   from: number | null
-  // The newest part that worked on it or said it again, by order: an open
-  // task untouched for 40 parts is parked.
+  // The newest part that worked on it or said it again, by order: a to-do
+  // untouched for 40 parts is parked.
   touched: number
   // The task of the part it came from.
   task?: string
@@ -109,12 +109,12 @@ export type LedgerItem = {
   // or was parked.
   replacedBy?: string
   endedIn?: number
-  // For a done open task: the words from the part or Claude's recap that showed it done.
+  // For a done to-do: the words from the part or Claude's recap that showed it done.
   evidence?: string
   isOld?: boolean
 }
 
-// Rules, decisions, terms, values, files and open tasks, each with its id and
+// Rules, decisions, terms, values, files and to-dos, each with its id and
 // status. `next`: the next number of each letter, never used twice.
 export type Ledger = { version: number; next: Record<string, number>; items: LedgerItem[] }
 
@@ -200,6 +200,11 @@ export type ChunkRecord = {
   // whether the whole turn is off the work (chatter, talk about other chats).
   carriesOn?: boolean
   isSide?: boolean
+  // A chunk with no messages in its original (a compaction's own marks):
+  // left out of the panel's lists, a task's chunks and runs, and the history
+  // block's task lines and headings. Its number stays used; recall still
+  // reads it. Set by rule when its original is written (absent when not empty).
+  isEmpty?: boolean
   // Exact values worth keeping, each with a short name (Haiku's).
   values?: Value[]
   // By rule from its tool calls: each command it ran (its first 200
@@ -321,6 +326,42 @@ export type FoldNote = { fold: number; doing: string; open: string[]; at: number
 // total leaves it out; absent is none.
 export type PendingFold = { fold: number; why: FoldWhy; before: number; planned: number; isCold: boolean; refolded?: number }
 
+// A fold's real drop (the context before it less the first request after it)
+// and that request's place: how many requests the chat had made before it.
+export type FoldDrop = { drop: number; at: number }
+
+// The real saving (saving.ts): both ways' running cost, in dollars a million
+// tokens times tokens, each request at its own model's price (shown as
+// tokens' worth at the main model's input price), and what the other way (no
+// Folio, Claude Code's own compaction) carries now.
+export type RealSaving = {
+  // What the chat really cost, Folio's own calls in it, and what the other way would have.
+  real: number
+  other: number
+  // The other way's context after the last request.
+  otherContext: number
+  // The last request's real context and when it was answered; null before the first.
+  lastTokens: number | null
+  lastAt: number | null
+  // Requests counted, folds seen (a fold's first request), the other way's
+  // compactions, and requests that found its cache cold.
+  requests: number
+  folds: number
+  compactions: number
+  colds: number
+  // Folio's own calls (light-model calls and the fold note): their cost (inside `real`) and count.
+  light: number
+  lightCalls: number
+  // The cache write's price (a multiple of input) and lifetime, as the chat's records last said.
+  writeRate: number
+  ttlMs: number
+  // The model of the chat's last request, the one the panel's figure is
+  // priced in; absent before a request names one.
+  model?: string
+  // The way of counting (saving.ts SAVING_VERSION); absent is the first.
+  version?: number
+}
+
 // The chat's real sizes, as the model's requests report them. Folio's own
 // counts are estimates; `ratio` turns them into real tokens.
 export type RealSizes = {
@@ -358,6 +399,20 @@ export type PickerView = {
   // shortened outputs so far. A fold's share is the real drop from the
   // request before it to the request after.
   savedTokens: number
+  // Each fold's real drop, in order, with the request that first carried the
+  // smaller context (the count of requests before it): the panel's re-reads
+  // figure (rereads.ts). Absent on a chat with no fold measured since it was kept.
+  foldDrops?: FoldDrop[]
+  // The folds before `foldDrops` began were read back from Folio's logs once
+  // (rereads.ts), so the figure covers the chat's whole history. Absent is not yet.
+  rereadsBackfilled?: boolean
+  // The real saving (saving.ts), moved at every request; absent before the
+  // first. `savingBackfilled`: worked out once from the transcript and the log.
+  saving?: RealSaving
+  savingBackfilled?: boolean
+  // The chunks saved before `isEmpty` was kept were checked once against their
+  // originals (store.ts markEmpties). Absent is not yet.
+  emptiesChecked?: boolean
   real: RealSizes
   folds: number
   // Connectors whose tools this chat keeps behind ToolSearch, by server
@@ -377,7 +432,7 @@ export type PickerView = {
   collapsed: string[]
   // An older Folio's merged brief, kept as it was; the ledger stands for it now.
   briefDigest: BriefDigest | null
-  // Rules, decisions, terms, values, files and open tasks, by id and status
+  // Rules, decisions, terms, values, files and to-dos, by id and status
   // (kept in ledger.json), and the chat's tasks (tasks.json).
   ledger: Ledger
   tasks: TaskList

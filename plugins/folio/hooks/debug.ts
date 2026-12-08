@@ -29,18 +29,36 @@ export function logPath(home: string, at: string, chat: string): string {
 }
 
 // Adds one line to this chat's log. Resolves once it is on disk; a failure
-// to write is dropped, since the log is a help, never a cause of failure.
-export async function logEvent($: EngineInterface, kind: string, fields: LogFields = {}): Promise<void> {
+// to write is dropped, since the log is a help, never a cause of failure. The
+// line's own date, chat and kind stand over a field of the same name, so no
+// two lines read the same. With `isOnce`, a line already in the chat's log
+// for the day, but for its time, is not written again.
+export async function logEvent($: EngineInterface, kind: string, fields: LogFields = {}, isOnce = false): Promise<void> {
   try {
     const at = new Date(await $.clock.now()).toISOString()
     const chat = boundId() ?? (await $.session.id().catch(() => null)) ?? 'unknown'
     homeFolder ??= await homeDir($)
-    waiting.push({ path: logPath(homeFolder, at, chat), line: JSON.stringify({ at, chat, kind, ...fields }) })
+    const path = logPath(homeFolder, at, chat)
+    const own = Object.fromEntries(Object.entries(fields).filter(([k]) => k !== 'at' && k !== 'chat' && k !== 'kind'))
+    const line = JSON.stringify({ at, chat, kind, ...own })
+    if (isOnce && (await hasLine($, path, line))) return
+    waiting.push({ path, line })
     if (writing === null) writing = flush($)
     await writing
   } catch {
     // The log is a help, never a cause of failure.
   }
+}
+
+// Whether the log at `path` holds `line` already, or has it waiting, but for
+// its time (what follows its "at").
+async function hasLine($: EngineInterface, path: string, line: string): Promise<boolean> {
+  const rest = line.slice(line.indexOf('","chat"') + 1)
+  if (waiting.some(w => w.path === path && w.line.endsWith(rest))) return true
+  if (writing !== null) await writing
+  const text = written?.path === path ? written.text : await $.fs.read(path).catch(() => '')
+
+  return text.includes(`${rest}\n`)
 }
 
 // Writes every waiting line, file by file, until none waits. The check that
@@ -83,7 +101,8 @@ export function later($: EngineInterface, work: () => Promise<unknown>) {
   })
 }
 
-// A plain note, for what has no kind of its own (kind "note").
-export async function note($: EngineInterface, text: string) {
-  await logEvent($, 'note', { text })
+// A plain note, for what has no kind of its own (kind "note"). With `isOnce`,
+// written once a day in the chat's log however often it is said.
+export async function note($: EngineInterface, text: string, isOnce = false) {
+  await logEvent($, 'note', { text }, isOnce)
 }

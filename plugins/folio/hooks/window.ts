@@ -57,8 +57,8 @@ export function matchWindow($: EngineInterface, mode: 'watch' | 'auto'): Promise
 }
 
 async function setWindow($: EngineInterface, mode: 'watch' | 'auto') {
-  // Each time Folio changes nothing, the log says why.
-  const leave = (why: string) => note($, `Claude Code's auto-compact window left as it is (${mode}): ${why}`)
+  // When Folio changes nothing, the log says why, once a day for each reason.
+  const leave = (why: string) => note($, `Claude Code's auto-compact window left as it is (${mode}): ${why}`, true)
   try {
     const now = await windowNow($)
     if (now === null) return await leave('the chat has no size yet')

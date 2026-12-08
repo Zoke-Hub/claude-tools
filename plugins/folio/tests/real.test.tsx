@@ -59,7 +59,7 @@ test('the panel draws a long chat (more parts than boxes may nest)', async ($, o
   expect(await ui.find({ type: 'Button', text: /^Browse all 3 tasks ▾$/ })).toBeTruthy()
   expect(await ui.find({ type: 'Text', text: /decision 43\.2/ })).toBeFalsy()
   // One row per task, newest first: its id, its name, its parts, how many and how it stands.
-  expect(await ui.find({ type: 'Text', text: /^chunks 31–45 · 15 chunks · open$/ })).toBeTruthy()
+  expect(await ui.find({ type: 'Text', text: /^chunks 31–45 · 15 chunks · open · not folded yet$/ })).toBeTruthy()
   expect(await ui.find({ type: 'Button', text: /^Chunk 44 ▸$/ })).toBeFalsy()
   // A task opens to its parts, newest first, each starting with its part number.
   await ui.press({ key: 'task-T3' })
@@ -75,7 +75,9 @@ test('the panel draws a long chat (more parts than boxes may nest)', async ($, o
   expect(await ui.find({ type: 'Text', text: /^1–12$/ })).toBeTruthy()
   await ui.press({ key: 'chunks:task:T3:next' })
   expect(await ui.find({ type: 'Text', text: /^13–15$/ })).toBeTruthy()
-  // Opening another task shuts the first.
+  // An opened task stands alone; back to all of them, another opens and the first shuts.
+  expect(await ui.find({ key: 'task-T2' })).toBeFalsy()
+  await ui.press({ key: 'tasks-back' })
   await ui.press({ key: 'task-T2' })
   expect(await ui.find({ type: 'Button', text: /^Chunk 44 ▸$/ })).toBeFalsy()
   expect(await ui.find({ type: 'Button', text: /^Chunk 29 ▸$/ })).toBeTruthy()
@@ -124,14 +126,17 @@ test('still too big, the panel is cut to the list of tasks in brief, on the page
   const ui = await panel($)
   await openOldest(ui)
   expect(await ui.find({ type: 'Text', text: /^Too much was open to show at once, so only the chunks and FolioPack stay open, in brief\.$/ })).toBeTruthy()
-  // The opened part stays in view, on the second page, with its card in brief.
-  expect(await ui.find({ type: 'Text', text: /^13–14$/ })).toBeTruthy()
+  // The opened part stays in view, its task alone, with its card in brief.
+  expect(await ui.find({ key: 'tasks-back' })).toBeTruthy()
   expect(await ui.find({ key: 'chunk-c0' })).toBeTruthy()
   expect(await ui.find({ type: 'Text', text: 'summary 0' })).toBeTruthy()
   expect(await ui.find({ type: 'Text', text: /^Its 5 sections are too long to show here with everything else\. Shut the other sections, or ask Claude to recall them\.$/ })).toBeTruthy()
   expect(await ui.find({ type: 'Text', text: 'Heading 0' })).toBeFalsy()
   expect(JSON.stringify(await ui.drawn()).length).toBeLessThanOrEqual(90_000)
-  // Previous still answers: the first page, where the big part isn't, draws whole.
+  // Back to all the tasks, on the page it was on; Previous still answers: the
+  // first page, where the big part isn't, draws whole.
+  await ui.press({ key: 'tasks-back' })
+  expect(await ui.find({ type: 'Text', text: /^13–14$/ })).toBeTruthy()
   await ui.press({ key: 'chunks:prev' })
   expect(await ui.find({ key: 'task-T14' })).toBeTruthy()
   expect(await ui.find({ key: 'chunk-c0' })).toBeFalsy()
