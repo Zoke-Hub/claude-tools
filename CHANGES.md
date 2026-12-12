@@ -3,6 +3,15 @@
 Newest first, each entry dated. A version number can stay the same from one entry to the next, so an update goes by the
 date: the entries after the date a tool's copy was installed on a computer are new there.
 
+## 2026-12-12 · PulseWise: ticks one at a time, enforced (number unchanged)
+
+- **PulseWise:** a task list update that ticks a point done straight from "not started" is refused when that point
+  never ran (never in progress, no count with pieces done, no job or agent on it), alone or in a batch. Claude is told
+  to mark it in progress with its count first, or to drop a point that was skipped; the list stays as it was. Points
+  that did run still tick as before, several at once too, and the end-of-turn tick, `advance`, a new list and a list
+  laid out again are unchanged.
+- **PulseWise:** Claude's instructions say so, beside "tick it as it really finishes, one at a time".
+
 ## 2026-12-12 · MarkRoom: playback speed, N for 2× (number unchanged)
 
 - **MarkRoom:** a video tab's control bar has a playback speed menu beside the timecode: 0.25×, 0.5×, 1×, 1.5× and 2×.

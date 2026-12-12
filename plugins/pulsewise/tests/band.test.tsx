@@ -325,7 +325,8 @@ test('points can finish out of order: 3 done while 2 still runs', async ($, on) 
       { content: 'Reword the general rule', status: 'pending' },
     ],
   })
-  // Point 3 is ticked before point 2.
+  // Point 3 starts beside point 2 and is ticked before it.
+  await $.tool.call({ tool: PLAN, start: 3 })
   await $.tool.call({ tool: PLAN, done: [3] })
 
   const ui = await $.ui.mount({ ...BAND, surface: 'desktop' })
@@ -3237,6 +3238,117 @@ test('a point that starts with no count is asked for one at once; none: true wit
   expect(JSON.stringify(await $.tool.call({ tool: COUNT, point: 1, none: true }))).toContain('say why with why')
 })
 
+// Ticks one at a time (2026-12-12): a point that never ran can't jump from not started to done.
+
+const TICK_LIST = ['Edit the pages', 'Render r02', 'Post r02']
+
+/** A chat with TICK_LIST, point 1 in progress; `reached` holds each update_plan the app itself received. */
+const tickChat = async ($: Engine, on: On, job?: Record<string, unknown>) => {
+  const clock = mock.clock(on, { now: Date.now() })
+  mock.env(on, { HOME: '/home/me', CLAUDE_CODE_HOST_SESSION_ID: 'local_x' })
+  inProject(on)
+  const reached: Record<string, unknown>[] = []
+  on('tool.call', (_, e) => {
+    if (e.tool === PLAN) reached.push(e as unknown as Record<string, unknown>)
+    return { result: {} }
+  })
+  on('fs.list', (_, e) => ({ value: job && pathOf(e).includes('/jobs') ? [{ name: 'j1.json', kind: 'file', size: 10, mtimeMs: 1, isLink: false }] : [] }))
+  on('fs.read', (_, e) => {
+    if (job && pathOf(e).includes('/jobs')) return { value: JSON.stringify(job) }
+    throw new Error('missing')
+  })
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  await $.tool.call({ tool: PLAN, scope: 'first_task', items: TICK_LIST.map((content, i) => ({ content, status: i === 0 ? 'in_progress' : 'pending' })) })
+  await $.tool.call({ tool: COUNT, point: 1, done: 1, total: 3, unit: 'pages' })
+  return { reached, clock }
+}
+
+// Typed loosely like the other calls built outside $.tool.call (the engine's input types want literals).
+const ticked = (states: string[]) => ({ tool: PLAN, scope: 'continuation', items: TICK_LIST.map((content, i) => ({ content, status: states[i] ?? 'pending' })) }) as never
+
+test('a point ticked done that never ran is refused, alone or in a batch, and the app keeps its list', async ($, on) => {
+  const { reached } = await tickChat($, on)
+  const one = await $.tool.call(ticked(['completed', 'completed', 'pending']))
+  expect(one.deny ?? '').toContain('point 2 "Render r02" was never in progress')
+  expect(one.deny ?? '').toContain('marked in_progress and its count')
+  expect(reached.length).toBe(1)
+  const batch = await $.tool.call(ticked(['completed', 'completed', 'completed']))
+  expect(batch.deny ?? '').toContain('point 2 "Render r02", point 3 "Post r02" were never in progress')
+  // done: [...] with no list is held to the same rule.
+  expect((await $.tool.call({ tool: PLAN, done: [3] })).deny ?? '').toContain('point 3 "Post r02"')
+  expect(reached.length).toBe(1)
+  // The bar still has point 1 running and points 2 and 3 not started.
+  const ui = await $.ui.mount({ ...BAND, surface: 'desktop' })
+  expect(await drawnText(ui)).not.toContain('Done · ')
+  await ui.unmount()
+})
+
+test('a point marked in progress first ticks as before, several at once too', async ($, on) => {
+  const { reached } = await tickChat($, on)
+  expect((await $.tool.call(ticked(['completed', 'in_progress', 'in_progress']))).deny).toBeUndefined()
+  expect((await $.tool.call(ticked(['completed', 'completed', 'completed']))).deny).toBeUndefined()
+  expect(reached.length).toBe(3)
+})
+
+test('advance moves on without a refusal, and a new list may come with points already done', async ($, on) => {
+  const { reached } = await tickChat($, on)
+  expect((await $.tool.call({ tool: PLAN, advance: true })).deny).toBeUndefined()
+  expect((await $.tool.call({ tool: PLAN, scope: 'new_task', items: [{ content: 'Fix the footer', status: 'completed' }, { content: 'Retest the footer', status: 'pending' }] })).deny).toBeUndefined()
+  expect(reached.length).toBe(3)
+})
+
+test('a point worked by a job ticks done though the list never marked it', async ($, on) => {
+  const now = Date.now()
+  const job = {
+    id: 'j1', name: 'Render r02', point: '2', session: 'chat-1', host_session: 'local_x', pid: 1, heartbeat: true,
+    script: 'render.py', argv: 'render.py', started: now, updated: now, ended: null, state: 'running', message: null,
+    steps: [{ name: 'Frames', state: 'running', done: 40, total: 100, unit: null, weight: null, est_ms: null, started: now, ended: null }],
+  }
+  const { reached, clock } = await tickChat($, on, job)
+  await clock.advance(1100)
+  const ui = await $.ui.mount({ ...BAND, surface: 'desktop' })
+  expect(await drawnText(ui)).toContain('Render r02')
+  await ui.unmount()
+  expect((await $.tool.call(ticked(['completed', 'completed', 'pending']))).deny).toBeUndefined()
+  expect(reached.length).toBe(2)
+})
+
+test("wrap_up's end-of-turn tick is never refused, nor a list sent after it", async ($, on) => {
+  const { reached } = await tickChat($, on)
+  expect((await $.tool.call({ tool: 'mcp__ccd_turn__wrap_up', recap: 'done' })).deny).toBeUndefined()
+  expect((await $.tool.call(ticked(['completed', 'completed', 'completed']))).deny).toBeUndefined()
+  expect(reached.length).toBe(2)
+})
+
+test('a list laid out again and sent back is refused only for a point that never ran', async ($, on) => {
+  const { clock } = await organisedChat($, on)
+  await $.prompt.submit({ text: 'Two notes on A7 are in the MarkRoom: work them in, post r03, then reply and close them.' } as never)
+  await $.tool.call({ tool: PLAN, scope: 'continuation', items: MAC_LIST })
+  await $.tool.call({ tool: COUNT, point: 2, done: 1, total: 3, unit: 'changes' })
+  await clock.advance(20)
+  await $.tool.call({ tool: 'Read', file_path: '/projects/demo/A7/index.html' })
+  // "Reply and close the notes" carries on the old list's "Post, reply and close notes", never started.
+  const back = (reply: string) => [
+    { content: 'Read the notes', status: 'completed' },
+    { content: 'Work the notes into r03', status: 'completed' },
+    { content: 'Post r03 to the MarkRoom', status: 'pending' },
+    { content: 'Reply and close the notes', status: reply },
+  ]
+  expect((await $.tool.call({ tool: PLAN, scope: 'continuation', items: back('completed') })).deny ?? '').toContain('point 4 "Reply and close the notes" was never in progress')
+  expect((await $.tool.call({ tool: PLAN, scope: 'continuation', items: back('in_progress') })).deny).toBeUndefined()
+})
+
+test('points marked in progress with no count are each named once in the ask for their counts', async ($, on) => {
+  await tickChat($, on)
+  await $.tool.call(ticked(['completed', 'in_progress', 'in_progress']))
+  const call = () => $.tool.call({ tool: 'Read', file_path: '/projects/demo/page.html' })
+  await call()
+  const said = JSON.stringify(await call())
+  expect(said.split('point 2 \\"Render r02\\" has no count yet').length).toBe(2)
+  expect(said.split('point 3 \\"Post r02\\" has no count yet').length).toBe(2)
+  expect(JSON.stringify(await call())).not.toContain('has no count yet')
+})
+
 test('a follow-up to a working agent carries fresh progress lines with its point as the list stands, and its brief keeps it to its point', async ($, on) => {
   mock.clock(on, { now: Date.now() })
   mock.env(on, { HOME: '/home/me', CLAUDE_CODE_HOST_SESSION_ID: 'local_x' })
@@ -4234,7 +4346,8 @@ test('a wake-up timer or a loop waiting for a file never shows on the bar, nor i
 test("a point whose job still runs stays on the bar after wrap_up, running in the background and moving, and clears when the job ends", async ($, on) => {
   const { clock, items, put } = await jobChat($, on)
   // Point 3 is done already: only point 2's work is left.
-  await $.tool.call({ tool: PLAN, scope: 'continuation', items: items.map(item => (item.content === 'Report back' ? { ...item, status: 'completed' } : item)) })
+  for (const status of ['in_progress', 'completed'])
+    await $.tool.call({ tool: PLAN, scope: 'continuation', items: items.map(item => (item.content === 'Report back' ? { ...item, status } : item)) })
   const job = { done: 100, state: 'running' as string, ended: null as number | null }
   const started = Date.now() - 60_000
   const body = () => jobBody({ id: 'j-curves', name: 'Read the curves', point: '2', started, state: job.state, ended: job.ended, steps: [{ ...runStep('Read the curves', job.done, 453, 'Shorts'), state: job.state }] })
@@ -4677,7 +4790,8 @@ test('the Done and Other pulses buttons are pressed where they are drawn: one la
 /** countedChat with point 2 ticked, so point 1 (in progress) is the last one open. */
 const lastPointChat = async ($: Engine, on: On) => {
   const chat = await countedChat($, on)
-  await $.tool.call({ tool: PLAN, scope: 'continuation', items: [{ content: 'Edit the pages', status: 'in_progress' }, { content: 'Report back', status: 'completed' }] })
+  for (const status of ['in_progress', 'completed'])
+    await $.tool.call({ tool: PLAN, scope: 'continuation', items: [{ content: 'Edit the pages', status: 'in_progress' }, { content: 'Report back', status }] })
   return chat
 }
 
@@ -4815,6 +4929,7 @@ test("a refresh renews the time left only: the time log keeps the first estimate
   await ui.unmount()
   await clock.advance(50)
   expect(etaLines(stored).length).toBe(0)
+  await $.tool.call({ tool: PLAN, scope: 'continuation', items: [{ content: 'Edit the pages', status: 'completed' }, { content: 'Report back', status: 'in_progress' }] })
   await $.tool.call({ tool: PLAN, scope: 'continuation', items: [{ content: 'Edit the pages', status: 'completed' }, { content: 'Report back', status: 'completed' }] })
   await clock.advance(50)
   const lines = etaLines(stored)

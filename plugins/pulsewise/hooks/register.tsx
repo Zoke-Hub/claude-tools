@@ -389,7 +389,7 @@ export const longJobsBlock = (isOrganising: boolean) => ({
     'PulseWise (the progress bar under the task list) shows what it is told.',
     AIMS,
     'How to tell it:',
-    `- The task list holds the points, in the order they run; your reply itself, and waiting for the person, are not points.${isOrganising ? ' A new list goes to a small model that lays it out against these aims, and its plan comes back with one of your next calls: send it, keeping whatever you know better.' : ''} Mark each point in progress as its own work starts and tick it as it really finishes, one at a time, never in a batch (points running side by side each the moment their work starts).`,
+    `- The task list holds the points, in the order they run; your reply itself, and waiting for the person, are not points.${isOrganising ? ' A new list goes to a small model that lays it out against these aims, and its plan comes back with one of your next calls: send it, keeping whatever you know better.' : ''} Mark each point in progress as its own work starts and tick it as it really finishes, one at a time, never in a batch (points running side by side each the moment their work starts); a tick for a point that was never in progress is refused.`,
     '- At every reply, before anything else: read the bar\'s jobs (`~/.claude/progress/jobs`) and your agents\' state, tick every point whose work is really finished (an agent or job that did all of a point\'s parts finishes it: nothing else tells you), and send fresh counts for the points still running. PulseWise never ticks a point itself; between replies, its Nudge asks for the same.',
     `- Counts go through ${COUNT_TOOL}, with another call: every point's parts with the list ({point, subs: [{name, total, unit}]} for two or more things, or {point, done: 0, total, unit} for one thing or one kind of piece; each part in the pieces it will finish one by one), then each as it moves; a point's beat stays still until it is in progress. A search for a cause gets parts too (the code it reads, the cause by name, the fix, its tests); none: true (with why) only for work that can't be split or sized up front. A new list's heading (what it is for) and estimate go through ${ESTIMATE_TOOL}.`,
     '- Any script or command you expect to run longer than about half a minute (builds, renders, batch file or image jobs, quick inline scripts too) reports through `~/.claude/progress/progress.py` (`python3`; on Windows `python`, or `py` where only the launcher is installed), with `--point <its point\'s number>`:',
@@ -2715,6 +2715,61 @@ function carriedPoint(old: Point[], names: string[], i: number): Point | undefin
   return there
 }
 
+/**
+ * Whether point `i` ever ran: marked in progress, matched by Claude's steps, counted with pieces done, or worked by a
+ * job, command or agent. A count that only lays it out (nothing done) is not running.
+ */
+const hasRun = (m: Model, p: Point, i: number) =>
+  // activeAt outlasts seenAt, which a turn's end clears on points not started.
+  p.state !== 'pending' || p.seenAt != null || p.activeAt != null || hasCountedWork(p) || m.tasks.some(t => t.point === i)
+
+/** A count of Claude's own with pieces done (its own, or a part's): more than a layout. */
+const hasCountedWork = (p: Point) => (!!p.count && !p.count.none && (p.count.peak ?? p.count.done) > 0) || (p.subs ?? []).some(s => s.done > 0 || s.finished)
+
+/**
+ * The points of the current list an update carries on, item by item (undefined for one new to it): by name in an update
+ * of the same list (isSameList), by fit in the list in hand laid out again (`isRelaid`); none for a new list.
+ */
+function carriedPoints(old: Point[], items: { content?: unknown }[], isRelaid: boolean) {
+  const names = items.map(item => String(item.content ?? ''))
+  const isRelaidHere = isRelaid && old.some(p => p.state !== 'done')
+  const isSameByName = isSameList(old, items)
+  const isSame = isRelaidHere || isSameByName
+  const carried = isRelaidHere && !isSameByName ? relaidPoints(old, names) : names.map((_, i) => (isSame ? carriedPoint(old, names, i) : undefined))
+  return { isRelaidHere, isSame, carried }
+}
+
+/**
+ * The points an update of the current list (or its plan sent back) moves straight from not started to done though
+ * they never ran (hasRun), by their place in the list as sent. A new list, `advance`, and points that ran (several at
+ * once too) never count here.
+ */
+function skippedTicks(m: Model, input: Record<string, unknown>, isRelaid: boolean): { n: number; name: string }[] {
+  const old = m.points
+  const items = Array.isArray(input.items) ? (input.items as { content?: unknown; status?: unknown }[]) : null
+  const skipped = new Map<number, string>()
+  const check = (prev: Point | undefined, n: number, name: string) => {
+    if (prev && prev.state === 'pending' && !hasRun(m, prev, old.indexOf(prev))) skipped.set(n, name)
+  }
+  if (items) {
+    const names = items.map(item => String(item.content ?? ''))
+    const { carried } = carriedPoints(old, items, isRelaid)
+    items.forEach((item, i) => {
+      if (item.status === 'completed') check(carried[i], i + 1, names[i] ?? '')
+    })
+    if (Array.isArray(input.done))
+      for (const n of input.done) if (typeof n === 'number' && items[n - 1]?.status === 'pending') check(carried[n - 1], n, names[n - 1] ?? '')
+  } else if (Array.isArray(input.done)) for (const n of input.done) if (typeof n === 'number') check(old[n - 1], n, old[n - 1]?.name ?? '')
+  return [...skipped].sort((a, b) => a[0] - b[0]).map(([n, name]) => ({ n, name }))
+}
+
+/** Claude's reason for a refused update_plan: the points it ticked that never ran, and what to send instead. */
+function skippedTickNote(skipped: { n: number; name: string }[]): string {
+  const one = skipped.length === 1
+  const named = skipped.map(s => `point ${s.n} "${s.name}"`).join(', ')
+  return `PulseWise: this update was not applied. ${named} ${one ? 'was' : 'were'} never in progress (no count, no work on ${one ? 'it' : 'them'}), so ${one ? 'it' : 'they'} can't go from not started straight to done. Send update_plan again with ${one ? 'it' : 'each'} marked in_progress and ${one ? 'its' : 'their'} count (${COUNT_TOOL}) in the same message, then completed as ${one ? 'it really finishes' : 'each really finishes, one at a time'}; a point that was skipped is dropped from the list instead.`
+}
+
 /** A list's whole real time: from its first start to its last end (or now), less its waits for the person. */
 function listTimes(m: Model, now: number): { actualMs: number; waitedMs: number } {
   const starts = m.points.map(p => p.started ?? p.seenAt).filter((at): at is number => at != null)
@@ -2826,8 +2881,7 @@ function applyPlan(m: Model, input: Record<string, unknown>, now: number, fx: Ef
     const old = m.points
     const named = items.map(item => item as { content?: unknown; status?: unknown })
     const names = named.map(item => String(item.content ?? ''))
-    const isRelaidHere = isRelaid && old.some(p => p.state !== 'done')
-    const isSame = isRelaidHere || isSameList(old, named)
+    const { isRelaidHere, isSame, carried } = carriedPoints(old, named, isRelaid)
     if (!isSame) {
       // A new list: the one it replaces goes to the time log if it ran; finished work and its log go; work not ended
       // (running, or quiet) loses its point until fileLeftovers finds it one.
@@ -2837,7 +2891,6 @@ function applyPlan(m: Model, input: Record<string, unknown>, now: number, fx: Ef
       dropTasks(m, t => !isFinal(t))
       m.tasks = m.tasks.map(t => ({ ...t, point: -1 }))
     } else if (!m.list) m.list = newList(now, m.calls ?? 0)
-    const carried = isRelaidHere && !isSameList(old, named) ? relaidPoints(old, names) : names.map((_, i) => (isSame ? carriedPoint(old, names, i) : undefined))
     const points: Point[] = named.map((item, i) => {
       const prev = carried[i]
       const state = item.status === 'completed' ? 'done' : item.status === 'in_progress' ? 'running' : 'pending'
@@ -3112,8 +3165,7 @@ const stepUnitText = (unit: string) =>
  * started whose count only lays it out (nothing done) stays as it was: its beat stays still and its work goes nowhere.
  */
 function markCounted(p: Point, now: number) {
-  const isBegun = p.state !== 'pending' || (p.count != null && !p.count.none && p.count.done > 0) || (p.subs ?? []).some(s => s.done > 0 || s.finished)
-  if (!isBegun) return
+  if (p.state === 'pending' && !hasCountedWork(p)) return
   p.activeAt = now
   if (p.state === 'pending' && p.seenAt == null) p.seenAt = now
 }
@@ -4916,6 +4968,10 @@ export const register: Register = (on, options) => {
         // A new list goes to the small model to be laid out, once the person's request is known (prompt.submit),
         // unless it is the plan it last laid out, sent back.
         const isSentBack = isNew && isPlanSentBack(before.plan, items)
+        // A point ticked done that never ran (not in progress, not counted, no work on it): the call is refused, the
+        // app's list unchanged, and Claude told what to send instead.
+        const skipped = skippedTicks(before, listInput, isSentBack)
+        if (skipped.length) return { deny: skippedTickNote(skipped) }
         const isOrganising = isOrganised && !!before.request && isNew && isOpen && items.length >= 2 && !isSentBack
         const added = addedPoints(before, listInput)
         const rules = `${$.plugin.root}/progress/cheaper-agents.md`
