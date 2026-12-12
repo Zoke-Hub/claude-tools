@@ -3,6 +3,114 @@
 Newest first, each entry dated. A version number can stay the same from one entry to the next, so an update goes by the
 date: the entries after the date a tool's copy was installed on a computer are new there.
 
+## 2026-12-12 · PulseWise: one time-left wording, an opened point's time left, a note on where it comes from (number unchanged)
+
+- **PulseWise:** a time left reads the same everywhere: "6 min left", "1 h 05 min left", "under 1 min left" (it was
+  "about 6 min" on the pulse and "6m left" or "30s left" on a job's row).
+- **PulseWise:** an opened point's readout shows its own time left beside its % (its running work's, or what is left
+  of Claude's estimate for it), where before the time left went away once a point was opened.
+- **PulseWise:** hovering the time left at the pulse's right end says where it comes from: the running work's own
+  counts, or Claude's estimate and how much past estimates corrected it ("Claude said 8 min; its past estimates ran
+  long, so this counts 2.1 min").
+- **PulseWise:** "about 4 steps left" is gone: a count of steps says nothing of time, so only the % shows there.
+
+## 2026-12-12 · Folio: Suggestions to cut what every message reads, with Do it (number unchanged)
+
+- **Folio:** the panel's Suggestions now also lists ways to cut the part every message reads again, each with what it
+  saves a message: tools loaded in every chat that this chat hasn't used, long CLAUDE.md lines whose house note already
+  holds the detail, and (as suggestions only) the memory index and the skills list. Opening a row shows exactly what
+  would change: the file or setting, and each line before and after. Nothing changes until **Do it** is pressed; Folio
+  then keeps a backup of the file, says in a toast what changed, and offers **Undo** on the row. Tools Claude Code loads
+  itself go on the settings' blocked-server list; tools the Claude app adds say where to switch them instead, with no
+  button (the browser pane's: the app's Settings > Code). A shortened line keeps its rule and points to its note, and
+  is offered only when the note holds the rest. Folio never removes a skill, never reads or changes locked notes, and
+  rows it can't act on have **Got it** to put them away.
+
+## 2026-12-12 · PulseWise: the band scrolls after a click; "Listed below" waits its turn (number unchanged)
+
+- **PulseWise:** after a click on the band in the desktop app, the wheel over it jittered and never scrolled: the click
+  left the band's focus ring on the button clicked, the app keeps a focused element in view, and the band is drawn again
+  every second or so while work runs, so each wheel move was put back. Where no terminal draws the band (its buttons
+  are pointer-only there), a click no longer leaves the ring on them, and the wheel scrolls the band before and after a
+  click. In the terminal the ring still walks the buttons with Tab and the arrows.
+- **PulseWise:** in an opened beat, "Listed below" (the part standing for the sub-tasks listed under the bar) goes
+  last while nothing of its sub-tasks is done yet, after the work under way; once a piece is done it keeps its place.
+
+## 2026-12-12 · Folio: small-window mode (number unchanged)
+
+- **Folio:** on a model window of 200k or less (as Folio measures it), Folio picks the setting itself: the Lean,
+  Balanced, Light and Custom buttons and the Custom slider give way to one line, "Small window: Folio picks the best
+  setting". A fold starts once the work since the last one reaches the size where a fold pays for itself (it rewrites
+  the cache once, then every request reads less; worked out from the chat's own growth per request and the model's
+  prices), and never later than two requests' growth before Claude Code would compact; every fold goes deep to the
+  newest work (10k on 200k). Back after an hour away, Folio folds whenever there is work past that newest part (larger
+  windows still wait for 50k of it). Folio's own part (its brief and folded-history list) is held
+  to 5% of the window (10k on 200k): older entries are shown shorter, each brief item and value on one short line;
+  recall still keeps every word. The figures, the saving box and the fold list stay. Larger windows are unchanged.
+
+## 2026-12-12 · Folio: keeps the prompt cache warm while you're away (number unchanged)
+
+- **Folio:** the prompt cache lasts an hour after its last use, and the message after that writes the whole chat to it
+  again. 55 minutes after each reply, Folio sends one tiny check-in (a copy of the chat's last request with a one-word
+  ask, no tools), which reads the cache and starts its hour again; at most 3 in a row (about 3 hours away), then none
+  until the next message. Never during a reply, after a fold, on a chat under 20k, or once the cache has gone cold; a
+  check-in that finds it cold stops the run. Each is logged with what it read, wrote and cost, and counts in the real
+  saving as Folio's own call. The cold fold waits for the cache's hour from the last check-in. A setting, "Keep the
+  prompt cache warm while you're away", on by default; `/folio warm-now` sends one at once and shows what it read and
+  wrote.
+
+## 2026-12-12 · Folio: every fold goes deep, the newest keep sized to the window (number unchanged)
+
+- **Folio:** every fold goes as deep as it can: down to what never folds (Claude Code's own part, Folio's history and
+  brief, and the newest work), warm folds as well as cold ones, no longer to half the fold point. Lean, Balanced, Light
+  and Custom still set where a fold starts, on the same scale; the line under them reads "Folds at 300k, down to 40k ·
+  about 400k in context".
+- **Folio:** the newest work kept word for word is 4% of the model's window, at least 10k and at most 40k (40k on 1M,
+  16k on 400k, 10k on 200k), instead of a fixed 80k. Folio's own history and brief are not capped; they shrink as
+  before. The kept-parts aim and Watch's wait before summarising stay where they were.
+- **Folio:** on a smaller window each mode's fold point comes down, to the nearest 10k, so a fold starts before Claude
+  Code would compact, with room left for one long reply: on 200k Folio folds first.
+
+## 2026-12-12 · Folio: the real saving counted request by request, in plain tokens too, and each fold's payback (number unchanged)
+
+- **Folio:** the real saving counts each request once, by its message id, across the whole record: a chat carried on
+  under a new id holds copies of earlier requests, which were counted again. The comparisons without Folio now keep
+  the outputs Folio shortened whole (the part cut grows them, and Claude Code alone loses it at its next compaction),
+  and leave out recall's read-backs where the recalled text would still be in that comparison's context; where Claude
+  Code's own compaction would have taken it, getting it back counts there as it does with Folio. Recall logs what it
+  read (the call's id, when its oldest chunk was saved, the outputs it read back) in Folio's log only; older log lines
+  are taken as still in context, and the script says how many. Each chat's saving is worked out again once.
+- **Folio:** the saving's box has a switch at its top, Cost and Tokens: Cost shows the five priced lines as before,
+  Tokens four lines in plain tokens (no prices; a cache rewrite is the same tokens, so it has no line) that add up
+  exactly. Each line has a hover note on what it counts, and the box always opens on Cost. The script prints both.
+- **Folio:** each fold's line in Recent activity shows what the fold cost (its cache rewrite less reading the same
+  tokens) and after how many requests the drop paid it back, "cost 1.3M · paid back in 6", or "not paid back" when the
+  next fold came first. Older folds are priced once from Folio's log.
+
+## 2026-12-12 · PulseWise: a turn's end without wrap_up, "Listed below" added up, and the list's time left (number unchanged)
+
+- **PulseWise:** in an app version with no wrap_up tool, a finished list no longer stays blue at 100% when the turn
+  ends. A turn that ends normally with no wrap_up runs the same end-of-turn tick: each point in progress whose work is
+  over is ticked, one whose work runs on (a job, agent or command, or a count with pieces to go) stays on the bar,
+  running in the background, until that work ends. Points not started stay open, as the turn may have stopped to ask
+  the person. A turn ended by a Stop, an API error or a refusal ticks nothing, and a turn with both wrap_up and its end
+  ticks and logs once. Such a list goes to
+  the time log as complete. Claude's guidance says so, with or without the tool.
+- **PulseWise:** the "Listed below" part of an opened beat says its parts added up: "2 of 4 clips" when they all count
+  one kind of piece, else the same % its fill shows (a part with no count weighs as one piece). A part partly done moves
+  it, where before it counted only whole parts done.
+- **PulseWise:** the pulse shows the whole list's time left beside its % from the first message, "about 6 min": Claude's
+  corrected estimate less the time worked since (waits for the person left out), and no more than the open points' own
+  estimates, so a point finished early takes its share off. Running work's real time left stands in wherever it can
+  tell, and the total is never less than it, so the uneven-steps time left of 2026-12-07 carries on into it. Once the
+  estimate is used up it reads "over the estimate" until renewed. The estimate tool takes a refresh for the current
+  list (minutes still to go, for the list and each open point): it renews only the time left, is not logged as a new
+  list, and the time log keeps learning from the first estimate; a 0 for a point still open means nothing is left on
+  it. Nudge asks for a refresh on a list that was estimated (one never estimated is not asked, so its time log stays
+  clean), and so do points added to an estimated list (a point only renamed does not ask). Other pulses get the same
+  time left, in their own short form ("6m left"). A list with no estimate shows its running work's time left alone, as
+  before.
+
 ## 2026-12-08 · Folio: fixes from a long chat's review (number unchanged)
 
 - **Folio:** mending older folded chats no longer copies big transcripts at every start. A transcript is read a range at

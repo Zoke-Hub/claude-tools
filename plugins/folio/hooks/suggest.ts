@@ -32,7 +32,8 @@ function markers(c: ChunkRecord): string[] {
     .filter(w => w.length > 3)
 }
 
-function isSnoozed(v: PickerView, id: string): boolean {
+// Whether a suggestion was put off and its folds haven't passed yet.
+export function isSnoozed(v: PickerView, id: string): boolean {
   return (v.snoozed[id] ?? -1) > v.folds
 }
 

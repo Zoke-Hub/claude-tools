@@ -24,16 +24,16 @@ test('A1: the four strategies keep their names, with where a fold starts and whe
   const ui = await panel($)
   for (const name of ['Lean', 'Balanced', 'Light', 'Custom']) expect(await ui.find({ type: 'Button', text: name })).toBeTruthy()
   // In Watch the line is Automatic's, and names the two numbers and nothing else.
-  expect(await ui.find({ type: 'Text', text: /^Automatic folds at 300k foldable, down to 150k$/ })).toBeTruthy()
+  expect(await ui.find({ type: 'Text', text: /^Automatic folds at 300k, down to 40k$/ })).toBeTruthy()
   expect(await ui.find({ type: 'Text', text: /stays word for word/ })).toBeFalsy()
   await ui.press({ key: 'mode-auto' })
-  expect(await ui.find({ type: 'Text', text: /^Folds at 300k foldable, down to 150k$/ })).toBeTruthy()
+  expect(await ui.find({ type: 'Text', text: /^Folds at 300k, down to 40k$/ })).toBeTruthy()
   await ui.press({ key: 'strategy-light' })
-  expect(await ui.find({ type: 'Text', text: /^Folds at 400k foldable, down to 200k$/ })).toBeTruthy()
+  expect(await ui.find({ type: 'Text', text: /^Folds at 400k, down to 40k$/ })).toBeTruthy()
   // Custom keeps its one slider; the stop follows at half.
   await ui.press({ key: 'strategy-custom' })
   expect(await ui.find({ key: 'folio-custom-slider' })).toBeTruthy()
-  expect(await ui.find({ type: 'Text', text: /^Folds at 500k foldable, down to 250k$/ })).toBeTruthy()
+  expect(await ui.find({ type: 'Text', text: /^Folds at 500k, down to 40k$/ })).toBeTruthy()
   await ui.unmount()
 })
 
@@ -56,7 +56,7 @@ test('B2: the parts are listed by task, newest first; a task opens to its parts 
   expect(await ui.find({ type: 'Text', text: /^chunk 8 · not folded yet$/ })).toBeTruthy()
   expect(await ui.find({ type: 'Text', text: /^chunks 6–7 · 2 chunks · open · not folded yet$/ })).toBeTruthy()
   expect(await ui.find({ type: 'Text', text: /^chunk 5 · done · not folded yet$/ })).toBeTruthy()
-  expect(await ui.find({ type: 'Text', text: /^chunks 1–4 · 4 chunks · parked · not folded yet$/ })).toBeTruthy()
+  expect(await ui.find({ type: 'Text', text: /^chunks 1–4 · 4 chunks · paused · not folded yet$/ })).toBeTruthy()
   expect(await ui.find({ type: 'Button', text: /^Chunks with no task ▸$/ })).toBeTruthy()
   expect(await ui.find({ type: 'Text', text: 'T3' })).toBeTruthy()
   // No part shows until its task opens; then its parts, newest first.
@@ -182,11 +182,12 @@ test('E2: the panel says "chunks", as Folio does again since 2026-12-07', async 
 })
 
 test('the meter marks being past the ceiling in red: its big figure turns red', async ($, on) => {
-  const { clock } = stubEngine(on, { files: savedView({ chunks: [chunk(0)] }), usage: { tokens: 500_000, fixed: 100_000 } })
+  const { clock } = stubEngine(on, { files: savedView({ chunks: [chunk(0)] }), usage: { tokens: 420_000, fixed: 100_000 } })
   await start($)
   await clock.advance(1000)
   const ui = await panel($)
-  // 500k in all, 180k of it never folds (Claude Code's 100k and the newest 80k): 320k of Balanced's 300k.
+  // 420k in all, 100k of it Claude Code's own: the chat's own work, the newest 80k
+  // included, is 320k of Balanced's 300k.
   const figure = (await ui.findAll({ type: 'Svg' })).find(p => /^320k of 300k/.test(String(p.props?.alt)))
   expect(figure?.props?.alt).toBe('320k of 300k to fold, past the ceiling')
   expect(String(figure?.props?.source)).toContain('fill="#e5534b"')
@@ -198,7 +199,7 @@ test('under the ceiling the figure keeps the theme colour', async ($, on) => {
   await start($)
   await clock.advance(1000)
   const ui = await panel($)
-  const figure = (await ui.findAll({ type: 'Svg' })).find(p => p.props?.alt === '120k of 300k to fold')
+  const figure = (await ui.findAll({ type: 'Svg' })).find(p => p.props?.alt === '200k of 300k to fold')
   expect(String(figure?.props?.source)).toContain('class="h"')
   expect(String(figure?.props?.source)).not.toContain('#e5534b')
   await ui.unmount()

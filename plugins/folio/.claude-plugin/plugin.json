@@ -47,6 +47,12 @@
       "description": "Before Automatic folds while the prompt cache is still warm, Folio asks Claude itself what is still open, what it is in the middle of, and what in the chunks about to fold it needs word for word. The answer closes finished to-dos, writes the map's State now, and can hold a chunk back from that fold. It costs about one ordinary request a fold, and a fold waits at most 30 seconds for it. Never on a cold fold or Claude Code's own compaction. Off by default until it has been tried in the app.",
       "default": false
     },
+    "keepWarm": {
+      "type": "boolean",
+      "title": "Keep the prompt cache warm while you're away",
+      "description": "The prompt cache lasts an hour after its last use; the message after that pays to write the whole chat again. Folio sends a tiny check-in 55 minutes after the last reply, which reads the cache and starts its hour again: at most 3 in a row (about 3 hours away), never during a reply, after a fold, on a chat under 20k or one already cold. Each costs one cache read of the chat, a small fraction of writing it again, and counts as Folio's own cost. On by default; turn it off to send none.",
+      "default": true
+    },
     "tasksPlace": {
       "type": "string",
       "title": "Where the list of tasks sits",

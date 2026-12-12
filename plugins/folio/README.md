@@ -27,11 +27,12 @@ original stays on your computer word for word, and Claude can bring any of it ba
   oldest work by itself. Every fold can be undone: **Restore** for one chunk, **Undo all** for a fold.
 - **How full a chat gets.** Sizes are real tokens, as Claude's requests count them, of the work a fold can take: the
   context less what never folds (Claude Code's own part, Folio's folded history and kept chunks, and the newest work: the
-  open turn and about 80k before it, which always stays word for word). Light folds at 400k, down to 200k; Balanced at
-  300k, down to 150k; Lean at 200k, down to 100k. Custom sets where a fold starts, from 450k to 700k, in chats whose
-  context is big enough, and it stops at half of that. In Automatic a fold at the ceiling waits until it frees at least a third of
-  what it keeps, and never comes within 30 requests of the last one. After an hour or more idle, when the prompt
-  cache has gone, Automatic folds to the floor before the next request.
+  open turn and, before it, 4% of the model's window, at least 10k and at most 40k, which always stays word for word).
+  Light folds at 400k, Balanced at 300k, Lean at 200k; Custom sets where a fold starts, from 450k to 700k, in chats
+  whose context is big enough. On a smaller window each comes down to stay under the point where Claude Code would
+  compact, so Folio folds first. Every fold goes as deep as it can: down to the newest work. In Automatic a fold at
+  the ceiling waits until it frees at least a third of what it keeps, and never comes within 30 requests of the last
+  one. After an hour or more idle, when the prompt cache has gone, Automatic folds before the next request.
 - **Quiet connectors.** Once a chat has 20 chunks, each fold moves the connectors its newest 20 chunks didn't use behind
   ToolSearch, for that chat alone: their tools' schemas leave the context, their names stay listed, and Claude can
   load one when it needs it. One used again comes back at the next fold.

@@ -173,7 +173,7 @@ test('the map runs stable first and changing last, and says how many side turns 
   expect(text.endsWith(`+2 side turns, not shown.\n\n${END_MARK}`)).toBe(true)
   // The brief counts what is past its caps, and the parked tasks.
   expect(text).toContain('+35 more')
-  expect(text).toContain('+48 more · +1 parked')
+  expect(text).toContain('+48 more · +1 paused')
   // State now: Claude's newest recap, and the task in hand with its plan.
   expect(text).toContain('- Newest recap (chunk 30): Rendered r12 and posted it in the MarkRoom.')
   expect(text).toContain('- In hand: T6 Task T6 about one piece of the video · done · plan: Render r12; Post it')
@@ -575,4 +575,32 @@ test("a new chat's ledger needs no values from points: it starts at version 2", 
   await clock.advance(1000)
   expect(JSON.parse(files.get(`${DIR}/ledger.json`)!)).toMatchObject({ version: LEDGER_VERSION })
   expect(emptyLedger().version).toBe(LEDGER_VERSION)
+})
+
+// Small-window mode (store.ts): on a 200k window Folio's own part (the map:
+// brief and folded-history list) fits 5% of it, 10k, each brief line and value
+// one short line; on 1M it is not capped beyond the map's own budget.
+test("small-window mode holds the map to 10k on a 200k window, one short line an item; 1M keeps the map's own budget", () => {
+  const sized = (window: number) => (v: PickerView): PickerView => ({ ...v, context: { tokens: 150_000, window, compactAt: null, fixed: 30_000, fixedParts: [], mcpServers: [], neverFolds: 50_000, customTop: 0, foldTop: 0 } as never })
+  for (const ratio of [null, 2.3]) {
+    const small = sized(200_000)
+    let v = small(bigView(200, 60, ratio))
+    expect(mapBudget(v)).toBe(Math.floor(10_000 / (ratio ?? 2.3)) * 4)
+    let map = nextMap(v, null).state!
+    expect(textTokens(map.text) * (ratio ?? 2.3)).toBeLessThanOrEqual(10_000)
+    while (v.chunks.some(c => c.status === 'live')) {
+      v = foldMore(v, 7)
+      map = nextMap(v, map).state!
+      expect(textTokens(map.text) * (ratio ?? 2.3)).toBeLessThanOrEqual(10_000)
+    }
+    // Every brief item and value one short line (the cut keeps 120 characters at most).
+    for (const line of map.text.split('\n').filter(l => /^- [RDTFOV]\d+ |^- value /.test(l))) expect(line.length).toBeLessThanOrEqual(2 + 6 + 121)
+    // Every part still reachable by its number.
+    const shown = numbersIn(map.text)
+    for (const c of v.chunks.filter(c => c.status === 'folded' && c.isSide !== true)) expect(shown.has(c.order + 1)).toBe(true)
+    // 1M: the map's own budget, well past 10k.
+    const big = sized(1_000_000)(bigView(200, 200, ratio))
+    expect(mapBudget(big)).toBe(Math.floor(MAP_TOKENS / (ratio ?? 2.3)) * 4)
+    expect(textTokens(nextMap(big, null).state!.text) * (ratio ?? 2.3)).toBeGreaterThan(10_000)
+  }
 })

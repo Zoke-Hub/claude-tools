@@ -34,7 +34,7 @@ test("a fold's saving is the real drop the next request shows, and the log has i
   await clock.advance(1000)
   await ui.unmount()
   const [fold] = logged(files, 'fold')
-  expect(fold).toMatchObject({ fold: 1, why: 'asked', cold: false, context: 300_000, ceiling: 400_000, floor: 250_000 })
+  expect(fold).toMatchObject({ fold: 1, why: 'asked', cold: false, context: 300_000, ceiling: 360_000, floor: 100_000 })
   expect(fold!.freed).toBeGreaterThan(0)
   expect(saved(files).savedTokens).toBe(0)
   // The next request: 120k, 70k of it read from the cache, the rest written.
@@ -84,7 +84,7 @@ test('Automatic waits on a warm fold that frees too little for what it keeps, an
   await $.turn.complete(turnEnds())
   await clock.advance(1000)
   expect(hasFolded(files, asked)).toBe(false)
-  expect(logged(files, 'fold-wait')[0]).toMatchObject({ why: 'pay-back', context: 420_000, ceiling: 400_000, floor: 250_000 })
+  expect(logged(files, 'fold-wait')[0]).toMatchObject({ why: 'pay-back', context: 420_000, ceiling: 360_000, floor: 100_000 })
 })
 
 test('near the point Claude Code compacts by itself, Automatic folds even when it pays little', async ($, on) => {
@@ -120,8 +120,9 @@ test('Automatic folds once the chat has sat idle past the cache\'s life, under t
   const messages = talk(80)
   const files = seed(messages, 'auto')
   const { clock, asked, engine } = await openChat($, on, files, messages)
-  // Under the ceiling, but 80k over the floor.
-  await request($, engine, 330_000)
+  // Under the ceiling (Balanced: 320k in context, on 20k of what never folds
+  // less the newest 80k), but 80k over the floor (170k).
+  await request($, engine, 250_000)
   await $.turn.complete(turnEnds())
   await clock.advance(1000)
   expect(hasFolded(files, asked)).toBe(false)
@@ -129,7 +130,7 @@ test('Automatic folds once the chat has sat idle past the cache\'s life, under t
   expect(hasFolded(files, asked)).toBe(false)
   await clock.advance(2 * 60_000)
   expect(hasFolded(files, asked)).toBe(true)
-  expect(logged(files, 'fold')[0]).toMatchObject({ why: 'cold', cold: true, context: 330_000 })
+  expect(logged(files, 'fold')[0]).toMatchObject({ why: 'cold', cold: true, context: 250_000 })
 })
 
 test('no cold fold under where a cold fold stops (the newest work and the brief) plus 50k', async ($, on) => {
@@ -161,8 +162,8 @@ test('a chat in Watch never folds by itself on a cold cache', async ($, on) => {
   expect(hasFolded(files, asked)).toBe(false)
 })
 
-// A chat of 40 parts at 220k, under the floor, whose part 38 the person kept
-// word for word three folds ago; part 38 is in the newest 80k, which always
+// A chat of 40 parts at 90k, under the floor (100k), whose part 38 the person kept
+// word for word three folds ago; part 38 is in the newest 40k, which always
 // stays word for word. Summarise it is pressed on that part, as Folio
 // suggests.
 async function summariseNewest($: Parameters<typeof openChat>[0], on: Parameters<typeof openChat>[1], mode: 'watch' | 'auto') {
@@ -172,7 +173,7 @@ async function summariseNewest($: Parameters<typeof openChat>[0], on: Parameters
   const id = index.chunks[37]!.id
   savedView({ ...index, folds: 3, chunks: index.chunks.map(c => (c.id === id ? { ...c, decision: 'keep' as const, keptAtFold: 0 } : c)) }, files)
   const chat = await openChat($, on, files, messages)
-  await request($, chat.engine, 220_000)
+  await request($, chat.engine, 90_000)
   await chat.clock.advance(100)
   const ui = await mountPanel($)
   await ui.press({ key: 'open-suggestions' })
@@ -193,7 +194,7 @@ test('in Automatic, a part asked to summarise waits for a fold that can take it,
   const { files, id, clock, engine, pluginAsks } = await summariseNewest($, on, 'auto')
   expect(pluginAsks).toEqual([FOLD_ASK])
   // Two turns under the floor: still in the newest work, it can't fold, so Automatic asks nothing.
-  for (const [turn, tokens] of [['t2', 230_000], ['t3', 240_000]] as const) {
+  for (const [turn, tokens] of [['t2', 92_000], ['t3', 95_000]] as const) {
     await request($, engine, tokens, 0, turn)
     await $.turn.complete(turnEnds(turn))
     await clock.advance(1000)
@@ -210,9 +211,9 @@ test("a part asked to summarise that Claude Code's own compaction took is let go
   const gone = { id: 'gone', order: index.chunks.length, title: 'gone', topic: 'gone', summary: 'gone', tokens: 5000, isSummarised: true, status: 'compacted' }
   savedView({ ...index, chunks: [...index.chunks, gone], foldAsked: ['gone'] }, files)
   const { clock, asked, engine } = await openChat($, on, files, messages)
-  // Under the floor (Balanced: 250k), turn after turn.
+  // Under the ceiling (Balanced: 360k), turn after turn.
   for (const turn of ['t1', 't2']) {
-    await request($, engine, 200_000, 0, turn)
+    await request($, engine, 150_000, 0, turn)
     await $.turn.complete(turnEnds(turn))
     await clock.advance(1000)
   }

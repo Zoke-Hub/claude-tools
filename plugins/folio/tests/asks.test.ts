@@ -161,8 +161,8 @@ test('a reply whose end never comes is taken as over once no request has come fo
 
 test('a cold fold the idle timer finds a rebuild in the way of is looked for again', async ($, on) => {
   const { clock, files, toasts, ...engine } = await steered($, on, 'auto', ['hang', 'run'])
-  // Under the ceiling, 80k over the floor; the cache's life is an hour.
-  await request($, engine, 330_000)
+  // Under the ceiling (320k in context here), 80k over the floor (170k); the cache's life is an hour.
+  await request($, engine, 250_000)
   await $.turn.complete(turnEnds())
   await clock.advance(1000)
   // Just before the hour, a FolioPack's rebuild that Claude Code never starts.

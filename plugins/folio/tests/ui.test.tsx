@@ -112,11 +112,11 @@ test('the meter counts the whole context against the ceiling, and FolioPack open
   expect(await ui.find({ type: 'Text', text: 'folds at 300k' })).toBeTruthy()
   // In Watch the line under the strategies names the two numbers, and the
   // figures have no hover note saying them again.
-  expect(await ui.find({ type: 'Text', text: /^Automatic folds at 300k foldable, down to 150k$/ })).toBeTruthy()
+  expect(await ui.find({ type: 'Text', text: /^Automatic folds at 300k, down to 40k$/ })).toBeTruthy()
   expect(await ui.find({ type: 'Text', text: /folds it back to|Folds back to/ })).toBeFalsy()
   // In Automatic the figures' hover note says them.
   await ui.press({ key: 'mode-auto' })
-  expect(await ui.find({ type: 'Text', text: 'Folds back to 150k at 300k' })).toBeTruthy()
+  expect(await ui.find({ type: 'Text', text: 'Folds back to 40k at 300k' })).toBeTruthy()
   await ui.press({ key: 'mode-watch' })
   await ui.press({ key: 'folio-pack' })
   expect(await ui.find({ type: 'Button', text: 'Pack up' })).toBeTruthy()
@@ -135,8 +135,8 @@ test('the meter reads the work a fold can take, with the whole context small bes
   await clock.advance(1000)
   const ui = await panel($)
   // The figure is a picture on the desktop; its text is what it says. 300k in
-  // all, less Claude Code's 100k and the newest 80k, which never fold.
-  expect((await ui.findAll({ type: 'Svg' })).some(p => p.props?.alt === '120k of 300k to fold')).toBe(true)
+  // all, less Claude Code's 100k: the chat's own work, the newest 80k included.
+  expect((await ui.findAll({ type: 'Svg' })).some(p => p.props?.alt === '200k of 300k to fold')).toBe(true)
   expect(await ui.find({ type: 'Text', text: '300k in context' })).toBeTruthy()
   await ui.unmount()
 })
@@ -167,22 +167,22 @@ test('the Custom slider shows only while Custom is chosen, and its value sets th
   expect(await ui.find({ key: 'folio-custom-slider' })).toBeFalsy()
   await ui.press({ key: 'strategy-custom' })
   expect(await ui.find({ key: 'folio-custom-slider' })).toBeTruthy()
-  expect(await ui.find({ type: 'Text', text: /^Automatic folds at 500k foldable, down to 250k$/ })).toBeTruthy()
+  expect(await ui.find({ type: 'Text', text: /^Automatic folds at 500k, down to 40k$/ })).toBeTruthy()
   // A drag ends on a stop, and the numbers follow it.
   await ui.resize({ columns: 100, rows: 1, in: 'folio-custom-slider' })
   await ui.pointer({ type: 'down', x: 99, y: 0, button: 'left', in: 'folio-custom-slider' })
   await ui.pointer({ type: 'up', x: 99, y: 0, button: 'left', in: 'folio-custom-slider' })
-  expect(await ui.find({ type: 'Text', text: /^Automatic folds at 700k foldable, down to 350k$/ })).toBeTruthy()
+  expect(await ui.find({ type: 'Text', text: /^Automatic folds at 700k, down to 40k$/ })).toBeTruthy()
   // From 550k up the fill turns light amber; below it stays the bars' blue.
   expect(JSON.stringify(await ui.drawn({ in: 'folio-custom-slider' }))).toContain('#e3b063')
   await ui.pointer({ type: 'down', x: 20, y: 0, button: 'left', in: 'folio-custom-slider' })
   await ui.pointer({ type: 'up', x: 20, y: 0, button: 'left', in: 'folio-custom-slider' })
-  expect(await ui.find({ type: 'Text', text: /^Automatic folds at 500k foldable, down to 250k$/ })).toBeTruthy()
+  expect(await ui.find({ type: 'Text', text: /^Automatic folds at 500k, down to 40k$/ })).toBeTruthy()
   expect(JSON.stringify(await ui.drawn({ in: 'folio-custom-slider' }))).not.toContain('#e3b063')
   // Any other strategy takes the slider away.
   await ui.press({ key: 'strategy-lean' })
   expect(await ui.find({ key: 'folio-custom-slider' })).toBeFalsy()
-  expect(await ui.find({ type: 'Text', text: /^Automatic folds at 200k foldable, down to 100k$/ })).toBeTruthy()
+  expect(await ui.find({ type: 'Text', text: /^Automatic folds at 200k, down to 40k$/ })).toBeTruthy()
   await ui.unmount()
 })
 
@@ -249,7 +249,7 @@ test('the line beside What fills the context reads the same whole context as the
   // The last request came to more than the engine measured before it.
   await request($, engine, 350_000)
   const ui = await panel($)
-  expect((await ui.findAll({ type: 'Svg' })).some(p => p.props?.alt === '170k of 300k to fold')).toBe(true)
+  expect((await ui.findAll({ type: 'Svg' })).some(p => p.props?.alt === '250k of 300k to fold')).toBe(true)
   expect(await ui.find({ type: 'Text', text: '350k of 1M' })).toBeTruthy()
   expect(await ui.find({ type: 'Text', text: '300k of 1M' })).toBeFalsy()
   await ui.unmount()
@@ -280,29 +280,30 @@ test('an entry in Recent activity names its parts as runs, as recall does', asyn
 // The buttons and lines no other test reaches.
 
 test('a context too small for Custom: pressing it says why', async ($, on) => {
-  // Claude Code compacts this chat near 193k, and 100k of it never folds (its own 20k and the newest
-  // 80k): no room is left for Custom at all.
-  const usage = { tokens: 100_000, fixed: 20_000, window: 200_000 }
+  // Claude Code compacts this chat near 290k, and the strategy's numbers stand on Claude Code's own
+  // 20k (the newest work counts in them): room for a 200k ceiling, too little for Custom. (A 200k
+  // window is small-window mode, with no strategies to press: small-window.test.tsx.)
+  const usage = { tokens: 100_000, fixed: 20_000, window: 300_000 }
   const { clock, toasts } = stub(on, { files: savedView({ chunks: [chunk(0)] }), model: () => '{"found": false}', usage })
   await start($)
   await clock.advance(1000)
   const ui = await panel($)
   await ui.press({ key: 'strategy-custom' })
-  expect(toasts).toEqual(["Custom needs room for a 450k ceiling, and this chat's context has room for 0."])
+  expect(toasts).toEqual(["Custom needs room for a 450k ceiling, and this chat's context has room for 200k."])
   expect(await ui.find({ type: 'Text', text: /too small for Custom/ })).toBeFalsy()
   await ui.unmount()
 })
 
 test('a chat set to Custom whose context is too small for it says it is using Balanced', async ($, on) => {
-  const usage = { tokens: 100_000, fixed: 20_000, window: 200_000 }
+  const usage = { tokens: 100_000, fixed: 20_000, window: 300_000 }
   const { clock } = stub(on, { files: savedView({ chunks: [chunk(0)], settings: { mode: 'watch', strategy: 'custom' } }), model: () => '{"found": false}', usage })
   await start($)
   await clock.advance(1000)
   const ui = await panel($)
   expect(await ui.find({ type: 'Text', text: "This chat's context is too small for Custom, so it's using Balanced." })).toBeTruthy()
   expect(await ui.find({ key: 'folio-custom-slider' })).toBeFalsy()
-  // Balanced's numbers, under what this chat can hold, with what never folds on top.
-  expect(await ui.find({ type: 'Text', text: /^Automatic folds at 0 foldable, down to 0 · about 100k in context$/ })).toBeTruthy()
+  // Balanced's numbers, under what this chat can hold (to the nearest 10k), with Claude Code's own 20k on top; down to the newest 12k (4% of 300k).
+  expect(await ui.find({ type: 'Text', text: /^Automatic folds at 210k, down to 12k · about 230k in context$/ })).toBeTruthy()
   await ui.unmount()
 })
 
@@ -395,7 +396,7 @@ test('kept parts past the aim are marked, and say nothing is removed by itself',
   await start($)
   const ui = await panel($)
   await ui.press({ key: 'open-context' })
-  expect(await ui.find({ type: 'Text', text: /^Summaries and kept chunks · 50k of 38k/ })).toBeTruthy()
+  expect(await ui.find({ type: 'Text', text: /^Summaries and kept chunks · 50k of 44k/ })).toBeTruthy()
   expect(await ui.find({ type: 'Text', text: 'Over the aim. Nothing is removed by itself: the suggestions show what could go.' })).toBeTruthy()
   await ui.unmount()
 })
@@ -437,7 +438,7 @@ test("a choice whose part Claude Code's own compaction took since says recall st
 // element and draws one it lacks as nothing, so the panel goes by the surface.
 
 test('on the terminal, which draws no pictures, the title and the figure are text (its ceiling beside it), red past the ceiling, and the bars have no rounded ends', async ($, on) => {
-  const { clock } = stub(on, { files: savedView({ chunks: [chunk(0)] }), model: () => '{"found": false}', usage: { tokens: 500_000, fixed: 100_000 } })
+  const { clock } = stub(on, { files: savedView({ chunks: [chunk(0)] }), model: () => '{"found": false}', usage: { tokens: 420_000, fixed: 100_000 } })
   await start($)
   await clock.advance(1000)
   const ui = await panel($, { surface: 'terminal' })
@@ -482,15 +483,15 @@ test('Custom on the terminal: − and + step the ceiling and say where they stop
   expect(await ui.find({ key: 'folio-slider-ends' })).toBeFalsy()
   expect(await ui.find({ type: 'Text', text: /^500k$/ })).toBeTruthy()
   await ui.press({ key: 'custom-more' })
-  expect(await ui.find({ type: 'Text', text: /^Automatic folds at 550k foldable, down to \S+$/ })).toBeTruthy()
+  expect(await ui.find({ type: 'Text', text: /^Automatic folds at 550k, down to \S+$/ })).toBeTruthy()
   // Two steps down reach 450k; a third says it is the lowest.
   for (let i = 0; i < 2; i++) await ui.press({ key: 'custom-less' })
-  expect(await ui.find({ type: 'Text', text: /^Automatic folds at 450k foldable, down to \S+$/ })).toBeTruthy()
+  expect(await ui.find({ type: 'Text', text: /^Automatic folds at 450k, down to \S+$/ })).toBeTruthy()
   expect(toasts).toEqual([])
   await ui.press({ key: 'custom-less' })
   expect(toasts).toEqual(['450k is the lowest Custom ceiling.'])
   for (let i = 0; i < 10; i++) await ui.press({ key: 'custom-more' })
-  expect(await ui.find({ type: 'Text', text: /^Automatic folds at 700k foldable, down to \S+$/ })).toBeTruthy()
+  expect(await ui.find({ type: 'Text', text: /^Automatic folds at 700k, down to \S+$/ })).toBeTruthy()
   expect(toasts.at(-1)).toBe('700k is the highest this chat can take.')
   await ui.unmount()
 })
@@ -501,9 +502,9 @@ test('Custom on VS Code and mobile, which draw no slider region: − and +, and 
   for (const surface of ['vscode', 'mobile'] as const) {
     const ui = await panel($, { surface })
     expect(await ui.find({ key: 'folio-slider-ends' })).toBeFalsy()
-    expect(await ui.find({ type: 'Text', text: /^Automatic folds at 500k foldable, down to 250k$/ })).toBeTruthy()
+    expect(await ui.find({ type: 'Text', text: /^Automatic folds at 500k, down to 40k$/ })).toBeTruthy()
     await ui.press({ key: 'custom-more' })
-    expect(await ui.find({ type: 'Text', text: /^Automatic folds at 550k foldable, down to \S+$/ })).toBeTruthy()
+    expect(await ui.find({ type: 'Text', text: /^Automatic folds at 550k, down to \S+$/ })).toBeTruthy()
     await ui.press({ key: 'custom-less' })
     await ui.unmount()
   }

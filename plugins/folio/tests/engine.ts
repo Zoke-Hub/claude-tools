@@ -51,6 +51,19 @@ export function bigProject(): Record<string, FsEntry[]> {
 }
 
 export const HOME = '/tmp/folio-test-home'
+
+// This computer's recent chats (serveruse.ts reads them): `n` transcripts in
+// one project folder, each calling the given tools; their files and listing.
+export function recentChats(n = 5, tools: string[] = []): { files: Array<[string, string]>; tree: Record<string, FsEntry[]> } {
+  const root = `${HOME}/.claude/projects`
+  const text = tools.map((t, i) => `{"type":"assistant","message":{"content":[{"type":"tool_use","id":"toolu_${i}","name":"${t}","input":{}}]}}`).join('\n')
+  const names = Array.from({ length: n }, (_, i) => `chat-${i}.jsonl`)
+
+  return {
+    files: names.map(name => [`${root}/p/${name}`, text]),
+    tree: { [root]: [entry('p', 'dir')], [`${root}/p`]: names.map(name => file(name, new TextEncoder().encode(text).length)) },
+  }
+}
 // Where Folio keeps the test chat.
 export const DIR = `${HOME}/.claude/folio/sessions/test-session`
 // Where a pack goes by default: the test project's Work/Folio/Folio packs.

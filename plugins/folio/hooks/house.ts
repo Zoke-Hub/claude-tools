@@ -30,7 +30,7 @@ function stem(word: string): string {
   return w
 }
 
-function wordsOf(text: string): Set<string> {
+export function wordsOf(text: string): Set<string> {
   return new Set(
     text
       .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')

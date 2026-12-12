@@ -8,7 +8,8 @@ import { cappedBrief } from './brief'
 import { FOLD_MARK } from './chunks'
 import { NAME_NOTE, OTHER_CHATS, partNo, RECALL_TOOL, runs, sectionLetter } from './fold'
 import { hasHistory, isInHistory } from './measure'
-import { isShown, readOriginal } from './store'
+import { isShown, isSmallWindow, readOriginal, SMALL_PART_SHARE } from './store'
+import { statusWord } from './tasks'
 
 // The map (3.2, section 7): what Claude reads for every folded part, in the
 // history's context block, built by rule with no model call (F7). Stable
@@ -43,6 +44,8 @@ const TITLE_CHARS = 100
 const HEADING_CHARS = 80
 const DIGEST_CHARS = 360
 const ITEM_CHARS = 300
+// Small-window mode: a brief item or value, one line.
+const SMALL_LINE_CHARS = 120
 const RECAP_CHARS = 600
 const NOTE_CHARS = 1_200
 const STEP_CHARS = 80
@@ -57,8 +60,14 @@ const TYPICAL_RATIO = 2.3
 
 // The map's budget in characters, on Folio's scale: MAP_TOKENS real tokens
 // through this chat's ratio, or the typical one until it is measured.
-export function mapBudget(v: Pick<PickerView, 'real'>): number {
-  return Math.floor(MAP_TOKENS / (v.real.ratio ?? TYPICAL_RATIO)) * 4
+// In small-window mode (store.ts) it is SMALL_PART_SHARE of the window instead
+// (10k on 200k), and every brief line and value is cut to one short line:
+// recall keeps every word.
+export function mapTokensOf(window: number | null | undefined): number {
+  return isSmallWindow(window) ? Math.round(window! * SMALL_PART_SHARE) : MAP_TOKENS
+}
+export function mapBudget(v: Pick<PickerView, 'real'> & { context?: PickerView['context'] }): number {
+  return Math.floor(mapTokensOf(v.context?.window) / (v.real.ratio ?? TYPICAL_RATIO)) * 4
 }
 
 // Text cut to `most` characters at a word, with an ellipsis when cut.
@@ -141,7 +150,7 @@ function entryLine(g: Group, all: readonly ChunkRecord[], owners: ReadonlyMap<nu
   const digest = withDigest ? twoSentences(g.task?.digest || g.task?.stands || '') : ''
   const status = g.task?.status
 
-  return [taskName(g), `${partsWord(nums)} ${runsOf(nums, owners, new Set([g.key]))}`, ...(status ? [status] : []), ...(digest ? [digest] : [])].join(' · ')
+  return [taskName(g), `${partsWord(nums)} ${runsOf(nums, owners, new Set([g.key]))}`, ...(status ? [statusWord(status)] : []), ...(digest ? [digest] : [])].join(' · ')
 }
 
 // A folded part as a heading: its number, title, and its sections' letters
@@ -245,8 +254,12 @@ function tailOf(v: PickerView, stated: Readonly<Record<string, string>>): Tail {
   const inChat = new Set(v.chunks.filter(c => c.status === 'live').map(c => c.order))
   const b = cappedBrief(v.ledger, v.tasks, x => x.from !== null && inChat.has(x.from))
   const titles = new Map(v.tasks.tasks.map(t => [t.id, t]))
-  const item = (x: LedgerItem) => `- ${x.id} ${cut(x.text, ITEM_CHARS)}`
-  const values = b.values.map(g => [`${g.task === null ? 'No task' : taskName({ key: g.task, task: titles.get(g.task) })}:`, ...g.items.map(x => `- ${x.text}`)])
+  // Small-window mode: each item and value one short line.
+  const isSmall = isSmallWindow(v.context?.window)
+  const itemChars = isSmall ? SMALL_LINE_CHARS : ITEM_CHARS
+  const item = (x: LedgerItem) => `- ${x.id} ${cut(x.text, itemChars)}`
+  const value = (x: LedgerItem) => `- ${isSmall ? cut(x.text, SMALL_LINE_CHARS) : x.text}`
+  const values = b.values.map(g => [`${g.task === null ? 'No task' : taskName({ key: g.task, task: titles.get(g.task) })}:`, ...g.items.map(value)])
   const brief = (
     [
       ['Rules', b.rules, b.more.rule ?? 0],
@@ -265,8 +278,8 @@ function tailOf(v: PickerView, stated: Readonly<Record<string, string>>): Tail {
   const task = newest?.task === undefined ? undefined : titles.get(newest.task)
   const plan = work.find(c => c.task === newest?.task && (c.plan?.steps.length ?? 0) > 0)?.plan
   const steps = plan === undefined ? '' : ` · plan: ${plan.steps.slice(0, STEPS_SHOWN).map(s => cut(s, STEP_CHARS)).join('; ')}`
-  const inHand = task === undefined ? '' : `- In hand: ${taskName({ key: task.id, task })} · ${task.status}${steps}`
-  const changed = Object.entries(stated).flatMap(([id, was]) => (t => (t !== undefined && t.status !== was ? [`${id} ${t.status}`] : []))(titles.get(id)))
+  const inHand = task === undefined ? '' : `- In hand: ${taskName({ key: task.id, task })} · ${statusWord(task.status)}${steps}`
+  const changed = Object.entries(stated).flatMap(([id, was]) => (t => (t !== undefined && t.status !== was ? [`${id} ${statusWord(t.status)}`] : []))(titles.get(id)))
   // Claude's own note at this fold, when one was asked for, says it better
   // than the newest recap: it stands until the next fold.
   const note = v.foldNote !== null && v.foldNote.fold === v.folds ? v.foldNote : null
@@ -287,7 +300,7 @@ function tailText(t: Tail): string {
   if (t.values.length > 0) out.push(`Values, by task, newest first (a value given again under its name replaces the old one):\n${t.values.map(g => g.join('\n')).join('\n')}`)
   const lists = t.brief.filter(l => l.items.length > 0 || l.more > 0 || (l.label === 'To-dos' && t.parked > 0))
   if (lists.length > 0) {
-    const counts = (l: Tail['brief'][number]) => [l.more > 0 ? `+${l.more} more` : '', l.label === 'To-dos' && t.parked > 0 ? `+${t.parked} parked` : ''].filter(Boolean).join(' · ')
+    const counts = (l: Tail['brief'][number]) => [l.more > 0 ? `+${l.more} more` : '', l.label === 'To-dos' && t.parked > 0 ? `+${t.parked} paused` : ''].filter(Boolean).join(' · ')
     out.push(`The brief:\n${lists.map(l => [`${l.label}:`, ...l.items, ...(counts(l) ? [counts(l)] : [])].join('\n')).join('\n')}`)
   }
   if (t.state.length > 0) out.push(`State now:\n${t.state.join('\n')}`)

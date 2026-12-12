@@ -5,9 +5,10 @@ import { expect, test as kitTest } from 'claude-code/testing'
 
 import { drawKey, drawnTextSize } from '../hooks/panel'
 import type { Inputs } from '../hooks/panel'
-import { rereadsFor, rereadsOf, withFoldDrop } from '../hooks/rereads'
+import { withFoldDrop } from '../hooks/rereads'
 import { EMPTY_SAVING } from '../hooks/saving'
 import { EMPTY_VIEW } from '../hooks/store'
+import { EMPTY_TRIMS } from '../hooks/trims'
 import type { PickerView } from '../types'
 import { DIR, mountFooter, openPanel, request, savedView, start, stubEngine, test } from './engine'
 
@@ -133,7 +134,7 @@ test('after a write that changes nothing it shows, the panel stays as it was and
 
 kitTest('the panel is drawn afresh only when something it shows moved', () => {
   const base = { ...EMPTY_VIEW, chunks: [], savedTokens: 150_000, foldDrops: [{ drop: 100, at: 10 }], real: { ...EMPTY_VIEW.real, requests: 20, tokens: 300_000, lastAt: 1000 } } as PickerView
-  const inputs = (v: PickerView, more: Partial<Inputs> = {}): Inputs => ({ v, openList: [], openId: null, status: null, packedState: null, isFolding: false, ...more })
+  const inputs = (v: PickerView, more: Partial<Inputs> = {}): Inputs => ({ v, openList: [], openId: null, status: null, packedState: null, isFolding: false, trims: EMPTY_TRIMS, ...more })
   const key = (v: PickerView, more: Partial<Inputs> = {}) => drawKey(inputs(v, more), 'desktop', 100, 60, { tasks: 'chat', footer: 'pinned' })
   const first = key(base)
   // A request counted, its time, Claude's fold note: none of them shows.
@@ -143,45 +144,64 @@ kitTest('the panel is drawn afresh only when something it shows moved', () => {
   expect(key({ ...base, real: { ...base.real, tokens: 310_000 } })).not.toBe(first)
   expect(key({ ...base, collapsed: ['brief'] })).not.toBe(first)
   expect(key(base, { openId: 'c1' })).not.toBe(first)
-  // The requests move the drawing once the re-reads figure shows a new number (1k, then 2k).
-  expect(key({ ...base, real: { ...base.real, requests: 24 } })).toBe(first)
-  expect(key({ ...base, real: { ...base.real, requests: 25 } })).not.toBe(first)
+  // The re-reads figure isn't shown: more requests never move the drawing.
+  expect(key({ ...base, real: { ...base.real, requests: 25 } })).toBe(first)
   // FolioPack open draws from its form and the disk too: always drawn afresh.
   expect(key(base, { openList: ['pack'] })).toBeNull()
+  // The real saving's box: opening it moves the drawing, and while it is
+  // open a part that moves without moving the figure does too.
+  const withSaving = { ...base, savingBackfilled: true, saving: { ...EMPTY_SAVING, real: 4_000_000, other: 164_000_000, folds: 1 } } as PickerView
+  const shut = key(withSaving)
+  const open = key(withSaving, { openList: ['saving'] })
+  expect(open).not.toBe(shut)
+  const moved = { ...withSaving, saving: { ...withSaving.saving!, never: 8_000_000 } } as PickerView
+  expect(key(moved)).toBe(shut)
+  expect(key(moved, { openList: ['saving'] })).not.toBe(open)
 })
 
-kitTest('the re-reads figure: each fold drop times the requests until the next fold, the last until now', () => {
-  // 100k from request 10 to 20, then 50k from 20 to now (25): 1M + 250k.
-  expect(rereadsOf([{ drop: 100_000, at: 10 }, { drop: 50_000, at: 20 }], 25)).toBe(1_250_000)
-  // A fold not yet followed by a request adds nothing; none at all is 0.
-  expect(rereadsOf([{ drop: 80_000, at: 7 }], 7)).toBe(0)
-  expect(rereadsOf([], 300)).toBe(0)
-  // Kept as the first request after a fold reports it, in order.
+kitTest('each fold drop is kept as the first request after it reports it, in order', () => {
   const v = withFoldDrop(withFoldDrop({ ...EMPTY_VIEW, real: { ...EMPTY_VIEW.real, requests: 25 } } as PickerView, 100_000, 10), 50_000, 20)
   expect(v.foldDrops).toEqual([
     { drop: 100_000, at: 10 },
     { drop: 50_000, at: 20 },
   ])
-  expect(rereadsFor(v)).toBe(1_250_000)
 })
 
-test("the re-reads figure rides in the real saving's hover note beside saved so far; the footer stays as it is", async ($, on) => {
+test("the real saving's hover note is short; a press of its figure opens its five lines, nothing else; the footer stays as it is", async ($, on) => {
   const foldDrops = [
     { drop: 100_000, at: 10 },
     { drop: 50_000, at: 20 },
   ]
   // In dollars a million tokens times tokens, at Opus 5.5's $4 input: 40M
-  // tokens' worth saved, Folio's own calls 150k of it.
-  const saving = { ...EMPTY_SAVING, real: 4_000_000, other: 164_000_000, light: 600_000, lightCalls: 30, requests: 25, folds: 2, lastTokens: 300_000 }
+  // tokens' worth saved; never compacting 43M, the folds' cache rewrites
+  // 350k and Folio's own calls 150k: 42.5M − 350k − 150k − 2M = 40M.
+  const saving = { ...EMPTY_SAVING, real: 4_000_000, other: 164_000_000, never: 172_000_000, rewrites: 1_400_000, light: 600_000, lightCalls: 30, requests: 25, folds: 2, compactions: 3, lastTokens: 300_000 }
   stubEngine(on, { files: savedView({ chunks: [{ id: 'c0', order: 0, title: 'T', topic: 't', tokens: 10_000, isSummarised: true, status: 'live' }], savedTokens: 150_000, foldDrops, saving, savingBackfilled: true, real: { ratio: null, requests: 25, lastFold: 20, lastAt: null, tokens: 300_000, pending: null } }) })
   await start($)
   const ui = await openPanel($, { columns: 100, rows: 60 })
   expect(await ui.find({ key: 'folio-rereads' })).toBeFalsy()
   const figure = await ui.find({ key: 'folio-real-saving' })
-  expect(figure?.text).toContain('40M')
+  expect(figure?.text).toContain('40.0M')
   expect(figure?.text).toContain('real saving')
-  expect(figure?.text).toContain("Cost without Folio, less the real cost · Folio's own 150k · 1.3M not re-read")
+  expect(figure?.text).toContain('Total saving')
+  expect(figure?.text).not.toContain('not re-read')
+  expect(await ui.find({ key: 'folio-saving-box' })).toBeFalsy()
   expect((await ui.find({ key: 'folio-saved' }))?.text).toContain('150k')
+  // A press of the figure opens the box, a second shuts it; Close shuts it too.
+  await ui.press({ key: 'saving-figure' })
+  const box = (await ui.find({ key: 'folio-saving-box' }))?.text ?? ''
+  for (const line of ['Saved by folding', '42.5M', 'Cache rewrites', '−350.0k', 'Summary cost', '−150.0k', 'If Claude Code alone', '−2.0M', 'Total saving', '40.0M', 'In dollars', '$160'])
+    expect(box).toContain(line)
+  // Exactly six rows, the total's dollars last; no re-reads figure.
+  expect(await ui.find({ key: 'saving-row-5' })).toBeTruthy()
+  expect(await ui.find({ key: 'saving-row-6' })).toBeFalsy()
+  for (const gone of ['not re-read', 'Without Folio', 'With Folio']) expect(box).not.toContain(gone)
+  await ui.press({ key: 'saving-figure' })
+  expect(await ui.find({ key: 'folio-saving-box' })).toBeFalsy()
+  await ui.press({ key: 'saving-figure' })
+  expect(await ui.find({ key: 'folio-saving-box' })).toBeTruthy()
+  await ui.press({ key: 'saving-close' })
+  expect(await ui.find({ key: 'folio-saving-box' })).toBeFalsy()
   await ui.unmount()
   const footer = await mountFooter($)
   expect((await footer.find({ key: 'footer-ring' }))?.text ?? JSON.stringify(await footer.drawn())).toContain('Folio · ↓150k')

@@ -122,8 +122,8 @@ test('the order of removal: side turns, then the oldest live parts stripped, the
   const messages = (await buildFolded(noFs, whole, viewOf(whole), { ...noPlan(), trimIds: [ids[0]!, ids[1]!] })).messages
   const v = viewOf(whole, c => (c.order === 2 ? { isSide: true } : c.order <= 1 ? { status: 'trimmed' } : {}))
   expect(chunksOf(splitChunks(messages, v.chunks)).map(s => s.id)).toEqual(ids)
-  // A small excess: the side turn folds, then the oldest live part is stripped.
-  const small = planFold(messages, v, 260_000)
+  // A small excess, 10k over the floor (100k): the side turn folds, then the oldest live part is stripped.
+  const small = planFold(messages, v, 110_000)
   expect(small.foldIds).toEqual([ids[2]])
   expect(small.trimIds).toEqual([ids[3]])
   // A large one: every live part past the newest work is stripped, oldest first,

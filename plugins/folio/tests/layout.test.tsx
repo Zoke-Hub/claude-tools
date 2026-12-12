@@ -5,7 +5,8 @@ import { expect } from 'claude-code/testing'
 import type { RenderSurface } from 'claude-code'
 
 import { ACTIVITY_ICONS, drawsOf, heavyTextSvg } from '../hooks/pictures'
-import { DIR, openPanel, savedView, stubEngine, start, test } from './engine'
+import { countDone } from '../hooks/serveruse'
+import { DIR, openPanel, recentChats, savedView, stubEngine, start, test } from './engine'
 import type { Engine } from './engine'
 
 // The panel's layout after the UI review of the live panel (2026-11-21,
@@ -29,8 +30,17 @@ function* walk(n: unknown): Generator<Node> {
   for (const c of n.children ?? []) yield* walk(c)
 }
 const keysOf = (n: Node) => [...walk(n)].map(x => x.props.key).filter(k => typeof k === 'string')
+// The panel's parts at the top of the drawing, in the order they show: the
+// panel lays them out bottom first (column-reverse) in one Box, so they come
+// back the other way round.
+function topOf(tree: unknown): Node[] {
+  const kids = ((isNode(tree) ? tree.children ?? [] : []) as unknown[]).flat().filter(isNode)
+  const only = kids.length === 1 ? kids[0]! : null
+
+  return only !== null && only.props.flexDirection === 'column-reverse' && only.props.borderStyle === undefined ? (only.children ?? []).flat().filter(isNode).reverse() : kids
+}
 // The panel's boxes, in order: each bordered Box at the top of the drawing.
-const boxesOf = (tree: unknown) => ((isNode(tree) ? tree.children ?? [] : []) as unknown[]).flat().filter((c): c is Node => isNode(c) && c.type === 'Box' && c.props.borderStyle !== undefined)
+const boxesOf = (tree: unknown) => topOf(tree).filter(c => c.type === 'Box' && c.props.borderStyle !== undefined)
 // The smallest Box that holds every one of `has` (texts or keys).
 function smallest(tree: unknown, has: (n: Node) => boolean): Node | undefined {
   let best: Node | undefined
@@ -81,17 +91,23 @@ test('U6: To-dos and Suggestions show only while they have something', async ($,
   // Three parts: the fewest a connector suggestion needs.
   const files = savedView({ version: 3, nextPart: 3, settings: { mode: 'watch', strategy: 'balanced' }, chunks: [0, 1, 2].map(i => chunk(i, { task: 'T1' })) })
   files.set(`${DIR}/ledger.json`, JSON.stringify({ version: 2, next: { O: 3 }, items: [item(1), item(2)] }))
-  stubEngine(on, { files })
+  // Recent chats on this computer that never used it either.
+  const chats = recentChats()
+  for (const [k, t] of chats.files) files.set(k, t)
+  stubEngine(on, { files, tree: chats.tree })
   // A connector nobody used: one suggestion.
   const breakdown = { categories: [{ name: 'System prompt', tokens: 20_000, isDeferred: false }], totalTokens: 100_000, mcpTools: [{ name: 'big_tool', serverName: 'big-server', tokens: 9000, isLoaded: true }], isAutoCompactEnabled: false, rawMaxTokens: 1_000_000, autocompactSource: 'auto' }
   on('session.usage', () => ({ value: { startedAt: 0, context: { tokens: 100_000, window: 1_000_000, breakdown }, rateLimits: [] } as never }))
   await start($)
+  await countDone()
   const ui = await panel($)
   expect(await ui.find({ type: 'Button', text: /^To-dos · 2 ▾$/ })).toBeTruthy()
-  expect(await ui.find({ type: 'Button', text: /^Suggestions · 1 ▸$/ })).toBeTruthy()
-  // Got it puts the only suggestion off: the section goes with it.
+  // The chat's connector suggestion, and the same server's row in the ways to save on every message.
+  expect(await ui.find({ type: 'Button', text: /^Suggestions · 2 ▸$/ })).toBeTruthy()
+  // Got it puts each off: the section goes with the last.
   await ui.press({ key: 'open-suggestions' })
   await ui.press({ key: 'connectors-ok' })
+  await ui.press({ key: 'ok-tools:big-server' })
   expect(await ui.find({ key: 'open-suggestions' })).toBeFalsy()
   await ui.unmount()
 })
@@ -110,7 +126,7 @@ test('U9, set to after: FolioPack sits right after the last box, in a box of its
   stubEngine(on, { files: savedView({ chunks: [chunk(0)] }) })
   await start($)
   const tree = (await drawnPanel($)) as Node
-  const top = (tree.children ?? []).flat().filter(isNode)
+  const top = topOf(tree)
   const footer = top.findIndex(n => keysOf(n).includes('folio-pack'))
   expect(textOf(top[footer - 1]!)).toContain('The brief')
   expect(top[footer]!.props.borderStyle).toBe('round')
@@ -121,7 +137,7 @@ test('U9, by default: FolioPack sits at the bottom under a thin rule, without a 
   stubEngine(on, { files: savedView({ chunks: [chunk(0)] }) })
   await start($)
   const tree = (await drawnPanel($)) as Node
-  const top = (tree.children ?? []).flat().filter(isNode)
+  const top = topOf(tree)
   const footer = top.findIndex(n => keysOf(n).includes('folio-pack'))
   // The room that pushes it down, the rule (a 5% line), then the footer.
   expect(top[footer - 2]!.props.flexGrow).toBe(1)

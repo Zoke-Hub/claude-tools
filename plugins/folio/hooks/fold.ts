@@ -64,7 +64,7 @@ function toolNames(messages: readonly SessionMessage[]): Map<string, string> {
 }
 
 // The newest work's size, in Folio's own count (keepRecent is in real tokens).
-const keepRecentOf = (v: PickerView) => settingsOf(v).keepRecent / ratioOf(v)
+const keepRecentCount = (v: PickerView) => settingsOf(v).keepRecent / ratioOf(v)
 
 // The chunks holding the newest work, which always stays word for word: the
 // newest chunk (the open turn is in it), then whole chunks before it while
@@ -72,7 +72,7 @@ const keepRecentOf = (v: PickerView) => settingsOf(v).keepRecent / ratioOf(v)
 // past that can fold, and so can a stripped one: it is no longer word for
 // word, so the newest work ends there, however small it now is.
 export function protectedIds(messages: readonly SessionMessage[], v: PickerView): Set<string> {
-  const keepRecent = keepRecentOf(v)
+  const keepRecent = keepRecentCount(v)
   const records = new Map(v.chunks.map(c => [c.id, c]))
   let recent = 0
   const out = new Set<string>()
@@ -90,7 +90,7 @@ export function protectedIds(messages: readonly SessionMessage[], v: PickerView)
 // keeps the pictures in the results it keeps there (buildFolded), and only
 // those before it go (PICTURE_NOTE).
 export function recentFrom(messages: readonly SessionMessage[], v: PickerView): number {
-  const keepRecent = keepRecentOf(v)
+  const keepRecent = keepRecentCount(v)
   let recent = 0
   for (let i = messages.length - 1; i >= 0; i--) {
     recent += estimateTokens(messages[i]!)
@@ -123,9 +123,9 @@ export function stillAsked(v: Pick<PickerView, 'chunks' | 'foldAsked'>): string[
 }
 
 // How a fold may plan: `isPersonFold`, the person's own Fold now, which may
-// take a part from word for word to folded at once (F8); `isDeep`, a fold on a
-// cold cache, which may too, since the next request writes the whole cache
-// again anyway and a strip now would only fold at a later, paid rewrite;
+// take a part from word for word to folded at once (F8); `isDeep`, Automatic's
+// own folds (at the ceiling and on a cold cache), which may too: a strip now
+// would only fold at a later, paid rewrite;
 // `held`, parts held back from this fold (Claude's fold note), neither
 // stripped nor folded.
 type PlanOptions = { isPersonFold?: boolean; isDeep?: boolean; held?: ReadonlySet<string> }

@@ -57,20 +57,45 @@ export const EMPTY_VIEW: PickerView = {
 // scan can see which value it reads.
 const view = atom({ plugin: 'folio', key: 'view' } as const, EMPTY_VIEW)
 
-// A strategy's numbers are real tokens of the work a fold can take: the
-// context less what no fold takes (`neverFolds`: Claude Code's own part,
-// Folio's kept parts and folded history, and the newest `keepRecent` tokens
-// past the open turn, kept word for word). A fold starts at `ceiling` and goes
-// down to `floor`, half of it. Summaries and kept parts aim to stay under
-// `keptAim`.
+// A strategy's numbers are real tokens of the chat's own work: the context
+// less Claude Code's own part and Folio's kept parts and folded history
+// (`neverFolds` less `keepRecent`). The newest `keepRecent` tokens past the
+// open turn count in it, though no fold takes them: a fold starts at
+// `ceiling` and goes down to `floor`, every fold as deep as it can go: what
+// never folds, the newest `keepRecent` left as the strategy's floor. Summaries
+// and kept parts aim to stay under `keptAim`.
 // The Custom slider's range. The floor follows from its ceiling.
 export const CUSTOM_MIN = 450_000
 export const CUSTOM_MAX = 700_000
 export const CUSTOM_STEP = 50_000
 const CUSTOM_DEFAULT = 500_000
 const FLOOR_SHARE = 0.5
-// The newest work kept word for word past the open turn, never a share of the ceiling.
-export const KEEP_RECENT = 80_000
+// The newest work kept word for word past the open turn: KEEP_SHARE of the
+// model's window, between KEEP_LEAST and KEEP_MOST (40k on 1M, 16k on 400k,
+// 10k on 200k); KEEP_MOST until the window is measured.
+const KEEP_SHARE = 0.04
+const KEEP_LEAST = 10_000
+const KEEP_MOST = 40_000
+export function keepRecentOf(window: number | null | undefined): number {
+  if (window === null || window === undefined || !(window > 0)) return KEEP_MOST
+
+  return Math.min(KEEP_MOST, Math.max(KEEP_LEAST, Math.round(window * KEEP_SHARE)))
+}
+// Small-window mode: a model window of SMALL_WINDOW or less, as measured (no
+// account lookup). Folio picks the one setting there: every fold point by
+// the payback rule, under Claude Code's compaction by two requests' growth
+// (measure.ts smallFoldTopOf, kept as foldTop), every fold deep to the newest keep, and Folio's own part (the map: brief and
+// folded-history list) held to SMALL_PART_SHARE of the window. Not while
+// the window is unmeasured; larger windows are unchanged.
+export const SMALL_WINDOW = 200_000
+export const SMALL_PART_SHARE = 0.05
+export function isSmallWindow(window: number | null | undefined): boolean {
+  return window !== null && window !== undefined && window > 0 && window <= SMALL_WINDOW
+}
+export const SMALL_LABEL = 'Small window'
+// The newest work the kept-parts aim and Watch's lazy summaries measure from,
+// as before the keep followed the window (their lines stay where they were).
+const AIM_KEEP = 80_000
 // What never folds, as a guess until this chat's is measured.
 const NEVER_FOLDS_GUESS = 100_000
 // Summaries and kept parts aim to stay under this share of the floor.
@@ -638,8 +663,12 @@ export async function setWorking($: EngineInterface, working: string | null): Pr
 
 // `ceiling` and `floor` are on the whole context's scale, as every fold
 // measures it; `foldCeiling` and `foldFloor` are the strategy's own numbers,
-// on the scale of the work a fold can take, as the panel shows them.
-type Sizes = Settings & Numbers & { foldCeiling: number; foldFloor: number; neverFolds: number; keepRecent: number; keptAim: number }
+// on the scale of the work a fold can take, as the panel shows them. Every
+// fold goes down to `floor`: what never folds, so `foldFloor` is the newest
+// keep. `halfLine` is the line half the fold point plus the old newest work
+// made on the whole context, which the kept-parts aim and Watch's lazy
+// summaries still measure from.
+type Sizes = Settings & Numbers & { foldCeiling: number; foldFloor: number; neverFolds: number; keepRecent: number; keptAim: number; halfLine: number }
 
 // The Custom ceiling this chat chose, in real tokens a fold can take; one
 // saved by an older version is moved onto that scale.
@@ -660,32 +689,53 @@ export function neverFoldsOf(v: Pick<PickerView, 'context'>): number {
 
 export function settingsOf(v: PickerView): Sizes {
   // No ceiling goes past what this chat's context can hold before Claude Code
-  // compacts it by itself; a lower one keeps its floor's share.
-  const top = v.context?.customTop ?? CUSTOM_MAX
-  const capped = (n: Numbers): Numbers => (n.ceiling <= top ? n : { ...n, ceiling: Math.max(0, top), floor: Math.max(0, Math.round(top * FLOOR_SHARE)) })
+  // compacts it by itself (foldTop, finer than the slider's stops); a lower one
+  // keeps its floor's share. The slider's own ceiling stays on its stops.
+  const customTop = v.context?.customTop ?? CUSTOM_MAX
   const isCustom = v.settings.strategy === 'custom'
   // Where Custom can't hold the slider's lowest stop, the chat runs on Balanced's numbers.
-  const numbers = !isCustom ? STRATEGIES[v.settings.strategy] : top < CUSTOM_MIN ? { ...STRATEGIES.balanced, label: 'Custom' } : halved('Custom', customCeilingOf(v.settings))
+  const isSlider = isCustom && customTop >= CUSTOM_MIN
+  const top = isSlider ? customTop : (v.context?.foldTop ?? customTop)
+  const capped = (n: Numbers): Numbers => (n.ceiling <= top ? n : { ...n, ceiling: Math.max(0, top), floor: Math.max(0, Math.round(top * FLOOR_SHARE)) })
+  // Small-window mode: the strategy chosen doesn't count; the fold point is its own (foldTop).
+  const isSmall = isSmallWindow(v.context?.window)
+  const numbers = isSmall
+    ? halved(SMALL_LABEL, Math.max(0, v.context?.foldTop ?? 0))
+    : !isCustom
+      ? STRATEGIES[v.settings.strategy]
+      : !isSlider
+        ? { ...STRATEGIES.balanced, label: 'Custom' }
+        : halved('Custom', customCeilingOf(v.settings))
   const sized = capped(numbers)
   const neverFolds = neverFoldsOf(v)
-  const floor = sized.floor + neverFolds
+  const keepRecent = keepRecentOf(v.context?.window)
+  const base = baseOf(neverFolds, keepRecent)
+  const halfLine = sized.floor + base + AIM_KEEP
 
   return {
     ...v.settings,
     label: sized.label,
-    ceiling: sized.ceiling + neverFolds,
-    floor,
+    ceiling: sized.ceiling + base,
+    floor: base + keepRecent,
     foldCeiling: sized.ceiling,
-    foldFloor: sized.floor,
+    foldFloor: keepRecent,
     neverFolds,
-    keepRecent: KEEP_RECENT,
-    keptAim: Math.round(floor * KEPT_AIM_SHARE),
+    keepRecent,
+    keptAim: Math.round(halfLine * KEPT_AIM_SHARE),
+    halfLine,
   }
 }
 
-// The work a fold can take now, in real tokens.
+// What the strategy's numbers stand on: what never folds, less the newest
+// work, which counts in them.
+export function baseOf(neverFolds: number, keepRecent: number): number {
+  return Math.max(0, neverFolds - keepRecent)
+}
+
+// The chat's own work now, the newest included, in real tokens: the panel's
+// big number, on the scale of the strategy's numbers.
 export function foldableOf(v: PickerView, context: number): number {
-  return Math.max(0, context - neverFoldsOf(v))
+  return Math.max(0, context - baseOf(neverFoldsOf(v), keepRecentOf(v.context?.window)))
 }
 
 // The session's private items; the caller saves it after adding to it.

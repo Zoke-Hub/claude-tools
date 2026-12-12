@@ -5,7 +5,7 @@ import { errorText, note } from './debug'
 import { atom, read, update } from 'claude-code'
 import type { ClientProps, ElementConstructor, EngineInterface, RenderChildren, Timer } from 'claude-code'
 
-import type { Activity, ChunkRecord, LedgerItem, PackDraft, PackGroup, PackStatus, PickerView, Strategy, TaskStatus } from '../types'
+import type { Activity, ChunkRecord, FoldDrop, LedgerItem, PackDraft, PackGroup, PackStatus, PickerView, Strategy, TaskStatus } from '../types'
 import { compactNow, decide, FOLD_ASK, isFoldPending, isUndoable, snooze, summariseNow, undo, undoChoice, undoEntry, undoSnooze } from './actions'
 import { countText, shortTokens } from './chunks'
 import { contextAtFold, keptAndFolded, keptParts, realContext, realOf, summaryTokens, tokensOf, workChunks, workTokens } from './measure'
@@ -18,16 +18,20 @@ import { cappedBrief } from './brief'
 import type { BriefLines } from './brief'
 import { partNo, partNos, runs } from './fold'
 import { ACTIVITY_ICONS, ROOM, STEP_ICONS, checkboxSvg, chunkState, chunkTitle, contextParts, drawsOf, FIXED, FULL, heavyTextSvg, HIGH, insetSvg, KEPT, miniSvg, OVER, stripKey, stripParts, TRIMMED, WARN, ZIP_ICON } from './pictures'
-import { change, chunkOf, CUSTOM_MAX, CUSTOM_MIN, CUSTOM_STEP, EMPTY_VIEW, foldableOf, homeDir, isShown, sessionEpoch, pickSettings, settingsOf, STRATEGIES } from './store'
+import { baseOf, change, chunkOf, CUSTOM_MAX, CUSTOM_MIN, CUSTOM_STEP, EMPTY_VIEW, foldableOf, homeDir, isShown, isSmallWindow, sessionEpoch, pickSettings, settingsOf, STRATEGIES } from './store'
 import type { Suggestion } from './suggest'
-import { suggestionsFor } from './suggest'
+import { isSnoozed, suggestionsFor } from './suggest'
+import type { Applied, Trim, TrimState } from './trims'
+import { doTrim, EMPTY_TRIMS, undoTrim } from './trims'
 import { matchWindow } from './window'
 import { base } from './paths'
 import { isOutputQuery, outputLabel } from './shorten'
 import { DIM, LIGHT, TICK } from './colors'
 import { LOCKUP } from './logo'
-import { rereadsFor } from './rereads'
-import { savedOf, SAVING_VERSION, savingFigure, worthOf } from './saving'
+import { paybackOf } from './rereads'
+import { plainBreakdown, pointTokens, savedOf, SAVING_VERSION, savingBreakdown, savingFigure, worthOf } from './saving'
+import type { BreakdownRow } from './saving'
+import { statusWord } from './tasks'
 
 const view = atom({ plugin: 'folio', key: 'view' } as const, EMPTY_VIEW)
 
@@ -36,6 +40,8 @@ const openChunk = atom({ plugin: 'folio', key: 'openChunk' } as const, null)
 const pack = atom({ plugin: 'folio', key: 'pack' } as const, null)
 const packed = atom({ plugin: 'folio', key: 'packed' } as const, null)
 const folding = atom({ plugin: 'folio', key: 'folding' } as const, false)
+// The engine lists what a module reads from the atoms declared in it, so this one is declared again here (trims.ts writes it).
+const trimsAtom = atom({ plugin: 'folio', key: 'trims' } as const, EMPTY_TRIMS)
 
 // Open or shut, as a title's arrow says it.
 const arrow = (isOpen: boolean) => (isOpen ? '▾' : '▸')
@@ -235,7 +241,7 @@ const sizeOf = (tree: unknown) => ({ text: drawnTextSize(tree), tree: JSON.strin
 const isTooBig = (size: { text: number; tree: number }) => size.text > DRAWING_LIMIT || size.tree > TREE_LIMIT
 
 // What a drawing is drawn from, read once a draw.
-export type Inputs = { v: PickerView; openList: string[]; openId: string | null; status: PackStatus; packedState: 'packing' | 'done' | null; isFolding: boolean }
+export type Inputs = { v: PickerView; openList: string[]; openId: string | null; status: PackStatus; packedState: 'packing' | 'done' | null; isFolding: boolean; trims: TrimState }
 
 // The last drawing of each surface and what it was drawn from. The app asks
 // for the panel again whenever Folio's saved state is written, a few times a
@@ -251,19 +257,12 @@ const lastDrawn = new Map<string, { key: string; tree: unknown }>()
 export function drawKey(i: Inputs, surface: string, columns: number, rows: number, layout: PanelLayout): string | null {
   if (i.openList.includes('pack') || isScanning || i.status?.phase === 'scanning') return null
   const { v } = i
-  // The map's words count only by their size; the request count and time only through the re-reads figure.
-  const shown = { ...v, map: v.map === null ? null : v.map.text.length, foldNote: null, real: { ...v.real, requests: null, lastAt: null }, saving: savingText(v), own: ownCostText(v), rereads: rereadsText(v) }
+  // The map's words count only by their size; the request count and time not at all.
+  const shown = { ...v, map: v.map === null ? null : v.map.text.length, foldNote: null, real: { ...v.real, requests: null, lastAt: null }, saving: savingText(v), breakdown: i.openList.includes(SAVING_BOX) ? breakdownRows(v, i.openList.includes(SAVING_TOKENS)) : null }
   // "3 min ago": the minute moves the drawing too.
   const minute = Math.floor(Date.now() / 60_000)
 
-  return JSON.stringify([surface, columns, rows, layout, minute, isFoldPending(), i.openList, i.openId, i.status, i.packedState, i.isFolding, shown])
-}
-
-// The re-reads figure as the panel shows it: '' while there is none.
-function rereadsText(v: PickerView): string {
-  const n = rereadsFor(v)
-
-  return n > 0 ? shortTokens(n) : ''
+  return JSON.stringify([surface, columns, rows, layout, minute, isFoldPending(), i.openList, i.openId, i.status, i.packedState, i.isFolding, i.trims, shown])
 }
 
 // The real saving (saving.ts) as the panel shows it, in tokens' worth at the
@@ -273,21 +272,48 @@ export function savingText(v: Pick<PickerView, 'saving' | 'savingBackfilled'>): 
   const s = v.saving
   if (s === undefined || v.savingBackfilled !== true || s.version !== SAVING_VERSION || s.folds === 0) return ''
 
-  return savingFigure(worthOf(s, savedOf(s)))
+  return savingFigure(worthOf(s, savedOf(s)), true)
 }
 
-// What Folio's own calls cost (inside the real cost), in the same tokens'
-// worth: '' while the saving isn't shown or Folio made no call.
-export function ownCostText(v: Pick<PickerView, 'saving' | 'savingBackfilled'>): string {
-  const s = v.saving
+// The fold list's lines, newest first, a page of FOLDS_PAGE at a time (page 0
+// the newest): "Folded at 524.0k" and its time and why at the left, "→ 328.0k
+// · −196.0k" at the right; "Folded" and the drop alone where before and after
+// weren't logged. Every line fits by being short, never by wrapping.
+export function foldRows(drops: readonly FoldDrop[], page = 0, perPage = FOLDS_PAGE): { rows: Array<{ label: string; value: string }>; page: number; pages: number } {
+  const whyOf = (d: FoldDrop) => (d.isCold === true || d.why === 'cold' ? 'cold' : d.why === 'ceiling' ? 'warm' : d.why === 'engine' ? 'Claude Code' : (d.why ?? ''))
+  const today = new Date().toDateString()
+  const timeOf = (t: number | undefined) => {
+    if (t === undefined) return ''
+    const d = new Date(t)
+    const hm = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
 
-  return s === undefined || savingText(v) === '' || s.light <= 0 ? '' : savingFigure(worthOf(s, s.light))
+    // Another day: its date alone, so the line stays short.
+    return d.toDateString() === today ? hm : `${d.getDate()} ${d.toLocaleString('en-GB', { month: 'short' })}`
+  }
+  const pages = Math.max(1, Math.ceil(drops.length / perPage))
+  const at = Math.min(Math.max(0, page), pages - 1)
+  const rows = [...drops]
+    .reverse()
+    .slice(at * perPage, (at + 1) * perPage)
+    .map(d => {
+      const took = d.drop > 0 ? `−${pointTokens(d.drop)}` : '—'
+      const isKept = d.before !== undefined && d.after !== undefined
+      const when = [timeOf(d.time), whyOf(d)].filter(x => x !== '').join(' ')
+
+      return { label: [isKept ? `Folded at ${pointTokens(d.before!)}` : 'Folded', when].filter(x => x !== '').join(' · '), value: isKept ? `→ ${pointTokens(d.after!)} · ${took}` : took }
+    })
+
+  return { rows, page: at, pages }
 }
 
-// Its hover note, one line: Folio's own cost, then the re-reads figure, each
-// when there is one.
-export function savingTip(rereads: string, own = ''): string {
-  return [SAVING_TIP, own === '' ? '' : `Folio's own ${own}`, rereads === '' ? '' : `${rereads} not re-read`].filter(Boolean).join(' · ')
+// How the real saving came, as the box a press of its figure opens shows it:
+// saving.ts savingBreakdown's five priced lines and the total in dollars, or with `isTokens` its four
+// plain-token lines (plainBreakdown), the script's own; [] while the saving
+// isn't shown.
+export function breakdownRows(v: PickerView, isTokens = false): BreakdownRow[] {
+  if (v.saving === undefined || savingText(v) === '') return []
+
+  return isTokens ? plainBreakdown(v.saving) : savingBreakdown(v.saving)
 }
 
 // The panel. A drawing error never blanks it: the panel says what went wrong
@@ -298,7 +324,7 @@ export async function drawPanel($: EngineInterface, e: Parameters<EngineInterfac
   try {
     // Every value the drawing reads is read here, on every draw, so the panel
     // is drawn again when any of them is written, the drawing made last too.
-    const inputs: Inputs = { v: await read($, view), openList: await read($, open), openId: await read($, openChunk), status: await read($, pack), packedState: await read($, packed), isFolding: await read($, folding) }
+    const inputs: Inputs = { v: await read($, view), openList: await read($, open), openId: await read($, openChunk), status: await read($, pack), packedState: await read($, packed), isFolding: await read($, folding), trims: await read($, trimsAtom) }
     const key = drawKey(inputs, e.surface, columns, rows, layout)
     const last = lastDrawn.get(e.surface)
     if (key !== null && last?.key === key) return last.tree as Awaited<ReturnType<typeof drawPanelBody>>
@@ -361,8 +387,41 @@ const MODE_TIPS = {
   watch: 'Folds only when you press Fold now',
   auto: 'Folds the oldest work; every fold can be undone',
 } as const
-// The real saving's hover note: what it is, with the re-reads figure after it.
-const SAVING_TIP = 'Cost without Folio, less the real cost'
+// The real saving's hover note; a press of its figure opens how it came,
+// under this key in the open list.
+export const SAVING_TIP = 'Total saving'
+export const SAVING_BOX = 'saving'
+// The box's switch on its plain-token lines (in the open list while chosen).
+export const SAVING_TOKENS = 'saving:tokens'
+// The fold list under saved so far, under this key in the open list; one of
+// it and the saving's box is open at a time.
+export const FOLDS_BOX = 'folds'
+// How many folds a page of the list shows, newest page first.
+export const FOLDS_PAGE = 10
+// The fold list's page past the newest, in the open list as `folds:page:N`
+// while it isn't the first.
+const FOLDS_PAGE_KEY = 'folds:page:'
+// The presses that leave an open box (the saving's, the fold list) open:
+// those inside it (the fold list's page buttons too), and its figure and
+// Close, which shut it themselves.
+const BOX_PRESSES = new Set(['saving-figure', 'saving-cost', 'saving-tokens', 'saving-close', 'saved-figure', 'folds-close', 'folds-newer', 'folds-older'])
+// The open list's keys of each box: the saving's with its switch, the fold list with its page.
+const isSavingKey = (x: string) => x === SAVING_BOX || x === SAVING_TOKENS
+const isFoldsKey = (x: string) => x === FOLDS_BOX || x.startsWith(FOLDS_PAGE_KEY)
+// Both boxes shut.
+const withoutBoxes = (list: readonly string[]) => list.filter(x => !isSavingKey(x) && !isFoldsKey(x))
+// The saving's box and the fold list float the same way, under their figure, over what lies below.
+const FLOATING_BOX = { position: 'absolute', top: 2, right: 0, flexDirection: 'column', backgroundColor: '#2b2b2b', borderStyle: 'round', borderColor: '#444444', paddingX: 'sm', paddingY: 'xs' } as const
+
+// The open list after a press on Folio's panel (register.tsx's ui.press
+// hook, before the press's own action): a press on any other control shuts an
+// open box. The app has no press outside an element, so a press on empty
+// space leaves it open. The same list where nothing shuts.
+export function boxesShutFor(list: readonly string[], element: string): readonly string[] {
+  if (BOX_PRESSES.has(element) || !list.some(x => x === SAVING_BOX || x === FOLDS_BOX)) return list
+
+  return withoutBoxes(list)
+}
 
 // How the panel gives way as it narrows, in cells of its body: the slider's
 // number goes first, then the slider, and just below that the panel stops
@@ -377,6 +436,8 @@ const BAR_INSET = 8
 const GLIDE_LAYER = 1000
 // Under Saves to, before the default folder's path.
 const DEFAULT_LABEL = 'Default path: '
+// In place of the strategies and the slider in small-window mode.
+export const SMALL_WINDOW_LINE = 'Small window: Folio picks the best setting'
 // The Custom ceiling at which the slider's fill turns amber.
 const CUSTOM_HIGH = 550_000
 const SLIDER_EMPTY = DIM
@@ -397,6 +458,8 @@ function sliderEndSvg(color: string, side: 'left' | 'right'): string {
 // drawing small. `drew.points` says whether an opened part's points were drawn.
 async function drawPanelBody($: EngineInterface, e: Parameters<EngineInterface['ui']['resolve']>[0], inputs: Inputs, columns: number, rows: number, layout: PanelLayout, isShort: boolean, isShut: boolean, drew = { points: false }) {
   const { v, openList, openId, status, packedState, isFolding } = inputs
+  // Rows put off with Got it stay away, in the same list as the other suggestions'.
+  const trimState = { ...inputs.trims, rows: inputs.trims.rows.filter(r => !isSnoozed(v, r.id)) }
   const elements = $.ui.resolve(e)
   const { Box, Button, Text } = elements
   const draws = drawsOf(e.surface)
@@ -453,7 +516,9 @@ async function drawPanelBody($: EngineInterface, e: Parameters<EngineInterface['
   // Custom's control: the slider where the surface draws it (drawsOf) and
   // there is room, − and + on every other surface, and neither on a desktop
   // panel too narrow for the slider.
-  const isCustom = v.settings.strategy === 'custom'
+  // Small-window mode (store.ts): no strategies and no slider, one line in their place.
+  const isSmall = isSmallWindow(v.context?.window)
+  const isCustom = !isSmall && v.settings.strategy === 'custom'
   const hasSlider = isCustom && canCustom && Svg !== null && Client !== null && columns >= SLIDER_MIN_COLUMNS
   const hasSteppers = isCustom && canCustom && Client === null
   // The slider's far rounded end: closed past what this chat can take, else
@@ -583,15 +648,105 @@ async function drawPanelBody($: EngineInterface, e: Parameters<EngineInterface['
   const figureText = isKnown ? `${shortTokens(foldable)} of ${shortTokens(settings.foldCeiling)} to fold${isOver ? ', past the ceiling' : ''}` : 'Not measured yet'
   // The heavy figures are wider than an average letter.
   const figure = heavyTextSvg(isKnown ? shortTokens(foldable) : '—', 36, 0.6, isOver ? OVER : undefined, 800)
-  const rereads = rereadsText(v)
   const realSaving = savingText(v)
+  // How the real saving came, in a box under its figure, over what lies
+  // below (so nothing moves): a two-way switch at its top (Cost, the priced
+  // five lines; Tokens, the four plain ones), then label left and number
+  // right in one column, the total last and brighter, each line with a hover
+  // note on what it counts; Close, the figure again or a press on any other control shuts it.
+  const isTokens = opened.has(SAVING_TOKENS)
+  const savingRows = opened.has(SAVING_BOX) ? breakdownRows(v, isTokens) : []
+  // A box as wide as its longest line, within the panel.
+  const boxWidth = (rows: ReadonlyArray<{ label: string; value: string }>) => Math.min(Math.max(MIN_PANEL_COLUMNS, columns) - BAR_INSET, Math.max(16, ...rows.map(r => r.label.length + r.value.length)) + 8)
+  // The box opens on the priced lines every time.
+  const toggleSaving = () => void update($, open, list => (list.includes(SAVING_BOX) ? list.filter(x => !isSavingKey(x)) : [...withoutBoxes(list), SAVING_BOX]))
+  // The fold list opens in the saving box's place (one of the two at a time), on its newest page.
+  const toggleFolds = () => void update($, open, list => (list.includes(FOLDS_BOX) ? list.filter(x => !isFoldsKey(x)) : [...withoutBoxes(list), FOLDS_BOX]))
+  const pickTokens = (want: boolean) => () => void update($, open, list => (want ? [...list.filter(x => x !== SAVING_TOKENS), SAVING_TOKENS] : list.filter(x => x !== SAVING_TOKENS)))
+  const savingBox = (
+    <Box key="folio-saving-box" {...FLOATING_BOX} width={boxWidth(savingRows)}>
+      <Box flexDirection="row" gap="xs" marginBottom="xs">
+        <Button key="saving-cost" label="Cost" {...choice(!isTokens)} onPress={pickTokens(false)} />
+        <Button key="saving-tokens" label="Tokens" {...choice(isTokens)} onPress={pickTokens(true)} />
+      </Box>
+      {savingRows.map((r, i) => {
+        // The total, and its dollars under it, brighter.
+        const isTotal = i >= savingRows.findIndex(x => x.label === 'Total saving')
+
+        return (
+          <Box key={`saving-row-${i}`} position="relative" flexDirection="row" justifyContent="space-between" gap="sm">
+            <Text size="footnote" color={isTotal ? LIGHT : undefined} dimColor={!isTotal} wrap="truncate-end">
+              {r.label}
+            </Text>
+            <Box flexShrink={0}>
+              <Text size="footnote" tabular color={isTotal ? LIGHT : undefined} dimColor={!isTotal}>
+                {r.value}
+              </Text>
+            </Box>
+            {tipBox(r.tip, { bottom: 1, right: 0 })}
+          </Box>
+        )
+      })}
+      <Box flexDirection="row" justifyContent="flex-end" marginTop="xs">
+        <Button key="saving-close" plain dimColor label="Close" onPress={toggleSaving} />
+      </Box>
+    </Box>
+  )
+  // The fold list (Zoke, 2026-12-12): under saved so far, built like the
+  // saving's box: how many folds, then one line a fold, newest first, a page
+  // at a time with ‹ › and "1 / 4" at the bottom.
+  const drops = v.foldDrops ?? []
+  const isFoldsOpen = opened.has(FOLDS_BOX) && drops.length > 0
+  const pageAsked = Number([...opened].find(x => x.startsWith(FOLDS_PAGE_KEY))?.slice(FOLDS_PAGE_KEY.length) ?? 0) || 0
+  const folds = foldRows(isFoldsOpen ? drops : [], pageAsked)
+  const fRows = folds.rows
+  const toPage = (n: number) => () => void update($, open, list => [...list.filter(x => !x.startsWith(FOLDS_PAGE_KEY)), ...(n > 0 ? [`${FOLDS_PAGE_KEY}${n}`] : [])])
+  const foldsBox = (
+    <Box key="folio-folds-box" {...FLOATING_BOX} width={boxWidth(fRows)}>
+      <Box marginBottom="xs">
+        <Text size="footnote" color={LIGHT}>
+          {drops.length} fold{drops.length === 1 ? '' : 's'}
+        </Text>
+      </Box>
+      {fRows.map((r, i) => (
+        <Box key={`folds-row-${i}`} flexDirection="row" justifyContent="space-between" gap="sm">
+          <Text size="footnote" dimColor wrap="truncate-end">
+            {r.label}
+          </Text>
+          <Box flexShrink={0}>
+            <Text size="footnote" tabular dimColor>
+              {r.value}
+            </Text>
+          </Box>
+        </Box>
+      ))}
+      <Box flexDirection="row" justifyContent="space-between" alignItems="center" marginTop="xs">
+        {folds.pages > 1 ? (
+          <Box flexDirection="row" alignItems="center" gap="xs">
+            <Button key="folds-newer" plain dimColor label="‹" onPress={toPage(Math.max(0, folds.page - 1))} />
+            <Text size="footnote" tabular dimColor>
+              {folds.page + 1} / {folds.pages}
+            </Text>
+            <Button key="folds-older" plain dimColor label="›" onPress={toPage(Math.min(folds.pages - 1, folds.page + 1))} />
+          </Box>
+        ) : (
+          <Box />
+        )}
+        <Button key="folds-close" plain dimColor label="Close" onPress={toggleFolds} />
+      </Box>
+    </Box>
+  )
   // The whole context the fold starts at, after the strategy's own number (measure.ts).
   const atFold = contextAtFold(v)
   const bar = drawBar(elements, hasSvg, 'bar', contextParts(v), ' ', barColumns)
   // The strategies: where pictures are drawn, a quiet frame round the four,
   // the chosen one filled, so they read as one control.
   const strategyButtons = STRATEGY_ORDER.map(s => <Button key={`strategy-${s}`} label={STRATEGIES[s].label} {...choice(s === v.settings.strategy)} onPress={setStrategy(s)} />)
-  const strategies = hasSvg ? (
+  const strategies = isSmall ? (
+    <Text key="folio-small-window" size="footnote" dimColor wrap="truncate-end">
+      {SMALL_WINDOW_LINE}
+    </Text>
+  ) : hasSvg ? (
     <Box flexDirection="row" alignItems="center" gap="xs" flexShrink={0} borderStyle="round" borderColor={QUIET_LINE} padding="xs">
       {strategyButtons}
     </Box>
@@ -634,9 +789,10 @@ async function drawPanelBody($: EngineInterface, e: Parameters<EngineInterface['
   // line; the strategies with their slider and line, 4 apart; What
   // fills the context.
   // The hover box sits above the figures and shows while the pointer is on them.
-  const meter = (
-    <Box flexDirection="column">
-      {edge(
+  // Laid out bottom first (column-reverse): an absolute box paints over only
+  // what comes before it, so the figures' row, with the saving's box, comes
+  // last and its box lies over the bar, the strategies and the slider.
+  const figuresRow = (
         <Box flexDirection="row" alignItems="flex-end" justifyContent="space-between" gap="md">
           <Box flexDirection="row" alignItems="flex-end" gap="sm" flexShrink={1} minWidth={0}>
             <Box key="folio-meter" position="relative" flexDirection="row" alignItems="flex-end" flexShrink={0}>
@@ -657,29 +813,26 @@ async function drawPanelBody($: EngineInterface, e: Parameters<EngineInterface['
                 <Text size="caption" dimColor wrap="truncate-end">
                   {shortTokens(context)} in context
                 </Text>
-                {tipBox(`Whole context · ${shortTokens(settings.neverFolds)} never folds`, { bottom: 2, left: 0 })}
+                {tipBox(`Whole context · ${shortTokens(baseOf(settings.neverFolds, settings.keepRecent))} fixed and history`, { bottom: 2, left: 0 })}
               </Box>
             )}
           </Box>
-          <Box flexDirection="row" alignItems="flex-end" gap="sm" flexShrink={0}>
-            {/* The real saving (saving.ts), beside saved so far once worked out; the re-reads figure in its hover note. */}
-            {realSaving !== '' && (
-              <Box key="folio-real-saving" position="relative" flexDirection="column" alignItems="flex-end" flexShrink={0}>
-                <Text size="heading" weight="bold" tabular>
-                  {realSaving}
-                </Text>
-                <Text size="caption" dimColor>
-                  real saving
-                </Text>
-                {tipBox(savingTip(rereads, ownCostText(v)), { bottom: 2, right: 0 })}
-              </Box>
-            )}
+          <Box flexDirection="row-reverse" alignItems="flex-end" gap="sm" flexShrink={0}>
+            {/* Right to left (row-reverse), so the real saving is drawn last and its box lies over saved so far too. */}
             <Box key="folio-saved" position="relative" flexDirection="column" alignItems="flex-end" flexShrink={0}>
               {v.savedTokens > 0 ? (
                 <Box flexDirection="column" alignItems="flex-end">
-                  <Text size="heading" weight="bold" color="success" tabular>
-                    {shortTokens(v.savedTokens)}
-                  </Text>
+                  {drops.length > 0 ? (
+                    <Button key="saved-figure" plain label={shortTokens(v.savedTokens)} onPress={toggleFolds}>
+                      <Text size="heading" weight="bold" color="success" tabular>
+                        {shortTokens(v.savedTokens)}
+                      </Text>
+                    </Button>
+                  ) : (
+                    <Text size="heading" weight="bold" color="success" tabular>
+                      {shortTokens(v.savedTokens)}
+                    </Text>
+                  )}
                   <Text size="caption" dimColor>
                     saved so far
                   </Text>
@@ -690,16 +843,28 @@ async function drawPanelBody($: EngineInterface, e: Parameters<EngineInterface['
                 </Text>
               )}
               {tipBox('Kept out of this chat · Undo gives it back', { bottom: 2, right: 0 })}
+              {isFoldsOpen && foldsBox}
             </Box>
+            {/* The real saving (saving.ts), beside saved so far once worked out: a press of the figure opens how it came, under it. */}
+            {realSaving !== '' && (
+              <Box key="folio-real-saving" position="relative" flexDirection="column" alignItems="flex-end" flexShrink={0}>
+                <Button key="saving-figure" plain label={realSaving} onPress={toggleSaving}>
+                  <Text size="heading" weight="bold" tabular>
+                    {realSaving}
+                  </Text>
+                </Button>
+                <Text size="caption" dimColor>
+                  real saving
+                </Text>
+                {tipBox(SAVING_TIP, { bottom: 2, right: 0 })}
+                {opened.has(SAVING_BOX) && savingBox}
+              </Box>
+            )}
           </Box>
-        </Box>,
-        bar,
-        v.working !== null && (
-          <Text size="caption" dimColor wrap="truncate-end">
-            {v.working}…
-          </Text>
-        ),
-      )}
+        </Box>
+  )
+  const meter = (
+    <Box flexDirection="column-reverse">
       <Box flexDirection="column" marginTop="sm">
         {edge(
           <Box flexDirection="row" alignItems="center" gap="sm">
@@ -718,7 +883,7 @@ async function drawPanelBody($: EngineInterface, e: Parameters<EngineInterface['
         <Box flexDirection="column" paddingTop="xs">
           {edge(
             <Text size="footnote" dimColor wrap="truncate-end">
-              {v.settings.mode === 'auto' ? 'Folds' : 'Automatic folds'} at {shortTokens(settings.foldCeiling)} foldable, down to {shortTokens(settings.foldFloor)}
+              {v.settings.mode === 'auto' ? 'Folds' : 'Automatic folds'} at {shortTokens(settings.foldCeiling)}, down to {shortTokens(settings.foldFloor)}
               {atFold !== null && ` · about ${shortTokens(atFold)} in context`}
             </Text>,
             isCustom && canCustom && customTop < CUSTOM_MAX && (
@@ -733,6 +898,16 @@ async function drawPanelBody($: EngineInterface, e: Parameters<EngineInterface['
             ),
           )}
         </Box>
+      </Box>
+      <Box flexDirection="column-reverse">
+        {v.working !== null &&
+          edge(
+            <Text size="caption" dimColor wrap="truncate-end">
+              {v.working}…
+            </Text>,
+          )}
+        {edge(bar)}
+        {edge(figuresRow)}
       </Box>
     </Box>
   )
@@ -840,16 +1015,75 @@ async function drawPanelBody($: EngineInterface, e: Parameters<EngineInterface['
     </Box>
   )
 
+  // A way to cut what every message reads again (trims.ts): its title and
+  // saving, opened to show exactly what Do it changes; nothing changes until
+  // it is pressed.
+  const trimCard = (t: Trim) => {
+    const key = `trim:${t.id}`
+    const isOpen = opened.has(key)
+
+    return (
+      <Box flexDirection="column" borderStyle="round" borderDimColor padding="sm" marginTop="xs">
+        <Box flexDirection="row" justifyContent="space-between" alignItems="center" gap="sm">
+          <Box flexDirection="column" flexShrink={1} minWidth={0}>
+            {titleButton(`open-${key}`, `${t.title} · saves ~${shortTokens(t.saves)} a message`, isOpen, toggle(key))}
+          </Box>
+          {t.canDo ? <Button key={`do-${t.id}`} label="Do it" onPress={() => void doTrim($, v, t.id)} /> : <Button key={`ok-${t.id}`} label="Got it" onPress={() => void snooze($, t.id, 1_000_000, t.title)} />}
+        </Box>
+        {isOpen && (
+          <Box flexDirection="column" gap="xs" paddingTop="xs">
+            <Text size="footnote" dimColor>
+              {t.how}
+            </Text>
+            <Text size="footnote" wrap="truncate-middle">
+              {t.canDo ? `Changes ${t.where}` : `Where: ${t.where}`}
+            </Text>
+            {t.changes.map((c, i) => (
+              <Box key={`change-${t.id}-${i}`} flexDirection="column">
+                <Text size="footnote" dimColor>
+                  − {c.before}
+                </Text>
+                <Text size="footnote" color={LIGHT}>
+                  + {c.after}
+                </Text>
+              </Box>
+            ))}
+            {t.canDo && (
+              <Text size="caption" dimColor>
+                Nothing changes until Do it is pressed. Folio keeps a backup and offers Undo here.
+              </Text>
+            )}
+          </Box>
+        )}
+      </Box>
+    )
+  }
+  // A change made with Do it, with its Undo.
+  const appliedCard = (a: Applied) => (
+    <Box flexDirection="column" borderStyle="round" borderDimColor padding="sm" marginTop="xs">
+      <Box flexDirection="row" justifyContent="space-between" alignItems="center" gap="sm">
+        <Box flexDirection="column" flexShrink={1} minWidth={0}>
+          <Text weight="medium">Done: {a.title}</Text>
+          <Text size="footnote" dimColor wrap="truncate-middle">
+            Changed {a.file} · backup {a.backup}
+          </Text>
+        </Box>
+        <Button key={`undo-${a.id}`} label="Undo" onPress={() => void undoTrim($, v, a.id)} />
+      </Box>
+    </Box>
+  )
+
   // Suggestions, shown only while there are some.
   const isSuggestionsOpen = opened.has('suggestions')
+  const suggestionCount = suggestions.length + trimState.rows.length + trimState.applied.length
   const suggestionSection =
-    suggestions.length === 0
+    suggestionCount === 0
       ? null
       : {
           isOpen: isSuggestionsOpen,
           node: [
-            titleRow(titleButton('open-suggestions', `Suggestions · ${suggestions.length}`, isSuggestionsOpen, toggle('suggestions')), 'ways to save 2k or more'),
-            isSuggestionsOpen && edge(...suggestions.map(suggestionCard)),
+            titleRow(titleButton('open-suggestions', `Suggestions · ${suggestionCount}`, isSuggestionsOpen, toggle('suggestions')), trimState.rows.length > 0 ? 'ways to save on every message' : 'ways to save 2k or more'),
+            isSuggestionsOpen && edge(...trimState.rows.map(trimCard), ...trimState.applied.map(appliedCard), ...suggestions.map(suggestionCard)),
           ],
         }
 
@@ -992,6 +1226,8 @@ async function drawPanelBody($: EngineInterface, e: Parameters<EngineInterface['
         // Its words: the parts it names, then what it did. (A list, not a
         // fragment, which the panel would draw as a box inside the text.)
         const words = [entryRef(v, a) && <Text dimColor>{entryRef(v, a)} </Text>, oldWords(a.text)]
+        // A fold's cost and payback (rereads.ts paybackOf), short so the line fits.
+        const paid = a.kind === 'fold' ? paybackOf(v.foldDrops ?? [], a.fold, v.real.requests) : ''
         // A choice whose chunk Claude Code's own compaction has since taken.
         const isTakenSince = a.kind === 'choice' && a.chunkIds.length > 0 && a.chunkIds.every(id => chunkOf(v, id)?.status === 'compacted')
         // A recall is one line: what came back, the parts it read, and when.
@@ -1019,7 +1255,8 @@ async function drawPanelBody($: EngineInterface, e: Parameters<EngineInterface['
                 items.length > 0 && <Button key={`act-${a.id}`} plain dimColor label={arrow(isOpen)} onPress={toggle(`act:${a.id}`)} />,
                 <Text size="footnote" dimColor wrap="truncate-end">
                   {ago(a.at)}
-                  {a.detail ? ` · ${isTakenSince ? 'since compacted by Claude Code; recall still reads it' : oldWords(a.detail)}` : ''}
+                  {a.detail ? ` · ${isTakenSince ? 'since compacted by Claude Code; recall still reads it' : paid === '' ? oldWords(a.detail) : oldWords(a.detail).replace(' tokens out', ' out')}` : ''}
+                  {paid === '' ? '' : ` · ${paid}`}
                 </Text>,
               )}
               {canUndo && <Button key={`undo-${a.id}`} plain dimColor label={items.length > 1 ? 'Undo all' : 'Undo'} onPress={said(() => (items.length > 0 ? undoEntry($, a.id) : undo($, a.chunkIds)), 'Undone: back word for word')} />}
@@ -1266,7 +1503,7 @@ async function drawPanelBody($: EngineInterface, e: Parameters<EngineInterface['
             <Text size="footnote" dimColor>
               {numbers.length === 1 ? 'chunk' : 'chunks'} {runs(numbers, k => emptyNos.has(k))}
               {numbers.length > 1 ? ` · ${numbers.length} chunks` : ''}
-              {g.status === null ? '' : ` · ${g.status}`}
+              {g.status === null ? '' : ` · ${statusWord(g.status)}`}
               {` · ${foldState(g.parts)}`}
             </Text>
           </Box>
@@ -1313,27 +1550,39 @@ async function drawPanelBody($: EngineInterface, e: Parameters<EngineInterface['
     </Box>
   )
 
+  // FolioPack's section, drawn first (the boxes go bottom first, below).
+  const packBox = await packSection($, elements, draws, Client, v, status, packedState, draft, opened, toggle, pager, isPinned, barColumns)
+
+  // The boxes are laid out bottom first (column-reverse, packed to the top),
+  // so the context's box comes last and its saving box (shut by a press
+  // elsewhere, register.tsx's ui.press hook) lies over the boxes under it; within
+  // that box, What fills the context goes first for the same reason.
   return (
     <Box flexDirection="column" padding="sm" minHeight={rows} minWidth={MIN_PANEL_COLUMNS}>
-      {/* The header comes last in the tree and shows on top (column-reverse): the panel paints a box only over
-          what it draws before it, so the mode buttons' hover notes cover the meter's card under them. */}
-      <Box flexDirection="column-reverse">
-        {card(meter, contextSection)}
-        {isShut && (
-          <Text size="footnote" color="warning">
-            Too much was open to show at once, so only the chunks and FolioPack stay open, in brief.
-          </Text>
-        )}
-        {header}
+      <Box flexDirection="column-reverse" justifyContent="flex-end" flexGrow={1}>
+        {packBox}
+        {isPinned && rule}
+        {/* Pinned, FolioPack sits at the very bottom of the panel under its rule and grows upward. */}
+        {isPinned && <Box flexGrow={1} />}
+        {!isPacking && card(briefSection)}
+        {!isPacking && card(stack([openTasks, suggestionSection, activity]))}
+        {layout.tasks === 'own' && !isPacking && card(tasks)}
+        {card(strip, layout.tasks === 'chat' && !isPacking && <Box flexDirection="column" marginTop="md">{tasks}</Box>)}
+        {/* The header comes last in the tree and shows on top (column-reverse): the panel paints a box only over
+            what it draws before it, so the mode buttons' hover notes cover the meter's card under them. */}
+        <Box flexDirection="column-reverse">
+          <Box flexDirection="column-reverse" borderStyle="round" borderDimColor paddingX="md" paddingY="sm" marginTop="md">
+            {contextSection}
+            {meter}
+          </Box>
+          {isShut && (
+            <Text size="footnote" color="warning">
+              Too much was open to show at once, so only the chunks and FolioPack stay open, in brief.
+            </Text>
+          )}
+          {header}
+        </Box>
       </Box>
-      {card(strip, layout.tasks === 'chat' && !isPacking && <Box flexDirection="column" marginTop="md">{tasks}</Box>)}
-      {layout.tasks === 'own' && !isPacking && card(tasks)}
-      {!isPacking && card(stack([openTasks, suggestionSection, activity]))}
-      {!isPacking && card(briefSection)}
-      {/* Pinned, FolioPack sits at the very bottom of the panel under its rule and grows upward. */}
-      {isPinned && <Box flexGrow={1} />}
-      {isPinned && rule}
-      {await packSection($, elements, draws, Client, v, status, packedState, draft, opened, toggle, pager, isPinned, barColumns)}
     </Box>
   )
 }

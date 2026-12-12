@@ -101,8 +101,9 @@ test("in Automatic, Claude Code's compaction in the middle of a long reply strip
   for (const c of index.chunks.filter(x => x.status === 'folded')) expect(after.chunks.find(x => x.id === c.id)?.status).toBe('folded')
   const newest = [...after.chunks].sort((a, b) => b.order - a.order)[0]!
   expect(newest.status).toBe('live')
-  // Two folds in the reply, and Fold now's after it.
-  expect(logged(files, 'fold').map(x => x.replying)).toEqual([true, true, false])
+  // Two folds in the reply; the second went down to the floor, so Fold now's
+  // after it finds only the newest work left and runs as the rebuild alone.
+  expect(logged(files, 'fold').map(x => x.replying)).toEqual([true, true])
 })
 
 // Claude Code's window lowered to 200k by CLAUDE_CODE_AUTO_COMPACT_WINDOW: it

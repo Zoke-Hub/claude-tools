@@ -12,7 +12,8 @@ import type { PickerView } from '../types'
 
 export const QUIET_PARTS = 20
 
-const OWN = new Set(['folio', 'pulsewise'])
+// Folio's and PulseWise's own tools never go.
+export const OWN_SERVERS = new Set(['folio', 'pulsewise'])
 
 // A server's name as tools carry it (`mcp__claude_ai_Gmail__…`), lower case, so
 // the name /mcp lists ("claude.ai Gmail") and the tool's spelling meet.
@@ -33,7 +34,7 @@ export function quietServersFor(v: PickerView): string[] {
   const used = new Set(parts.slice(0, QUIET_PARTS).flatMap(c => c.servers.map(serverKey)))
   const known = new Set([...(v.context?.mcpServers ?? []).map(s => serverKey(s.name)), ...(v.quietServers ?? [])])
 
-  return [...known].filter(key => !used.has(key) && !OWN.has(key)).sort()
+  return [...known].filter(key => !used.has(key) && !OWN_SERVERS.has(key)).sort()
 }
 
 // Whether the fold changed which servers are quiet.

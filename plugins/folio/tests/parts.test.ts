@@ -4,11 +4,11 @@
 import { expect, test } from 'claude-code/testing'
 
 import { alwaysLines, filesOf, projectRoot, tickOf, toggleGroup } from '../hooks/pack'
-import { briefLists, customTopOf } from '../hooks/measure'
+import { briefLists, customTopOf, foldTopOf } from '../hooks/measure'
 import { contextParts } from '../hooks/pictures'
 import { redact, reveal } from '../hooks/private'
 import type { Vault } from '../hooks/private'
-import { EMPTY_VIEW, normaliseChunk, settingsOf } from '../hooks/store'
+import { baseOf, EMPTY_VIEW, foldableOf, keepRecentOf, normaliseChunk, settingsOf } from '../hooks/store'
 import { ledgerOf } from './engine'
 import { parseJsonObject, partsOf } from '../hooks/summarize'
 import { QUIET_PARTS, quietServersFor, serverOfTool } from '../hooks/quiet'
@@ -127,9 +127,10 @@ test('a trimmed chunk marked fine to fold shows as fine to fold in the bar, as i
 
 test('the bar: marks in place, the part past the ceiling, and no room while the work is over', () => {
   const sized = (v: PickerView) => contextParts(v).filter(p => 'mark' in p || p.size > 0).map(p => p.key)
-  // Balanced: the floor at 250k, the ceiling at 400k.
+  // Balanced, before the context is measured (100k never folds, 60k of it
+  // under the newest 40k): the floor at 100k, the ceiling at 360k.
   expect(sized(viewWith({ chunks: [chunk('a', 300_000)] }))).toEqual(['work:0', 'target', 'work:1', 'room:1', 'ceiling'])
-  const over = contextParts(viewWith({ chunks: [chunk('a', 430_000)] }))
+  const over = contextParts(viewWith({ chunks: [chunk('a', 390_000)] }))
   const past = over.find(p => p.key === 'over')
   expect(past && 'tip' in past ? past.tip : '').toBe('Past the ceiling by 30k')
   // Over the ceiling with most of the work fine to fold: no room appears, the
@@ -170,47 +171,124 @@ test('a model answer is read as JSON even with text around it or braces in its s
 })
 
 test('the marks measure the whole context: they sit where the work reaches them past the kept and fixed parts', () => {
-  // 300k in all, 100k of it Claude Code's own: 200k of work, and the floor
-  // (250k) is reached once the work passes 150k.
-  const context = { tokens: 300_000, window: 1_000_000, compactAt: null, fixed: 100_000, fixedParts: [], mcpServers: [] }
-  const parts = contextParts(viewWith({ chunks: [chunk('a', 200_000)], context }))
+  // 300k in all, 50k of it Claude Code's own: 250k of work. Unmeasured, what
+  // never folds is a guess of 100k, with the newest 40k (1M window) in it, so
+  // the strategy stands on 60k: the floor sits at 100k of the whole context,
+  // reached once the work passes 50k, and the ceiling at 360k.
+  const context = { tokens: 300_000, window: 1_000_000, compactAt: null, fixed: 50_000, fixedParts: [], mcpServers: [] }
+  const parts = contextParts(viewWith({ chunks: [chunk('a', 250_000)], context }))
   const size = (key: string) => parts.reduce((s, p) => s + ('size' in p && p.key === key ? p.size : 0), 0)
-  expect([size('work:0'), size('work:1'), size('room:1'), size('fixed')]).toEqual([150_000, 50_000, 100_000, 100_000])
+  expect([size('work:0'), size('work:1'), size('room:1'), size('fixed')]).toEqual([50_000, 200_000, 60_000, 50_000])
   const work = parts.find(p => p.key === 'work:1')
-  expect(work && 'tip' in work ? work.tip : '').toContain('above the fold-back line (150k)')
+  expect(work && 'tip' in work ? work.tip : '').toContain('above the fold-back line (40k)')
 })
 
 // A view whose context is measured: what never folds, and the highest ceiling it can take.
 const measuredView = (settings: PickerView['settings'], neverFolds: number, customTop?: number): PickerView => ({
   ...EMPTY_VIEW,
   settings,
-  context: { tokens: 1, window: 1, compactAt: null, fixed: 0, fixedParts: [], mcpServers: [], neverFolds, ...(customTop === undefined ? {} : { customTop }) },
+  context: { tokens: 1, window: 1_000_000, compactAt: null, fixed: 0, fixedParts: [], mcpServers: [], neverFolds, ...(customTop === undefined ? {} : { customTop }) },
 })
 
-test('the strategies: a ceiling on the work a fold can take, a floor at half, and the newest 80k kept whatever the ceiling', () => {
+test('the strategies: a ceiling on the work a fold can take, every fold down to the newest keep, 4% of the window', () => {
   const of = (strategy: 'light' | 'balanced' | 'lean') => settingsOf(measuredView({ mode: 'auto', strategy }, 200_000))
-  // The strategy's own numbers, and the whole context's, with what never folds on top.
-  expect(of('light')).toMatchObject({ foldCeiling: 400_000, foldFloor: 200_000, ceiling: 600_000, floor: 400_000, keepRecent: 80_000 })
-  expect(of('balanced')).toMatchObject({ foldCeiling: 300_000, foldFloor: 150_000, ceiling: 500_000, floor: 350_000, keepRecent: 80_000 })
-  expect(of('lean')).toMatchObject({ foldCeiling: 200_000, foldFloor: 100_000, ceiling: 400_000, floor: 300_000, keepRecent: 80_000 })
+  // The strategy's own numbers, and the whole context's: on top of what never
+  // folds less the newest 40k (1M window), which the strategy's numbers count
+  // (200k - 40k). Every fold goes down to what never folds.
+  expect(of('light')).toMatchObject({ foldCeiling: 400_000, foldFloor: 40_000, ceiling: 560_000, floor: 200_000, keepRecent: 40_000 })
+  expect(of('balanced')).toMatchObject({ foldCeiling: 300_000, foldFloor: 40_000, ceiling: 460_000, floor: 200_000, keepRecent: 40_000 })
+  expect(of('lean')).toMatchObject({ foldCeiling: 200_000, foldFloor: 40_000, ceiling: 360_000, floor: 200_000, keepRecent: 40_000 })
   expect(settingsOf(EMPTY_VIEW).strategy).toBe('balanced')
-  // Before the context is measured, what never folds is a low guess of 100k.
-  expect(settingsOf(EMPTY_VIEW)).toMatchObject({ neverFolds: 100_000, ceiling: 400_000, floor: 250_000 })
+  // Before the context is measured, what never folds is a low guess of 100k, and the keep its most, 40k.
+  expect(settingsOf(EMPTY_VIEW)).toMatchObject({ neverFolds: 100_000, ceiling: 360_000, floor: 100_000, keepRecent: 40_000 })
+})
+
+test('the newest keep is 4% of the window, at least 10k and at most 40k', () => {
+  expect(keepRecentOf(1_000_000)).toBe(40_000)
+  expect(keepRecentOf(400_000)).toBe(16_000)
+  expect(keepRecentOf(200_000)).toBe(10_000)
+  expect(keepRecentOf(2_000_000)).toBe(40_000)
+  expect(keepRecentOf(null)).toBe(40_000)
+  // The settings take it from the chat's window.
+  const at = (window: number) => settingsOf({ ...EMPTY_VIEW, context: { tokens: 1, window, compactAt: null, fixed: 0, fixedParts: [], mcpServers: [], neverFolds: 100_000 } })
+  expect([at(1_000_000), at(400_000), at(200_000)].map(s => [s.keepRecent, s.foldFloor, s.floor])).toEqual([
+    [40_000, 40_000, 100_000],
+    [16_000, 16_000, 100_000],
+    [10_000, 10_000, 100_000],
+  ])
+})
+
+test("the kept-parts aim and Watch's lazy line stay where they were: half the fold point and the old 80k", () => {
+  const s = settingsOf(measuredView({ mode: 'auto', strategy: 'balanced' }, 200_000))
+  // Base 160k (200k less the newest 40k), half of Balanced's 300k, and 80k.
+  expect(s.halfLine).toBe(160_000 + 150_000 + 80_000)
+  expect(s.keptAim).toBe(Math.round(s.halfLine * 0.15))
+})
+
+test('the rule: the big number and the strategy count the newest 40k, standing on the fixed part and history alone', () => {
+  // 66k fixed (Claude Code's own) + 28k of Folio's kept parts and folded
+  // history, and the newest 40k: 134k never folds.
+  const neverFolds = 66_000 + 28_000 + keepRecentOf(1_000_000)
+  expect(neverFolds).toBe(134_000)
+  expect(baseOf(neverFolds, 40_000)).toBe(94_000)
+  const at = (settings: PickerView['settings']) => measuredView(settings, neverFolds, 700_000)
+  // The panel's big number is the context less the 94k: the newest 40k counts in it.
+  expect(foldableOf(at({ mode: 'auto', strategy: 'balanced' }), 500_000)).toBe(406_000)
+  expect(foldableOf(at({ mode: 'auto', strategy: 'balanced' }), 90_000)).toBe(0)
+  // A 450k ceiling (Custom's lowest stop) starts a fold at 544k in context and
+  // goes down to 134k, which holds the newest 40k.
+  const custom = settingsOf(at({ mode: 'auto', strategy: 'custom', customFold: 450_000 }))
+  expect(custom).toMatchObject({ foldCeiling: 450_000, foldFloor: 40_000, ceiling: 544_000, floor: 134_000, neverFolds: 134_000, keepRecent: 40_000 })
+  // Balanced (300k) on the same chat: 394k, down to 134k.
+  expect(settingsOf(at({ mode: 'auto', strategy: 'balanced' }))).toMatchObject({ ceiling: 394_000, floor: 134_000 })
+})
+
+test("Folio's own part is not capped: a big brief and history raise what never folds, and the fold point stands on it", () => {
+  const s = (kept: number) => settingsOf(measuredView({ mode: 'auto', strategy: 'balanced' }, 66_000 + kept + 40_000, 700_000))
+  expect(s(28_000)).toMatchObject({ ceiling: 394_000, floor: 134_000 })
+  // 300k of kept parts and history: nothing trims it to a limit.
+  expect(s(300_000)).toMatchObject({ ceiling: 666_000, floor: 406_000, neverFolds: 406_000 })
+})
+
+test("the fold point stays under Claude Code's compaction on a 200k window, so Folio folds first", () => {
+  // 200k window, Claude Code compacts at 167k; 66k fixed + 28k of Folio's part, the newest 10k.
+  const fill = { tokens: 120_000, window: 200_000, compactAt: 167_000, fixed: 66_000, fixedParts: [], mcpServers: [] }
+  const keep = keepRecentOf(fill.window)
+  const neverFolds = 66_000 + 28_000 + keep
+  const base = baseOf(neverFolds, keep)
+  // The slider's stops can't fit (0), the fine cap can: 167k - 50k of room for one reply - 94k, to 10k below.
+  expect(customTopOf(fill, base)).toBe(0)
+  expect(foldTopOf(fill, base)).toBe(20_000)
+  for (const strategy of ['light', 'balanced', 'lean', 'custom'] as const) {
+    const s = settingsOf({ ...EMPTY_VIEW, settings: { mode: 'auto', strategy }, context: { ...fill, neverFolds, customTop: customTopOf(fill, base), foldTop: foldTopOf(fill, base) } })
+    expect(s.ceiling).toBe(114_000)
+    expect(s.ceiling).toBeLessThan(fill.compactAt - 50_000 + 1)
+    expect(s.floor).toBe(104_000)
+    expect(s.foldFloor).toBe(10_000)
+  }
+  // On 400k (compacting at 367k): 367k - 50k - 94k = 223k, to 220k; Light comes down, Lean stays.
+  const fill4 = { ...fill, window: 400_000, compactAt: 367_000 }
+  const n4 = 66_000 + 28_000 + keepRecentOf(400_000)
+  const top4 = foldTopOf(fill4, baseOf(n4, 16_000))
+  expect(top4).toBe(220_000)
+  const s4 = (strategy: 'light' | 'lean') => settingsOf({ ...EMPTY_VIEW, settings: { mode: 'auto', strategy }, context: { ...fill4, neverFolds: n4, customTop: customTopOf(fill4, 94_000), foldTop: top4 } })
+  expect(s4('light')).toMatchObject({ foldCeiling: 220_000, foldFloor: 16_000, ceiling: 314_000 })
+  expect(s4('lean')).toMatchObject({ foldCeiling: 200_000, foldFloor: 16_000 })
 })
 
 test('Custom stays below the point Claude compacts by itself, and falls back where it cannot fit', () => {
-  // The numbers from a 1M chat with 200k that never folds: room for the slider's whole range.
+  // The numbers from a 1M chat standing on 200k (fixed, kept and history): room for the slider's whole range.
   expect(customTopOf({ compactAt: 965_000, window: 1_000_000 }, 200_000)).toBe(700_000)
   // A lower compaction point brings the top down, to a whole stop.
   expect(customTopOf({ compactAt: 720_000, window: 1_000_000 }, 200_000)).toBe(450_000)
   // Auto-compact off: the window decides.
   expect(customTopOf({ compactAt: null, window: 400_000 }, 150_000)).toBe(150_000)
   const custom = (customTop: number, customFold: number) => settingsOf(measuredView({ mode: 'auto', strategy: 'custom', customFold }, 200_000, customTop))
-  // The floor is half the ceiling; a ceiling above the chat's top comes down to it.
-  expect(custom(700_000, 600_000)).toMatchObject({ foldCeiling: 600_000, foldFloor: 300_000, ceiling: 800_000, keepRecent: 80_000 })
-  expect(custom(500_000, 700_000)).toMatchObject({ foldCeiling: 500_000, foldFloor: 250_000 })
+  // Every fold goes down to the newest keep; a ceiling above the chat's top comes down to it.
+  expect(custom(700_000, 600_000)).toMatchObject({ foldCeiling: 600_000, foldFloor: 40_000, ceiling: 760_000, keepRecent: 40_000 })
+  expect(custom(500_000, 700_000)).toMatchObject({ foldCeiling: 500_000, foldFloor: 40_000 })
   // A small window: the chat runs on Balanced's numbers, brought under its top.
-  expect(custom(150_000, 700_000)).toMatchObject({ foldCeiling: 150_000, foldFloor: 75_000 })
+  expect(custom(150_000, 700_000)).toMatchObject({ foldCeiling: 150_000, foldFloor: 40_000 })
 })
 
 test('a Custom ceiling saved by an older version moves onto the work a fold can take', () => {

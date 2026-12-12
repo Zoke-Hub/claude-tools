@@ -237,33 +237,39 @@ test('a fold goes down to the floor, not just under the ceiling, in real tokens'
   // Long replies and no tool output, so only whole chunks fold.
   const messages = talk(80)
   const v = viewFor(messages)
-  // Balanced: ceiling 400k, floor 250k. At 450k the fold frees about 200k.
+  // Balanced, unmeasured (100k never folds, the newest 40k of it counted in
+  // the strategy): ceiling 360k, floor 100k. At 450k the fold frees about 350k.
   const plan = planFold(messages, v, 450_000)
   const biggest = Math.max(...v.chunks.map(c => c.tokens))
-  expect(freedOf(v, plan)).toBeGreaterThanOrEqual(200_000)
-  expect(freedOf(v, plan)).toBeLessThan(200_000 + biggest)
+  expect(freedOf(v, plan)).toBeGreaterThanOrEqual(350_000)
+  expect(freedOf(v, plan)).toBeLessThan(350_000 + biggest)
   // With 2 real tokens per estimated one, half as much of Folio's estimate goes.
   const doubled = withRatio(v, 2)
   const real = planFold(messages, doubled, 450_000)
-  expect(freedOf(doubled, real)).toBeGreaterThanOrEqual(200_000)
-  expect(freedOf(doubled, real)).toBeLessThan(200_000 + 2 * biggest)
+  expect(freedOf(doubled, real)).toBeGreaterThanOrEqual(350_000)
+  expect(freedOf(doubled, real)).toBeLessThan(350_000 + 2 * biggest)
   expect(real.foldIds.length).toBeLessThan(plan.foldIds.length)
 })
 
-test('the newest work kept word for word is the open turn plus about 80k real tokens', () => {
+test('the newest work kept word for word is the open turn plus 4% of the window: 40k on 1M, 16k on 400k, 10k on 200k', () => {
   const messages = talk(30, 40_000)
   const v = viewFor(messages)
   const sizes = chunksOf(splitChunks(messages)).map(c => c.tokens).reverse()
-  // The newest chunk, then whole chunks while they add up to 80k at most.
+  // The newest chunk, then whole chunks while they add up to the keep at most (40k until the window is measured).
   const fit = (most: number) => {
     let n = 1
     for (let sum = 0; n < sizes.length && sum + sizes[n]! <= most; n++) sum += sizes[n]!
     return n
   }
-  expect(protectedIds(messages, v).size).toBe(fit(80_000))
-  expect(protectedIds(messages, withRatio(v, 2)).size).toBe(fit(40_000))
+  expect(protectedIds(messages, v).size).toBe(fit(40_000))
+  expect(protectedIds(messages, withRatio(v, 2)).size).toBe(fit(20_000))
   // Never a share of the ceiling: Light keeps the same.
-  expect(protectedIds(messages, { ...v, settings: { mode: 'auto', strategy: 'light' } }).size).toBe(fit(80_000))
+  expect(protectedIds(messages, { ...v, settings: { mode: 'auto', strategy: 'light' } }).size).toBe(fit(40_000))
+  // A share of the window, between 10k and 40k.
+  const onWindow = (window: number) => ({ ...v, context: { tokens: 1, window, compactAt: null, fixed: 0, fixedParts: [], mcpServers: [] } })
+  expect(protectedIds(messages, onWindow(1_000_000)).size).toBe(fit(40_000))
+  expect(protectedIds(messages, onWindow(400_000)).size).toBe(fit(16_000))
+  expect(protectedIds(messages, onWindow(200_000)).size).toBe(fit(10_000))
 })
 
 test('a warm fold waits unless it frees a third of what it keeps, and not within 30 requests of the last', () => {

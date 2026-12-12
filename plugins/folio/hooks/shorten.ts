@@ -8,6 +8,7 @@ import { logEvent } from './debug'
 import { RECALL_TOOL } from './fold'
 import { realOf } from './measure'
 import { redact } from './private'
+import { noteShortened } from './rereads'
 import { isFileRead } from './shell'
 import { change, privateVault, readOutput, savePrivate, writeOutput } from './store'
 
@@ -111,6 +112,7 @@ export async function shortenRow<E extends { origin: { kind: string; tool?: stri
     saved += Math.max(0, textTokens(text!) - textTokens(short))
     isShortened = true
     void logEvent($, 'shorten', { id, chars: text!.length, shown: short.length })
+    noteShortened(id, await $.clock.now(), text!.length, short.length)
     content.push({ ...block, content: typeof block.content === 'string' ? short : [{ type: 'text', text: short }] })
   }
   if (!isShortened) return e

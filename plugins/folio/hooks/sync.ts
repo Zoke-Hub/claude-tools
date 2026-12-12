@@ -220,7 +220,10 @@ export async function saveChat($: EngineInterface): Promise<void> {
 // nothing folds soon, and most such chats never fold at all. Automatic, a
 // bigger chat, a fold or a pack summarise every closed part.
 function isLazy(v: PickerView): boolean {
-  return v.settings.mode !== 'auto' && realContext(v) < settingsOf(v).floor / 2
+  const s = settingsOf(v)
+
+  // Half the line the fold used to stop at, as before every fold went deep.
+  return v.settings.mode !== 'auto' && realContext(v) < s.halfLine / 2
 }
 
 // Saves the chat's chunks and has Haiku summarise every closed chunk not

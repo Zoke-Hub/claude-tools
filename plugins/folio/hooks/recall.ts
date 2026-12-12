@@ -19,6 +19,7 @@ import { forgetMessages, gather, hitsOf, messagesOf, search } from './passages'
 import type { Found, Piece, Searched, Want } from './passages'
 import { byOutput, isOutputQuery, outputLabel } from './shorten'
 import { isStripNote } from './strip'
+import { statusWord } from './tasks'
 
 const view = atom({ plugin: 'folio', key: 'view' } as const, EMPTY_VIEW)
 
@@ -359,10 +360,16 @@ export async function recallCall($: EngineInterface, input: Record<string, unkno
   const links = linksNote(v, [...new Set(work.ids)], queries.join(' '))
   const text = `${answers.join('\n\n')}${skipped}${links === '' ? '' : `\n\n${links}`}`
   const first = asks.find((a): a is Ask => typeof a !== 'string')
+  // What it read, for the real saving's replays (saving.ts): when the oldest
+  // chunk it drew on was saved, and the shortened outputs it read back.
+  const outputs = asks.flatMap(a => (typeof a === 'string' || a.part !== '' ? [] : (OUTPUT_ID.exec(a.query)?.slice(1, 2) ?? []))).map(id => id.toLowerCase())
 
   return {
     text: reveal(text, privateVault()),
     log: {
+      callId: call.callId ?? null,
+      from: await readFrom($, work),
+      outputs,
       query: queryKind(first?.query ?? ''),
       asks: asks.length,
       askKind: first?.kind ?? null,
@@ -375,6 +382,22 @@ export async function recallCall($: EngineInterface, input: Record<string, unkno
       agent: call.agentId === undefined ? 'main' : 'subagent',
     },
   }
+}
+
+// A shortened output's id in a recall's query.
+const OUTPUT_ID = /^\s*output\s+([0-9a-f]{8})/i
+
+// When the oldest chunk a recall drew on was first saved (ISO), by its
+// original's rows; null where none says.
+async function readFrom($: EngineInterface, w: Work): Promise<string | null> {
+  let oldest = Infinity
+  for (const id of new Set(w.ids)) {
+    const original = w.loaded?.find(l => l.chunk.id === id)?.original ?? (await readOriginal($, id).catch(() => null))
+    const at = original?.rows?.[0]?.at
+    if (typeof at === 'number' && at < oldest) oldest = at
+  }
+
+  return Number.isFinite(oldest) ? new Date(oldest).toISOString() : null
 }
 
 function labelOf(a: Ask): string {
@@ -757,7 +780,7 @@ function taskCard(v: PickerView, t: Task, all: readonly ChunkRecord[]): string {
   const items = open.filter(x => x.kind !== 'value' || shown.has(x))
   const more = values.length - shown.size
   const lines = [
-    `Task ${t.id}: ${t.title || t.topic || 'Untitled'} · ${t.status} · ${chunks.length === 1 ? 'chunk' : 'chunks'} ${taskRuns(v, chunks.map(partNo), t.id) || 'none yet'}`,
+    `Task ${t.id}: ${t.title || t.topic || 'Untitled'} · ${statusWord(t.status)} · ${chunks.length === 1 ? 'chunk' : 'chunks'} ${taskRuns(v, chunks.map(partNo), t.id) || 'none yet'}`,
     ...(t.digest === '' ? [] : [`Digest: ${t.digest}`]),
     ...(t.stands === '' ? [] : [`Where it stands: ${t.stands}`]),
     ...chunks.map(c => `- ${partNo(c)}. ${titleOf(c)} (${c.copyOf === undefined ? STATUS_WORDS[c.status] : 'a copy'})`),
@@ -850,7 +873,7 @@ function ledgerList(w: Work, a: Ask): string {
     const tScores = matching(tasks.map(t => `${t.id} ${t.title} ${t.topic} ${t.digest}`), a.query)
     const shown = tasks.map((t, i) => ({ t, s: tScores[i]! })).filter(r => r.s > 0).sort((p, q) => q.s - p.s || Number(q.t.id.slice(1)) - Number(p.t.id.slice(1)))
     const partsOf = (t: Task) => (nums => `${nums.length === 1 ? 'chunk' : 'chunks'} ${taskRuns(w.v, nums, t.id) || 'none yet'}`)(w.v.chunks.filter(c => c.task === t.id && isShown(c)).map(partNo))
-    if (shown.length > 0) lines.push('Tasks:', ...shown.map(({ t }) => `- ${t.id} · ${t.status} · ${partsOf(t)}: ${t.title || t.topic}${t.digest === '' ? '' : `. ${t.digest.split(/(?<=[.!?])\s+/)[0]}`}`))
+    if (shown.length > 0) lines.push('Tasks:', ...shown.map(({ t }) => `- ${t.id} · ${statusWord(t.status)} · ${partsOf(t)}: ${t.title || t.topic}${t.digest === '' ? '' : `. ${t.digest.split(/(?<=[.!?])\s+/)[0]}`}`))
   }
   const label = { decision: 'Decisions', value: 'Values', task: 'To-dos (the brief\'s)' }[kind]
   if (ranked.length > 0) lines.push(`${label}:`, ...ranked.map(r => itemLine(r.x)))

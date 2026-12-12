@@ -9,10 +9,11 @@ import { briefLines } from './brief'
 import type { BriefLines } from './brief'
 import { estimateTokens, isInChat, textTokens } from './chunks'
 import { logEvent } from './debug'
-import { backfillHistory, holdRequest, withFoldDrop } from './rereads'
-import { COMPACT_SHARE, HOUR_TTL, otherWayOf, savingNow, stepRequest } from './saving'
+import { backfillHistory, holdRequest, takeReplayNotes, withFoldDrop } from './rereads'
+import { COMPACT_SHARE, foldCostOf, growthOf, HOUR_TTL, otherWayOf, stepRequest, stepSaving, writeReadOf } from './saving'
 import type { RequestUsage } from './saving'
-import { change, CUSTOM_MAX, CUSTOM_STEP, EMPTY_VIEW, KEEP_RECENT, settingsOf } from './store'
+import { refreshTrims } from './trims'
+import { baseOf, change, CUSTOM_MAX, CUSTOM_STEP, EMPTY_VIEW, isSmallWindow, keepRecentOf, settingsOf } from './store'
 
 const view = atom({ plugin: 'folio', key: 'view' } as const, EMPTY_VIEW)
 
@@ -62,10 +63,16 @@ export async function refreshContext($: EngineInterface) {
   // Kept in memory only: the saved file leaves the context out, so writing it would change nothing.
   await update($, view, v => {
     if (fill === null) return { ...v, context: null }
-    const neverFolds = fill.fixed + realOf(v, keptParts(v).total) + KEEP_RECENT
+    const keepRecent = keepRecentOf(fill.window)
+    const neverFolds = fill.fixed + realOf(v, keptParts(v).total) + keepRecent
+    const base = baseOf(neverFolds, keepRecent)
 
-    return { ...v, context: { ...fill, neverFolds, customTop: customTopOf(fill, neverFolds) } }
+    const foldTop = isSmallWindow(fill.window) ? smallFoldTopOf(fill, base, keepRecent, growthOf(v.saving), writeReadOf(v.saving)) : foldTopOf(fill, base)
+
+    return { ...v, context: { ...fill, neverFolds, customTop: customTopOf(fill, base), foldTop } }
   })
+  // The ways to cut the fixed part are looked for again with it (at most every two minutes); never in the way.
+  await refreshTrims($, await read($, view)).catch(() => {})
 }
 
 // Whether the person lowered Claude Code's compaction window below the
@@ -110,8 +117,37 @@ export function compactPoint(fill: Pick<ContextFill, 'compactAt' | 'window'> | n
 // with what never folds on top, below the point Claude compacts by itself,
 // with room for one long reply. In a small window it can come to nothing:
 // every fold then goes as far as it can, before Claude Code compacts.
-export function customTopOf(fill: Pick<ContextFill, 'compactAt' | 'window'>, neverFolds: number): number {
-  return Math.min(CUSTOM_MAX, Math.max(0, Math.floor((compactPoint(fill) - CUSTOM_MARGIN - neverFolds) / CUSTOM_STEP) * CUSTOM_STEP))
+export function customTopOf(fill: Pick<ContextFill, 'compactAt' | 'window'>, base: number): number {
+  return topUnder(fill, base, CUSTOM_STEP)
+}
+
+// The room under Claude Code's compaction, less one long reply and `base`,
+// down to a multiple of `step`, at most CUSTOM_MAX.
+function topUnder(fill: Pick<ContextFill, 'compactAt' | 'window'>, base: number, step: number): number {
+  return Math.min(CUSTOM_MAX, Math.max(0, Math.floor((compactPoint(fill) - CUSTOM_MARGIN - base) / step) * step))
+}
+
+// The cap on every strategy's fold point: the same room under Claude Code's
+// compaction, to the nearest FOLD_TOP_STEP below rather than the slider's
+// stops, so on a small window (200k) Folio still folds first, as late as it can.
+const FOLD_TOP_STEP = 10_000
+export function foldTopOf(fill: Pick<ContextFill, 'compactAt' | 'window'>, base: number): number {
+  return topUnder(fill, base, FOLD_TOP_STEP)
+}
+
+// Small-window mode's fold point (store.ts isSmallWindow), in real tokens of
+// the chat's own work, the newest keep included: the payback rule. A fold
+// rewrites what it leaves (`base + keep`, the whole context after it) at the
+// write price, and every later request reads what it took the less; folding
+// every n requests of `growth` each costs ratio·floor/n + growth·n/2 reads a
+// request, least at a step of sqrt(2 × ratio × floor × growth) of new work
+// past the keep. Where that doesn't fit under Claude Code's compaction, the
+// last fold goes two requests' growth (at least 5k) before it.
+export function smallFoldTopOf(fill: Pick<ContextFill, 'compactAt' | 'window'>, base: number, keep: number, growth: number, ratio: number): number {
+  const step = Math.sqrt(2 * ratio * (base + keep) * growth)
+  const guard = Math.max(5_000, 2 * growth)
+
+  return Math.max(0, Math.floor(Math.min(keep + step, compactPoint(fill) - guard - base)))
 }
 
 // Real tokens per token Folio estimates, 1 until this chat has been measured.
@@ -165,6 +201,21 @@ export function realContext(v: PickerView): number {
 // long finds it cold.
 export const IDLE_MS = HOUR_TTL
 
+// When a keep-warm check-in last read the cache (keepwarm.ts), so the cache's
+// life runs from it as from a request; null with none since the last request.
+let warmAt: number | null = null
+export function setWarmAt(at: number | null) {
+  warmAt = at
+}
+
+// When the chat's prompt cache was last used: its last request, or a later
+// check-in that read it. Null before the first request.
+export function cacheUsedAt(v: PickerView): number | null {
+  if (v.real.lastAt === null) return null
+
+  return warmAt !== null && warmAt > v.real.lastAt ? warmAt : v.real.lastAt
+}
+
 // One request of the main chat, as its response reported it: the real context
 // it carried (uncached, cache-written and cache-read together), when, and the
 // count. The first request after a fold gives the fold's real result: the
@@ -179,19 +230,21 @@ export async function noteRequest($: EngineInterface, usage: ModelUsage & { mode
   // the price of the model that answered it.
   const split = usage.ephemeral_1h_input_tokens === undefined ? {} : { write1h: usage.ephemeral_1h_input_tokens, write5m: usage.ephemeral_5m_input_tokens ?? 0 }
   const named = typeof usage.model === 'string' && usage.model !== '' ? { model: usage.model } : {}
-  const asked: RequestUsage = { at: now, input: usage.input_tokens, cacheRead: usage.cache_read_input_tokens, cacheWrite: usage.cache_creation_input_tokens, output: usage.output_tokens, isFoldResult: pending !== null, ...split, ...named }
+  const asked: RequestUsage = { at: now, input: usage.input_tokens, cacheRead: usage.cache_read_input_tokens, cacheWrite: usage.cache_creation_input_tokens, output: usage.output_tokens, isFoldResult: pending !== null, ...split, ...named, ...takeReplayNotes() }
   const wayOf = (x: PickerView) => otherWayOf(x.context?.window, x.context?.fixed ?? 0)
-  const seen = (x: PickerView): PickerView => ({
-    ...x,
-    real: { ...x.real, requests: x.real.requests + 1, lastAt: now, tokens, pending: null },
-    saving: stepRequest(savingNow(x.saving), asked, wayOf(x)),
-  })
+  const seen = (x: PickerView): PickerView =>
+    stepSaving({ ...x, real: { ...x.real, requests: x.real.requests + 1, lastAt: now, tokens, pending: null } }, s => stepRequest(s, asked, wayOf(x)))
   // A backfill reading now lays it on the history it reads (rereads.ts).
   holdRequest(asked, wayOf(v))
   if (pending !== null) {
     // Parts folded again (a carried-on chat's copy) were counted when they first folded.
     const drop = Math.max(0, pending.before - tokens - (pending.refolded ?? 0))
-    await change($, x => withFoldDrop({ ...seen(x), savedTokens: x.savedTokens + drop }, drop, x.real.requests))
+    // Its cost and payback (saving.ts foldCostOf), priced as this request's model.
+    await change($, x => {
+      const y = seen(x)
+
+      return withFoldDrop({ ...y, savedTokens: x.savedTokens + drop }, drop, x.real.requests, { fold: pending.fold, ...foldCostOf(y.saving!, usage.cache_creation_input_tokens, drop, usage.model), before: pending.before, after: tokens, why: pending.why, isCold: pending.isCold, time: now })
+    })
     void logEvent($, 'fold-result', { fold: pending.fold, why: pending.why, cold: pending.isCold, before: pending.before, after: tokens, freed: pending.before - tokens, planned: pending.planned, ...cache })
     backfillHistory($)
 
@@ -202,7 +255,7 @@ export async function noteRequest($: EngineInterface, usage: ModelUsage & { mode
   }
   // Kept in memory; the next change of the chat saves it.
   await update($, view, seen)
-  // The re-reads figure and the real saving from the chat's whole history, once per chat (rereads.ts).
+  // The folds' drops and the real saving from the chat's whole history, once per chat (rereads.ts).
   backfillHistory($)
 }
 

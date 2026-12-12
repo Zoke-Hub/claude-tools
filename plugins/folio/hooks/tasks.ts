@@ -14,6 +14,11 @@ import type { ChunkRecord, PickerView, Task, TaskList, TaskStatus, TaskWhy } fro
 // A task untouched for this many parts is parked; Haiku writes a task's digest
 // each time it reaches a multiple of this many parts, and when it closes.
 export const TASK_PARK_AFTER = 40
+
+// A task's status as people and Claude read it: stored 'parked' reads "paused".
+export function statusWord(status: string): string {
+  return status === 'parked' ? 'paused' : status
+}
 export const DIGEST_EVERY = 6
 
 export function emptyTasks(): TaskList {

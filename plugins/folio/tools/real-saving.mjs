@@ -10,14 +10,20 @@
 // model (hooks/saving.ts), so it prints the number the panel shows for the
 // same chat.
 //
-//   node real-saving.mjs <transcript.jsonl> [--log <folio log dir>] [--window <tokens>] [--json]
+//   node real-saving.mjs <transcript.jsonl> [<more.jsonl> ...] [--log <folio log dir>] [--window <tokens>] [--json]
+//
+// A chat Claude Code carried on under a new session id has a record for each
+// id, the later one starting with copies of the earlier's messages: give them
+// all. They are read in time order (by each one's first timestamp, then its last), each
+// request counted once by its message id across all of them, with Folio's log
+// lines of every id, and one result is printed.
 //
 // The log folder defaults to ~/.claude/folio/log; the window to a million.
 // Needs Node 22.18 or later (it reads the .ts file directly); on an older
 // Node 22 it starts itself again with --experimental-strip-types.
 
 import { spawnSync } from 'node:child_process'
-import { createReadStream, existsSync, readdirSync, readFileSync } from 'node:fs'
+import { closeSync, createReadStream, existsSync, fstatSync, openSync, readdirSync, readFileSync, readSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
 import { createInterface } from 'node:readline'
@@ -38,13 +44,13 @@ async function loadModel() {
 }
 
 function argsOf(argv) {
-  const o = { transcript: null, log: join(homedir(), '.claude', 'folio', 'log'), window: null, json: false }
+  const o = { transcripts: [], log: join(homedir(), '.claude', 'folio', 'log'), window: null, json: false }
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i]
     if (a === '--log') o.log = argv[++i]
     else if (a === '--window') o.window = Number(argv[++i])
     else if (a === '--json') o.json = true
-    else if (o.transcript === null) o.transcript = a
+    else o.transcripts.push(a)
   }
 
   return o
@@ -62,17 +68,41 @@ function logLines(dir, chat) {
   return lines
 }
 
+// A record's first and last timestamps, from its opening and closing lines
+// (the later of two records starts with copies of the earlier's, so the same
+// first time, and ends later).
+function timesOf(file) {
+  const fd = openSync(file, 'r')
+  const size = fstatSync(fd).size
+  const buf = Buffer.alloc(Math.min(size, 1_000_000))
+  const head = buf.toString('utf8', 0, readSync(fd, buf, 0, buf.length, 0))
+  const tail = buf.toString('utf8', 0, readSync(fd, buf, 0, buf.length, Math.max(0, size - buf.length)))
+  closeSync(fd)
+  const all = text => [...text.matchAll(/"timestamp":"([^"]+)"/g)].map(m => Date.parse(m[1])).filter(Number.isFinite)
+  const first = all(head)[0] ?? Infinity
+
+  return { first, last: all(tail).at(-1) ?? first }
+}
+
 const o = argsOf(process.argv.slice(2))
-if (o.transcript === null || !existsSync(o.transcript)) {
-  console.error('Usage: node real-saving.mjs <transcript.jsonl> [--log <folio log dir>] [--window <tokens>] [--json]')
+if (o.transcripts.length === 0 || o.transcripts.some(t => !existsSync(t))) {
+  console.error('Usage: node real-saving.mjs <transcript.jsonl> [<more.jsonl> ...] [--log <folio log dir>] [--window <tokens>] [--json]')
   process.exit(2)
 }
 const model = await loadModel()
-const chat = basename(o.transcript, '.jsonl')
-const replay = model.replayChat(model.fromLog(logLines(o.log, chat)), { window: o.window })
-// Streamed a line at a time: the transcript is never held whole.
-const lines = createInterface({ input: createReadStream(o.transcript), crlfDelay: Infinity })
-for await (const line of lines) replay.line(line)
+const records = o.transcripts.map(file => ({ file, ...timesOf(file) })).sort((a, b) => a.first - b.first || a.last - b.last).map(r => r.file)
+const ids = [...new Set(records.map(t => basename(t, '.jsonl')))]
+const chat = ids.join(' + ')
+// Every id's log lines, in time order across them.
+const atOf = line => line.match(/^\{"at":"([^"]+)"/)?.[1] ?? '~'
+const logged = ids.length === 1 ? logLines(o.log, ids[0]) : ids.flatMap(id => logLines(o.log, id)).filter(l => l.trim() !== '').sort((a, b) => (atOf(a) < atOf(b) ? -1 : atOf(a) > atOf(b) ? 1 : 0))
+const replay = model.replayChat(model.fromLog(logged), { window: o.window })
+// Streamed a line at a time: no record is held whole. The replay counts each
+// request once by its message id, so the later record's copies are skipped.
+for (const file of records) {
+  const lines = createInterface({ input: createReadStream(file), crlfDelay: Infinity })
+  for await (const line of lines) replay.line(line)
+}
 const s = replay.end()
 const saved = model.savedOf(s)
 const way = model.otherWayOf(o.window, 0)
@@ -90,7 +120,7 @@ const basis = (id, count, isLight) => {
 }
 
 if (o.json) {
-  console.log(JSON.stringify({ chat, ...s, saved, savedWorth: worth(saved), realWorth: worth(s.real), otherWorth: worth(s.other), ownWorth: worth(s.light), mainModel: main.model, isMainKnown: main.isKnown, compactAt: way.compactAt }, null, 1))
+  console.log(JSON.stringify({ chat, ...s, saved, savedWorth: worth(saved), realWorth: worth(s.real), otherWorth: worth(s.other), neverWorth: worth(s.never), rewritesWorth: worth(s.rewrites), ownWorth: worth(s.light), breakdown: model.savingBreakdown(s), plainBreakdown: model.plainBreakdown(s), mainModel: main.model, isMainKnown: main.isKnown, compactAt: way.compactAt }, null, 1))
 } else {
   const f = x => model.savingFigure(worth(x))
   console.log(`Folio real saving · ${chat}`)
@@ -100,6 +130,17 @@ if (o.json) {
   console.log(`  Saved:                         ${f(saved).padStart(7)}  (${dollars(saved)}, ${s.other > 0 ? Math.round((100 * saved) / s.other) : 0}% of the other way)`)
   console.log(`  Requests ${s.requests} · folds ${s.folds} · compactions the other way would run ${s.compactions} (at ${model.savingFigure(way.compactAt)}) · cold returns ${s.colds}`)
   console.log(`  Units: tokens' worth at ${main.model}'s input price ($${main.input} a million)${main.isKnown ? '' : ` (the chat's model ${s.model || 'was not named'} is not on the price list)`}; cache write now ${s.writeRate}x input`)
+  // How the figure came, the panel's box both ways (a press of the figure opens it): the five priced lines, the four in plain tokens.
+  const box = (title, rows) => {
+    console.log(title)
+    const labelWidth = Math.max(...rows.map(r => r.label.length))
+    const valueWidth = Math.max(...rows.map(r => r.value.length))
+    for (const r of rows) console.log(`    ${r.label.padEnd(labelWidth)}  ${r.value.padStart(valueWidth)}`)
+  }
+  box('  How it came (Cost):', model.savingBreakdown(s))
+  box('  How it came (Tokens):', model.plainBreakdown(s))
+  console.log(`  Plain tokens: with Folio ${model.savingFigure(s.realPlain)} (Folio's own calls ${model.savingFigure(s.lightPlain)}) · Claude Code alone ${model.savingFigure(s.otherPlain)} · never compacting ${model.savingFigure(s.neverPlain)}`)
+  console.log(`  Recall read-backs replayed: ${s.readBacks}, of them ${s.guessed} taken as still in context (the log doesn't say what they read)`)
   console.log('  Price basis, the chat:')
   for (const [id, count] of Object.entries(s.models)) console.log(basis(id, count, false))
   if (Object.keys(s.lightModels).length > 0) console.log("  Price basis, Folio's light calls:")

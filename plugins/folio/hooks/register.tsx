@@ -15,17 +15,19 @@ import { isFilesProject, workFolders } from './work'
 import { slash } from './paths'
 import { chunksIn, HISTORY_BLOCK, RECALL_TOOL } from './fold'
 import { currentLayout, LAYOUT_BLOCK, readLayout } from './layout'
-import { drawPanel, layoutOf, resetPanel } from './panel'
+import { boxesShutFor, drawPanel, layoutOf, resetPanel } from './panel'
 import { fixedBlocks, FOLDERS_DESCRIPTION, FOLDERS_SCHEMA, foldersCall, resetFolders, setFoldersRoot } from './folders'
 import { AGENT_LINE, noteCut, RECALL_DESCRIPTION, RECALL_SCHEMA, recallCall, resetRecall } from './recall'
 import { pointerLine, resetPointers, warmPointers } from './pointers'
 import { mendFoldedChats } from './relink'
+import { backfillRereads, noteOtherCall, noteRecallRead } from './rereads'
 import { backupsAsk, BIN_DESCRIPTION, BIN_SCHEMA, BIN_TOOL, BIN_TOOL_SEEN, binBackupsCall } from './backups'
 import { boundId, change, chunkOf, closeStore, CUSTOM_MAX, CUSTOM_MIN, CUSTOM_STEP, EMPTY_VIEW, folioDir, homeDir, openStore, sessionsDir, pickSettings, storeFailure } from './store'
 import { noteCommand, shortenRow } from './shorten'
 import { noteRefusal } from './strip'
 import { matchWindow } from './window'
 import { resetHouse } from './house'
+import { armWarm, cancelWarm, checkIn, resetWarm, warmText } from './keepwarm'
 import { noteTurnGrowth, noteTurnStart, resetSync, syncChunks } from './sync'
 import { errorText, later, logEvent, note } from './debug'
 
@@ -125,6 +127,7 @@ async function endSession($: EngineInterface) {
   resetRecall()
   resetPointers()
   resetSync()
+  resetWarm()
   resetHouse()
   resetPack()
   resetFolders()
@@ -152,7 +155,8 @@ async function openPanel($: EngineInterface) {
   await showFolding($)
   void refreshContext($).catch(() => {})
   later($, () => syncChunks($))
-  const opened = await $.ui.open({ id: PANEL, title: TITLE, closeOnEscape: true })
+  // An opaque body: nothing behind the panel shows through.
+  const opened = await $.ui.open({ id: PANEL, title: TITLE, closeOnEscape: true, backgroundColor: '#262624' })
   if (!opened.isPlaced) {
     $.ui.toast(`Folio is open but not drawn: ${opened.reason}`)
   }
@@ -206,6 +210,8 @@ export const register: Register = (on, options) => {
     later($, async () => {
       await ensureSession($)
       await bindCopies($).catch(err => note($, `the project's copy could not be set up: ${errorText(err)}`))
+      // The fold list's older folds from the log at once, not only after the next request.
+      void backfillRereads($).catch(() => {})
       await refreshContext($).catch(() => {})
       // A chat in Automatic: Claude Code's own window at a million, unless it is
       // already. Not waited for: the command waits until the chat is idle, and
@@ -233,7 +239,16 @@ export const register: Register = (on, options) => {
     return next(e)
   })
 
-  on('command.run', { command: COMMAND }, async $ => {
+  on('command.run', { command: COMMAND }, async ($, e) => {
+    // A hidden test: one keep-warm check-in now, its cache read and write in a toast.
+    if (e.args.trim() === 'warm-now') {
+      void (async () => {
+        await ensureSession($)
+        $.ui.toast(warmText(await checkIn($, 'asked')))
+      })().catch(err => $.ui.toast(`Folio's check-in failed: ${errorText(err)}`))
+
+      return { text: 'Folio is sending one check-in; a toast gives its cache read and write.' }
+    }
     void openPanel($)
 
     return { text: 'Opened Folio.' }
@@ -242,6 +257,7 @@ export const register: Register = (on, options) => {
   on('turn.start', async ($, e, next) => {
     if (e.agentId === undefined) {
       await ensureSession($)
+      cancelWarm()
       setReplying($, true)
       noteTurnStart()
       notePackTurn(e.text, e.turnId)
@@ -266,6 +282,8 @@ export const register: Register = (on, options) => {
         await syncChunks($).catch(err => note($, `sync failed: ${errorText(err, true)}`))
         await afterTurn($, withProjects).catch(err => note($, `the end of the turn failed: ${errorText(err, true)}`))
         await armIdle($)
+        // A check-in before the cache's hour runs out, while the person is away.
+        await armWarm($, options.keepWarm !== false)
       })
     }
 
@@ -292,6 +310,8 @@ export const register: Register = (on, options) => {
     const start = Date.now()
     const { text, log } = await recallCall($, e as unknown as Record<string, unknown>, { agentId: e.agentId, callId: e.tool_use_id })
     void logEvent($, 'recall', { ...log, ms: Date.now() - start })
+    // The main chat's read-back, for the next request's replays (rereads.ts).
+    if (e.agentId === undefined) noteRecallRead(text.length, log.from as string | null, log.outputs as string[])
 
     return { result: text }
   }).catch(() => ({ result: "Recall ran out of time. Try a narrower query, a `kind`, or a chunk's card." }))
@@ -304,6 +324,7 @@ export const register: Register = (on, options) => {
   // The folder structure tool answers here, in this hook every call passes,
   // which keeps the type check of the hooks within its limit.
   on('tool.call', async ($, e, next) => {
+    if (e.agentId === undefined && String(e.tool) !== RECALL_TOOL) noteOtherCall()
     if (String(e.tool) === 'mcp__folio__folder_structure') return { result: await foldersCall($, e as unknown as Record<string, unknown>).catch(() => 'Folio could not answer. Try the step again.') }
     if (String(e.tool) === BIN_TOOL_SEEN) {
       const input = e as unknown as { set?: unknown; answer?: unknown }
@@ -389,6 +410,8 @@ export const register: Register = (on, options) => {
     // What recall gave this agent may have left its context now (a compaction
     // worked out ahead of time, or the same messages handed back, changes nothing).
     if (e.trigger !== 'precompute' && done.skip === undefined && !isSameChat(e, done)) noteCut(e.agentId)
+    // A fold of the main chat: the next request writes the cache afresh, so no check-in waits.
+    if (e.agentId === undefined && e.trigger !== 'precompute' && done.skip === undefined && !isSameChat(e, done)) cancelWarm()
 
     return done
   })
@@ -480,6 +503,14 @@ export const register: Register = (on, options) => {
     try {
       // A press changes the store of the session the chat is in now.
       await ensureSession($)
+      // An open box (the saving's, the fold list) shuts on a press on any other control, before it acts.
+      const list = await read($, open)
+      const shut = boxesShutFor(list, e.element)
+      if (shut !== list) {
+        await update($, open, () => [...shut])
+        // The write alone left the box drawn until something else redrew the panel: redraw it now.
+        $.ui.invalidate('ui.render')
+      }
       const done = await next(e)
       if (Date.now() - start > 500) void note($, `slow press ${e.element} -> ${JSON.stringify(done)} in ${Date.now() - start} ms`)
 

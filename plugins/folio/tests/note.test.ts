@@ -66,8 +66,8 @@ test('the fold note closes an open task, writes State now and holds a part back'
 test('the fold note is not asked on a cold cache, nor for Claude Code\'s own compaction', { options: { foldNote: true } }, async ($, on) => {
   const { engine, messages, files, clock } = await chatWithNote($, on, () => answered(REPLY))
   // Claude Code's own compaction, which Automatic answers with a fold, here
-  // of a few parts.
-  await request($, engine, 300_000)
+  // of a few parts: 50k over the floor (170k in context here).
+  await request($, engine, 220_000)
   await $.session.compact({ trigger: 'auto', messages } as never)
   expect(saved(files).folds).toBe(1)
   expect(engine.forks).toHaveLength(0)

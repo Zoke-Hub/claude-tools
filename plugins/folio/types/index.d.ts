@@ -28,8 +28,11 @@ export type ContextFill = {
   // parts and folded history, and the newest work kept word for word.
   neverFolds?: number
   // The highest ceiling this chat can take, in real tokens a fold can take:
-  // the Custom slider's top, and the cap on every strategy.
+  // the Custom slider's top, on its stops.
   customTop?: number
+  // The same, to the nearest 10k below: the cap on every strategy's fold
+  // point. Absent on a size measured before it was kept.
+  foldTop?: number
 }
 
 // What a chunk's brief holds; each list is short, one item per line.
@@ -292,6 +295,8 @@ export type Activity = {
   // The part (and section) it is about, when that is more than its chunks say;
   // '' when its own words name it already (a recall of part 32's card).
   ref?: string
+  // For a fold: its number (its FoldDrop's), for the line's cost and payback.
+  fold?: number
 }
 
 export type Settings = {
@@ -328,7 +333,15 @@ export type PendingFold = { fold: number; why: FoldWhy; before: number; planned:
 
 // A fold's real drop (the context before it less the first request after it)
 // and that request's place: how many requests the chat had made before it.
-export type FoldDrop = { drop: number; at: number }
+// `fold`: its number, so its Recent activity line can show it; `cost`: its
+// cache rewrite (the first request's write less what reading the same tokens
+// costs) and `gain`: what each later request saved by the drop at the read
+// price, both in tokens' worth at the main model's input price (absent where
+// not known).
+// `before` / `after`: the real context the fold took it from and to (the
+// request before it, the first after it); `why`, `isCold` and `time` (when its
+// result came, ms): the panel's fold list. Absent where not known.
+export type FoldDrop = { drop: number; at: number; fold?: number; cost?: number; gain?: number; before?: number; after?: number; why?: FoldWhy; isCold?: boolean; time?: number }
 
 // The real saving (saving.ts): both ways' running cost, in dollars a million
 // tokens times tokens, each request at its own model's price (shown as
@@ -338,8 +351,21 @@ export type RealSaving = {
   // What the chat really cost, Folio's own calls in it, and what the other way would have.
   real: number
   other: number
-  // The other way's context after the last request.
+  // What the chat would have cost never compacting (full at the window), and the cache
+  // writes the folds caused past it (inside `real`).
+  never: number
+  rewrites: number
+  // The same three in plain tokens (each request's input, cache read, cache
+  // write and output, no prices), and Folio's own calls' tokens (inside `realPlain`).
+  realPlain: number
+  otherPlain: number
+  neverPlain: number
+  lightPlain: number
+  // The other way's context after the last request, and never compacting's.
   otherContext: number
+  neverContext: number
+  // When the other way last compacted (milliseconds since the epoch); null before it does.
+  otherCompactAt: number | null
   // The last request's real context and when it was answered; null before the first.
   lastTokens: number | null
   lastAt: number | null
@@ -360,6 +386,12 @@ export type RealSaving = {
   model?: string
   // The way of counting (saving.ts SAVING_VERSION); absent is the first.
   version?: number
+  // What the chat's requests added to its context, summed, and how many
+  // requests that is (a fold's first request left out): small-window mode's
+  // payback step (measure.ts smallFoldTopOf). Absent on a saving counted
+  // before they were kept.
+  grown?: number
+  grownRequests?: number
 }
 
 // The chat's real sizes, as the model's requests report them. Folio's own
@@ -403,9 +435,11 @@ export type PickerView = {
   // smaller context (the count of requests before it): the panel's re-reads
   // figure (rereads.ts). Absent on a chat with no fold measured since it was kept.
   foldDrops?: FoldDrop[]
-  // The folds before `foldDrops` began were read back from Folio's logs once
-  // (rereads.ts), so the figure covers the chat's whole history. Absent is not yet.
-  rereadsBackfilled?: boolean
+  // The folds before `foldDrops` began were read back from Folio's logs, each
+  // priced and with its details, in this way of reading (rereads.ts
+  // REREADS_VERSION), so the fold list covers the chat's whole history. Absent
+  // is not yet (an older Folio's `rereadsBackfilled` mark reads again once).
+  rereadsVersion?: number
   // The real saving (saving.ts), moved at every request; absent before the
   // first. `savingBackfilled`: worked out once from the transcript and the log.
   saving?: RealSaving
@@ -506,6 +540,44 @@ export type ScanSteps = { startedAt: number; files?: ScanStep; shell?: ScanStep;
 // A scan's steps by name.
 export type ScanStepName = Exclude<keyof ScanSteps, 'startedAt'>
 
+// Ways to cut what every message reads again (hooks/trims.ts).
+export type TrimKind = 'app-tools' | 'house-lines' | 'memory-index' | 'skills-list'
+
+export type Trim = {
+  id: string
+  kind: TrimKind
+  // What it is, short: "fetch tools off".
+  title: string
+  // Real tokens taken out of every message.
+  saves: number
+  // The file or setting Do it changes, or where to switch it by hand.
+  where: string
+  // What Do it changes, line by line; empty for a row that only suggests.
+  changes: Array<{ before: string; after: string }>
+  // One line on what it does, or where to do it.
+  how: string
+  // Whether Folio can do it (a file it may write).
+  canDo: boolean
+  // For app tools: the server's name as the settings match it.
+  server?: string
+}
+
+// A change made with Do it: what Undo puts back.
+export type Applied = {
+  id: string
+  kind: TrimKind
+  title: string
+  file: string
+  backup: string
+  changes: Array<{ before: string; after: string }>
+  server?: string
+  // Whether the setting's list was there before Do it (Undo takes an empty one away again).
+  hadList?: boolean
+  at: number
+}
+
+export type TrimState = { rows: Trim[]; applied: Applied[]; at: number }
+
 declare module 'claude-code' {
   interface PluginState {
     folio: {
@@ -521,6 +593,8 @@ declare module 'claude-code' {
       // Whether Fold now's fold waits or runs: the button reads Folding… and
       // takes no further press until it is done.
       folding: boolean
+      // Ways to cut what every message reads again, and the changes made with Do it (trims.ts).
+      trims: TrimState
     }
   }
 }
