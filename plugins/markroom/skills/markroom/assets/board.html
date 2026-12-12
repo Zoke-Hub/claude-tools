@@ -144,10 +144,10 @@ body { margin: 0; background: var(--bg); color: var(--fg); font: 14px/1.45 var(-
 .top .vers { position: relative; flex: none; display: flex; align-items: center; gap: 4px; height: 28px; box-sizing: border-box; padding: 0 6px 0 9px;
   border: 1px solid var(--line); border-radius: 6px; background: var(--surface); color: var(--fg); font: 500 12px var(--f-ui); cursor: pointer; }
 .top .vers:hover { background: var(--chip); }
-.top .vers:has(select:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
+.top .vers:has(select:focus-visible), .vspeed:has(select:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
 .top .vers .vshort { white-space: nowrap; font-variant-numeric: tabular-nums; }
-.top .vers .vchev { flex: none; width: 16px; height: 16px; fill: none; stroke: var(--muted); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
-.top .vers select { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; font: 13px var(--f-ui); color: var(--fg); background: var(--surface); }
+.top .vers .vchev, .vspeed .vchev { flex: none; width: 16px; height: 16px; fill: none; stroke: var(--muted); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.top .vers select, .vspeed select { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; font: 13px var(--f-ui); color: var(--fg); background: var(--surface); }
 .imgtab { appearance: none; flex: none; display: flex; align-items: center; gap: 8px; height: 28px; padding: 0 10px 0 3px; border: 0;
   border-radius: 6px; background: transparent; color: var(--muted); font: 500 12px var(--f-ui); cursor: pointer; }
 .imgtab:hover { color: var(--fg); background: var(--chip); }
@@ -368,6 +368,12 @@ textarea::placeholder { color: var(--muted); }
 .trow { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
 .vtc { font: 500 16px var(--f-mono); font-variant-numeric: tabular-nums; margin-inline: 2px; }
 .vtc small { color: var(--muted); font-size: 12px; }
+/* the playback speed: looks like the bar's other buttons and shows the speed ("1×"); the native select lies over it,
+   unseen, so a click or a key opens the system menu; it shares the Version list's chevron, overlay and focus ring */
+.vspeed { position: relative; display: inline-flex; align-items: center; gap: 4px; height: 32px; box-sizing: border-box; padding: 0 8px 0 11px;
+  border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--fg); font: 500 13px var(--f-mono); font-variant-numeric: tabular-nums; cursor: pointer; }
+.vspeed:hover { border-color: var(--muted); }
+.vspeed .vshort { min-width: 5ch; text-align: center; }   /* as wide as "0.25×", so the bar never shifts on a change */
 .vbeats { position: relative; height: 18px; }
 .vbeat { position: absolute; top: 0; height: 17px; box-sizing: border-box; border-radius: 4px; background: var(--chip); border: 1px solid var(--line); color: var(--muted);
   font: 11px/15px var(--f-ui); padding: 0 6px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; cursor: pointer; }
@@ -536,6 +542,7 @@ textarea::placeholder { color: var(--muted); }
         <button class="tbtn" id="vnext" title="Next note" aria-label="Next note"><svg viewBox="0 0 24 24"><path d="M18 5v14M6 6l9 6-9 6z"/></svg></button>
       </div>
       <span class="vtc" id="vtc">00:00:00</span>
+      <label class="vspeed" id="vspeed" title="Speed (N toggles 2×)"><span class="vshort" id="vspeedShort" aria-hidden="true">1×</span><svg class="vchev" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5"/></svg><select id="vspeedSel" aria-label="Playback speed" aria-keyshortcuts="N"><option value="0.25">0.25×</option><option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="1.5">1.5×</option><option value="2">2×</option></select></label>
       <button class="btn" id="vsetin" title="Mark where a range starts; the note covers it up to the playhead (I)">Set in (I)</button>
       <span class="chip" id="vinmsg" hidden></span>
     </div>
@@ -2630,12 +2637,13 @@ window.MARKROOM_CFG = /*CFG*/{"title":"MarkRoom","subtitle":"","key":"markroom",
       if (e.shiftKey) toggleHide(); else if (!isHeld()) setHide(hide === "hidden" ? "peek-hidden" : "peek");
       return;
     }
-    if (VID()) {                                                  // video keys: Space / K play, arrows step, I range, C type
+    if (VID()) {                                                  // video keys: Space / K play, arrows step, I range, C type, N 2×
       const vk = e.key.toLowerCase();
       if (e.key === " " || vk === "k") { e.preventDefault(); togglePlay(); return; }
       if (e.key === "ArrowLeft" || e.key === "ArrowRight") { e.preventDefault(); scrubTo(shownT() + (e.key === "ArrowRight" ? 1 : -1) * (e.shiftKey ? 1 : 1 / fps())); return; }
       if (vk === "i") { toggleRange(); return; }
       if (vk === "c") { e.preventDefault(); if (!RO) popText.focus(); return; }
+      if (vk === "n") { e.preventDefault(); setSpeed(speed === 2 ? speedBack : 2); return; }   // N: 2× and back (read-only boards too)
     }
     if (e.key === " ") { e.preventDefault(); if (!spaceDown) { spaceDown = true; viewer.classList.add("grab"); } return; }
     if ((e.key === "Delete" || e.key === "Backspace") && activeId) {   // the picked mark, else the whole note
@@ -2970,6 +2978,16 @@ window.MARKROOM_CFG = /*CFG*/{"title":"MarkRoom","subtitle":"","key":"markroom",
   $("#vprev").addEventListener("click", () => { const t = shownT(), p = timed().filter((m) => m.t < t - 0.02).pop(); if (p) { seekTo(p.t); openComment(p.id, false); } else seekTo(0); });
   $("#vnext").addEventListener("click", () => { const t = shownT(), n = timed().find((m) => m.t > t + 0.02); if (n) { seekTo(n.t); openComment(n.id, false); } });
   $("#vsetin").addEventListener("click", toggleRange);
+  // playback speed, kept for the whole visit (other video tabs and versions too). The default rate goes with it, because
+  // loading another file resets the rate to the default. Audio keeps its pitch. N goes to 2× and back to the speed before.
+  let speed = 1, speedBack = 1;                                // speedBack: the last speed that wasn't 2×, where N returns
+  vid.preservesPitch = true;
+  function setSpeed(r) {
+    if (r !== 2) speedBack = r;
+    speed = r; vid.defaultPlaybackRate = r; vid.playbackRate = r;
+    $("#vspeedSel").value = String(r); $("#vspeedShort").textContent = r + "×";
+  }
+  $("#vspeedSel").addEventListener("change", (e) => { setSpeed(+e.target.value); e.target.blur(); });   // let go of the menu, so Space plays again
   // full screen, for image and video tabs: the frame and the notes panel take the whole screen (the status line steps aside;
   // the slim header stays, so the tabs still switch files without leaving full screen)
   function setFull(on) {

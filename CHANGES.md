@@ -3,6 +3,13 @@
 Newest first, each entry dated. A version number can stay the same from one entry to the next, so an update goes by the
 date: the entries after the date a tool's copy was installed on a computer are new there.
 
+## 2026-12-12 · MarkRoom: playback speed, N for 2× (number unchanged)
+
+- **MarkRoom:** a video tab's control bar has a playback speed menu beside the timecode: 0.25×, 0.5×, 1×, 1.5× and 2×.
+  It shows the current speed, the sound keeps its pitch, and the speed stays when another video tab or version opens.
+- **MarkRoom:** N switches a video to 2× and back to the speed it had before (1× at first). It works on read-only
+  boards too and changes nothing in the notes; typed into a note box, N is just a letter.
+
 ## 2026-12-12 · PulseWise: quieter hover notes (number unchanged)
 
 - **PulseWise:** hovering the time left at the pulse's right end shows only its note, with no highlight box round the %

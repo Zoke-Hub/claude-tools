@@ -232,7 +232,8 @@ Shift + ←/→, the "All files" note filter and **Copy all notes** (which names
   Enter or **Save** there saves the note (so does Esc; a note started there and left empty is thrown away). The box never opens on top of the video, and it is the only place a new note is
   written: the note joins the cards (and the full-screen list) only once it is saved, never as a draft card while it is being
   drawn or typed. It is still stored as you go, so nothing is lost on a reload.
-- Under the frame, a transport: previous / next note, −1 / +1 frame, play, timecode MM:SS:FF, **Set in (I)** for a note that
+- Under the frame, a transport: previous / next note, −1 / +1 frame, play, timecode MM:SS:FF, the playback
+  **speed** (0.25× to 2×, kept across video tabs and versions; audio keeps its pitch), **Set in (I)** for a note that
   covers a range, an optional lane of named beats (scene sections), and the scrub track with a pin per note at one
   moment, and for a range note an in wedge and an out wedge (each with its flat side on its time, pointing outward) with
   a bar between. Click a pin or a wedge to open its note. Drag a pin, or a wedge, sideways to move that note's moment or
@@ -245,7 +246,7 @@ Shift + ←/→, the "All files" note filter and **Copy all notes** (which names
   Moving the playhead and marking again starts a new note.
 - **Full screen** (F, or the button at the end of the tool bar; images and videos alike): the frame and the notes panel take
   the screen, the slim header stays so the tabs still switch files, and switching tabs stays in full screen. Esc or the button exits.
-- Keys: Space or K play/pause · ←/→ one frame · Shift + ←/→ one second · I range in · C or Enter type the note · F full screen.
+- Keys: Space or K play/pause · ←/→ one frame · Shift + ←/→ one second · I range in · N 2× and back · C or Enter type the note · F full screen.
 
 ## 2. Make a board
 
