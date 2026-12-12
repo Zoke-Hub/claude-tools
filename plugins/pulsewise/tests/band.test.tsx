@@ -4700,6 +4700,25 @@ test('steps with no sizes that ran very unevenly: the time left goes by the time
   await ui.unmount()
 })
 
+test('one quick step then a long one, nothing sizing them: no time left from that one step (only the %)', () => {
+  // Six steps with no sizes: backups took 43 s, the next has run 7.5 minutes. One step in six done 8 minutes in would
+  // read 40 minutes left; the running step has overrun the finished one, so there is no time left to tell.
+  const names = ['Backups', 'Build', 'Tests', 'Clean-up', 'Install', 'Notes']
+  const at = T0 + 43_000 + 7.5 * MIN
+  const steps = (extra: (i: number) => Record<string, unknown>) => names.map((name, i) =>
+    stepOf(name, i === 0 ? 'done' : i === 1 ? 'running' : 'pending', i === 0 ? T0 : i === 1 ? T0 + 43_000 : null, i === 0 ? T0 + 43_000 : null, extra(i)))
+  expect(taskLeftAt(unevenJob(steps(() => ({}))) as never, at)).toBeNull()
+  // Sized steps keep their time left.
+  const sized = taskLeftAt(unevenJob(steps(i => ({ weight: i === 1 ? 10 : 1 }))) as never, at)
+  expect(typeof sized).toBe('number')
+  // Even steps still stretch: one 2-minute step done, the next 1 minute in.
+  const even = unevenJob(names.map((name, i) =>
+    stepOf(name, i === 0 ? 'done' : i === 1 ? 'running' : 'pending', i === 0 ? T0 : i === 1 ? T0 + 2 * MIN : null, i === 0 ? T0 + 2 * MIN : null)))
+  const left = taskLeftAt(even as never, T0 + 3 * MIN)
+  expect(left as number).toBeGreaterThan(5 * MIN)
+  expect(left as number).toBeLessThan(16 * MIN)
+})
+
 // ---- the chevron buttons under the band (2026-12-07) ---------------------------------------------------------------
 
 type DrawnNode = { type?: string; props?: Record<string, unknown>; children?: DrawnNode[] }

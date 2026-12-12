@@ -110,6 +110,8 @@ const isFinal = (t: Task) => t.state === 'done' || t.state === 'failed'
 
 /** Silent or between turns: not heard from, not ended. It counts again the moment it reports or acts. */
 const isPaused = (t: Task) => t.state === 'silent' || t.state === 'betweenTurns'
+/** The average of some lengths or sizes; callers say what an empty list means. */
+const mean = (xs: readonly number[]) => xs.reduce((a, b) => a + b, 0) / xs.length
 
 /** Running work goes quiet: a job silent, an agent between turns. Its time stands still from now. */
 function pause(t: Task, now: number) {
@@ -616,7 +618,7 @@ function stepShares(t: Task): { shares: number[]; isEven: boolean } {
   const isByItems = known.every(w => w === null) && t.steps.every(s => stepItems(s) !== null)
   const sized = isByItems ? t.steps.map(stepItems) : known
   const given = sized.filter((w): w is number => w !== null)
-  const average = given.length ? given.reduce((a, b) => a + b, 0) / given.length : 1
+  const average = given.length ? mean(given) : 1
   return { shares: sized.map(w => w ?? average), isEven: !given.length }
 }
 
@@ -632,7 +634,8 @@ function taskWeight(t: Task, now: number): number {
 /**
  * About how long a running task has left, in ms: its time so far stretched by how far its count has come (the steps
  * weighed by past runs' times, their weights or their items: stepShares). Where nothing sizes the steps and they ran
- * very unevenly, see unevenLeft. Null until it can tell: no count yet, under 3 % done, or under 8 s in.
+ * very unevenly, or the running step overruns the finished ones, see unevenLeft. Null until it can tell: no count yet,
+ * under 3 % done, or under 8 s in.
  */
 export function taskLeftAt(t: Task, now: number): number | null {
   if (t.state !== 'running') return null
@@ -651,13 +654,14 @@ const UNEVEN_RATIO = 3
  * whose finished steps took very different times (UNEVEN_RATIO): not the average step times the steps left (one slow
  * step would make every step ahead as slow), but the time per item of its counted steps times the items still to do,
  * when every step ahead has its count; else null (a count of steps says nothing of time, so only the % shows).
- * Undefined where the steps ran evenly or something sizes them.
+ * Where they ran evenly, or only one has finished, null once the running step overruns them (overrun); undefined
+ * where something sizes the steps or nothing is off.
  */
 function unevenLeft(t: Task, now: number): number | null | undefined {
   if (!stepShares(t).isEven) return undefined
   const finished = t.steps.filter(s => s.state === 'done' && s.started !== null && s.ended !== null)
   const lengths = finished.map(s => Math.max(1, (s.ended as number) - (s.started as number)))
-  if (lengths.length < 2 || Math.max(...lengths) < UNEVEN_RATIO * Math.min(...lengths)) return undefined
+  if (lengths.length < 2 || Math.max(...lengths) < UNEVEN_RATIO * Math.min(...lengths)) return overrun(t, lengths, now)
   const ahead = t.steps.filter(s => s.state !== 'done')
   const running = ahead.find(s => s.state === 'running' && s.started !== null && (s.done ?? 0) > 0 && stepItems(s) !== null)
   let [items, spent] = [0, 0]
@@ -673,6 +677,17 @@ function unevenLeft(t: Task, now: number): number | null | undefined {
   const toDo = ahead.map(s => (stepItems(s) === null ? null : (stepItems(s) as number) - (s.state === 'running' ? s.done ?? 0 : 0)))
   if (!items || toDo.some(n => n === null)) return null
   return (spent / items) * toDo.reduce((a: number, b) => a + (b ?? 0), 0)
+}
+
+/**
+ * Null (only the % shows) when the running step has already run UNEVEN_RATIO times the finished steps' average: the
+ * finished ones say nothing of the steps ahead (one 43 s step then a 7-minute one would read 40 minutes left with six
+ * steps). Undefined otherwise, or with no step finished, so the plain time left stands.
+ */
+function overrun(t: Task, lengths: number[], now: number): null | undefined {
+  const running = t.steps.find(s => s.state === 'running' && s.started !== null)
+  if (!running || !lengths.length) return undefined
+  return now - (running.started as number) > UNEVEN_RATIO * mean(lengths) ? null : undefined
 }
 
 /**
@@ -737,7 +752,7 @@ function averageDone(m: Model): number {
     .filter(p => p.state === 'done' && p.started !== null && p.ended !== null)
     .map(p => (p.ended as number) - (p.started as number))
     .filter(length => length >= 2000)
-  return lengths.length ? Math.max(5000, lengths.reduce((a, b) => a + b, 0) / lengths.length) : 60_000
+  return lengths.length ? Math.max(5000, mean(lengths)) : 60_000
 }
 
 // What a point's first word says about its length, before its real time is known: an answer, a check, a rename or a
@@ -1024,7 +1039,7 @@ function subViewFraction(m: Model, v: SubView): number {
 /** The average of the minutes Claude gave a point's sub-tasks (`min`), or null where it gave none. */
 function subMinAverage(subs: readonly SubTask[]): number | null {
   const given = subs.flatMap(s => (s.min ? [s.min] : []))
-  return given.length ? given.reduce((a, n) => a + n, 0) / given.length : null
+  return given.length ? mean(given) : null
 }
 
 /**
@@ -1344,7 +1359,7 @@ function mainSegs(m: Model, now: number, isWorking: boolean): Seg[] {
 export function stepSegs(t: Task, now: number): Seg[] {
   {
     const known = t.steps.filter(s => s.started !== null).map(s => ((s.ended ?? now) - (s.started as number)))
-    const average = known.length ? known.reduce((a, b) => a + b, 0) / known.length : 10_000
+    const average = known.length ? mean(known) : 10_000
     // Where weights or items size the steps, a step ahead is drawn at the pace the finished ones kept per share.
     const { shares, isEven } = stepShares(t)
     const finished = t.steps.map((s, i) => i).filter(i => t.steps[i]?.state === 'done' && t.steps[i]?.started != null)

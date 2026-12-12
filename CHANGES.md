@@ -3,6 +3,13 @@
 Newest first, each entry dated. A version number can stay the same from one entry to the next, so an update goes by the
 date: the entries after the date a tool's copy was installed on a computer are new there.
 
+## 2026-12-12 · PulseWise: no time left guessed from one quick step (number unchanged)
+
+- **PulseWise:** a job whose steps carry no sizes no longer stretches one quick finished step into a long time left
+  (one short step, then a long one, could read 40 minutes left). Once the running step has run three times as long as
+  the finished steps' average, the job shows its % alone and the list's time left falls back to Claude's estimate.
+  Evenly run steps, sized steps and item counts tell their time left as before.
+
 ## 2026-12-12 · PulseWise: an opened point over its estimate, parts weighed by their minutes (number unchanged)
 
 - **PulseWise:** an opened point whose own estimate is used up reads "over the estimate" beside its %, as the pulse
