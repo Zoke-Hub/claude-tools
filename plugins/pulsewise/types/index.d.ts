@@ -57,9 +57,9 @@ export type Eta = { min: number; at: number; held: number; said?: number }
 
 /**
  * One sub-task of a point: its pieces done of all it has, and what a piece is ("clips"). `none` when it can't be counted
- * (shown by name only); `finished` marks such a one done.
+ * (shown by name only); `finished` marks such a one done. `min`: Claude's minutes for it, its share of the point.
  */
-export type SubTask = { name: string; done: number; total: number; unit: string | null; none?: boolean; finished?: boolean; at: number }
+export type SubTask = { name: string; done: number; total: number; unit: string | null; none?: boolean; finished?: boolean; at: number; min?: number }
 
 /**
  * Claude's own count for a point, as the count tool last sent it. `peak` is the most pieces it ever counted done for

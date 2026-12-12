@@ -5,7 +5,7 @@ import { expect, mock, test } from 'claude-code/testing'
 import type { Engine } from 'claude-code/testing'
 import type { AgentInfo, AgentStatus, On } from 'claude-code'
 
-import { cleanLabel, etaNote, etaRecord, holdsSecret, leftText, isLabelOf, isLayoutLost, isWaitOnly, jobToTask, listLeft, listRight, organisePrompt, parsePlan, pointFill, pointWeight, RESTART_TEXT, scrubSecrets, settleOverdue, stepSegs, subForm, taskLeftAt } from '../hooks/register'
+import { cleanLabel, etaNote, etaRecord, holdsSecret, leftText, isLabelOf, isLayoutLost, isWaitOnly, jobToTask, listLeft, listRight, openPointLeft, organisePrompt, parsePlan, pointFill, pointWeight, RESTART_TEXT, scrubSecrets, settleOverdue, stepSegs, subForm, taskLeftAt } from '../hooks/register'
 
 const BAND = {
   plugin: 'pulsewise',
@@ -5107,4 +5107,62 @@ test("hovering the pulse's time left shows its note alone (no button, so no high
   expect(fold).toContain('Fold the bar to one row')
   expect(fold).toMatch(/"height":0\.9,"alignItems":"center","paddingX":1/)
   await ui.unmount()
+})
+
+/** A hand-built model with one running point and its sub-tasks (`subs`), for the weighting and time-left checks. */
+const subsModel = (subs: Record<string, unknown>[], eta?: { min: number; at: number; held: number }) => {
+  const t0 = 1_800_000_000_000
+  return {
+    t0,
+    m: {
+      points: [
+        { name: 'Fix the effort path', state: 'running', started: t0, ended: null, subs, eta: eta ?? null },
+        { name: 'Report back', state: 'pending', started: null, ended: null },
+      ],
+      tasks: [], actions: [], log: [], side: [], finishedAt: null, phase: 'working', phaseAt: t0, turn: 1, listTurn: 1, closedJobs: {},
+    } as never,
+  }
+}
+
+test('an opened point past its own estimate reads "over the estimate", never "under 1 min left"', async ($, on) => {
+  const { t0, m } = subsModel([], { min: 1, at: 1_800_000_000_000, held: 0 })
+  expect(openPointLeft(m, 0, t0 + 30_000)).toBe(30_000)
+  expect(openPointLeft(m, 0, t0 + 2 * 60_000)).toBe('over')
+  // A point with no estimate of its own still tells nothing.
+  expect(openPointLeft(subsModel([]).m, 0, t0 + 2 * 60_000)).toBeNull()
+
+  // In the band (it reads the real time): the opened point's readout, its own 0.002 min used up while the list's
+  // 10 min still run.
+  await countedChat($, on)
+  await $.tool.call({ tool: COUNT, point: 1, subs: [{ name: 'Test the path', total: 4, unit: 'checks' }, { name: 'Apply the fix', total: 1, unit: 'edits' }] })
+  await $.tool.call({ tool: ESTIMATE, heading: 'Effort fix', minutes: 10, points: [0.002, 9.998] })
+  await realWait(300)
+  const drawn = await openedBeat($)
+  expect(drawn).toMatch(/\d+% · over the estimate/)
+  expect(drawn).not.toContain('under 1 min left')
+})
+
+test("sub-tasks weigh by Claude's minutes for them: mixed given and missing, none given, an old list", async ($, on) => {
+  const done = { name: 'Test the path', done: 4, total: 4, unit: 'checks', at: 0 }
+  const open = { name: 'Apply the fix', done: 0, total: 1, unit: 'edits', at: 0 }
+  const count = { done: 1, total: 2, unit: 'sub-tasks', at: 0, call: 1, peak: 1 }
+  const fill = (subs: Record<string, unknown>[]) => {
+    const { t0, m } = subsModel(subs)
+    ;(m as { points: Record<string, unknown>[] }).points[0]!.count = count
+    return Math.round(pointFill(m, 0, t0 + 60_000) * 100)
+  }
+  // Weighted: 3 minutes done of 4.
+  expect(fill([{ ...done, min: 3 }, { ...open, min: 1 }])).toBe(75)
+  // Mixed: one without minutes takes the given ones' average (4), so 6 done of 6 + 4 + 2 (equal shares would be 33%).
+  expect(fill([{ ...done, min: 6 }, { ...open }, { ...open, name: 'Check it', min: 2 }])).toBe(50)
+  // None given, and a list saved before minutes existed: each part an equal share, as before.
+  expect(fill([done, open])).toBe(50)
+
+  // Through the count tool: min on a list and on one part, kept when a part is counted again without it.
+  await countedChat($, on)
+  await $.tool.call({ tool: COUNT, point: 1, subs: [{ name: 'Test the path', total: 4, unit: 'checks', min: 3 }, { name: 'Apply the fix', total: 1, unit: 'edits', min: 1 }] })
+  await $.tool.call({ tool: COUNT, point: 1, sub: 'Test the path', done: 4 })
+  expect(await openedBeat($)).toMatch(/75%/)
+  await $.tool.call({ tool: COUNT, point: 1, sub: 'Apply the fix', min: 3 })
+  expect(await openedBeat($)).toMatch(/50%/)
 })

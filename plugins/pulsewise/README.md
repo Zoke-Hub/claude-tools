@@ -64,6 +64,8 @@ A beat fills from what it is told, never from a guess:
   segment per sub-task, when they are counted in one unit with a few pieces each and the point takes 2 minutes or more
   ("FF8 · 1 / 4 clips"); as a list with their counts when they are short ("Note 2: photo entrance 1 / 2 changes"),
   done ones bright; by name only when they can't be counted. Either way they take the place of Claude's own part.
+  Claude gives each part its minutes too, so the point's % and the close-up weigh a long part more than a quick one; a
+  part without minutes counts as the average of the others.
 - **A job fills the part it was listed as.** A render, upload or check listed as a sub-task ("r03 render") is filled by
   its job when it runs ("Render A7 r03", matched by name within its point): one piece of work, under its listed name
   on the bar, its track and the readout, moving with the job. A job no sub-task names joins its point as a part of its
@@ -138,7 +140,8 @@ grows past its estimate once it takes longer. A point with no estimate takes the
 From the estimate, the pulse shows the whole list's time left beside its % ("6 min left"): the corrected estimate less
 the time worked since (waits for your replies left out), and no more than the open points' own estimates, so a point
 finished early takes its share off. Running work's own time left stands in wherever it can tell, and the total is never
-less than it. Once the estimate is used up it reads "over the estimate" until Claude sends a fresh one; Nudge asks for
+less than it. Once the estimate is used up it reads "over the estimate" until Claude sends a fresh one (an opened point
+past its own estimate says the same beside its %); Nudge asks for
 one, and so does adding points to the list (a list never estimated is not asked). A refresh renews only the time left:
 the time log keeps the first estimate.
 

@@ -243,7 +243,7 @@ const AIMS = [
 const COUNT_SPEC: ToolSpec = {
   name: 'count',
   description:
-    "PulseWise's bar for your own work, in the things being worked on (notes, clips, renders, files; never \"steps\" or \"parts\"), so the person sees the whole plan and the truth about now. With a new list, in the same message, lay out every point's parts, each point's in the order they happen: {point, subs: [{name, total, unit}, ...]}: every change, note, clip or file, and every render, upload or check it will run in the background (a job or agent named as its part fills it), each sized in the real pieces it will finish one by one (functions, edits, checks, screens), in whatever unit fits it, never \"1 file\" for a file that takes many edits. Parts laid out ahead stay still on the bar until their point is in progress. A subs list is always the whole list, in order: sent again, it replaces the old one (renamed or dropped parts go; one already under way stays until {point, sub: <name>, remove: true}); one part found later goes in alone with {point, sub: <name>, total, unit}, before those not started; work you didn't plan (a retry, a re-encode, a format fix, an extra upload) is such a part, sent before it runs. A point that is one thing or one kind of piece: {point, done: 0, total, unit} (one part alone is no list). Then, as pieces finish, before your next call and above all before a slow one (a render, an upload, a publish): {point, sub: <name>, done} (or {point, done}). Raise total when more turn up. A part that can't be counted: {point, sub: <name>, none: true}, then finished: true when it is done. A search for a cause gets parts too: the code it reads (files), the cause itself by name ({name, none: true}, finished: true once found), the fix (files) and its tests (checks). {point, none: true, why} only for work that can't be split or sized up front. A point handed whole to one agent or job needs no parts or count from you: its steps are its parts and the job's count is the point's count, so never count the same pieces again; a command that prints one line per item and no N/M is counted through its job's step (`progress.py step`), not the point. Send counts with another call, never on their own. Background work the bar can't follow: {work, service: true} (a server or watcher that keeps running) or {work, finished: true}. A timer or wait you start for yourself (to check back later, to be told when a file lands) is not progress: a plain sleep or wait loop stays off the bar by itself; any other, send {work, service: true}. The reply says whether the bar is on screen: never tell the person it shows when the reply says it doesn't.",
+    "PulseWise's bar for your own work, in the things being worked on (notes, clips, renders, files; never \"steps\" or \"parts\"), so the person sees the whole plan and the truth about now. With a new list, in the same message, lay out every point's parts, each point's in the order they happen: {point, subs: [{name, total, unit, min}, ...]}: every change, note, clip or file, and every render, upload or check it will run in the background (a job or agent named as its part fills it), each sized in the real pieces it will finish one by one (functions, edits, checks, screens), in whatever unit fits it, never \"1 file\" for a file that takes many edits, and min, your minutes for it, so the bar weighs parts by their size. Parts laid out ahead stay still on the bar until their point is in progress. A subs list is always the whole list, in order: sent again, it replaces the old one (renamed or dropped parts go; one already under way stays until {point, sub: <name>, remove: true}); one part found later goes in alone with {point, sub: <name>, total, unit, min}, before those not started; work you didn't plan (a retry, a re-encode, a format fix, an extra upload) is such a part, sent before it runs. A point that is one thing or one kind of piece: {point, done: 0, total, unit} (one part alone is no list). Then, as pieces finish, before your next call and above all before a slow one (a render, an upload, a publish): {point, sub: <name>, done} (or {point, done}). Raise total when more turn up. A part that can't be counted: {point, sub: <name>, none: true}, then finished: true when it is done. A search for a cause gets parts too: the code it reads (files), the cause itself by name ({name, none: true}, finished: true once found), the fix (files) and its tests (checks). {point, none: true, why} only for work that can't be split or sized up front. A point handed whole to one agent or job needs no parts or count from you: its steps are its parts and the job's count is the point's count, so never count the same pieces again; a command that prints one line per item and no N/M is counted through its job's step (`progress.py step`), not the point. Send counts with another call, never on their own. Background work the bar can't follow: {work, service: true} (a server or watcher that keeps running) or {work, finished: true}. A timer or wait you start for yourself (to check back later, to be told when a file lands) is not progress: a plain sleep or wait loop stays off the bar by itself; any other, send {work, service: true}. The reply says whether the bar is on screen: never tell the person it shows when the reply says it doesn't.",
   inputSchema: {
     type: 'object',
     properties: {
@@ -256,11 +256,12 @@ const COUNT_SPEC: ToolSpec = {
       unit: { type: 'string', description: 'What a piece is, plural: edits, files, clips, cases, pages.' },
       none: { type: 'boolean', description: "True: this point (or, with sub, this sub-task) can't be counted." },
       why: { type: 'string', description: "With none: why the work can't be sized up front." },
-      sub: { type: 'string', description: "With point: one sub-task, by its name (32 characters or fewer); done, total, unit, none and finished are that sub-task's." },
+      sub: { type: 'string', description: "With point: one sub-task, by its name (32 characters or fewer); done, total, unit, min, none and finished are that sub-task's." },
+      min: { type: 'number', exclusiveMinimum: 0, description: 'With sub: your minutes for that sub-task; the point weighs its sub-tasks by them.' },
       remove: { type: 'boolean', description: 'With sub: that sub-task leaves the list.' },
       subs: {
         type: 'array',
-        description: "With point: the point's whole list of sub-tasks, in order, each {name, total, unit} (and done, none, finished as for sub); it replaces the list sent before.",
+        description: "With point: the point's whole list of sub-tasks, in order, each {name, total, unit, min} (and done, none, finished as for sub); it replaces the list sent before.",
         items: {
           type: 'object',
           properties: {
@@ -268,6 +269,7 @@ const COUNT_SPEC: ToolSpec = {
             done: { type: 'integer', minimum: 0 },
             total: { type: 'integer', minimum: 1 },
             unit: { type: 'string' },
+            min: { type: 'number', exclusiveMinimum: 0 },
             none: { type: 'boolean' },
             finished: { type: 'boolean' },
           },
@@ -391,7 +393,7 @@ export const longJobsBlock = (isOrganising: boolean) => ({
     'How to tell it:',
     `- The task list holds the points, in the order they run; your reply itself, and waiting for the person, are not points.${isOrganising ? ' A new list goes to a small model that lays it out against these aims, and its plan comes back with one of your next calls: send it, keeping whatever you know better.' : ''} Mark each point in progress as its own work starts and tick it as it really finishes, one at a time, never in a batch (points running side by side each the moment their work starts); a tick for a point that was never in progress is refused.`,
     '- At every reply, before anything else: read the bar\'s jobs (`~/.claude/progress/jobs`) and your agents\' state, tick every point whose work is really finished (an agent or job that did all of a point\'s parts finishes it: nothing else tells you), and send fresh counts for the points still running. PulseWise never ticks a point itself; between replies, its Nudge asks for the same.',
-    `- Counts go through ${COUNT_TOOL}, with another call: every point's parts with the list ({point, subs: [{name, total, unit}]} for two or more things, or {point, done: 0, total, unit} for one thing or one kind of piece; each part in the pieces it will finish one by one), then each as it moves; a point's beat stays still until it is in progress. A search for a cause gets parts too (the code it reads, the cause by name, the fix, its tests); none: true (with why) only for work that can't be split or sized up front. A new list's heading (what it is for) and estimate go through ${ESTIMATE_TOOL}.`,
+    `- Counts go through ${COUNT_TOOL}, with another call: every point's parts with the list ({point, subs: [{name, total, unit, min}]} for two or more things, or {point, done: 0, total, unit} for one thing or one kind of piece; each part in the pieces it will finish one by one, with min, your minutes for it), then each as it moves; a point's beat stays still until it is in progress. A search for a cause gets parts too (the code it reads, the cause by name, the fix, its tests); none: true (with why) only for work that can't be split or sized up front. A new list's heading (what it is for) and estimate go through ${ESTIMATE_TOOL}.`,
     '- Any script or command you expect to run longer than about half a minute (builds, renders, batch file or image jobs, quick inline scripts too) reports through `~/.claude/progress/progress.py` (`python3`; on Windows `python`, or `py` where only the launcher is installed), with `--point <its point\'s number>`:',
     '  - a command or tool that prints its own progress: `progress.py run --name "<what it does>" --point N -- <command>` (it reads ffmpeg\'s `time=`, `NN%` and `done/total` lines; a quick inline script prints one `done/total` line per item, flushed; a command that prints one line per item and no count gets `--count-lines "<regex>" --total N --unit <things>`, or is fed through its step);',
     '  - a Python script: `sys.path.insert(0, os.path.expanduser("~/.claude/progress")); import progress`, then `with progress.job(name, steps=[...], point="N"):`, `progress.step(name, done, total)`, `progress.track(items, name)`;',
@@ -1019,13 +1021,26 @@ function subViewFraction(m: Model, v: SubView): number {
   return Math.max(own, job)
 }
 
-/** Claude's part of a point with sub-tasks: its listed sub-tasks, each by its pieces, the ones jobs fill included. */
+/** The average of the minutes Claude gave a point's sub-tasks (`min`), or null where it gave none. */
+function subMinAverage(subs: readonly SubTask[]): number | null {
+  const given = subs.flatMap(s => (s.min ? [s.min] : []))
+  return given.length ? given.reduce((a, n) => a + n, 0) / given.length : null
+}
+
+/**
+ * A sub-task's share of its point: Claude's minutes for it where given, the given ones' average where not (`average`,
+ * subMinAverage); with none given, its pieces (one for a part with no count), as before minutes were sent.
+ */
+const subWeight = (s: SubTask, average: number | null) => (average !== null ? (s.min ?? average) : s.none ? 1 : Math.max(1, s.total))
+
+/** Claude's part of a point with sub-tasks: its listed sub-tasks, each by its share (subWeight), the ones jobs fill included. */
 function subFraction(m: Model, index: number): number {
+  const average = subMinAverage(m.points[index]?.subs ?? [])
   let sum = 0
   let all = 0
   for (const v of subViews(m, index)) {
     if (!v.s) continue
-    const weight = v.s.none ? 1 : Math.max(1, v.s.total)
+    const weight = subWeight(v.s, average)
     sum += weight * subViewFraction(m, v)
     all += weight
   }
@@ -1080,7 +1095,8 @@ export function pointFill(m: Model, index: number, now: number): number {
   const tasks = pointTasks(m, index)
   const isDone = p.state === 'done' && tasks.every(t => t.state !== 'running')
   if (isDone) return 1
-  if (!tasks.length) return countFraction(p) ?? 0
+  // Sub-tasks with minutes weigh by them, not by the count's pieces (subWeight).
+  if (!tasks.length) return p.subs?.length && subMinAverage(p.subs) !== null ? subFraction(m, index) : (countFraction(p) ?? 0)
   // The same sum as the beat's close-up: its jobs, and Claude's own part when it is counted. Uncounted and still open,
   // a point stops short of full however its jobs went (it is not done until ticked), without sinking as time passes.
   const sum = overall(detailSegs(m, `p:${index}`, now)) / 100
@@ -1266,15 +1282,16 @@ export function etaNote(m: Model, now: number): string {
 
 /**
  * An opened point's time left: its running work's own, where that can tell (pointLeft); else what is left of the
- * estimate Claude gave it, less the time it has worked since (as listLeft counts it). Null where neither can tell.
+ * estimate Claude gave it, less the time it has worked since (as listLeft counts it), and 'over' once that is used up
+ * (never "under 1 min left" for a point past its time). Null where neither can tell.
  */
-function openPointLeft(m: Model, index: number, now: number): number | null {
+export function openPointLeft(m: Model, index: number, now: number): number | 'over' | null {
   const real = pointLeft(m, index, now)
   if (real !== null) return real
   const p = m.points[index]
   if (!p || p.state === 'done') return null
   const left = pointEtaLeft(p, workedTo(m, now))
-  return left !== null && left > 0 ? left : null
+  return left === null ? null : left > 0 ? left : 'over'
 }
 
 function taskSeg(t: Task, now: number, m: Model): Seg {
@@ -1968,7 +1985,7 @@ function subSegs(p: Point, index: number): Seg[] {
 /**
  * An opened beat's close-up with sub-tasks: Claude's own part gives way to them. A sub-task a job fills is a moving
  * segment of the bar, named as it was listed and filled by its job; Claude's own sub-tasks join the bar when they are
- * drawn as one (subForm), else they are the list under it. They share Claude's part of the bar by their pieces. Work
+ * drawn as one (subForm), else they are the list under it. They share Claude's part of the bar by their shares (subWeight). Work
  * that no sub-task names keeps its own segments.
  */
 function closeUpSegs(m: Model, segs: Seg[], index: number, now: number): Seg[] {
@@ -1980,12 +1997,14 @@ function closeUpSegs(m: Model, segs: Seg[], index: number, now: number): Seg[] {
   const isBar = form === 'bar' || form === null
   const own = subSegs(p, index)
   const views = subViews(m, index).filter(v => v.s)
-  const pieces = views.reduce((a, v) => a + (v.s?.none ? 1 : Math.max(1, v.s?.total ?? 1)), 0)
+  const average = subMinAverage(p.subs)
+  const sizeOf = (v: SubView) => (v.s ? subWeight(v.s, average) : 1)
+  const sharesAll = views.reduce((a, v) => a + sizeOf(v), 0)
   const claude = segs.find(s => s.key === `c:${index}`)?.weight ?? 1000 * Math.max(1, views.length)
   const shown = views.flatMap((v, j): Seg[] => {
     const seg = own[j]
     if (!seg || (!v.task && !isBar)) return []
-    const weight = Math.max(1, (claude * (v.s?.none ? 1 : Math.max(1, v.s?.total ?? 1))) / Math.max(1, pieces))
+    const weight = Math.max(1, (claude * sizeOf(v)) / Math.max(1, sharesAll))
     if (v.task && v.step !== undefined) {
       const step = stepSegs(sourceOf(m, v.task), now)[v.step]
       if (step) return [{ ...step, key: seg.key, name: v.name, weight, fill: subViewFraction(m, v) }]
@@ -1999,9 +2018,11 @@ function closeUpSegs(m: Model, segs: Seg[], index: number, now: number): Seg[] {
   if (listed.length && own0 && (shown.length || rest.length)) {
     const sizes = listed.map(v => (v.s?.none ? 1 : Math.max(1, v.s?.total ?? 1)))
     const size = sizes.reduce((a, n) => a + n, 0)
-    // Each part's pieces done (its share of its size), worked out once for the fill and the words.
+    // Each part's pieces done (its share of its size), for the words; the fill weighs each part by its share (subWeight).
     const doneEach = listed.map((v, j) => (sizes[j] ?? 1) * subViewFraction(m, v))
-    const fill = doneEach.reduce((a, n) => a + n, 0) / size
+    const parts = listed.map(sizeOf)
+    const partsAll = parts.reduce((a, n) => a + n, 0)
+    const fill = listed.reduce((a, v, j) => a + (parts[j] ?? 1) * subViewFraction(m, v), 0) / partsAll
     // Its parts added up: their pieces when they all count one kind ("11 of 20 clips"), else the same % its fill shows.
     const units = new Set(listed.map(v => (v.s && !v.s.none ? (v.s.unit ?? '').trim() : '')))
     const unit = units.size === 1 ? [...units][0] : ''
@@ -2009,7 +2030,7 @@ function closeUpSegs(m: Model, segs: Seg[], index: number, now: number): Seg[] {
     const below: Seg = {
       ...own0,
       name: 'Listed below',
-      weight: Math.max(1, (claude * size) / Math.max(1, pieces)),
+      weight: Math.max(1, (claude * partsAll) / Math.max(1, sharesAll)),
       fill,
       status: unit ? `${piecesDone} of ${size} ${unit}` : `${Math.round(fill * 100)}%`,
     }
@@ -3024,6 +3045,8 @@ function applySub(p: Point, raw: Record<string, unknown>, now: number): string {
     s = { name, done: 0, total: 0, unit: null, at: now }
     subs.push(s)
   }
+  // Its minutes, where sent: its share of the point (subWeight); kept until sent again.
+  if (Number(raw.min) > 0) s.min = Number(raw.min)
   if (raw.none === true || (s.none && raw.total === undefined)) {
     Object.assign(s, { done: 0, total: 0, none: true, finished: raw.finished === true || !!s.finished, at: now })
     return ''
@@ -3305,7 +3328,7 @@ function partsNote(m: Model, calls: number): string | null {
   })
   const which = bare.map(i => i + 1)
   const named = which.length === 1 ? `point ${which[0]} has` : `points ${which.slice(0, -1).join(', ')} and ${which[which.length - 1]} have`
-  return `PulseWise: this list's ${named} no parts yet. With your next call, lay them out with ${COUNT_TOOL}, every point at once ({point, subs: [{name, total, unit}]}, or {point, done: 0, total, unit}), each part in the pieces it will finish one by one; their beats stay still until each point is in progress.${planned.length ? ` The plan has: ${planned.join('; ')}.` : ''}`
+  return `PulseWise: this list's ${named} no parts yet. With your next call, lay them out with ${COUNT_TOOL}, every point at once ({point, subs: [{name, total, unit, min}]}, or {point, done: 0, total, unit}), each part in the pieces it will finish one by one, with your minutes for it; their beats stay still until each point is in progress.${planned.length ? ` The plan has: ${planned.join('; ')}.` : ''}`
 }
 
 /**
@@ -5514,7 +5537,7 @@ export const register: Register = (on, options) => {
     const readLine = followed ? `${followed.key.startsWith('p:') ? `${Number(followed.key.slice(2)) + 1}. ` : ''}${followed.name}${isSaidBelow ? '' : `: ${followed.status}`}` : ''
     // An opened point's readout carries its own time left beside its %, where it can tell (openPointLeft).
     const openLeft = followed && followed.key.startsWith('p:') && followed.fill < 1 ? openPointLeft(m, Number(followed.key.slice(2)), now) : null
-    const readRight = followed ? `${Math.round(Math.min(1, followed.fill) * 100)}%${openLeft !== null ? ` · ${leftText(openLeft)}` : ''}` : ''
+    const readRight = followed ? `${Math.round(Math.min(1, followed.fill) * 100)}%${openLeft !== null ? ` · ${openLeft === 'over' ? 'over the estimate' : leftText(openLeft)}` : ''}` : ''
     // The list's heading (what it is for) stays on its own line over the pulse the whole time. Under it, the readout
     // of an opened beat, else what runs now (nowLine).
     const headingPic = headingPicture(title, width)

@@ -3,6 +3,14 @@
 Newest first, each entry dated. A version number can stay the same from one entry to the next, so an update goes by the
 date: the entries after the date a tool's copy was installed on a computer are new there.
 
+## 2026-12-12 · PulseWise: an opened point over its estimate, parts weighed by their minutes (number unchanged)
+
+- **PulseWise:** an opened point whose own estimate is used up reads "over the estimate" beside its %, as the pulse
+  does for the whole list, instead of "under 1 min left" and then nothing.
+- **PulseWise:** Claude can give each part of a point its minutes (`min` in the count tool's parts). The point's % and
+  its close-up then weigh each part by them, and a part without minutes counts as the average of the others; with none
+  given, parts weigh as before. Lists saved earlier keep working. Claude's instructions ask for the minutes.
+
 ## 2026-12-12 · PulseWise: ticks one at a time, enforced (number unchanged)
 
 - **PulseWise:** a task list update that ticks a point done straight from "not started" is refused when that point
