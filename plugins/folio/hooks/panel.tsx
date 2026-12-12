@@ -1028,7 +1028,11 @@ async function drawPanelBody($: EngineInterface, e: Parameters<EngineInterface['
           <Box flexDirection="column" flexShrink={1} minWidth={0}>
             {titleButton(`open-${key}`, `${t.title} · saves ~${shortTokens(t.saves)} a message`, isOpen, toggle(key))}
           </Box>
-          {t.canDo ? <Button key={`do-${t.id}`} label="Do it" onPress={() => void doTrim($, v, t.id)} /> : <Button key={`ok-${t.id}`} label="Got it" onPress={() => void snooze($, t.id, 1_000_000, t.title)} />}
+          {/* Got it puts any row away, one with Do it too. */}
+          <Box flexDirection="row" gap="xs" flexShrink={0}>
+            <Button key={`ok-${t.id}`} {...(t.canDo ? { plain: true, dimColor: true } as const : {})} label="Got it" onPress={() => void snooze($, t.id, 1_000_000, t.title)} />
+            {t.canDo && <Button key={`do-${t.id}`} label="Do it" onPress={() => void doTrim($, v, t.id)} />}
+          </Box>
         </Box>
         {isOpen && (
           <Box flexDirection="column" gap="xs" paddingTop="xs">
