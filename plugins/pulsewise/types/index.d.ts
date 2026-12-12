@@ -42,7 +42,18 @@ export type Point = {
    * pieces to go): shown as running in the background, ticked when that work ends; cleared when Claude's turn starts.
    */
   wrappedAt?: number | null
+  /**
+   * The time still to go Claude last gave for this point (the estimate tool: its first estimate, or a refresh), corrected
+   * like the estimate, with when it came and the point's held time then: the list's total time left counts from it.
+   */
+  eta?: Eta | null
 }
+
+/**
+ * Minutes still to go as Claude gave them (corrected by past estimates), when, and the held time (ms) then. The list's
+ * also keeps the minutes as sent (`said`), for the time left's hover note.
+ */
+export type Eta = { min: number; at: number; held: number; said?: number }
 
 /**
  * One sub-task of a point: its pieces done of all it has, and what a piece is ("clips"). `none` when it can't be counted
@@ -227,6 +238,8 @@ export type Model = {
   recent?: string[]
   /** The list (its start) whose long foreground command was already pointed at the helper: once per list. */
   longToldList?: number | null
+  /** The turn whose wrap_up came (turn.complete runs the same end-of-turn tick when a turn ends without one). */
+  wrapTurn?: number | null
 }
 
 /** One part of a point in an organised plan: its pieces and what they are, or none for one that can't be counted. */
@@ -257,6 +270,11 @@ export type ListInfo = {
   call?: number
   /** That ask was checked once for this list (sent, or not needed). */
   partsTold?: boolean
+  /**
+   * The time still to go for the whole list as Claude last gave it (its first estimate, or a refresh since), for the
+   * total time left at the pulse's right end. A refresh moves only this: the time log keeps the first estimate.
+   */
+  eta?: Eta | null
 }
 
 declare module 'claude-code' {

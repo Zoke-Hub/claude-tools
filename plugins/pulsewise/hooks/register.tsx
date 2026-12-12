@@ -154,6 +154,14 @@ const CREDIT = 'PulseWise · by Zoke'
 
 const NUDGE =
   'PulseWise: the person pressed Nudge, so the bar is behind. Bring the task list up to the real state (tick each point as it really finishes), send mcp__pulsewise__count for each point in progress (and the parts of any open point that has none), and for background work still on the bar that is done or keeps running (a server), send it with work and finished: true or service: true.'
+/**
+ * Nudge's ask, with a refresh of the estimate only for a list Claude estimated: one never estimated would take the
+ * minutes still to go as its first estimate, and the time log would learn from it.
+ */
+const nudgeText = (m: Model) =>
+  m.list?.estimateMin != null
+    ? `${NUDGE} Send mcp__pulsewise__estimate again too, as a refresh: the minutes still to go for the whole list and for each open point (0 for points done).`
+    : NUDGE
 // How long the Nudge button reads "Nudged ✓" after a press (in place of a toast, which the app labels in lowercase).
 const NUDGED_MS = 4000
 
@@ -273,13 +281,13 @@ const COUNT_SPEC: ToolSpec = {
 const ESTIMATE_SPEC: ToolSpec = {
   name: 'estimate',
   description:
-    "A new task list's heading and estimate, sent once, in the same message as its first call (with every point's parts, through count): heading, what the whole list is for in a few words (it stays over the bar the whole time), and minutes for the whole list and for each point, in list order, as long as they will really take you (waits for the person left out). A short list may send its heading alone. The list's total is clock time: points that run side by side count once. Decimals are fine (0.5 is half a minute). PulseWise corrects the estimate by how your past ones turned out, sizes each point on the bar by it until the point is done, and logs both against the real times.",
+    "A new task list's heading and estimate, sent once, in the same message as its first call (with every point's parts, through count): heading, what the whole list is for in a few words (it stays over the bar the whole time), and minutes for the whole list and for each point, in list order, as long as they will really take you (waits for the person left out). A short list may send its heading alone. The list's total is clock time: points that run side by side count once. Decimals are fine (0.5 is half a minute). PulseWise corrects the estimate by how your past ones turned out, sizes each point on the bar by it until the point is done, shows the list's time left from it, and logs both against the real times. Later, for the same list (when Nudge asks, or points are added), send it again as a refresh: minutes still to go for the whole list and for each open point (0 for points done); it renews the time left only, and the time log keeps your first estimate.",
   inputSchema: {
     type: 'object',
     properties: {
       heading: { type: 'string', description: 'The request the list is for, in a few words (60 characters or fewer).' },
       minutes: { type: 'number', exclusiveMinimum: 0, description: 'The whole list, in minutes of clock time (decimals are fine).' },
-      points: { type: 'array', items: { type: 'number', minimum: 0 }, description: 'Each point, in minutes, in list order (decimals are fine).' },
+      points: { type: 'array', items: { type: 'number', minimum: 0 }, description: 'Each point, in minutes, in list order (decimals are fine); in a refresh, the minutes still to go.' },
     },
   },
   isDeferred: false,
@@ -291,6 +299,9 @@ const ORGANISING = ' A small model is laying this list out against the bar\'s fo
 // Read by Claude once per new list worth estimating (isWorthEstimating): its estimate, which PulseWise corrects itself.
 const estimateNote = (isOrganising: boolean) =>
   `PulseWise: a new task list. With your next call, send ${ESTIMATE_TOOL}: its heading (what the list is for, in a few words) and minutes for the whole list (clock time: points that run side by side count once) and for each point, as long as they will really take you (waits for the person left out). Decimals are fine.${isOrganising ? ORGANISING : ''}`
+
+// Read by Claude when points come into a list it estimated already: the list's time left is renewed (a refresh).
+const REFRESH_NOTE = `PulseWise: points were added to a list you estimated. With your next call, send ${ESTIMATE_TOOL} again as a refresh: the minutes still to go for the whole list and for each open point (0 for points done), in list order.`
 
 // Read by Claude for a new list too short to estimate: its heading alone.
 const headingNote = (isOrganising: boolean) =>
@@ -389,7 +400,7 @@ export const longJobsBlock = (isOrganising: boolean) => ({
     '  - a step\'s numbers count the items inside it as they finish (`progress.py step "<name>" Tests 14 16 --unit tests`), never the step\'s own place in the list: a step that runs tests counts their checks (the run\'s own passed / total), one that fixes failures counts the failures; leave them out only when there is nothing inside it to count. Steps are named in one to three plain words.',
     '- Each background job, command and agent gets its own name: the name of the part it does, so it fills that part (one no part names joins its point as a new part). PulseWise adds the progress lines to each agent\'s brief itself, and hands them to it again after every follow-up message, with its point as the list stands: don\'t write your own. One agent doing several jobs: each job is still its own point (a big one split into named parts), and its brief names every point it does by number ("points 5-8"), so PulseWise gives it one progress job per point, each stepped through to the last part; never one job for several points beside empty part names. A redo of a stopped job passes `--redoes "<old name>"` (in Python, `redoes=`). Background work joins the point in progress you last counted, so send that point\'s count in the same message that starts it. A piece of work belongs to the point that names its kind of work (tests to the test point, a render to the render point, an install to the install point), even when it runs early beside another point: start that point and count the piece there.',
     '- A server or watcher left running is not progress, nor is a timer or wait you start for yourself (to check back later, to be told when a file lands): it stays off the bar (a plain sleep or wait loop by itself; else tell the count tool so, with work and service: true). The work being waited on is what the bar shows, counted as you check it.',
-    '- When your turn ends (wrap_up) a point whose work still runs stays on the bar, as running in the background, until that work ends; between turns only progress lines (jobs) move it. Your tools\' replies say whether the bar is on screen: never tell the person it shows when they say it doesn\'t, and give the count in your reply while long work runs between turns.',
+    '- When your turn ends, with wrap_up or without it (where the app has no such tool), the open points whose work is over are ticked (without wrap_up, only those in progress: points not started stay open); a point whose work still runs stays on the bar, as running in the background, until that work ends; between turns only progress lines (jobs) move it. Your tools\' replies say whether the bar is on screen: never tell the person it shows when they say it doesn\'t, and give the count in your reply while long work runs between turns.',
     `- Names (points, parts, jobs, commands, agents): ${NAME_LIMIT} characters or fewer, with the words that tell this one from its neighbours first. Leave out what they all share (a round, who does it, the model: the bar shows an agent's model itself).`,
   ].join('\n'),
 })
@@ -616,27 +627,18 @@ function taskWeight(t: Task, now: number): number {
   return elapsed * 1.3 + 5000
 }
 
-/** A task's time left: ms, about how many steps where no time can be told, or null until it can tell. */
-type Left = number | { steps: number } | null
-
 /**
- * About how long a running task has left: its time so far stretched by how far its count has come (the steps weighed
- * by past runs' times, their weights or their items: stepShares). Where nothing sizes the steps and they ran very
- * unevenly, see unevenLeft. Null until it can tell: no count yet, under 3 % done, or under 8 s in.
+ * About how long a running task has left, in ms: its time so far stretched by how far its count has come (the steps
+ * weighed by past runs' times, their weights or their items: stepShares). Where nothing sizes the steps and they ran
+ * very unevenly, see unevenLeft. Null until it can tell: no count yet, under 3 % done, or under 8 s in.
  */
-export function taskLeftAt(t: Task, now: number): Left {
+export function taskLeftAt(t: Task, now: number): number | null {
   if (t.state !== 'running') return null
   const f = taskFraction(t)
   const elapsed = now - t.started
   if (f === null || f < 0.03 || f >= 1 || elapsed < 8000) return null
   const uneven = unevenLeft(t, now)
   return uneven !== undefined ? uneven : (elapsed * (1 - f)) / f
-}
-
-/** A task's time left in ms, where it can tell one (the whole bar's and a point's time left add up only these). */
-function taskLeft(t: Task, now: number): number | null {
-  const left = taskLeftAt(t, now)
-  return typeof left === 'number' ? left : null
 }
 
 // Finished steps this many times apart in length ran unevenly: their average says nothing of the steps still to come.
@@ -646,10 +648,10 @@ const UNEVEN_RATIO = 3
  * The time left of a job whose steps nothing sizes (stepShares: no weight, past time or items from the start) and
  * whose finished steps took very different times (UNEVEN_RATIO): not the average step times the steps left (one slow
  * step would make every step ahead as slow), but the time per item of its counted steps times the items still to do,
- * when every step ahead has its count; else about how many steps are left. Undefined where the steps ran evenly or
- * something sizes them.
+ * when every step ahead has its count; else null (a count of steps says nothing of time, so only the % shows).
+ * Undefined where the steps ran evenly or something sizes them.
  */
-function unevenLeft(t: Task, now: number): Left | undefined {
+function unevenLeft(t: Task, now: number): number | null | undefined {
   if (!stepShares(t).isEven) return undefined
   const finished = t.steps.filter(s => s.state === 'done' && s.started !== null && s.ended !== null)
   const lengths = finished.map(s => Math.max(1, (s.ended as number) - (s.started as number)))
@@ -667,27 +669,26 @@ function unevenLeft(t: Task, now: number): Left | undefined {
     spent += Math.max(0, now - (running.started as number))
   }
   const toDo = ahead.map(s => (stepItems(s) === null ? null : (stepItems(s) as number) - (s.state === 'running' ? s.done ?? 0 : 0)))
-  if (!items || toDo.some(n => n === null)) return { steps: ahead.length }
+  if (!items || toDo.some(n => n === null)) return null
   return (spent / items) * toDo.reduce((a: number, b) => a + (b ?? 0), 0)
 }
 
-/** A time left as a few words (leftText), or about how many steps are left; null when it cannot tell. */
-const leftWords = (left: Left): string | null =>
-  left === null ? null : typeof left === 'number' ? leftText(left) : `about ${left.steps} step${left.steps === 1 ? '' : 's'} left`
-
-/** A time left as a few words: seconds in fives under a minute, then whole minutes (rounded up), then hours. */
-function leftText(ms: number): string {
+/**
+ * A time left as a few words, one wording everywhere (the pulse, a job's row, an opened beat): "under 1 min left",
+ * whole minutes rounded up ("6 min left"), then hours ("1 h 05 min left").
+ */
+export function leftText(ms: number): string {
   const s = Math.max(0, ms / 1000)
-  if (s < 60) return `${Math.max(5, Math.round(s / 5) * 5)}s left`
+  if (s < 60) return 'under 1 min left'
   const m = Math.ceil(s / 60)
-  return m < 60 ? `${m}m left` : `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, '0')}m left`
+  return m < 60 ? `${m} min left` : `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, '0')} min left`
 }
 
 /** A running task's status, with its time left when it can tell (left out where the time left shows beside it). */
 function taskStatus(m: Model, t: Task, now: number, withLeft = true): string {
   const status = taskStatusBare(t, now)
-  const left = withLeft ? leftWords(taskLeftAt(t, now)) : null
-  return left !== null ? `${status} · ${left}` : status
+  const left = withLeft ? taskLeftAt(t, now) : null
+  return left !== null ? `${status} · ${leftText(left)}` : status
 }
 
 function taskStatusBare(t: Task, now: number): string {
@@ -799,13 +800,15 @@ const isCountOpen = (p: Point) => !!p.count && !p.count.none && p.count.done < p
  * agent or command on it, or a count with pieces to go: work Claude counts that runs where the bar can't see, such as
  * a browser loop). Such a point is wrapped: shown as running in the background, it is ticked when its work ends (its
  * running work all ended, or its count complete), or when Claude ticks it. Returns the points kept open, by number.
+ * `isStartedOnly`: a turn that ended with no wrap_up (an app with no such tool) ticks only the points in progress;
+ * points not started stay open, as the turn may have stopped to ask the person.
  */
-function wrapUp(m: Model, now: number): number[] {
+function wrapUp(m: Model, now: number, isStartedOnly = false): number[] {
   const kept: number[] = []
   // Work running anywhere in the chat keeps every point open, as before: the list waits for it.
   const isAnyRunning = isAnyWorkRunning(m)
   m.points.forEach((p, i) => {
-    if (p.state === 'done') return
+    if (p.state === 'done' || (isStartedOnly && p.state === 'pending')) return
     if (isAnyRunning || isCountOpen(p) || pointTasks(m, i).some(t => isPaused(t))) {
       p.wrappedAt = now
       kept.push(i + 1)
@@ -822,7 +825,7 @@ function settleWrapped(m: Model, now: number): boolean {
     const isRunning = pointTasks(m, i).some(t => t.state === 'running' || isPaused(t))
     const hasWork = m.tasks.some(t => t.point === i && !t.service)
     const isCountDone = !!p.count && !p.count.none && p.count.done >= p.count.total
-    // A point with no work and no count of its own (not started) waits for Claude's next wrap_up.
+    // A point with no work and no count of its own (not started) waits for Claude's next wrap_up or turn's end.
     if (isRunning || !(hasWork || isCountDone)) return
     endPoint(m, i, now)
     changed = true
@@ -1139,7 +1142,7 @@ function pointStatus(m: Model, index: number, now: number): string {
 function pointLeft(m: Model, index: number, now: number): number | null {
   const running = pointTasks(m, index).filter(t => t.state === 'running')
   if (!running.length) return null
-  const lefts = running.map(t => taskLeft(sourceOf(m, t), now))
+  const lefts = running.map(t => taskLeftAt(sourceOf(m, t), now))
   return lefts.some(left => left === null) ? null : Math.max(...(lefts as number[]))
 }
 
@@ -1152,13 +1155,13 @@ function mainLeft(m: Model, now: number): number | null {
   if (!m.points.length) {
     const running = m.tasks.filter(t => t.state === 'running' && !t.coveredBy && !t.owner && !t.waits)
     if (!running.length) return null
-    for (const t of running) lefts.push(taskLeft(sourceOf(m, t), now))
+    for (const t of running) lefts.push(taskLeftAt(sourceOf(m, t), now))
   } else {
     m.points.forEach((p, i) => {
       const isOpen = p.state !== 'done' || pointTasks(m, i).some(t => t.state === 'running')
       if (isOpen) lefts.push(pointLeft(m, i, now))
     })
-    for (const t of otherTasks(m).filter(one => one.state === 'running')) lefts.push(taskLeft(sourceOf(m, t), now))
+    for (const t of otherTasks(m).filter(one => one.state === 'running')) lefts.push(taskLeftAt(sourceOf(m, t), now))
   }
   if (!lefts.length || lefts.some(left => left === null)) return null
   return Math.max(...(lefts as number[]))
@@ -1166,6 +1169,112 @@ function mainLeft(m: Model, now: number): number | null {
 
 /** The pulse's right-hand text: its percentage, and its time left when known. */
 const mainRight = (pct: number, left: number | null) => (left !== null && pct < 100 ? `${pct}% · ${leftText(left)}` : `${pct}%`)
+
+/** Minutes in ms. */
+const minMs = (minutes: number) => minutes * 60_000
+
+/**
+ * The moment worked time counts up to: now, or when Claude's turn began waiting on the person (worked time stands still
+ * then; the wait is added to the held times later).
+ */
+const workedTo = (m: Model, now: number) => (m.waitFrom != null ? Math.min(now, m.waitFrom) : now)
+
+/**
+ * What is left of the time still to go Claude last gave a point (its eta), less the time it has worked since (waits for
+ * the person left out, as of `at`); may be 0 or less once used up. Null for a point with no estimate.
+ */
+function pointEtaLeft(p: Point, at: number): number | null {
+  if (!p.eta) return null
+  // A point not started and not yet matched (no seenAt) has worked no time.
+  const begun = p.started ?? p.seenAt ?? null
+  const worked = begun === null ? 0 : Math.max(0, at - Math.max(p.eta.at, begun) - Math.max(0, (p.heldMs ?? 0) - p.eta.held))
+  return minMs(p.eta.min) - worked
+}
+
+/**
+ * The whole list's time left, from the time still to go Claude last gave (its corrected estimate, or a refresh since:
+ * `list.eta`): less the time worked since (waits for the person left out), and, where every open point has its own,
+ * no more than those points' own times still to go (each less its time worked since), so a point finished early
+ * takes its share off. Running work's real time left stands in for a point's where it can tell, and the total is never
+ * less than any of it; where all the work still to do can tell (mainLeft), that is the time left. 'over' once the
+ * estimate is used up and no running work can tell, until Claude renews it. Without an estimate, mainLeft as before.
+ */
+export function listLeft(m: Model, now: number): number | 'over' | null {
+  const work = mainLeft(m, now)
+  const eta = m.list?.eta
+  if (!eta || !m.list || work !== null || m.points.every(p => p.state === 'done')) return work
+  const at = workedTo(m, now)
+  let left = minMs(eta.min) - Math.max(0, at - eta.at - Math.max(0, m.list.heldMs - eta.held))
+  let known = 0
+  let byPoints = 0
+  let isByPoints = true
+  m.points.forEach((p, i) => {
+    if (p.state === 'done') return
+    const real = pointLeft(m, i, now)
+    if (real !== null) {
+      known = Math.max(known, real)
+      byPoints += real
+      return
+    }
+    const own = pointEtaLeft(p, at)
+    if (own === null) {
+      isByPoints = false
+      return
+    }
+    byPoints += Math.max(0, own)
+  })
+  for (const t of otherTasks(m).filter(one => one.state === 'running')) known = Math.max(known, taskLeftAt(sourceOf(m, t), now) ?? 0)
+  if (isByPoints) left = Math.min(left, byPoints)
+  if (left <= 0) return known > 0 ? known : 'over'
+  return Math.max(left, known)
+}
+
+/**
+ * The pulse's right-hand text with the whole list's time left (listLeft): "40% · 6 min left", or "over the estimate"
+ * once it is used up. A list with no estimate keeps its running work's time left alone, when that can tell (mainRight).
+ */
+export function listRight(m: Model, pct: number, now: number): string {
+  const left = listLeft(m, now)
+  // With no estimate, listLeft is mainLeft's time (never 'over').
+  if (!m.list?.eta) return mainRight(pct, left === 'over' ? null : left)
+  if (left === null || pct >= 100) return `${pct}%`
+  return `${pct}% · ${left === 'over' ? 'over the estimate' : leftText(left)}`
+}
+
+/** Minutes as said in a hover note: whole ones, or one decimal under 10 ("2.1 min", "14 min"). */
+const minWords = (min: number) => `${min < 10 ? Math.round(min * 10) / 10 : Math.round(min)} min`
+
+/**
+ * Where the pulse's time left comes from, for its hover note: the running work's own counts, or Claude's estimate and,
+ * where its past estimates corrected it, by how much (so a time left far from what Claude said in the chat explains
+ * itself). Empty when no time left shows.
+ */
+export function etaNote(m: Model, now: number): string {
+  const isByWork = mainLeft(m, now) !== null
+  const eta = m.list?.eta
+  if (!m.list || !eta) return isByWork ? 'From the running work’s own counts' : ''
+  if (isByWork) return 'From the running work’s own counts (Claude’s estimate is used up or not needed)'
+  // The estimate the time left counts from: the latest Claude gave (a refresh's too), as sent and as corrected. A list
+  // saved before eta kept `said` falls back to its first estimate.
+  const said = eta.said ?? m.list.estimateMin
+  const fixed = eta.said != null ? eta.min : m.list.correctedMin
+  if (said == null) return 'From Claude’s estimate'
+  if (fixed == null || Math.abs(fixed - said) < 0.5) return `From Claude’s estimate: ${minWords(said)}`
+  return `Claude said ${minWords(said)}; its past estimates ran ${fixed < said ? 'long' : 'short'}, so this counts ${minWords(fixed)}`
+}
+
+/**
+ * An opened point's time left: its running work's own, where that can tell (pointLeft); else what is left of the
+ * estimate Claude gave it, less the time it has worked since (as listLeft counts it). Null where neither can tell.
+ */
+function openPointLeft(m: Model, index: number, now: number): number | null {
+  const real = pointLeft(m, index, now)
+  if (real !== null) return real
+  const p = m.points[index]
+  if (!p || p.state === 'done') return null
+  const left = pointEtaLeft(p, workedTo(m, now))
+  return left !== null && left > 0 ? left : null
+}
 
 function taskSeg(t: Task, now: number, m: Model): Seg {
   const source = sourceOf(m, t)
@@ -1429,7 +1538,7 @@ function laneRows(m: Model, now: number): Lane[] {
       else if (!isBusy || t.service) segs = segs.map(seg => ({ ...seg, stripe: false }))
       const fraction = isCarrying ? carriedFraction(m, t.point, t) : taskFraction(source)
       const elapsed = fmt((t.ended ?? t.pausedAt ?? now) - t.started)
-      const left = isBusy ? leftWords(taskLeftAt(source, now)) : null
+      const left = isBusy ? taskLeftAt(source, now) : null
       const right = isEnded
         ? t.state === 'failed'
           ? 'stopped'
@@ -1439,7 +1548,7 @@ function laneRows(m: Model, now: number): Lane[] {
           : t.state === 'betweenTurns'
             ? 'between turns'
             : fraction !== null
-              ? `${Math.round(fraction * 100)}%${left !== null ? ` · ${left}` : ''}`
+              ? `${Math.round(fraction * 100)}%${left !== null ? ` · ${leftText(left)}` : ''}`
               : elapsed
       // The time left shows on the right, so the line under the bar leaves it out.
       const what = !isBusy
@@ -1659,10 +1768,15 @@ function mainPicture(segs: Seg[], share: number[], open: string | null, current:
     })
     .join('')
   // With nothing opened, the whole list's % (bright) and time left (dimmer) sit at the pulse's right end.
-  const [pct = '', ...rest] = right ? right.split(' · ') : []
-  const after = rest.length ? ` · ${rest.join(' · ')}` : ''
-  const value = pct ? `<text x="100%" y="10" text-anchor="end" font-size="12.5"><tspan class="t1" font-weight="500">${esc(pct)}</tspan><tspan class="t2">${esc(after)}</tspan></text>` : ''
+  const value = right ? `<text x="100%" y="10" text-anchor="end" font-size="12.5">${pctMarkup(right)}</text>` : ''
   return { source: svgDoc(30, barMarkup(segs, spots, width, MAIN_BAR_TOP, MAIN_BAR_H, open, 'm') + labels + value), height: 30 }
+}
+
+/** A "% · time left" text as two tspans: the % bright, what follows its first " · " dimmer (the pulse, the readout). */
+function pctMarkup(text: string): string {
+  const [pct = '', ...rest] = text.split(' · ')
+  const after = rest.length ? ` · ${rest.join(' · ')}` : ''
+  return `<tspan class="t1" font-weight="500">${esc(pct)}</tspan><tspan class="t2">${esc(after)}</tspan>`
 }
 
 /** Room in px the pulse keeps on its right for the list's % and time left (12.5 px, about 7 px a character). */
@@ -1683,7 +1797,8 @@ function headerPicture(line: string, pct: string, width: number): { source: stri
   const shownWhat = shownTitle === title ? fitLabel(what, room - title.length * 7.2, 6.6) : ''
   const body = [
     `<text x="0" y="15" font-size="13"><tspan class="t1" font-weight="500">${esc(shownTitle)}</tspan><tspan class="t2">${esc(shownWhat)}</tspan></text>`,
-    `<text class="t1" x="${pc(width - closeW, width)}" y="15" text-anchor="end" font-size="13" font-weight="500">${esc(pct)}</text>`,
+    // The % bright, its time left dimmer, as at the pulse's right end.
+    `<text x="${pc(width - closeW, width)}" y="15" text-anchor="end" font-size="13">${pctMarkup(pct)}</text>`,
     `<text class="t3" x="${pc(width - CORNER_MID, width)}" y="16" text-anchor="middle" font-size="14">×</text>`,
   ].join('')
   return { source: svgDoc(22, body), height: 22 }
@@ -1883,13 +1998,24 @@ function closeUpSegs(m: Model, segs: Seg[], index: number, now: number): Seg[] {
   if (listed.length && own0 && (shown.length || rest.length)) {
     const sizes = listed.map(v => (v.s?.none ? 1 : Math.max(1, v.s?.total ?? 1)))
     const size = sizes.reduce((a, n) => a + n, 0)
-    shown.push({
+    // Each part's pieces done (its share of its size), worked out once for the fill and the words.
+    const doneEach = listed.map((v, j) => (sizes[j] ?? 1) * subViewFraction(m, v))
+    const fill = doneEach.reduce((a, n) => a + n, 0) / size
+    // Its parts added up: their pieces when they all count one kind ("11 of 20 clips"), else the same % its fill shows.
+    const units = new Set(listed.map(v => (v.s && !v.s.none ? (v.s.unit ?? '').trim() : '')))
+    const unit = units.size === 1 ? [...units][0] : ''
+    const piecesDone = doneEach.reduce((a, n) => a + Math.round(n), 0)
+    const below: Seg = {
       ...own0,
       name: 'Listed below',
       weight: Math.max(1, (claude * size) / Math.max(1, pieces)),
-      fill: listed.reduce((a, v, j) => a + (sizes[j] ?? 1) * subViewFraction(m, v), 0) / size,
-      status: `${listed.filter(v => v.s && isSubDone(v.s)).length} of ${listed.length} done`,
-    })
+      fill,
+      status: unit ? `${piecesDone} of ${size} ${unit}` : `${Math.round(fill * 100)}%`,
+    }
+    // Not started yet (nothing of its parts done): it waits at the beat's end, after the work that has started; once
+    // under way it keeps its place after the other sub-tasks.
+    if (fill <= 0) return [...shown, ...rest, below]
+    shown.push(below)
   }
   return [...shown, ...rest]
 }
@@ -2147,7 +2273,7 @@ async function mutate($: Api, fn: (m: Model, now: number, fx: Effect[]) => boole
 
 /** After a change: the time everything finished (with the flash when that ends a long stretch), or none while work runs. */
 function settle(before: Model, m: Model, now: number, fx: Effect[]) {
-  // Points Claude's wrap_up left open while their work ran: ticked once it ended (wrapUp).
+  // Points Claude's wrap_up (or its turn's end) left open while their work ran: ticked once it ended (wrapUp).
   settleWrapped(m, now)
   // Every point ticked: the list goes to the time log.
   if (m.points.length && m.points.every(p => p.state === 'done')) logList(m, now, fx)
@@ -2650,12 +2776,19 @@ function addedPoints(m: Model, input: Record<string, unknown>): string[] {
   if (!Array.isArray(input.items)) return []
   const items = input.items.map(item => item as { content?: unknown; status?: unknown })
   if (!isSameList(m.points, items)) return []
-  // A point renamed in place carries on (carriedPoint): only a point new to the list is added.
-  const names = items.map(item => String(item.content ?? ''))
   const open = items.filter(item => item.status !== 'completed')
-  const added = items.flatMap((item, i) => (item.status !== 'completed' && !carriedPoint(m.points, names, i) ? [names[i] ?? ''] : []))
+  const added = newPointNames(m.points, items)
   const isOtherWorkOpen = open.length > added.length || m.tasks.some(t => t.state === 'running')
   return isOtherWorkOpen ? added : []
+}
+
+/**
+ * The open points an update of the current list (isSameList) brings that are new to it, by name: a point renamed in
+ * place carries on (carriedPoint) and is not new.
+ */
+function newPointNames(old: Point[], items: { content?: unknown; status?: unknown }[]): string[] {
+  const names = items.map(item => String(item.content ?? ''))
+  return items.flatMap((item, i) => (item.status !== 'completed' && !carriedPoint(old, names, i) ? [names[i] ?? ''] : []))
 }
 
 /** A task list Claude writes afresh (not the current one updated), with two or more points open. */
@@ -2718,6 +2851,7 @@ function applyPlan(m: Model, input: Record<string, unknown>, now: number, fx: Ef
         count: prev?.count ?? null,
         estimateMin: prev?.estimateMin ?? null,
         correctedMin: prev?.correctedMin ?? null,
+        eta: prev?.eta ?? null,
         heldMs: prev?.heldMs ?? 0,
         // A point of a list laid out again is asked for its count as the new layout has it, from now (its count, times
         // and work carried on all the same).
@@ -3000,16 +3134,31 @@ function applyEstimate(m: Model, input: Record<string, unknown>, now: number): s
   const minutes = Number(input.minutes)
   if (!(minutes > 0)) return given ? named.trim() : 'Give minutes: your estimate for the whole list (and its heading).'
   const round = (x: number) => Math.round(x * 10) / 10
-  // Kept as sent, and corrected by how past estimates turned out (once there are enough on record).
-  m.list.estimateMin = round(minutes)
-  m.list.correctedMin = etaRatios.list !== null ? round(minutes * etaRatios.list) : null
   const each = Array.isArray(input.points) ? input.points : []
+  // A list estimated already takes a refresh: the time still to go, from now. It moves only the time left (eta); the
+  // time log keeps learning from the first estimate and the real time, so the list's estimate stays as first sent.
+  const isRefresh = m.list.estimateMin != null
+  const listMin = round(etaRatios.list !== null ? minutes * etaRatios.list : minutes)
+  m.list.eta = { min: listMin, at: now, held: m.list.heldMs, said: round(minutes) }
+  if (!isRefresh) {
+    // Kept as sent, and corrected by how past estimates turned out (once there are enough on record).
+    m.list.estimateMin = round(minutes)
+    m.list.correctedMin = etaRatios.list !== null ? listMin : null
+  }
   each.forEach((v, i) => {
     const p = m.points[i]
-    if (!p || !(Number(v) > 0)) return
+    if (!p) return
+    // A refresh's 0 for a point still open: nothing left to go on it (its older time to go is not kept).
+    if (isRefresh && Number(v) === 0 && p.state !== 'done') p.eta = { min: 0, at: now, held: p.heldMs ?? 0 }
+    if (!(Number(v) > 0)) return
+    const corrected = etaRatios.point !== null ? round(Number(v) * etaRatios.point) : null
+    if (p.state !== 'done') p.eta = { min: corrected ?? round(Number(v)), at: now, held: p.heldMs ?? 0 }
+    // A point's first estimate is its own (one added since the list's first estimate gets it here).
+    if (isRefresh && p.estimateMin != null) return
     p.estimateMin = round(Number(v))
-    p.correctedMin = etaRatios.point !== null ? round(Number(v) * etaRatios.point) : null
+    p.correctedMin = corrected
   })
+  if (isRefresh) return `Noted: about ${listMin} min still to go for the list${each.length ? `, ${each.length} points` : ''} (the time log keeps your first estimate).${named}`
   const corrected = m.list.correctedMin !== null ? ` (by your past estimates, about ${m.list.correctedMin} min)` : ''
   return `Noted: ${round(minutes)} min for the list${corrected}${each.length ? `, ${each.length} points` : ''}.${named}`
 }
@@ -3683,7 +3832,9 @@ async function publish($: Api, m: Model, now: number) {
   const busy = isBusy(m)
   const isAsking = isWaitingOnPerson(m)
   const needsInput = busy && (isAsking || isWaitingForReply(m))
-  const left = busy && !needsInput ? mainLeft(m, now) : null
+  // The whole list's time left where Claude estimated it (listLeft), else its running work's.
+  const total = busy && !needsInput ? listLeft(m, now) : null
+  const left = typeof total === 'number' ? total : null
   const summary = {
     session,
     host,
@@ -4463,7 +4614,8 @@ const CLICK_AREA_SLACK = 1.5
  * wide), always drawn and empty until the hover, so it takes no room and no pointer. The inner one, in the flow, is
  * the one the hover reveals. The desktop app turns a placed box that the hover reveals into a pop-up card of its own,
  * which it shows again after every redraw of the band and whenever the keyboard focus is inside the keyed box (as it
- * is after a click), so the card stays up with the pointer long gone. A revealed box in the flow is left to the
+ * is after a click where a terminal also draws the band; elsewhere the ui.focus hook keeps the ring off the buttons),
+ * so the card stays up with the pointer long gone. A revealed box in the flow is left to the
  * app's plain hover rule, which follows the pointer alone. The band paints a placed box only over what it draws
  * before it, so a hover box goes above or beside what it explains, never over a later part.
  */
@@ -4757,7 +4909,9 @@ export const register: Register = (on, options) => {
         // A name longer than the bar shows whole: Claude is asked once to rename it, so no label has to guess at it.
         const long = items ? items.flatMap((item, i) => (item.status !== 'completed' && item.content.length > NAME_LIMIT && !toldLong.has(item.content) ? [{ n: i + 1, name: item.content }] : [])) : []
         for (const one of long) toldLong.add(one.name)
-        note = [parallel, estimate, longNamesNote(long)].filter(Boolean).join('\n\n')
+        // Points added to a list estimated already (new to it, still open; not one renamed in place): its time left is renewed.
+        const isGrown = !isNew && !!items && before.list?.estimateMin != null && newPointNames(before.points, items).length > 0
+        note = [parallel, estimate, isGrown ? REFRESH_NOTE : '', longNamesNote(long)].filter(Boolean).join('\n\n')
         const { after } = await mutate($, (m, now, fx) => {
           // The plan sent back is the list in hand laid out again: its points keep their counts, times and work.
           applyPlan(m, listInput, now, fx, isSentBack)
@@ -4777,13 +4931,13 @@ export const register: Register = (on, options) => {
           await update($, selected, () => null)
         }
       }
-      // wrap_up closes every turn. It ticks the open points only when nothing of this chat still runs: a turn that
-      // ends while a background job works on (a retest before an install) leaves its points open for the next turn.
       // wrap_up closes every turn. It ticks the open points whose work is over; a point whose work runs on (a job, an
       // agent, a command, a count with pieces to go) stays on the bar, running in the background, until that work ends
       // (wrapUp). Claude reads which, and whether the bar is on screen.
       if (tool.endsWith('__wrap_up')) {
         await mutate($, (m, now) => {
+          // This turn's end-of-turn tick is done: its turn.complete runs none of its own.
+          m.wrapTurn = m.turn
           const kept = wrapUp(m, now)
           note = kept.length
             ? `PulseWise: point${kept.length === 1 ? '' : 's'} ${kept.join(', ')} stay${kept.length === 1 ? 's' : ''} open on the bar, as running in the background, until ${kept.length === 1 ? 'its' : 'their'} work ends (a job or agent ending ticks ${kept.length === 1 ? 'it' : 'them'}; a count of yours, once it is complete).${barState(m, now)} Between turns only progress lines move it: don't promise the person a bar you can't see, give the count in your reply too.`
@@ -5010,6 +5164,13 @@ export const register: Register = (on, options) => {
       const isStop = e.isAborted
       await mutate($, (m, now) => {
         m.actions = []
+        // A turn that ended with no wrap_up (an app with no such tool): the same end-of-turn tick, for the points in
+        // progress (wrapUp). Only for a turn that ended with an answer (not a Stop, an API error or a refusal), and not
+        // twice in a turn that had its wrap_up.
+        if (e.reason === 'answer' && m.wrapTurn !== m.turn) {
+          m.wrapTurn = m.turn
+          wrapUp(m, now, true)
+        }
         const isOpen = m.points.some(p => p.state !== 'done')
         const phase: ChatPhase = isOpen ? (isStop ? 'stoppedByPerson' : 'awaitingReply') : 'finished'
         m.phase = phase
@@ -5033,6 +5194,17 @@ export const register: Register = (on, options) => {
     const text = blockText((e.message as { content?: unknown }).content)
     if (text.includes('<task-id>')) endFromNotification($, text)
     return stored
+  }).catch(($, e, next) => next(e))
+
+  // A click on the band hands its focus ring to the button clicked, and the engine keeps a held element in view: with
+  // the band drawn again every second or so while work runs, each wheel move over a band taller than its window was
+  // put back at the next draw (it jittered and never scrolled). Where no terminal draws the band, its buttons are
+  // pointer-only, so the person's ring stays off them and the wheel moves the window freely; the terminal keeps
+  // walking them with Tab and the arrows.
+  on('ui.focus', { component: 'AbovePrompt' }, async ($, e, next) => {
+    if (e.origin.kind !== 'person' || !e.element) return next(e)
+    const surfaces = await $.session.surfaces()
+    return surfaces.length > 0 && !surfaces.includes('terminal') ? { deny: 'PulseWise: pointer-only buttons keep no focus' } : next(e)
   }).catch(($, e, next) => next(e))
 
   on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
@@ -5113,7 +5285,7 @@ export const register: Register = (on, options) => {
       )
     }
     const pct = overall(segs)
-    const right = isStoppedByPerson(m) ? `stopped · ${pct}%` : mainRight(pct, mainLeft(m, now))
+    const right = isStoppedByPerson(m) ? `stopped · ${pct}%` : listRight(m, pct, now)
     const cols = Math.max(20, e.props.bodyColumns - 6)
     const share = shares(segs)
     const hasList = m.points.length > 0
@@ -5266,7 +5438,9 @@ export const register: Register = (on, options) => {
         return !one.key.startsWith('c:') && followed.status.includes(one.name) && followed.status.includes(one.status) && fitLabel(label, detailSpots[i]?.w ?? 0) === label
       })
     const readLine = followed ? `${followed.key.startsWith('p:') ? `${Number(followed.key.slice(2)) + 1}. ` : ''}${followed.name}${isSaidBelow ? '' : `: ${followed.status}`}` : ''
-    const readRight = followed ? `${Math.round(Math.min(1, followed.fill) * 100)}%` : ''
+    // An opened point's readout carries its own time left beside its %, where it can tell (openPointLeft).
+    const openLeft = followed && followed.key.startsWith('p:') && followed.fill < 1 ? openPointLeft(m, Number(followed.key.slice(2)), now) : null
+    const readRight = followed ? `${Math.round(Math.min(1, followed.fill) * 100)}%${openLeft !== null ? ` · ${leftText(openLeft)}` : ''}` : ''
     // The list's heading (what it is for) stays on its own line over the pulse the whole time. Under it, the readout
     // of an opened beat, else what runs now (nowLine).
     const headingPic = headingPicture(title, width)
@@ -5364,6 +5538,20 @@ export const register: Register = (on, options) => {
                 clickArea(ui, `open-${s.key}`, spot.w, BAR_ROWS * ROW_PX, () => void pick(s.key, s), label.text !== label.full ? tip(label.full, spot.x, false) : null),
               ]
             })}
+            {(() => {
+              // Over the list's time left at the pulse's right end: a hover note on where it comes from (etaNote).
+              // The press does nothing; the area is there for the hover.
+              const note = pulseRight.includes(' · ') ? etaNote(m, now) : ''
+              const last = spots[spots.length - 1]
+              const end = last ? last.x + last.w : 0
+              const roomPx = pulseRightRoom(pulseRight)
+              if (!note || width - end < roomPx) return null
+              const gap = width - roomPx - end
+              return [
+                gap > 0 ? <Box key="g-eta" width={toColumns(gap)} height={BAR_ROWS} /> : null,
+                clickArea(ui, 'eta-note', roomPx, BAR_ROWS * ROW_PX, () => undefined, tip(note, width - roomPx, false)),
+              ]
+            })()}
           </Box>
           </Box>
         </Box>}
@@ -5417,7 +5605,7 @@ export const register: Register = (on, options) => {
                 key="nudge"
                 label={nudgeLabel}
                 onPress={() => {
-                  void $.session.append({ message: { type: 'user', content: [{ type: 'text', text: NUDGE }] } })
+                  void $.session.append({ message: { type: 'user', content: [{ type: 'text', text: nudgeText(m) }] } })
                   nudgedAt = Date.now()
                   $.ui.invalidate('ui.render')
                   $.clock.after(NUDGED_MS + 100, () => $.ui.invalidate('ui.render'))

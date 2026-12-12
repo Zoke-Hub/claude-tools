@@ -5,7 +5,7 @@ import { expect, mock, test } from 'claude-code/testing'
 import type { Engine } from 'claude-code/testing'
 import type { AgentInfo, AgentStatus, On } from 'claude-code'
 
-import { cleanLabel, etaRecord, holdsSecret, isLabelOf, isLayoutLost, isWaitOnly, jobToTask, organisePrompt, parsePlan, pointFill, pointWeight, RESTART_TEXT, scrubSecrets, settleOverdue, stepSegs, subForm, taskLeftAt } from '../hooks/register'
+import { cleanLabel, etaNote, etaRecord, holdsSecret, leftText, isLabelOf, isLayoutLost, isWaitOnly, jobToTask, listLeft, listRight, organisePrompt, parsePlan, pointFill, pointWeight, RESTART_TEXT, scrubSecrets, settleOverdue, stepSegs, subForm, taskLeftAt } from '../hooks/register'
 
 const BAND = {
   plugin: 'pulsewise',
@@ -754,7 +754,7 @@ test('a redo takes the place of the job that stopped, named outright or clearly 
   const ui = await $.ui.mount({ ...BAND, surface: 'desktop' })
   const drawn = await drawnText(ui)
   // Its % (and, once it can tell, its time left), then the line saying what it redoes.
-  expect(drawn).toMatch(/Re-render the walk: 50%( · \d+s left)?, point 1 · redo of “Render the walk”/)
+  expect(drawn).toMatch(/Re-render the walk: 50%( · under 1 min left)?, point 1 · redo of “Render the walk”/)
   expect(drawn).toContain('Cut out the 151 legs fill: 50%, point 1 · redo of “Cut out the 4 fills”')
   expect(drawn).not.toContain('Render the walk: stopped')
   expect(drawn).not.toContain('Cut out the 4 fills: stopped')
@@ -1040,8 +1040,8 @@ test('a counted job shows its time left on its bar and, when all the work left c
   await clock.advance(1100)
   let ui = await $.ui.mount({ ...BAND, surface: 'desktop' })
   let drawn = await drawnText(ui)
-  expect(drawn).toMatch(/Rig build: 40% · \d+s left/)
-  expect(drawn).toMatch(/Progress \d+% · \d+s left\./)
+  expect(drawn).toMatch(/Rig build: 40% · under 1 min left/)
+  expect(drawn).toMatch(/Progress \d+% · under 1 min left\./)
   await ui.unmount()
 
   // With a point not started yet, the whole bar cannot tell: only its % shows, the job bar keeps its estimate.
@@ -1050,7 +1050,7 @@ test('a counted job shows its time left on its bar and, when all the work left c
   ui = await $.ui.mount({ ...BAND, surface: 'desktop' })
   drawn = await drawnText(ui)
   expect(drawn).toMatch(/Progress \d+%\. /)
-  expect(drawn).toMatch(/Rig build: 40% · \d+s left/)
+  expect(drawn).toMatch(/Rig build: 40% · under 1 min left/)
   await ui.unmount()
 })
 
@@ -1825,7 +1825,9 @@ test("an agent's own step-by-step job is not ended with it, and shows again when
   await ui.unmount()
 })
 
-test('a turn that ends with points still open reads as waiting for your reply, its time standing still', async ($, on) => {
+// 2026-12-12: an app with no wrap_up tool ends the turn without one; its turn.complete ticks the point in progress
+// (its work over), so the "waiting for your reply" readout this test checked before is now the point not started.
+test('a turn that ends with no wrap_up ticks the point in progress; a point not started stays open, waiting for the reply', async ($, on) => {
   inProject(on)
   on('tool.call', () => ({ result: {} }))
   on('turn.start', (_, e) => ({ turnId: (e as { turnId?: string }).turnId ?? 't' }) as never)
@@ -1834,18 +1836,17 @@ test('a turn that ends with points still open reads as waiting for your reply, i
   await $.turn.start({ turnId: 't1' } as never)
   await $.tool.call({ tool: PLAN, scope: 'first_task', items: [{ content: 'Build the page', status: 'in_progress' }, { content: 'Check it', status: 'pending' }] })
   await $.turn.complete({ answer: 'Which colour?', durationMs: 1000, isAborted: false, turnId: 't1', reason: 'answer' } as never)
-  await realWait(1100)
   const ui = await $.ui.mount({ ...BAND, surface: 'desktop', isWorking: false } as never)
-  await ui.press({ key: 'open-p:0' })
   let drawn = await drawnText(ui)
-  expect(drawn).toContain('"alt":"1. Build the page: waiting for your reply · 0s')
-  expect(drawn).not.toContain('Claude working')
+  expect(drawn).toContain('Build the page: done')
+  expect(drawn).toContain('Check it: not started')
+  expect(drawn).not.toContain('Progress 100%')
   await ui.unmount()
-  // The person answers: Claude's turn runs, and its part moves again (the beat is still open).
+  // The person answers: Claude's turn runs, and the point not started is still its own to start.
   await $.turn.start({ turnId: 't2' } as never)
   const again = await $.ui.mount({ ...BAND, surface: 'desktop' })
   drawn = await drawnText(again)
-  expect(drawn).toContain('"alt":"1. Build the page: Claude working')
+  expect(drawn).toContain('Check it: not started')
   await again.unmount()
 })
 
@@ -1864,7 +1865,8 @@ test("the chat's phase is kept in the model the host holds, so a hot reload of t
   await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
   await $.turn.start({ turnId: 't1' } as never)
   expect(kept.at(-1)?.phase).toBe('working')
-  await $.tool.call({ tool: PLAN, scope: 'first_task', items: [{ content: 'Build the page', status: 'in_progress' }] })
+  // A point not started keeps the list open at the turn's end (one in progress, its work over, is ticked then).
+  await $.tool.call({ tool: PLAN, scope: 'first_task', items: [{ content: 'Build the page', status: 'in_progress' }, { content: 'Check it', status: 'pending' }] })
   await $.turn.complete({ answer: 'Which colour?', durationMs: 1000, isAborted: false, turnId: 't1', reason: 'answer' } as never)
   expect(kept.at(-1)?.phase).toBe('awaitingReply')
 })
@@ -2472,10 +2474,20 @@ test('Nudge asks Claude for the list and the counts', async ($, on) => {
     return next(e)
   })
   await countedChat($, on)
-  const ui = await $.ui.mount({ ...BAND, surface: 'desktop' })
-  await ui.press({ key: 'nudge' })
-  await ui.unmount()
-  expect(appended.some(text => text.includes('the person pressed Nudge') && text.includes('mcp__pulsewise__count'))).toBe(true)
+  const nudge = async () => {
+    const ui = await $.ui.mount({ ...BAND, surface: 'desktop' })
+    await ui.press({ key: 'nudge' })
+    await ui.unmount()
+    return appended.splice(0).filter(text => text.includes('the person pressed Nudge'))
+  }
+  // A list never estimated: the list and the counts, and no refresh (it would be taken as the first estimate).
+  let asked = await nudge()
+  expect(asked.some(text => text.includes('mcp__pulsewise__count'))).toBe(true)
+  expect(asked.some(text => text.includes('mcp__pulsewise__estimate'))).toBe(false)
+  // An estimated list: a fresh estimate of the time still to go too, for the whole list and each open point.
+  await $.tool.call({ tool: ESTIMATE, heading: 'Pages', minutes: 10, points: [6, 4] })
+  asked = await nudge()
+  expect(asked.some(text => text.includes('mcp__pulsewise__count') && text.includes('mcp__pulsewise__estimate again too, as a refresh'))).toBe(true)
 })
 
 test("a command whose script starts its own helper job shows as that job's one bar, not as two parts at once", async ($, on) => {
@@ -3852,7 +3864,31 @@ test('a beat with listed parts and an uncounted command: the opened bar holds bo
   // 4 of 5 counted pieces are done (80%), and the uncounted command weighs as one of the two listed parts, whatever
   // time it has taken: 80% of two thirds.
   expect(await percent()).toBe('53')
+  // Its listed parts count different things: "Listed below" says their sum as the same % its fill shows.
+  expect(first).toContain('Listed below: 80%')
   await ui.unmount()
+})
+
+test('"Listed below" adds its parts up: their pieces when they share one unit, moving with each part', async ($, on) => {
+  inProject(on)
+  on('tool.call', (_, e) => (e.tool === 'Bash' ? { result: { stdout: '', stderr: '', interrupted: false, backgroundTaskId: 'bg-suites' } } : { result: {} }))
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  await $.tool.call({ tool: PLAN, scope: 'first_task', items: [{ content: 'Cut the clips', status: 'in_progress' }, { content: 'Report', status: 'pending' }] })
+  // Few pieces, one unit: drawn as a list under the bar, which "Listed below" stands for in it.
+  await $.tool.call({ tool: COUNT, point: 1, subs: [{ name: 'Intro clips', total: 1, unit: 'clips', done: 0 }, { name: 'Outro clips', total: 3, unit: 'clips', done: 1 }] })
+  await $.tool.call({ tool: 'Bash', command: 'bash export.sh', description: 'Export the reel', run_in_background: true })
+  const drawnOpen = async () => {
+    const ui = await $.ui.mount({ ...BAND, surface: 'desktop' })
+    // The beat stays open from one look to the next.
+    if (!(await ui.find({ key: 'close-detail' }))) await ui.press({ key: 'open-p:0' })
+    const drawn = await drawnText(ui)
+    await ui.unmount()
+    return drawn
+  }
+  expect(await drawnOpen()).toContain('Listed below: 1 of 4 clips')
+  // A part partly done moves it.
+  await $.tool.call({ tool: COUNT, point: 1, sub: 'Outro clips', done: 2 })
+  expect(await drawnOpen()).toContain('Listed below: 2 of 4 clips')
 })
 
 test('a sub-task added midway goes before those not started; sending them all again sets the order', async ($, on) => {
@@ -4506,7 +4542,7 @@ test('a step name with a colon in it, and a file from an older helper with no we
   expect(left as number).toBeLessThan(3 * MIN)
 })
 
-test('steps with no sizes that ran very unevenly: the time left goes by the time per item, else about how many steps are left', async ($, on) => {
+test('steps with no sizes that ran very unevenly: the time left goes by the time per item, else none (only the %)', async ($, on) => {
   // Counted: 20 items took 10 minutes, a quick step 1 minute, then 2 of 4 items in a minute; 2 + 4 items to go.
   const counted = unevenJob([
     stepOf('Encode', 'done', T0, T0 + 10 * MIN, { done: 20, total: 20 }),
@@ -4517,14 +4553,14 @@ test('steps with no sizes that ran very unevenly: the time left goes by the time
   const left = taskLeftAt(counted as never, T0 + 12 * MIN)
   expect(left as number).toBeGreaterThan(2.5 * MIN)
   expect(left as number).toBeLessThan(3.5 * MIN)
-  // Not counted: a precise time would only repeat the slow step, so the job says about how many steps are left.
+  // Not counted: a precise time would only repeat the slow step, and a count of steps says nothing of time: no time left.
   const plain = unevenJob([
     stepOf('Encode', 'done', T0, T0 + 10 * MIN),
     stepOf('Stills', 'done', T0 + 10 * MIN, T0 + 11 * MIN),
     stepOf('Sheet A', 'running', T0 + 11 * MIN, null),
     ...['Sheet B', 'Sheet C', 'Sheet D'].map(name => stepOf(name, 'pending', null, null)),
   ])
-  expect(taskLeftAt(plain as never, T0 + 11.5 * MIN)).toEqual({ steps: 4 })
+  expect(taskLeftAt(plain as never, T0 + 11.5 * MIN)).toBeNull()
   // Evenly run steps keep the plain time left.
   const even = unevenJob([
     stepOf('One', 'done', T0, T0 + 2 * MIN),
@@ -4546,7 +4582,8 @@ test('steps with no sizes that ran very unevenly: the time left goes by the time
   await $.tool.call({ tool: PLAN, scope: 'first_task', items: [{ content: 'Build the board', status: 'in_progress' }] })
   await clock.advance(1100)
   const ui = await $.ui.mount({ ...BAND, surface: 'desktop' })
-  expect(await drawnText(ui)).toContain('about 4 steps left')
+  // Steps say nothing of time: the row shows its % alone, no "about 4 steps left".
+  expect(await drawnText(ui)).not.toContain('steps left')
   await ui.unmount()
 })
 
@@ -4632,4 +4669,306 @@ test('the Done and Other pulses buttons are pressed where they are drawn: one la
     }
     await ui.unmount()
   }
+})
+
+// ---- a turn that ends with no wrap_up (2026-12-12) ----------------------------------------------------------------
+// An app version with no wrap_up tool: the turn's end runs the same end-of-turn tick for the points in progress.
+
+/** countedChat with point 2 ticked, so point 1 (in progress) is the last one open. */
+const lastPointChat = async ($: Engine, on: On) => {
+  const chat = await countedChat($, on)
+  await $.tool.call({ tool: PLAN, scope: 'continuation', items: [{ content: 'Edit the pages', status: 'in_progress' }, { content: 'Report back', status: 'completed' }] })
+  return chat
+}
+
+const endTurn = ($: Engine, isAborted = false) =>
+  $.turn.complete({ answer: 'done', durationMs: 1000, isAborted, turnId: 't1', reason: isAborted ? 'aborted' : 'answer' } as never)
+
+test('the last point left in progress is ticked when the turn ends with no wrap_up, and the list is logged complete', async ($, on) => {
+  const { clock, stored } = await lastPointChat($, on)
+  await endTurn($)
+  await clock.advance(50)
+  const ui = await $.ui.mount({ ...BAND, props: { ...BAND.props, isWorking: false }, surface: 'desktop' })
+  expect(await drawnText(ui)).toContain('Progress 100%')
+  await ui.unmount()
+  const lines = etaLines(stored)
+  expect(lines.length).toBe(1)
+  expect(lines[0]).toMatchObject({ complete: true })
+})
+
+test('with no wrap_up, a point whose background job still runs stays, running in the background, and is ticked when the job ends', async ($, on) => {
+  const { clock, stored } = await lastPointChat($, on)
+  await $.tool.call({ tool: 'Bash', command: 'python3 build.py', description: 'Build the pages', run_in_background: true })
+  await endTurn($)
+  await clock.advance(50)
+  let ui = await $.ui.mount({ ...BAND, props: { ...BAND.props, isWorking: false }, surface: 'desktop' })
+  let drawn = await drawnText(ui)
+  expect(drawn).not.toContain('Progress 100%')
+  expect(drawn).toContain('Build the pages')
+  await ui.unmount()
+  expect(etaLines(stored).length).toBe(0)
+  // The job ends: its point is ticked, and the list goes to the time log, complete.
+  await $.session.append(notification('bg1'))
+  await clock.advance(50)
+  ui = await $.ui.mount({ ...BAND, props: { ...BAND.props, isWorking: false }, surface: 'desktop' })
+  drawn = await drawnText(ui)
+  expect(drawn).toContain('Progress 100%')
+  await ui.unmount()
+  expect(etaLines(stored).map(line => line.complete)).toEqual([true])
+})
+
+test('a turn the person stops ticks nothing, wrap_up or not', async ($, on) => {
+  const { clock, stored } = await lastPointChat($, on)
+  await endTurn($, true)
+  await clock.advance(50)
+  const ui = await $.ui.mount({ ...BAND, props: { ...BAND.props, isWorking: false }, surface: 'terminal' })
+  const drawn = await drawnText(ui)
+  expect(drawn).not.toContain('Progress 100%')
+  expect(drawn).toContain('stopped')
+  await ui.unmount()
+  expect(etaLines(stored).length).toBe(0)
+})
+
+test('a turn ended by an API error or a refusal ticks nothing', async ($, on) => {
+  const { clock, stored } = await lastPointChat($, on)
+  for (const reason of ['error', 'refusal']) {
+    await $.turn.complete({ answer: '', durationMs: 1000, isAborted: false, turnId: 't1', reason } as never)
+    await clock.advance(50)
+    const ui = await $.ui.mount({ ...BAND, props: { ...BAND.props, isWorking: false }, surface: 'desktop' })
+    expect(await drawnText(ui)).not.toContain('Progress 100%')
+    await ui.unmount()
+    expect(etaLines(stored).length).toBe(0)
+  }
+})
+
+test('wrap_up then the turn ending ticks each point and logs the list once', async ($, on) => {
+  const { clock, stored } = await lastPointChat($, on)
+  await $.tool.call({ tool: 'mcp__ccd_turn__wrap_up', recap: 'done' })
+  await endTurn($)
+  await clock.advance(50)
+  const ui = await $.ui.mount({ ...BAND, props: { ...BAND.props, isWorking: false }, surface: 'desktop' })
+  await ui.press({ key: 'toggle-done' })
+  const drawn = await drawnText(ui)
+  await ui.unmount()
+  expect(drawn).toContain('Progress 100%')
+  // Point 1 is in Done as often as point 2 (ticked once, before), and the list is in the time log once.
+  const times = (text: string) => drawn.split(text).length - 1
+  expect(times('1. Edit the pages ·')).toBe(times('2. Report back ·'))
+  expect(etaLines(stored).length).toBe(1)
+})
+
+// ---- the whole list's time left (2026-12-12) ----------------------------------------------------------------------
+
+/** A list as the model holds it, estimated at t0: 10 min for the whole list, 6 and 4 for its points. */
+const estimatedList = (t0: number) => ({
+  points: [
+    { name: 'Edit the pages', state: 'running', started: t0, ended: null, heldMs: 0, count: null, eta: { min: 6, at: t0, held: 0 } },
+    { name: 'Report back', state: 'pending', started: null, ended: null, heldMs: 0, count: null, eta: { min: 4, at: t0, held: 0 } },
+  ],
+  tasks: [],
+  list: { started: t0, estimateMin: 10, heldMs: 0, logged: false, eta: { min: 10, at: t0, held: 0 } },
+  waitFrom: null as number | null,
+})
+
+test('the time left comes from the estimate, less the time worked and the points done, and reads over the estimate once used up', () => {
+  const t0 = 1_800_000_000_000
+  const m = estimatedList(t0)
+  // 3 minutes in: 7 left by the list's estimate, and 3 + 4 by its points.
+  expect(listLeft(m as never, t0 + 3 * MIN)).toBe(7 * MIN)
+  expect(listRight(m as never, 30, t0 + 3 * MIN)).toBe('30% · 7 min left')
+  // Point 1 finished early, at 2 minutes: only point 2's 4 minutes are left.
+  const early = { ...m, points: [{ ...m.points[0], state: 'done', ended: t0 + 2 * MIN }, m.points[1]] }
+  expect(listLeft(early as never, t0 + 2 * MIN)).toBe(4 * MIN)
+  // While Claude's turn waits on the person, the time left stands still.
+  expect(listLeft({ ...m, waitFrom: t0 + 3 * MIN } as never, t0 + 20 * MIN)).toBe(7 * MIN)
+  // Past the estimate: "over the estimate", until Claude renews it.
+  expect(listLeft(m as never, t0 + 11 * MIN)).toBe('over')
+  expect(listRight(m as never, 80, t0 + 11 * MIN)).toBe('80% · over the estimate')
+  const renewed = { ...m, list: { ...m.list, eta: { min: 2, at: t0 + 11 * MIN, held: 0 } }, points: [{ ...m.points[0], eta: { min: 1, at: t0 + 11 * MIN, held: 0 } }, { ...m.points[1], eta: { min: 1, at: t0 + 11 * MIN, held: 0 } }] }
+  expect(listRight(renewed as never, 80, t0 + 11 * MIN)).toBe('80% · 2 min left')
+  // Done, or with no estimate: no time from the estimate.
+  expect(listRight(m as never, 100, t0 + 3 * MIN)).toBe('100%')
+  expect(listRight({ ...m, list: { ...m.list, eta: null } } as never, 30, t0 + 3 * MIN)).toBe('30%')
+})
+
+test('the time left shows beside the % from the estimate, and moves as points finish', async ($, on) => {
+  await countedChat($, on)
+  await $.tool.call({ tool: ESTIMATE, heading: 'Pages', minutes: 10, points: [6, 4] })
+  const right = async () => {
+    const ui = await $.ui.mount({ ...BAND, props: { ...BAND.props, isWorking: false }, surface: 'desktop' })
+    const drawn = await drawnText(ui)
+    await ui.unmount()
+    return /Progress (\d+% · [^.]*)\./.exec(drawn)?.[1] ?? ''
+  }
+  expect(await right()).toMatch(/^\d+% · 10 min left$/)
+  await $.tool.call({ tool: PLAN, scope: 'continuation', items: [{ content: 'Edit the pages', status: 'completed' }, { content: 'Report back', status: 'in_progress' }] })
+  expect(await right()).toMatch(/^\d+% · 4 min left$/)
+})
+
+test("a refresh renews the time left only: the time log keeps the first estimate, and the list is not logged anew", async ($, on) => {
+  const { clock, stored } = await countedChat($, on)
+  await $.tool.call({ tool: ESTIMATE, heading: 'Pages', minutes: 10, points: [6, 4] })
+  const reply = JSON.stringify(await $.tool.call({ tool: ESTIMATE, minutes: 3, points: [2, 1] }))
+  expect(reply).toContain('about 3 min still to go for the list')
+  const ui = await $.ui.mount({ ...BAND, props: { ...BAND.props, isWorking: false }, surface: 'desktop' })
+  expect(await drawnText(ui)).toMatch(/Progress \d+% · 3 min left\./)
+  await ui.unmount()
+  await clock.advance(50)
+  expect(etaLines(stored).length).toBe(0)
+  await $.tool.call({ tool: PLAN, scope: 'continuation', items: [{ content: 'Edit the pages', status: 'completed' }, { content: 'Report back', status: 'completed' }] })
+  await clock.advance(50)
+  const lines = etaLines(stored)
+  expect(lines.length).toBe(1)
+  expect(lines[0]).toMatchObject({ complete: true, estimate_min: 10 })
+  expect(lines[0]?.points.map(p => p.estimate_min)).toEqual([6, 4])
+})
+
+test('points added to an estimated list ask Claude for a refresh', async ($, on) => {
+  await countedChat($, on)
+  await $.tool.call({ tool: ESTIMATE, heading: 'Pages', minutes: 10, points: [6, 4] })
+  const added = JSON.stringify(await $.tool.call({ tool: PLAN, scope: 'continuation', items: [{ content: 'Edit the pages', status: 'in_progress' }, { content: 'Report back', status: 'pending' }, { content: 'Post the pages', status: 'pending' }] }))
+  expect(added).toContain('points were added to a list you estimated')
+})
+
+test('a point renamed in place in an estimated list asks for no refresh', async ($, on) => {
+  await countedChat($, on)
+  await $.tool.call({ tool: ESTIMATE, heading: 'Pages', minutes: 10, points: [6, 4] })
+  const renamed = JSON.stringify(await $.tool.call({ tool: PLAN, scope: 'continuation', items: [{ content: 'Edit the pages', status: 'in_progress' }, { content: 'Report the results', status: 'pending' }] }))
+  expect(renamed).not.toContain('points were added to a list you estimated')
+})
+
+test("a refresh's 0 for a point still open leaves nothing to go on it", async ($, on) => {
+  await countedChat($, on)
+  await $.tool.call({ tool: ESTIMATE, heading: 'Pages', minutes: 10, points: [6, 4] })
+  // Point 1 (in progress) nearly done, point 2 about 2 min: 2 min, not point 1's older 6 on top.
+  await $.tool.call({ tool: ESTIMATE, minutes: 10, points: [0, 2] })
+  const ui = await $.ui.mount({ ...BAND, props: { ...BAND.props, isWorking: false }, surface: 'desktop' })
+  expect(await drawnText(ui)).toMatch(/Progress \d+% · 2 min left\./)
+  await ui.unmount()
+})
+
+/** A list whose one point's only work is a counted job with about 45 s to go, then `items` laid out. */
+const timedJobChat = async ($: Engine, on: On) => {
+  const clock = mock.clock(on, { now: Date.now() })
+  mock.env(on, { HOME: '/home/me', CLAUDE_CODE_HOST_SESSION_ID: 'local_x' })
+  inProject(on)
+  on('tool.call', () => ({ result: {} }))
+  const now = Date.now()
+  const job = {
+    id: 'j1', name: 'Rig build', point: 'Build the rig', session: 'chat-1', host_session: 'local_x', pid: 1, heartbeat: true,
+    script: 'build.py', argv: 'build.py', started: now - 30_000, updated: now, ended: null, state: 'running', message: null,
+    steps: [{ name: 'Cut pieces', state: 'running', done: 40, total: 100, unit: null, weight: null, est_ms: null, started: now - 30_000, ended: null }],
+  }
+  on('fs.list', (_, e) => ({ value: pathOf(e).includes('/jobs') ? [{ name: 'j1.json', kind: 'file', size: 10, mtimeMs: 1, isLink: false }] : [] }))
+  on('fs.read', () => ({ value: JSON.stringify(job) }))
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  return { clock }
+}
+
+const drawnRight = async ($: Engine) => {
+  const ui = await $.ui.mount({ ...BAND, surface: 'desktop' })
+  const drawn = await drawnText(ui)
+  await ui.unmount()
+  return /Progress (\d+%[^.]*)\./.exec(drawn)?.[1] ?? ''
+}
+
+test("running work's real time left takes over where it can tell, and the estimate never contradicts it", async ($, on) => {
+  const { clock } = await timedJobChat($, on)
+  // One point, its job tells: about 45 s, though the estimate (6 s) is used up.
+  await $.tool.call({ tool: PLAN, scope: 'first_task', items: [{ content: 'Build the rig', status: 'in_progress' }, { content: 'Check it', status: 'completed' }] })
+  await $.tool.call({ tool: ESTIMATE, heading: 'Rig', minutes: 0.1, points: [0.1, 0.1] })
+  await clock.advance(1100)
+  expect(await drawnRight($)).toMatch(/^\d+% · (1 min|under 1 min) left$/)
+  // A point not started beside it: the job's 45 s stand in for point 1's estimate, point 2 keeps its own 4 min.
+  await $.tool.call({ tool: PLAN, scope: 'continuation', items: [{ content: 'Build the rig', status: 'in_progress' }, { content: 'Check it', status: 'pending' }] })
+  await $.tool.call({ tool: ESTIMATE, minutes: 10, points: [8, 4] })
+  await clock.advance(1100)
+  expect(await drawnRight($)).toMatch(/^\d+% · 5 min left$/)
+})
+
+test('the time left fits beside the % in a narrow band, in the theme colours, "over the estimate" too', async ($, on) => {
+  await countedChat($, on)
+  for (const [minutes, words] of [[40, /^ · \d+ min left$/], [0.01, /^ · over the estimate$/]] as const) {
+    await $.tool.call({ tool: ESTIMATE, heading: 'Labels', minutes, points: [minutes, minutes] })
+    const ui = await $.ui.mount({ ...BAND, props: { ...BAND.props, bodyColumns: 60 }, surface: 'desktop' })
+    const drawn = await drawnText(ui)
+    await ui.unmount()
+    const { width, beats } = pulseLayout(drawn, 60)
+    const pct = /font-weight=\\"500\\">(\d+%)<\/tspan>/.exec(drawn)?.[1] ?? ''
+    // The time is drawn in the dimmer theme class (t2: light and dark each have their own fill), after the bright %.
+    const after = /<tspan class=\\"t2\\">([^<]*)<\/tspan><\/text>/.exec(drawn)?.[1] ?? ''
+    expect(pct).toMatch(/^\d+%$/)
+    expect(after).toMatch(words)
+    // The beats end before the text starts (about 7 px a character at 12.5 px).
+    const last = beats.at(-1)
+    expect((last?.x ?? 0) + (last?.w ?? 0)).toBeLessThanOrEqual(width - (pct + after).length * 7)
+  }
+})
+
+test('"Listed below" waits at the end of its beat until a listed part starts, then keeps its place', async ($, on) => {
+  inProject(on)
+  on('tool.call', (_, e) => (e.tool === 'Bash' ? { result: { stdout: '', stderr: '', interrupted: false, backgroundTaskId: 'bg-order' } } : { result: {} }))
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  await $.tool.call({ tool: PLAN, scope: 'first_task', items: [{ content: 'Cut the clips', status: 'in_progress' }, { content: 'Report', status: 'pending' }] })
+  await $.tool.call({ tool: COUNT, point: 1, subs: [{ name: 'Intro clips', total: 1, unit: 'clips', done: 0 }, { name: 'Outro clips', total: 3, unit: 'clips', done: 0 }] })
+  await $.tool.call({ tool: 'Bash', command: 'bash export.sh', description: 'Export the reel', run_in_background: true })
+  const order = async () => {
+    const ui = await $.ui.mount({ ...BAND, surface: 'desktop' })
+    if (!(await ui.find({ key: 'close-detail' }))) await ui.press({ key: 'open-p:0' })
+    const drawn = await drawnText(ui)
+    await ui.unmount()
+    // The close-up's own description names its segments in the order drawn.
+    const alt = drawn.slice(drawn.indexOf('"alt":"Cut the clips '))
+    const below = alt.indexOf('Listed below')
+    const job = alt.indexOf('Export the reel')
+    expect(below).toBeGreaterThan(0)
+    expect(job).toBeGreaterThan(0)
+    return below < job ? 'below first' : 'job first'
+  }
+  // Nothing listed has started: the running export comes first.
+  expect(await order()).toBe('job first')
+  // A listed part under way: back in its place, before the other work.
+  await $.tool.call({ tool: COUNT, point: 1, sub: 'Outro clips', done: 1 })
+  expect(await order()).toBe('below first')
+})
+
+for (const shown of [['desktop'], ['terminal', 'desktop']] as ('terminal' | 'desktop')[][])
+  test(`a click on the band's buttons ${shown.includes('terminal') ? 'keeps the focus ring where a terminal draws it' : 'leaves its focus ring off them on the desktop'}, and the wheel always moves the band`, async ($, on) => {
+    inProject(on)
+    on('tool.call', () => ({ result: {} }))
+    on('session.surfaces', () => ({ value: shown }))
+    // The engine beneath: the ring and the window move as asked.
+    on('ui.focus', { plugin: '*' }, () => ({}))
+    on('ui.scroll', () => ({}))
+    await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+    await $.tool.call({ tool: PLAN, scope: 'first_task', items: [{ content: 'Write the notes', status: 'in_progress' }, { content: 'Report', status: 'pending' }] })
+    const ui = await $.ui.mount({ ...BAND, surface: 'desktop' })
+    await ui.press({ key: 'nudge' })
+    const focus = await $.ui.focus({ component: 'AbovePrompt', requestId: 'band', plugin: 'pulsewise', element: 'nudge', origin: { kind: 'person' } } as never)
+    if (shown.includes('terminal')) expect(focus?.deny ?? '').not.toContain('PulseWise')
+    else expect(focus?.deny ?? '').toContain('PulseWise')
+    // The wheel after the press: PulseWise never holds the band's window.
+    const wheel = await $.ui.scroll({ component: 'AbovePrompt', requestId: 'band', offset: 1, by: 1, bodyRows: 10, contentRows: 20, origin: { kind: 'person' } } as never)
+    expect(wheel?.deny ?? '').not.toContain('PulseWise')
+    await ui.unmount()
+  })
+
+test('a time left reads the same everywhere: under 1 min, whole minutes, then hours', () => {
+  expect(leftText(20_000)).toBe('under 1 min left')
+  expect(leftText(5 * 60_000 + 1)).toBe('6 min left')
+  expect(leftText(65 * 60_000)).toBe('1 h 05 min left')
+})
+
+test("the time left's hover note says where it comes from, and by how much past estimates corrected Claude's", () => {
+  const base = { points: [], tasks: [], waitFrom: null }
+  const list = (estimateMin: number, correctedMin: number | null) => ({ ...base, list: { started: 0, estimateMin, correctedMin, heldMs: 0, logged: false, eta: { min: correctedMin ?? estimateMin, at: 0, held: 0 } } })
+  expect(etaNote(list(8, 2.1) as never, 1000)).toBe('Claude said 8 min; its past estimates ran long, so this counts 2.1 min')
+  expect(etaNote(list(4, 9) as never, 1000)).toBe('Claude said 4 min; its past estimates ran short, so this counts 9 min')
+  expect(etaNote(list(6, null) as never, 1000)).toBe('From Claude’s estimate: 6 min')
+  expect(etaNote(base as never, 1000)).toBe('')
+  // After a refresh the note follows the refresh (eta.said / eta.min), not the first estimate the time log keeps.
+  const refreshed = { ...list(8, 2.1), list: { ...list(8, 2.1).list, eta: { min: 1.3, at: 0, held: 0, said: 5 } } }
+  expect(etaNote(refreshed as never, 1000)).toBe('Claude said 5 min; its past estimates ran long, so this counts 1.3 min')
+  const plainRefresh = { ...list(8, null), list: { ...list(8, null).list, eta: { min: 3, at: 0, held: 0, said: 3 } } }
+  expect(etaNote(plainRefresh as never, 1000)).toBe('From Claude’s estimate: 3 min')
 })

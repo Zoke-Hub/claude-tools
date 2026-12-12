@@ -133,8 +133,14 @@ time spent waiting for your replies left out, the point's count, which computer 
 are on record, PulseWise corrects each new estimate itself by how past ones turned out (the median of real time over
 estimated) and logs the corrected time beside it. The bar sizes each point not yet done by that point's estimate,
 corrected (as sent until there are enough on record), so the points ahead show the work they hold; a running point
-grows past its estimate once it takes longer. A point with no estimate takes the chat's typical point length. The bar
-shows no time left.
+grows past its estimate once it takes longer. A point with no estimate takes the chat's typical point length.
+
+From the estimate, the pulse shows the whole list's time left beside its % ("6 min left"): the corrected estimate less
+the time worked since (waits for your replies left out), and no more than the open points' own estimates, so a point
+finished early takes its share off. Running work's own time left stands in wherever it can tell, and the total is never
+less than it. Once the estimate is used up it reads "over the estimate" until Claude sends a fresh one; Nudge asks for
+one, and so does adding points to the list (a list never estimated is not asked). A refresh renews only the time left:
+the time log keeps the first estimate.
 
 To bring in the log from another computer, append its lines to this file: each line names its computer.
 
@@ -156,7 +162,7 @@ When a job's steps differ a lot in size, give each step its weight or item count
 an equal share and the time left goes wrong: `progress.py start "Board" --steps "Encode:12,Stills:0.5"` (a rough
 length after the step's last colon; a step with none takes the others' average) and `--totals "Encode:12 videos"`
 (its items, known before it runs). Where nothing sizes the steps and the finished ones took very different times,
-the bar times what is left by the time per item, or says "about N steps left".
+the bar times what is left by the time per item, or, where not every step ahead has its count, shows only the %.
 
 ## Where it keeps data
 

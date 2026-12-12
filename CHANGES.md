@@ -10,8 +10,8 @@ date: the entries after the date a tool's copy was installed on a computer are n
 - **PulseWise:** an opened point's readout shows its own time left beside its % (its running work's, or what is left
   of Claude's estimate for it), where before the time left went away once a point was opened.
 - **PulseWise:** hovering the time left at the pulse's right end says where it comes from: the running work's own
-  counts, or Claude's estimate and how much past estimates corrected it ("Claude said 8 min; its past estimates ran
-  long, so this counts 2.1 min").
+  counts, or Claude's latest estimate (a refresh's too) and how much past estimates corrected it ("Claude said 8 min;
+  its past estimates ran long, so this counts 2.1 min").
 - **PulseWise:** "about 4 steps left" is gone: a count of steps says nothing of time, so only the % shows there.
 
 ## 2026-12-12 · Folio: Suggestions to cut what every message reads, with Do it (number unchanged)
