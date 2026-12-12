@@ -92,7 +92,7 @@ test('the band follows the task list and its background work, on desktop and ter
     await ui.press({ key: 'open-p:1' })
     if (surface === 'desktop') {
       // Each job shows once: point 2's close-up holds its job, which leaves the Tracks list while it is open.
-      expect(await ui.find({ key: 'press-hd0' })).toBeDefined()
+      expect(await ui.find({ key: 'hover-hd0' })).toBeDefined()
       expect(await drawnText(ui)).not.toContain('Tracks')
       expect(await ui.find({ key: 'nudge' })).toBeDefined()
       // The name and credit sit small at the right end of the button row.
@@ -779,7 +779,7 @@ test('the opened bar and each job bar get click areas; a hover box shows only wh
   // Opening point 1 moves its job into its close-up: the job is not repeated as a track.
   await ui.press({ key: 'open-p:0' })
   let drawn = await drawnText(ui)
-  expect(await ui.find({ key: 'press-hd0' })).toBeDefined()
+  expect(await ui.find({ key: 'hover-hd0' })).toBeDefined()
   expect(await ui.find({ key: 'press-hl0-0' })).toBeUndefined()
   // A hover box is plain text inside its segment's own click area (the app shows a hover only there), and only where
   // the label under the segment is cut: the long, quick last point gets one, a label that fits does not, and a
@@ -793,7 +793,7 @@ test('the opened bar and each job bar get click areas; a hover box shows only wh
   drawn = await drawnText(ui)
   expect(drawn).toContain('Tracks')
   expect(await ui.find({ key: 'press-hl0-0' })).toBeDefined()
-  expect(await ui.find({ key: 'press-hd0' })).toBeDefined()
+  expect(await ui.find({ key: 'hover-hd0' })).toBeDefined()
   // Clicking the track opens its beat, which takes the job into its close-up again.
   await ui.press({ key: 'press-hl0-0' })
   expect(await ui.find({ key: 'press-hl0-0' })).toBeUndefined()
@@ -4102,7 +4102,7 @@ const jobChat = async ($: Engine, on: On) => {
     const ui = await $.ui.mount({ ...BAND, surface: 'desktop' })
     await ui.press({ key: `open-p:${n - 1}` })
     const drawn = await drawnText(ui)
-    const second = await ui.find({ key: 'press-hd1' })
+    const second = await ui.find({ key: 'hover-hd1' })
     await ui.press({ key: `open-p:${n - 1}` })
     await ui.unmount()
     return { drawn, parts: second ? 2 : 1 }
@@ -4962,13 +4962,34 @@ test('a time left reads the same everywhere: under 1 min, whole minutes, then ho
 test("the time left's hover note says where it comes from, and by how much past estimates corrected Claude's", () => {
   const base = { points: [], tasks: [], waitFrom: null }
   const list = (estimateMin: number, correctedMin: number | null) => ({ ...base, list: { started: 0, estimateMin, correctedMin, heldMs: 0, logged: false, eta: { min: correctedMin ?? estimateMin, at: 0, held: 0 } } })
-  expect(etaNote(list(8, 2.1) as never, 1000)).toBe('Claude said 8 min; its past estimates ran long, so this counts 2.1 min')
-  expect(etaNote(list(4, 9) as never, 1000)).toBe('Claude said 4 min; its past estimates ran short, so this counts 9 min')
+  expect(etaNote(list(8, 2.1) as never, 1000)).toBe('Claude said 8 min; estimates run long: 2.1 min')
+  expect(etaNote(list(4, 9) as never, 1000)).toBe('Claude said 4 min; estimates run short: 9 min')
   expect(etaNote(list(6, null) as never, 1000)).toBe('From Claude’s estimate: 6 min')
   expect(etaNote(base as never, 1000)).toBe('')
   // After a refresh the note follows the refresh (eta.said / eta.min), not the first estimate the time log keeps.
   const refreshed = { ...list(8, 2.1), list: { ...list(8, 2.1).list, eta: { min: 1.3, at: 0, held: 0, said: 5 } } }
-  expect(etaNote(refreshed as never, 1000)).toBe('Claude said 5 min; its past estimates ran long, so this counts 1.3 min')
+  expect(etaNote(refreshed as never, 1000)).toBe('Claude said 5 min; estimates run long: 1.3 min')
   const plainRefresh = { ...list(8, null), list: { ...list(8, null).list, eta: { min: 3, at: 0, held: 0, said: 3 } } }
   expect(etaNote(plainRefresh as never, 1000)).toBe('From Claude’s estimate: 3 min')
+  // Short enough to show whole above the pulse's right end, the longest minutes included.
+  expect(etaNote(list(120, 45) as never, 1000).length).toBeLessThanOrEqual(50)
+})
+
+test("hovering the pulse's time left shows its note alone (no button, so no highlight round it), and the chevron's note is as tall as its button", async ($, on) => {
+  await countedChat($, on)
+  await $.tool.call({ tool: PLAN, scope: 'first_task', items: [{ content: 'Edit the pages', status: 'in_progress' }, { content: 'Report back', status: 'pending' }] })
+  await $.tool.call({ tool: ESTIMATE, heading: 'Edit the pages', minutes: 8, points: [6, 2] })
+  type Node = { type?: string; props?: Record<string, unknown>; children?: Node[] }
+  const find = (node: Node, key: string): Node | undefined =>
+    node.props?.key === key ? node : (node.children ?? []).map(kid => find(kid, key)).find(Boolean)
+  const ui = await $.ui.mount({ ...BAND, surface: 'desktop' })
+  const drawn = (await ui.drawn()) as Node
+  const eta = find(drawn, 'eta-note')
+  expect(JSON.stringify(eta)).toContain('From Claude’s estimate')
+  expect(JSON.stringify(eta)).not.toContain('"type":"Button"')
+  // The chevron's note: one 18 px square tall, as its click area, so the two share their top and bottom.
+  const fold = JSON.stringify(drawn)
+  expect(fold).toContain('Fold the bar to one row')
+  expect(fold).toMatch(/"height":0\.9,"alignItems":"center","paddingX":1/)
+  await ui.unmount()
 })

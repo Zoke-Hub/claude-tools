@@ -3,6 +3,14 @@
 Newest first, each entry dated. A version number can stay the same from one entry to the next, so an update goes by the
 date: the entries after the date a tool's copy was installed on a computer are new there.
 
+## 2026-12-12 · PulseWise: quieter hover notes (number unchanged)
+
+- **PulseWise:** hovering the time left at the pulse's right end shows only its note, with no highlight box round the %
+  and time left (nothing happens on a press there). The same goes for the parts of an opened beat's close-up.
+- **PulseWise:** the time left's note is shorter, so it shows whole inside the window ("Claude said 8 min; estimates
+  run long: 2.1 min").
+- **PulseWise:** the note beside the fold chevron is as tall as the chevron's button, so the two line up top and bottom.
+
 ## 2026-12-12 · PulseWise: one time-left wording, an opened point's time left, a note on where it comes from (number unchanged)
 
 - **PulseWise:** a time left reads the same everywhere: "6 min left", "1 h 05 min left", "under 1 min left" (it was

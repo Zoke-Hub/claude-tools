@@ -1247,20 +1247,21 @@ const minWords = (min: number) => `${min < 10 ? Math.round(min * 10) / 10 : Math
 /**
  * Where the pulse's time left comes from, for its hover note: the running work's own counts, or Claude's estimate and,
  * where its past estimates corrected it, by how much (so a time left far from what Claude said in the chat explains
- * itself). Empty when no time left shows.
+ * itself). Empty when no time left shows. Short (50 characters at most), so the note shows whole above the pulse's
+ * right end, where it is pulled in from the band's edge: a long one ran off the window's left (Zoke, 2026-12-12).
  */
 export function etaNote(m: Model, now: number): string {
   const isByWork = mainLeft(m, now) !== null
   const eta = m.list?.eta
   if (!m.list || !eta) return isByWork ? 'From the running work’s own counts' : ''
-  if (isByWork) return 'From the running work’s own counts (Claude’s estimate is used up or not needed)'
+  if (isByWork) return 'From the running work’s counts, not the estimate'
   // The estimate the time left counts from: the latest Claude gave (a refresh's too), as sent and as corrected. A list
   // saved before eta kept `said` falls back to its first estimate.
   const said = eta.said ?? m.list.estimateMin
   const fixed = eta.said != null ? eta.min : m.list.correctedMin
   if (said == null) return 'From Claude’s estimate'
   if (fixed == null || Math.abs(fixed - said) < 0.5) return `From Claude’s estimate: ${minWords(said)}`
-  return `Claude said ${minWords(said)}; its past estimates ran ${fixed < said ? 'long' : 'short'}, so this counts ${minWords(fixed)}`
+  return `Claude said ${minWords(said)}; estimates run ${fixed < said ? 'long' : 'short'}: ${minWords(fixed)}`
 }
 
 /**
@@ -4603,6 +4604,19 @@ function clickArea(ui: Ui, key: string, w: number, tall: number, onPress: () => 
     </Box>
   )
 }
+/**
+ * A hover-only area exactly w by tall px: a plain keyed box holding its hover box, for what shows a note but does
+ * nothing on a press. No app button, so hovering it draws no highlight, only the note (Zoke, 2026-12-12: a highlight
+ * round the time left read as something to press).
+ */
+function hoverArea(ui: Ui, key: string, w: number, tall: number, tip: RenderChildren) {
+  const { Box } = ui
+  return (
+    <Box key={key} width={toColumns(w)} height={tall / ROW_PX} flexShrink={0}>
+      {tip}
+    </Box>
+  )
+}
 // How many more spaces than NBSP_PX's count a click area's label gets (clickArea): never fewer than before, when it
 // took a space for 3 px (the window sets the width either way).
 const CLICK_AREA_SLACK = 1.5
@@ -4617,16 +4631,18 @@ const CLICK_AREA_SLACK = 1.5
  * is after a click where a terminal also draws the band; elsewhere the ui.focus hook keeps the ring off the buttons),
  * so the card stays up with the pointer long gone. A revealed box in the flow is left to the
  * app's plain hover rule, which follows the pointer alone. The band paints a placed box only over what it draws
- * before it, so a hover box goes above or beside what it explains, never over a later part.
+ * before it, so a hover box goes above or beside what it explains, never over a later part. The chip is a row tall,
+ * or `rows` (a fraction of one too: a height may be, a position may not): a box beside a button shorter than a row is
+ * as tall as it, so the two share their top and bottom.
  */
-function hoverBox(ui: Ui, text: string, at: { top: number; left: number; cols: number }, isSmall = true) {
+function hoverBox(ui: Ui, text: string, at: { top: number; left: number; cols: number; rows?: number }, isSmall = true) {
   const { Box, Text } = ui
   // Positions are whole character cells: the app refuses the whole band for a fractional one (the chevron's box is
   // 18 px, 2.05 columns, wide).
   return (
     <Box position="absolute" top={Math.floor(at.top)} left={Math.floor(at.left)} width={at.cols}>
       <Box width="100%" flexDirection="column" display="none" hover={{ display: 'flex' }}>
-        <Box height={1} alignItems="center" paddingX={1} backgroundColor={COLOR.tipBack}>
+        <Box height={at.rows ?? 1} alignItems="center" paddingX={1} backgroundColor={COLOR.tipBack}>
           <Text color={COLOR.tipText} wrap="truncate-end" {...(isSmall ? { size: 'caption' as const } : { weight: 'medium' as const })}>
             {text}
           </Text>
@@ -5395,11 +5411,13 @@ export const register: Register = (on, options) => {
     const chevronTip = isFolded ? 'Show the whole bar' : 'Fold the bar to one row'
     const chevronCols = tipColumns(chevronTip)
     // Its click area: a square window over the chevron the first row's picture draws (chevronMarkup), as the readout's ×.
-    // Its hover box lies on the same row, a column to its left: under it, it would run into the button's highlight.
+    // Its hover box lies on the same row, a column to its left (under it, it would run into the button's highlight), as
+    // tall as the button's square, so the chip and the highlight share their top and bottom, as the Other pulses note
+    // does beside its pill; a row-tall chip hung 2 px below the 18 px square (Zoke, 2026-12-12).
     const chevron = (
       <Box position="absolute" top={0} right={CORNER_INSET} width={toColumns(CORNER_SIZE)} flexDirection="column">
         <Box height={((isFolded ? FOLDED_CHEVRON_Y : CORNER_CENTER_Y) - CORNER_SIZE / 2) / ROW_PX} />
-        {clickArea(ui, 'fold', CORNER_SIZE, CORNER_SIZE, () => void toggleFold(), hoverBox(ui, chevronTip, { top: 0, left: -chevronCols - 1, cols: chevronCols }), true)}
+        {clickArea(ui, 'fold', CORNER_SIZE, CORNER_SIZE, () => void toggleFold(), hoverBox(ui, chevronTip, { top: 0, left: -chevronCols - 1, cols: chevronCols, rows: CORNER_SIZE / ROW_PX }), true)}
       </Box>
     )
     if (isFolded) {
@@ -5473,17 +5491,20 @@ export const register: Register = (on, options) => {
 
     /**
      * Click areas over a smaller bar, one per segment (clickArea, so the press highlight is the segment's size), each
-     * holding its hover text (see `tip`).
+     * holding its hover text (see `tip`). With no `onPress` (the close-up's parts open nothing), hover-only areas
+     * (hoverArea), so a hover shows the text with no highlight.
      */
-    const hoverStrip = (list: Seg[], places: { x: number; w: number }[], prefix: string, height: number, tipOf: (seg: Seg, w: number) => string, onPress: (seg: Seg) => void) => (
+    const hoverStrip = (list: Seg[], places: { x: number; w: number }[], prefix: string, height: number, tipOf: (seg: Seg, w: number) => string, onPress: ((seg: Seg) => void) | null) => (
       <Box flexDirection="row" height={height / ROW_PX}>
         {places.map((spot, i) => {
           const seg = list[i]
           if (!seg) return null
           const gap = spot.x - (i > 0 ? (places[i - 1]?.x ?? 0) + (places[i - 1]?.w ?? 0) : 0)
+          const text = tipOf(seg, spot.w)
+          const note = text ? tip(text, spot.x, true) : null
           return [
             gap > 0 ? <Box key={`${prefix}g${i}`} width={toColumns(gap)} height={height / ROW_PX} /> : null,
-            clickArea(ui, `press-${prefix}${i}`, spot.w, height, () => onPress(seg), tipOf(seg, spot.w) ? tip(tipOf(seg, spot.w), spot.x, true) : null),
+            onPress ? clickArea(ui, `press-${prefix}${i}`, spot.w, height, () => onPress(seg), note) : hoverArea(ui, `hover-${prefix}${i}`, spot.w, height, note),
           ]
         })}
       </Box>
@@ -5540,7 +5561,6 @@ export const register: Register = (on, options) => {
             })}
             {(() => {
               // Over the list's time left at the pulse's right end: a hover note on where it comes from (etaNote).
-              // The press does nothing; the area is there for the hover.
               const note = pulseRight.includes(' · ') ? etaNote(m, now) : ''
               const last = spots[spots.length - 1]
               const end = last ? last.x + last.w : 0
@@ -5549,7 +5569,7 @@ export const register: Register = (on, options) => {
               const gap = width - roomPx - end
               return [
                 gap > 0 ? <Box key="g-eta" width={toColumns(gap)} height={BAR_ROWS} /> : null,
-                clickArea(ui, 'eta-note', roomPx, BAR_ROWS * ROW_PX, () => undefined, tip(note, width - roomPx, false)),
+                hoverArea(ui, 'eta-note', roomPx, BAR_ROWS * ROW_PX, tip(note, width - roomPx, false)),
               ]
             })()}
           </Box>
@@ -5563,7 +5583,7 @@ export const register: Register = (on, options) => {
             <Box position="absolute" top={0} left={0} width="100%" flexDirection="column">
               {/* The close-up's bar is 8 px tall, DETAIL_TOP px down its picture. */}
               <Box height={DETAIL_TOP / ROW_PX} />
-              {hoverStrip(detail, detailSpots, 'hd', 8, (s, w) => (fitLabel(`${s.name} · ${s.status}`, w) !== `${s.name} · ${s.status}` ? `${s.name} · ${s.status}` : ''), () => undefined)}
+              {hoverStrip(detail, detailSpots, 'hd', 8, (s, w) => (fitLabel(`${s.name} · ${s.status}`, w) !== `${s.name} · ${s.status}` ? `${s.name} · ${s.status}` : ''), null)}
             </Box>
           </Box>
         )}
