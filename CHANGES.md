@@ -3,6 +3,20 @@
 Newest first, each entry dated. A version number can stay the same from one entry to the next, so an update goes by the
 date: the entries after the date a tool's copy was installed on a computer are new there.
 
+## 2026-12-15 (b)
+
+- **PulseWise:** when a point is ticked while parts listed under it are still short and no job filled them, Claude is told which, so a finished point isn't left over empty parts.
+
+## 2026-12-15 · PulseWise: the list survives a restart; the turn's end spares points never started (number unchanged)
+
+- **PulseWise:** the task list, its counts, times and estimate are kept with the conversation, so the bar still has
+  them after the app restarts, a chat is resumed or the chat is compacted. Where no list was kept, Claude's counts and
+  list moves get one plain line asking it to send the whole list again.
+- **PulseWise:** the end of Claude's turn (wrap_up, or a turn ending without it) never ticks a point that never
+  started: it stays open, waiting. A point whose count of Claude's own is still short stays open too, shown as waiting
+  for the person's reply (or stopped), with no time left counting down; only a job, agent or command keeps a point
+  running in the background between turns. The reply to wrap_up says which points stayed open and why.
+
 ## 2026-12-12 · PulseWise: no time left guessed from one quick step (number unchanged)
 
 - **PulseWise:** a job whose steps carry no sizes no longer stretches one quick finished step into a long time left

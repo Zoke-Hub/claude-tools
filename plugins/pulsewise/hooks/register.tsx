@@ -19,7 +19,7 @@
 import { atom, read, update } from 'claude-code'
 import type { ElementTable, Hook, Register, RenderChildren } from 'claude-code'
 
-import type { ChatPhase, ListInfo, LogEntry, Model, Plan, PlanPart, PlanPoint, Point, PointCount, SideChat, SubTask, Task, TaskState, TaskStep } from '../types'
+import type { ChatPhase, KeptList, ListInfo, LogEntry, Model, Plan, PlanPart, PlanPoint, Point, PointCount, SideChat, SubTask, Task, TaskState, TaskStep } from '../types'
 
 type Api = Parameters<Hook<'session.start'>>[0]
 /** A tool PulseWise declares for Claude (its count, its estimate). */
@@ -404,7 +404,7 @@ export const longJobsBlock = (isOrganising: boolean) => ({
     '  - a step\'s numbers count the items inside it as they finish (`progress.py step "<name>" Tests 14 16 --unit tests`), never the step\'s own place in the list: a step that runs tests counts their checks (the run\'s own passed / total), one that fixes failures counts the failures; leave them out only when there is nothing inside it to count. Steps are named in one to three plain words.',
     '- Each background job, command and agent gets its own name: the name of the part it does, so it fills that part (one no part names joins its point as a new part). PulseWise adds the progress lines to each agent\'s brief itself, and hands them to it again after every follow-up message, with its point as the list stands: don\'t write your own. One agent doing several jobs: each job is still its own point (a big one split into named parts), and its brief names every point it does by number ("points 5-8"), so PulseWise gives it one progress job per point, each stepped through to the last part; never one job for several points beside empty part names. A redo of a stopped job passes `--redoes "<old name>"` (in Python, `redoes=`). Background work joins the point in progress you last counted, so send that point\'s count in the same message that starts it. A piece of work belongs to the point that names its kind of work (tests to the test point, a render to the render point, an install to the install point), even when it runs early beside another point: start that point and count the piece there.',
     '- A server or watcher left running is not progress, nor is a timer or wait you start for yourself (to check back later, to be told when a file lands): it stays off the bar (a plain sleep or wait loop by itself; else tell the count tool so, with work and service: true). The work being waited on is what the bar shows, counted as you check it.',
-    '- When your turn ends, with wrap_up or without it (where the app has no such tool), the open points whose work is over are ticked (without wrap_up, only those in progress: points not started stay open); a point whose work still runs stays on the bar, as running in the background, until that work ends; between turns only progress lines (jobs) move it. Your tools\' replies say whether the bar is on screen: never tell the person it shows when they say it doesn\'t, and give the count in your reply while long work runs between turns.',
+    '- When your turn ends, with wrap_up or without it (where the app has no such tool), the points in progress whose work is over are ticked; points never started stay open; a point with a count of yours still short stays open, waiting for the person (your own count is not background work); a point whose job, agent or command still runs stays on the bar, as running in the background, until that work ends; between turns only progress lines (jobs) move it. Your tools\' replies say whether the bar is on screen: never tell the person it shows when they say it doesn\'t, and give the count in your reply while long work runs between turns.',
     `- Names (points, parts, jobs, commands, agents): ${NAME_LIMIT} characters or fewer, with the words that tell this one from its neighbours first. Leave out what they all share (a round, who does it, the model: the bar shows an agent's model itself).`,
   ].join('\n'),
 })
@@ -806,32 +806,53 @@ const isWaitingForReply = (m: Model) =>
  * What Claude's own held part says: stopped, waiting for a reply, or (its turn over while its work goes on) running in
  * the background, so the person knows Claude isn't mid-turn.
  */
-const heldWords = (m: Model) =>
-  m.phase === 'stoppedByPerson' ? 'stopped' : isAnyWorkRunning(m) || m.points.some(p => p.wrappedAt != null && p.state !== 'done') ? 'running in the background' : 'waiting for your reply'
+const heldWords = (m: Model) => (m.phase === 'stoppedByPerson' ? 'stopped' : isBackgroundOpen(m) ? 'running in the background' : 'waiting for your reply')
+
+/** Work goes on between turns: a job, agent or command running, or a point wrap_up left open for its work (wrapUp). */
+const isBackgroundOpen = (m: Model) => isAnyWorkRunning(m) || m.points.some(p => p.wrappedAt != null && p.state !== 'done')
+
+/** Claude's turn over with points open and nothing going on between turns: the list waits on the person, no time left counting down. */
+const isListWaiting = (m: Model) => m.phase === 'awaitingReply' && !isBackgroundOpen(m)
 
 /** A count Claude sent that still has pieces to go. */
 const isCountOpen = (p: Point) => !!p.count && !p.count.none && p.count.done < p.count.total
 
+/** What the end of a turn left open, by point number (wrapUp). */
+type WrapKept = { background: number[]; waiting: number[]; unstarted: number[] }
+
 /**
- * wrap_up closes Claude's turn and ticks the open points, but a point whose work still runs stays (a background job,
- * agent or command on it, or a count with pieces to go: work Claude counts that runs where the bar can't see, such as
- * a browser loop). Such a point is wrapped: shown as running in the background, it is ticked when its work ends (its
- * running work all ended, or its count complete), or when Claude ticks it. Returns the points kept open, by number.
- * `isStartedOnly`: a turn that ended with no wrap_up (an app with no such tool) ticks only the points in progress;
- * points not started stay open, as the turn may have stopped to ask the person.
+ * wrap_up closes Claude's turn and ticks the points in progress whose work is over. A point that never ran (hasRun)
+ * stays open, waiting (skippedTicks refuses such a tick too). A point whose work still runs stays: a background job, agent or
+ * command on it, or any running in the chat. Such a point is wrapped: shown as running in the background, it is ticked
+ * when its work ends, or when Claude ticks it. A count of Claude's own with pieces to go is not background work: its
+ * point stays open, waiting for the person (or stopped), its time standing still. The same tick runs when a turn ends
+ * with no wrap_up (an app with no such tool).
  */
-function wrapUp(m: Model, now: number, isStartedOnly = false): number[] {
-  const kept: number[] = []
-  // Work running anywhere in the chat keeps every point open, as before: the list waits for it.
+function wrapUp(m: Model, now: number): WrapKept {
+  const kept: WrapKept = { background: [], waiting: [], unstarted: [] }
+  // Work running anywhere in the chat keeps every started point open, as before: the list waits for it.
   const isAnyRunning = isAnyWorkRunning(m)
   m.points.forEach((p, i) => {
-    if (p.state === 'done' || (isStartedOnly && p.state === 'pending')) return
-    if (isAnyRunning || isCountOpen(p) || pointTasks(m, i).some(t => isPaused(t))) {
+    if (p.state === 'done') return
+    if (!hasRun(m, p, i)) kept.unstarted.push(i + 1)
+    else if (isAnyRunning || pointTasks(m, i).some(t => isPaused(t))) {
       p.wrappedAt = now
-      kept.push(i + 1)
-    } else endPoint(m, i, now)
+      kept.background.push(i + 1)
+    } else if (isCountOpen(p)) kept.waiting.push(i + 1)
+    else endPoint(m, i, now)
   })
   return kept
+}
+
+/** wrap_up's reply to Claude: which points stayed open and why; empty when none did. */
+function wrapNote(kept: WrapKept): string {
+  const list = (ns: number[]) => `point${ns.length === 1 ? '' : 's'} ${ns.join(', ')} stay${ns.length === 1 ? 's' : ''}`
+  const lines = [
+    kept.background.length ? `${list(kept.background)} open as running in the background until ${kept.background.length === 1 ? 'its' : 'their'} work (a job, agent or command) ends, which ticks ${kept.background.length === 1 ? 'it' : 'them'}.` : '',
+    kept.waiting.length ? `${list(kept.waiting)} open, waiting for the person: ${kept.waiting.length === 1 ? 'its' : 'their'} count of yours is short, and your own count is not background work (its time stands still until your next turn).` : '',
+    kept.unstarted.length ? `${list(kept.unstarted)} open, not ticked: never started.` : '',
+  ].filter(Boolean)
+  return lines.length ? `PulseWise: ${lines.join(' ')}` : ''
 }
 
 /** Wrapped points whose work has ended since (see wrapUp): ticked now. True when one was. */
@@ -1161,7 +1182,7 @@ function pointStatus(m: Model, index: number, now: number): string {
   // Claude's count (countJob) says that count until it counts itself.
   if (running.length === 1 && only)
     return `${filledName(m, only) ?? workName(only, p.name)} · ${countJob(m, index)?.id === only.id ? carriedStatus(m, index, only, now) : taskStatus(m, sourceOf(m, only), now)}`
-  // Left open by wrap_up with its count still going: running in the background, at its last count.
+  // Left open by wrap_up while its work runs on (wrapUp): running in the background, at its last count.
   if (p.wrappedAt != null && p.state !== 'done' && isHeld(m)) return `running in the background${countText(p) ? ` · ${countText(p)}` : ''}`
   if (p.state === 'running' && isHeld(m)) return `${heldWords(m)} · ${fmt(ownNow(m, now) - (p.started ?? now))}`
   if (p.state === 'running') return countWords(p) ?? `Claude working ${fmt(now - (p.started ?? now))}`
@@ -1263,8 +1284,10 @@ export function listLeft(m: Model, now: number): number | 'over' | null {
 /**
  * The pulse's right-hand text with the whole list's time left (listLeft): "40% · 6 min left", or "over the estimate"
  * once it is used up. A list with no estimate keeps its running work's time left alone, when that can tell (mainRight).
+ * While the list waits on the person (isListWaiting) it says so, with no time left.
  */
 export function listRight(m: Model, pct: number, now: number): string {
+  if (isListWaiting(m) && pct < 100) return `waiting · ${pct}%`
   const left = listLeft(m, now)
   // With no estimate, listLeft is mainLeft's time (never 'over').
   if (!m.list?.eta) return mainRight(pct, left === 'over' ? null : left)
@@ -1304,7 +1327,7 @@ export function openPointLeft(m: Model, index: number, now: number): number | 'o
   const real = pointLeft(m, index, now)
   if (real !== null) return real
   const p = m.points[index]
-  if (!p || p.state === 'done') return null
+  if (!p || p.state === 'done' || isListWaiting(m)) return null
   const left = pointEtaLeft(p, workedTo(m, now))
   return left === null ? null : left > 0 ? left : 'over'
 }
@@ -2179,6 +2202,8 @@ const SEEN_GRACE_MS = 20_000
 const UNSEEN_CAP_MS = 2 * 60 * 60_000
 let lastPublished = ''
 let lastPublishAt = 0
+// The list as last kept with the conversation (keepList).
+let lastKept = ''
 // Beats the person opened while they were still running: when one finishes, the close-up moves on.
 const followKeys = new Set<string>()
 // Bumped on every press of a segment or the ×: their click areas are then drawn afresh, so none stays active.
@@ -2303,6 +2328,7 @@ async function mutate($: Api, fn: (m: Model, now: number, fx: Effect[]) => boole
     const wrote = await $.state.set({ plugin: 'pulsewise', key: 'model' }, next, { ifVersion: held.version })
     if (!wrote.isSet) continue
     runEffects($, fx)
+    void keepList($, next)
     return { before, after: next, changed: true }
   }
   return { before, after: before, changed: false }
@@ -3142,7 +3168,7 @@ function applyCount(m: Model, input: Record<string, unknown>, now: number, fx: E
   if (typeof input.work === 'string' && input.work.trim()) return applyWork(m, input, now, fx)
   const n = Number(input.point)
   const p = Number.isInteger(n) ? m.points[n - 1] : undefined
-  if (!p) return m.points.length ? `No point ${String(input.point)}: the list has ${m.points.length} (numbered from 1).` : 'No task list to count against yet.'
+  if (!p) return m.points.length ? `No point ${String(input.point)}: the list has ${m.points.length} (numbered from 1).` : LIST_LOST
   const call = m.calls ?? 0
   if ((typeof input.sub === 'string' && input.sub.trim()) || Array.isArray(input.subs)) return applySubs(m, n, input, now)
   if (input.none === true) {
@@ -3210,7 +3236,7 @@ function markCounted(p: Point, now: number) {
 
 /** Claude's estimate for the list (the estimate tool), applied; returns the short reply Claude reads. */
 function applyEstimate(m: Model, input: Record<string, unknown>, now: number): string {
-  if (!m.points.length || !m.list) return 'No task list to estimate yet.'
+  if (!m.points.length || !m.list) return LIST_LOST
   // The request the list is for, shown over the pulse on one line: never cut short, a long one is sent back.
   const given = typeof input.heading === 'string' ? scrubSecrets(input.heading.trim().replace(/\s+/g, ' ')) : ''
   const heading = given.length <= HEADING_LIMIT ? given : ''
@@ -3837,6 +3863,72 @@ async function fetchJobs($: Api): Promise<JobFile[]> {
 }
 
 const chatsDir = () => `${home}/.claude/progress/chats`
+
+/** The part of the model kept with the conversation: the list and its counts, times and estimate (the work is read again). */
+function keptPart(m: Model): KeptList {
+  const { points, list, plan, labels, turn, listTurn, calls, waitFrom, phase, phaseAt, finishedAt, closedJobs, wrapTurn, longToldList } = m
+  return { points, list, plan, labels, turn, listTurn, calls, waitFrom, phase, phaseAt, finishedAt, closedJobs, wrapTurn, longToldList }
+}
+
+/**
+ * Keeps this chat's list with the conversation (after every change to the model: mutate), so it outlives the process
+ * (an app restart), a resume and a compaction: the host brings it back ahead of the next session's start. Only when it
+ * changed; never more than the host keeps for one value.
+ */
+async function keepList($: Api, m: Model) {
+  if (!m.points.length && !lastKept) return
+  const value = keptPart(m)
+  const text = JSON.stringify(value)
+  if (text === lastKept || text.length > KEPT_MAX) return
+  lastKept = text
+  await $.state.set({ plugin: 'pulsewise', key: 'kept' }, value, { lasts: 'transcript' }).catch(() => {
+    // Not kept this time: the next change writes it again.
+    lastKept = ''
+  })
+}
+
+// The host keeps at most 100,000 characters a value: a list larger than this is not kept (the last one kept stands).
+const KEPT_MAX = 90_000
+
+/**
+ * A model with no list in a new session (after an app restart, a resume or a compaction) takes the list kept with the
+ * conversation (the host brings it back ahead of the session's start). A list already in hand (a hot reload keeps it)
+ * is left as it is. The turn that was running when the process ended is over: the list waits on the person from now.
+ */
+async function restoreList($: Api) {
+  const kept = (await $.state.get({ plugin: 'pulsewise', key: 'kept' })).value
+  // None kept (a new chat): Claude is asked for the list when it acts on one (LIST_LOST).
+  if (!kept || !Array.isArray(kept.points) || !kept.points.length) return
+  await mutate($, (m, now) => {
+    if (m.points.length) return false
+    Object.assign(m, kept, { closedJobs: { ...m.closedJobs, ...kept.closedJobs } })
+    if (m.phase === 'working') {
+      m.phase = 'awaitingReply'
+      m.phaseAt = now
+      m.waitFrom = m.points.some(p => p.state !== 'done') ? now : null
+    }
+    return true
+  })
+}
+
+/** The answer when Claude acts on a list the bar doesn't have (lost in a restart or compaction it couldn't follow). */
+/**
+ * The points this call ticked done whose listed parts are still short and filled by no job (subViews): a job that
+ * named its steps otherwise joined as a part of its own, so the parts Claude listed never moved.
+ */
+export function shortTicked(before: Model, after: Model): { n: number; parts: string[] }[] {
+  return after.points.flatMap((p, i) => {
+    if (p.state !== 'done' || before.points[i]?.state === 'done') return []
+    const parts = subViews(after, i).flatMap(v => (v.s && !v.task && !v.s.finished && !v.s.none && v.s.done < v.s.total ? [`${v.name} (${v.s.done}/${v.s.total})`] : []))
+    return parts.length ? [{ n: i + 1, parts }] : []
+  })
+}
+
+const shortTickedNote = (short: { n: number; parts: string[] }[]) =>
+  `Ticked with listed parts still short: ${short.map(s => `point ${s.n}: ${s.parts.join(', ')}`).join('; ')}. A job named its steps otherwise, so nothing filled them. Send their counts as they really ended (or the point's parts again without them), so the bar doesn't show a done point over empty parts.`
+
+const LIST_LOST =
+  'PulseWise has no task list for this chat (lost in an app restart or a compaction). Send update_plan with the whole list again: every item, each marked as it stands now (completed, in_progress, pending), then the counts of the points in progress.'
 
 /**
  * The app's own folder of chat records (one small JSON file per local chat): the one holding this chat's. The app has
@@ -4906,6 +4998,7 @@ export const register: Register = (on, options) => {
   records.clear()
   lastPublished = ''
   lastPublishAt = 0
+  lastKept = ''
   followKeys.clear()
   pressCount = 0
   seenMtime.clear()
@@ -4930,6 +5023,8 @@ export const register: Register = (on, options) => {
     localAppData = ((await $.env.get('LOCALAPPDATA')) ?? '').replace(/\\/g, '/')
     project = await $.session.root().catch(() => '')
     jobsDir = `${home}/.claude/progress/jobs`
+    // The list kept with the conversation, when this session starts without one (an app restart, a resume, a compaction).
+    await restoreList($).catch(() => undefined)
     void installHelper($).catch(() => undefined)
     void noteLoaded($).catch(() => undefined)
     void Promise.resolve($.fs.read(`${$.plugin.root}/images/pulsewise-symbol.svg`))
@@ -5021,7 +5116,9 @@ export const register: Register = (on, options) => {
         for (const one of long) toldLong.add(one.name)
         // Points added to a list estimated already (new to it, still open; not one renamed in place): its time left is renewed.
         const isGrown = !isNew && !!items && before.list?.estimateMin != null && newPointNames(before.points, items).length > 0
-        note = [parallel, estimate, isGrown ? REFRESH_NOTE : '', longNamesNote(long)].filter(Boolean).join('\n\n')
+        // Moving points on a list the bar doesn't have (lost in a restart or compaction): Claude is asked for it whole.
+        const isLost = !items && !before.points.length && (input.advance === true || Array.isArray(input.done) || typeof input.start === 'number')
+        note = [isLost ? LIST_LOST : '', parallel, estimate, isGrown ? REFRESH_NOTE : '', longNamesNote(long)].filter(Boolean).join('\n\n')
         const { after } = await mutate($, (m, now, fx) => {
           // The plan sent back is the list in hand laid out again: its points keep their counts, times and work.
           applyPlan(m, listInput, now, fx, isSentBack)
@@ -5031,6 +5128,10 @@ export const register: Register = (on, options) => {
           m.listTurn = m.turn
           return true
         })
+        // A point ticked with listed parts left short and filled by no job (its job named its steps otherwise):
+        // Claude is told which, so the bar doesn't show a done point over empty parts.
+        const short = shortTicked(before, after)
+        if (short.length) note = [note, shortTickedNote(short)].filter(Boolean).join('\n\n')
         // The bar follows the list at once (points added, gone, renamed), with short labels on the way for long names.
         redraw($, Date.now())
         shortenLong($, after)
@@ -5041,16 +5142,18 @@ export const register: Register = (on, options) => {
           await update($, selected, () => null)
         }
       }
-      // wrap_up closes every turn. It ticks the open points whose work is over; a point whose work runs on (a job, an
-      // agent, a command, a count with pieces to go) stays on the bar, running in the background, until that work ends
-      // (wrapUp). Claude reads which, and whether the bar is on screen.
+      // wrap_up closes every turn. It ticks the points in progress whose work is over; a point whose work runs on (a
+      // job, an agent, a command) stays on the bar, running in the background, until that work ends; one never started,
+      // or with a count of Claude's own still short, stays open, waiting (wrapUp). Claude reads which, and whether the
+      // bar is on screen.
       if (tool.endsWith('__wrap_up')) {
         await mutate($, (m, now) => {
           // This turn's end-of-turn tick is done: its turn.complete runs none of its own.
           m.wrapTurn = m.turn
           const kept = wrapUp(m, now)
-          note = kept.length
-            ? `PulseWise: point${kept.length === 1 ? '' : 's'} ${kept.join(', ')} stay${kept.length === 1 ? 's' : ''} open on the bar, as running in the background, until ${kept.length === 1 ? 'its' : 'their'} work ends (a job or agent ending ticks ${kept.length === 1 ? 'it' : 'them'}; a count of yours, once it is complete).${barState(m, now)} Between turns only progress lines move it: don't promise the person a bar you can't see, give the count in your reply too.`
+          const said = wrapNote(kept)
+          note = said
+            ? `${said}${barState(m, now)}${kept.background.length ? " Between turns only progress lines move it: don't promise the person a bar you can't see, give the count in your reply too." : ''}`
             : ''
           return true
         })
@@ -5274,12 +5377,11 @@ export const register: Register = (on, options) => {
       const isStop = e.isAborted
       await mutate($, (m, now) => {
         m.actions = []
-        // A turn that ended with no wrap_up (an app with no such tool): the same end-of-turn tick, for the points in
-        // progress (wrapUp). Only for a turn that ended with an answer (not a Stop, an API error or a refusal), and not
+        // A turn that ended with no wrap_up (an app with no such tool): the same end-of-turn tick (wrapUp). Only for a turn that ended with an answer (not a Stop, an API error or a refusal), and not
         // twice in a turn that had its wrap_up.
         if (e.reason === 'answer' && m.wrapTurn !== m.turn) {
           m.wrapTurn = m.turn
-          wrapUp(m, now, true)
+          wrapUp(m, now)
         }
         const isOpen = m.points.some(p => p.state !== 'done')
         const phase: ChatPhase = isOpen ? (isStop ? 'stoppedByPerson' : 'awaitingReply') : 'finished'

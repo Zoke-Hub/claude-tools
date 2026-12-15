@@ -38,8 +38,9 @@ export type Point = {
    */
   subs?: SubTask[] | null
   /**
-   * When Claude's wrap_up left this point open because its work still ran (a job, agent or command, or a count with
-   * pieces to go): shown as running in the background, ticked when that work ends; cleared when Claude's turn starts.
+   * When Claude's wrap_up left this point open because its work still ran (a job, agent or command): shown as running
+   * in the background, ticked when that work ends; cleared when Claude's turn starts. A short count of Claude's own is
+   * not such work: its point stays open, waiting for the person, with no wrappedAt.
    */
   wrappedAt?: number | null
   /**
@@ -242,6 +243,9 @@ export type Model = {
   wrapTurn?: number | null
 }
 
+/** The part of the model kept with the conversation (keptPart): the list, its counts, times and estimate. */
+export type KeptList = Pick<Model, 'points' | 'list' | 'plan' | 'labels' | 'turn' | 'listTurn' | 'calls' | 'waitFrom' | 'phase' | 'phaseAt' | 'finishedAt' | 'closedJobs' | 'wrapTurn' | 'longToldList'>
+
 /** One part of a point in an organised plan: its pieces and what they are, or none for one that can't be counted. */
 export type PlanPart = { name: string; total?: number; unit?: string; none?: boolean }
 
@@ -287,6 +291,8 @@ declare module 'claude-code' {
       showSide: boolean
       /** The band folded down to one row by its chevron. */
       folded: boolean
+      /** The list kept with the conversation (lasts: transcript), brought back after a restart, resume or compaction. */
+      kept: KeptList
     }
   }
 }

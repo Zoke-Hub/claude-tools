@@ -108,8 +108,9 @@ test('the band follows the task list and its background work, on desktop and ter
     await ui.unmount()
   }
 
-  // The background command ends: its notification marks it done.
+  // The background command ends: its notification marks it done. The last point runs (wrap_up ticks only points that ran).
   await $.session.append(notification('bg1'))
+  await $.tool.call({ tool: PLAN, advance: true })
   await $.tool.call({ tool: 'mcp__ccd_turn__wrap_up', recap: 'done' })
 
   const ui = await $.ui.mount({ ...BAND, surface: 'desktop' })
@@ -2394,6 +2395,8 @@ test('a new list asks for an estimate; the finished list goes to the time log on
   await $.tool.call({ tool: COUNT, point: 1, done: 4, total: 4, unit: 'edits' })
   await $.turn.complete({ answer: 'over to you', durationMs: 1000, isAborted: false, turnId: 't1', reason: 'answer' } as never)
   await $.turn.start({ turnId: 't2' } as never)
+  // The last point runs, then wrap_up ticks it (it ticks only points that ran).
+  await $.tool.call({ tool: PLAN, advance: true })
   await $.tool.call({ tool: 'mcp__ccd_turn__wrap_up', recap: 'done' })
   await clock.advance(50)
   const lines = etaLines(stored)
@@ -2645,8 +2648,9 @@ test('wrap_up with a background command still running ticks nothing: the points 
   expect(drawn).not.toContain('Progress 100%')
   expect(drawn).toContain('Install it here: not started')
   await ui.unmount()
-  // The retest ends; the next turn's wrap_up, with nothing running, ticks what is left.
+  // The retest ends and the install runs; the next turn's wrap_up, with nothing running, ticks what is left.
   await $.session.append(notification('bg-retest'))
+  await $.tool.call({ tool: PLAN, advance: true })
   await $.tool.call({ tool: 'mcp__ccd_turn__wrap_up', recap: 'installed' })
   ui = await $.ui.mount({ ...BAND, surface: 'desktop' })
   drawn = await drawnText(ui)
@@ -3313,10 +3317,22 @@ test('a point worked by a job ticks done though the list never marked it', async
   expect(reached.length).toBe(2)
 })
 
+test('a point ticked over listed parts nothing filled tells Claude which, and one with its parts full says nothing', async ($, on) => {
+  await tickChat($, on)
+  await $.tool.call({ tool: COUNT, point: 1, subs: [{ name: 'Header pages', total: 2, unit: 'pages' }, { name: 'Footer pages', total: 1, unit: 'pages' }] })
+  await $.tool.call({ tool: COUNT, point: 1, sub: 'Header pages', done: 2 })
+  const short = JSON.stringify(await $.tool.call(ticked(['completed', 'in_progress', 'pending'])))
+  expect(short).toContain('Ticked with listed parts still short: point 1: Footer pages (0/1)')
+  expect(short).not.toContain('Header pages (')
+  await $.tool.call({ tool: COUNT, point: 2, subs: [{ name: 'Frames', total: 4, unit: 'frames', done: 4 }, { name: 'Sound', total: 1, unit: 'files', done: 1 }] })
+  expect(JSON.stringify(await $.tool.call(ticked(['completed', 'completed', 'in_progress'])))).not.toContain('still short')
+})
+
 test("wrap_up's end-of-turn tick is never refused, nor a list sent after it", async ($, on) => {
   const { reached } = await tickChat($, on)
   expect((await $.tool.call({ tool: 'mcp__ccd_turn__wrap_up', recap: 'done' })).deny).toBeUndefined()
-  expect((await $.tool.call(ticked(['completed', 'completed', 'completed']))).deny).toBeUndefined()
+  // wrap_up left every point open (point 1's count is short; 2 and 3 never ran): the list sent after it ticks point 1.
+  expect((await $.tool.call(ticked(['completed', 'pending', 'pending']))).deny).toBeUndefined()
   expect(reached.length).toBe(2)
 })
 
@@ -4355,7 +4371,7 @@ test("a point whose job still runs stays on the bar after wrap_up, running in th
   await clock.advance(1100)
   await $.tool.call({ tool: COUNT, point: 2, done: 100, total: 453, unit: 'Shorts' })
   const wrapped = JSON.stringify(await $.tool.call({ tool: 'mcp__ccd_turn__wrap_up', recap: 'curves running' }))
-  expect(wrapped).toContain('point 2 stays open on the bar')
+  expect(wrapped).toContain('point 2 stays open as running in the background')
   expect(wrapped).toContain('The bar is on screen.')
   await $.turn.complete({ answer: '', durationMs: 1000, isAborted: false, turnId: 't1', reason: 'answer' } as never)
   let ui = await $.ui.mount({ ...BAND, props: { ...BAND.props, isWorking: false }, surface: 'desktop' })
@@ -4380,13 +4396,17 @@ test("a point whose job still runs stays on the bar after wrap_up, running in th
   await ui.unmount()
 })
 
-test('a count with pieces to go keeps its point on the bar after wrap_up, as running in the background, at its last count', async ($, on) => {
+// 2026-12-15: a count of Claude's own is not background work: its point stays open after wrap_up, waiting for the
+// person, not "running in the background" (which only a job, agent or command shows).
+test('a count with pieces to go keeps its point open after wrap_up, waiting for the reply, not running in the background', async ($, on) => {
   await countedChat($, on)
   await $.tool.call({ tool: COUNT, point: 1, done: 200, total: 453, unit: 'Shorts' })
   await $.tool.call({ tool: 'mcp__ccd_turn__wrap_up', recap: 'browser loop running' })
   await $.turn.complete({ answer: '', durationMs: 1000, isAborted: false, turnId: 't1', reason: 'answer' } as never)
   const ui = await $.ui.mount({ ...BAND, props: { ...BAND.props, isWorking: false }, surface: 'desktop' })
-  expect(await drawnText(ui)).toContain('Edit the pages: running in the background · 200 / 453 Shorts')
+  const drawn = await drawnText(ui)
+  expect(drawn).toContain('Edit the pages: waiting for your reply')
+  expect(drawn).not.toContain('running in the background')
   await ui.unmount()
 })
 
@@ -5184,4 +5204,100 @@ test("sub-tasks weigh by Claude's minutes for them: mixed given and missing, non
   expect(await openedBeat($)).toMatch(/75%/)
   await $.tool.call({ tool: COUNT, point: 1, sub: 'Apply the fix', min: 3 })
   expect(await openedBeat($)).toMatch(/50%/)
+})
+
+// ---- the list survives a restart, a resume and a compaction; wrap_up spares points never started (2026-12-15) ----
+
+/** The value PulseWise keeps with the conversation, as the newest write left it, with whether it asked to keep it. */
+const keptWrites = (on: On) => {
+  const writes: { value: { points?: { name: string }[] }; lasts?: string }[] = []
+  on('state.set', (_, e, next) => {
+    const write = e as { key?: string; value?: { points?: { name: string }[] }; lasts?: string }
+    if (write.key === 'kept' && write.value) writes.push({ value: write.value, lasts: write.lasts })
+    return next(e)
+  })
+  return writes
+}
+
+test('the list is kept with the conversation (lasts: transcript), its points and counts, after every change', async ($, on) => {
+  const writes = keptWrites(on)
+  await countedChat($, on)
+  await $.tool.call({ tool: COUNT, point: 1, done: 1, total: 4, unit: 'pages' })
+  const last = writes.at(-1)
+  expect(last?.lasts).toBe('transcript')
+  expect(last?.value.points?.map(p => p.name)).toEqual(['Edit the pages', 'Report back'])
+})
+
+test('a new session with no list takes the kept one (the host brings it back ahead of the start), counts and all', async ($, on) => {
+  const kept = {
+    points: [
+      { name: 'Edit the pages', state: 'running', started: Date.now() - 60_000, ended: null, count: { done: 1, total: 4, unit: 'pages', at: Date.now() - 30_000, call: 1 } },
+      { name: 'Report back', state: 'pending', started: null, ended: null },
+    ],
+    list: { started: Date.now() - 60_000, estimateMin: null, heldMs: 0 },
+    turn: 1,
+    listTurn: 1,
+    // Kept mid-turn: the process ended while Claude worked.
+    phase: 'working',
+    phaseAt: Date.now() - 10_000,
+    finishedAt: null,
+    closedJobs: {},
+  }
+  mock.env(on, { HOME: '/home/me', CLAUDE_CODE_HOST_SESSION_ID: 'local_x' })
+  inProject(on)
+  on('tool.call', () => ({ result: {} }))
+  // The value the host brought back with the conversation as this new process started (a restart, a resume or a
+  // compaction): the model itself starts empty.
+  on('state.get', (_, e, next) => ((e as { key?: string }).key === 'kept' ? ({ value: { value: kept, version: 1 } } as never) : next(e)))
+  on('turn.start', (_, e) => ({ turnId: (e as { turnId?: string }).turnId ?? 't' }) as never)
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  // The turn that ran when the process ended is over: the list waits on the person, not "Claude working".
+  const restored = await $.ui.mount({ ...BAND, props: { ...BAND.props, isWorking: false }, surface: 'desktop' })
+  expect(await drawnText(restored)).toContain('Edit the pages: waiting for your reply')
+  await restored.unmount()
+  // The person writes again after the restart: Claude's turn runs on the list it had.
+  await $.turn.start({ turnId: 't2' } as never)
+  const counted = JSON.stringify(await $.tool.call({ tool: COUNT, point: 1, done: 2, total: 4, unit: 'pages' }))
+  expect(counted).not.toContain('no task list')
+  const ui = await $.ui.mount({ ...BAND, surface: 'desktop' })
+  expect(await drawnText(ui)).toContain('Edit the pages')
+  expect(await drawnText(ui)).toContain('2 / 4 pages')
+  await ui.unmount()
+  const advanced = JSON.stringify(await $.tool.call({ tool: PLAN, advance: true }))
+  expect(advanced).not.toContain('no task list')
+  const after = await $.ui.mount({ ...BAND, surface: 'desktop' })
+  expect(await drawnText(after)).toContain('Report back: Claude working')
+  await after.unmount()
+})
+
+test('with no list kept, count and update_plan advance ask once, plainly, for the whole list again', async ($, on) => {
+  inProject(on)
+  on('tool.call', () => ({ result: {} }))
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  const counted = JSON.stringify(await $.tool.call({ tool: COUNT, point: 2, done: 1, total: 3, unit: 'files' }))
+  expect(counted).toContain('PulseWise has no task list for this chat')
+  expect(counted).toContain('Send update_plan with the whole list again')
+  const advanced = JSON.stringify(await $.tool.call({ tool: PLAN, advance: true }))
+  expect(advanced).toContain('PulseWise has no task list for this chat')
+})
+
+test('wrap_up leaves points never started open; a short count of its own waits for the reply, with no time left', async ($, on) => {
+  await countedChat($, on)
+  await $.tool.call({ tool: PLAN, scope: 'continuation', items: [{ content: 'Edit the pages', status: 'in_progress' }, { content: 'Report back', status: 'pending' }, { content: 'Post the notes', status: 'pending' }] })
+  await $.tool.call({ tool: ESTIMATE, heading: 'Pages', minutes: 30, points: [10, 10, 10] })
+  await $.tool.call({ tool: COUNT, point: 1, done: 0, total: 3, unit: 'pages' })
+  const wrapped = JSON.stringify(await $.tool.call({ tool: 'mcp__ccd_turn__wrap_up', recap: 'asked a question' }))
+  expect(wrapped).toContain('point 1 stays open, waiting for the person')
+  expect(wrapped).toContain('points 2, 3 stay open, not ticked: never started')
+  expect(wrapped).not.toContain('running in the background')
+  await $.turn.complete({ answer: 'Which pages?', durationMs: 1000, isAborted: false, turnId: 't1', reason: 'answer' } as never)
+  const ui = await $.ui.mount({ ...BAND, props: { ...BAND.props, isWorking: false }, surface: 'desktop' })
+  const drawn = await drawnText(ui)
+  expect(drawn).toContain('Edit the pages: waiting for your reply')
+  expect(drawn).toContain('Report back: not started')
+  expect(drawn).toContain('Post the notes: not started')
+  expect(drawn).not.toContain('running in the background')
+  expect(drawn).not.toContain('min left')
+  expect(drawn).toContain('waiting · 0%')
+  await ui.unmount()
 })
