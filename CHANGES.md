@@ -3,6 +3,16 @@
 Newest first, each entry dated. A version number can stay the same from one entry to the next, so an update goes by the
 date: the entries after the date a tool's copy was installed on a computer are new there.
 
+## 2026-12-16 (b) · PulseWise: Nudge reaches Claude at once; the time left matches what Claude says
+
+- **PulseWise:** Nudge reaches Claude at once. While Claude works, the reminder arrives at its next tool round; while
+  it is idle (background work may still run), the press starts a turn by itself, marked as PulseWise's message, not
+  yours. Claude answers the Nudge first, then carries on. One press asks once.
+- **PulseWise:** a refreshed estimate shows on the bar exactly as Claude gives it, no longer corrected by past
+  estimates, and the estimate tool's reply names the figure the bar shows so Claude tells you that same figure.
+- **PulseWise:** an agent's progress lines name the parts already listed for its point, so its job's steps fill them;
+  a running job that fills none of its point's listed parts is pointed out to Claude once.
+
 ## 2026-12-16 · MarkRoom: no empty strip at the top of full screen on a Mac
 
 - **MarkRoom:** full screen on a Mac no longer pushes the header down; it starts at the very top, as on other systems.

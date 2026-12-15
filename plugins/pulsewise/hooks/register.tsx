@@ -155,7 +155,7 @@ const ATTENTION_GAP_MS = 10_000
 const CREDIT = 'PulseWise · by Zoke'
 
 const NUDGE =
-  'PulseWise: the person pressed Nudge, so the bar is behind. Bring the task list up to the real state (tick each point as it really finishes), send mcp__pulsewise__count for each point in progress (and the parts of any open point that has none), and for background work still on the bar that is done or keeps running (a server), send it with work and finished: true or service: true.'
+  'PulseWise: the person pressed Nudge, so the bar is behind. Answer this first, before anything else you were doing: bring the task list up to the real state (tick each point as it really finishes), send mcp__pulsewise__count for each point in progress (and the parts of any open point that has none), and for background work still on the bar that is done or keeps running (a server), send it with work and finished: true or service: true. Then carry on.'
 /**
  * Nudge's ask, with a refresh of the estimate only for a list Claude estimated: one never estimated would take the
  * minutes still to go as its first estimate, and the time log would learn from it.
@@ -164,6 +164,8 @@ const nudgeText = (m: Model) =>
   m.list?.estimateMin != null
     ? `${NUDGE} Send mcp__pulsewise__estimate again too, as a refresh: the minutes still to go for the whole list and for each open point (0 for points done).`
     : NUDGE
+// A mid-turn Nudge whose reminder the turn ended without reading: it waits for the next turn, which this starts.
+const NUDGE_WAITING = 'PulseWise: the person pressed Nudge as your last turn ended; the reminder about it is above. Answer it first.'
 // How long the Nudge button reads "Nudged ✓" after a press (in place of a toast, which the app labels in lowercase).
 const NUDGED_MS = 4000
 
@@ -285,7 +287,7 @@ const COUNT_SPEC: ToolSpec = {
 const ESTIMATE_SPEC: ToolSpec = {
   name: 'estimate',
   description:
-    "A new task list's heading and estimate, sent once, in the same message as its first call (with every point's parts, through count): heading, what the whole list is for in a few words (it stays over the bar the whole time), and minutes for the whole list and for each point, in list order, as long as they will really take you (waits for the person left out). A short list may send its heading alone. The list's total is clock time: points that run side by side count once. Decimals are fine (0.5 is half a minute). PulseWise corrects the estimate by how your past ones turned out, sizes each point on the bar by it until the point is done, shows the list's time left from it, and logs both against the real times. Later, for the same list (when Nudge asks, or points are added), send it again as a refresh: minutes still to go for the whole list and for each open point (0 for points done); it renews the time left only, and the time log keeps your first estimate.",
+    "A new task list's heading and estimate, sent once, in the same message as its first call (with every point's parts, through count): heading, what the whole list is for in a few words (it stays over the bar the whole time), and minutes for the whole list and for each point, in list order, as long as they will really take you (waits for the person left out). A short list may send its heading alone. The list's total is clock time: points that run side by side count once. Decimals are fine (0.5 is half a minute). PulseWise corrects this first estimate by how your past ones turned out, sizes each point on the bar by it until the point is done, shows the list's time left from it, and logs both against the real times; its reply names the figure the bar shows: tell the person that figure, never your own, so your words and the bar agree. Later, for the same list (when Nudge asks, or points are added), send it again as a refresh: minutes still to go for the whole list and for each open point (0 for points done); a refresh is shown exactly as you give it (no correction), so give the honest time and say the same; it renews the time left only, and the time log keeps your first estimate.",
   inputSchema: {
     type: 'object',
     properties: {
@@ -395,7 +397,7 @@ export const longJobsBlock = (isOrganising: boolean) => ({
     'How to tell it:',
     `- The task list holds the points, in the order they run; your reply itself, and waiting for the person, are not points.${isOrganising ? ' A new list goes to a small model that lays it out against these aims, and its plan comes back with one of your next calls: send it, keeping whatever you know better.' : ''} Mark each point in progress as its own work starts and tick it as it really finishes, one at a time, never in a batch (points running side by side each the moment their work starts); a tick for a point that was never in progress is refused.`,
     '- At every reply, before anything else: read the bar\'s jobs (`~/.claude/progress/jobs`) and your agents\' state, tick every point whose work is really finished (an agent or job that did all of a point\'s parts finishes it: nothing else tells you), and send fresh counts for the points still running. PulseWise never ticks a point itself; between replies, its Nudge asks for the same.',
-    `- Counts go through ${COUNT_TOOL}, with another call: every point's parts with the list ({point, subs: [{name, total, unit, min}]} for two or more things, or {point, done: 0, total, unit} for one thing or one kind of piece; each part in the pieces it will finish one by one, with min, your minutes for it), then each as it moves; a point's beat stays still until it is in progress. A search for a cause gets parts too (the code it reads, the cause by name, the fix, its tests); none: true (with why) only for work that can't be split or sized up front. A new list's heading (what it is for) and estimate go through ${ESTIMATE_TOOL}.`,
+    `- Counts go through ${COUNT_TOOL}, with another call: every point's parts with the list ({point, subs: [{name, total, unit, min}]} for two or more things, or {point, done: 0, total, unit} for one thing or one kind of piece; each part in the pieces it will finish one by one, with min, your minutes for it), then each as it moves; a point's beat stays still until it is in progress. A search for a cause gets parts too (the code it reads, the cause by name, the fix, its tests); none: true (with why) only for work that can't be split or sized up front. A new list's heading (what it is for) and estimate go through ${ESTIMATE_TOOL}; any time left you tell the person is the figure its reply says the bar shows.`,
     '- Any script or command you expect to run longer than about half a minute (builds, renders, batch file or image jobs, quick inline scripts too) reports through `~/.claude/progress/progress.py` (`python3`; on Windows `python`, or `py` where only the launcher is installed), with `--point <its point\'s number>`:',
     '  - a command or tool that prints its own progress: `progress.py run --name "<what it does>" --point N -- <command>` (it reads ffmpeg\'s `time=`, `NN%` and `done/total` lines; a quick inline script prints one `done/total` line per item, flushed; a command that prints one line per item and no count gets `--count-lines "<regex>" --total N --unit <things>`, or is fed through its step);',
     '  - a Python script: `sys.path.insert(0, os.path.expanduser("~/.claude/progress")); import progress`, then `with progress.job(name, steps=[...], point="N"):`, `progress.step(name, done, total)`, `progress.track(items, name)`;',
@@ -424,6 +426,16 @@ const HELPER_AT = '`~/.claude/progress/progress.py` (`python3`; on Windows `pyth
 const partLine = (job: string, example: string) =>
   `- as each part starts: \`progress.py step ${job} "<part>"\`. Numbers after it count the items inside that part as they finish (\`progress.py step ${example} Tests 14 16 --unit tests\`), never the part's own place in the list: a part that runs tests counts their checks (the run's own passed / total), one that fixes failures counts the failures; leave them out only when there is nothing inside it to count;\n` +
   `- any extra piece of work you decide on along the way (a rerun, a side-by-side check, a fix found on the way, a retry) is a part too: the moment it starts, \`progress.py step ${job} "<what it is>"\` (a new name is added to the job), so the bar never shows a finished part while you work on something it doesn't name;`
+/**
+ * A point's listed parts for an agent's brief, so its job's steps fill them (subViews matches each step to its part);
+ * '' for a point with none. `job` is how the brief names that point's job.
+ */
+const listedPartsLine = (m: Model, n: number, job: string) => {
+  const subs = m.points[n - 1]?.subs ?? []
+  if (!subs.length) return ''
+  const names = subs.map(s => s.name.replace(/"/g, "'"))
+  return `- point ${n}'s parts are listed on the bar already: name ${job}'s steps exactly after them, in order: \`--steps "${names.join(',')}"\` (a step named otherwise fills none of them, and the bar shows them stuck at 0);`
+}
 const seenLine = (what: string) =>
   `- the person follows this on the bar instead of reading messages: name your parts by what they work on, and count the things themselves (files, clips, tests), never steps. A later message may bring these lines again with ${what}: the newest ones win.`
 
@@ -436,6 +448,7 @@ function agentProgressLines(name: string, point: number | null, m?: Model, point
   return [
     `${LINES_LEAD}report your steps through ${HELPER_AT}, under this exact name:`,
     `- at the start: \`progress.py start ${job}${point !== null ? ` --point ${point}` : ''} --steps "<part>,<part>,..."\`, your parts in order, each named in one to three plain words;`,
+    m && point !== null ? listedPartsLine(m, point, `your job ${job}`) : '',
     partLine(job, job),
     `- step into every part you listed, the last one too, as its work starts; at the end: \`progress.py finish ${job}\`, or \`progress.py fail ${job} "<why>"\` if it stops.`,
     seenLine('another point'),
@@ -460,6 +473,7 @@ function severalPointLines(points: number[], m: Model): string {
     `${LINES_LEAD}you do the work of several points, so report each as its own job, under its point's exact name, through ${HELPER_AT}:`,
     `- your points: ${mine};`,
     `- as each point's work starts: \`progress.py start <its name> --point <its number> --steps "<part>,<part>,..."\` (for point ${first}: \`progress.py start ${jobOf(first)} --point ${first} --steps "..."\`), its parts in order, each named in one to three plain words; a big point gets several parts;`,
+    ...points.map(n => listedPartsLine(m, n, `its job ${jobOf(n)}`)),
     partLine("<its point's name>", jobOf(first)),
     '- step into every part you listed, the last one too, as its work starts; as each point\'s work ends: `progress.py finish <its name>`, or `progress.py fail <its name> "<why>"` if it stops.',
     seenLine('other points'),
@@ -1269,7 +1283,9 @@ export function listLeft(m: Model, now: number): number | 'over' | null {
       return
     }
     const own = pointEtaLeft(p, at)
-    if (own === null) {
+    // Only points given with the list's latest figure cap it: an older one (corrected, or from before a refresh)
+    // would pull the time left under what Claude last said.
+    if (own === null || (p.eta?.at ?? 0) < eta.at) {
       isByPoints = false
       return
     }
@@ -2188,6 +2204,11 @@ let lastInvalidate = 0
 let lastPollAt = 0
 // When the person last pressed Nudge in this chat: the button reads "Nudged ✓" for a moment.
 let nudgedAt = 0
+// A Nudge ask not yet read, so another press adds nothing (one press, one ask; no repeats, no wake loop):
+//   none      nothing waits; a press asks
+//   reminder  pressed mid-turn: a reminder rides Claude's next request; over at the next tool call or the turn's end
+//   wake      pressed while Claude was idle: a prompt of PulseWise's own starts a turn; over once a turn starts or ends
+let nudgeWaiting: 'none' | 'reminder' | 'wake' = 'none'
 let answeredFocus: number | null = null
 // Finished other chats the person has seen in the open panel, and when: they leave a little later. Kept in a file
 // every chat shares (seen in one chat is seen), so a restart or a reload does not bring a seen chat back.
@@ -3252,10 +3273,11 @@ function applyEstimate(m: Model, input: Record<string, unknown>, now: number): s
   if (!(minutes > 0)) return given ? named.trim() : 'Give minutes: your estimate for the whole list (and its heading).'
   const round = (x: number) => Math.round(x * 10) / 10
   const each = Array.isArray(input.points) ? input.points : []
-  // A list estimated already takes a refresh: the time still to go, from now. It moves only the time left (eta); the
-  // time log keeps learning from the first estimate and the real time, so the list's estimate stays as first sent.
+  // A list estimated already takes a refresh: the time still to go, from now. It moves only the time left (eta), shown
+  // as Claude gives it (the figure it tells the person), never corrected; the time log keeps learning from the first
+  // estimate and the real time, so the list's estimate stays as first sent.
   const isRefresh = m.list.estimateMin != null
-  const listMin = round(etaRatios.list !== null ? minutes * etaRatios.list : minutes)
+  const listMin = round(!isRefresh && etaRatios.list !== null ? minutes * etaRatios.list : minutes)
   m.list.eta = { min: listMin, at: now, held: m.list.heldMs, said: round(minutes) }
   if (!isRefresh) {
     // Kept as sent, and corrected by how past estimates turned out (once there are enough on record).
@@ -3269,15 +3291,16 @@ function applyEstimate(m: Model, input: Record<string, unknown>, now: number): s
     if (isRefresh && Number(v) === 0 && p.state !== 'done') p.eta = { min: 0, at: now, held: p.heldMs ?? 0 }
     if (!(Number(v) > 0)) return
     const corrected = etaRatios.point !== null ? round(Number(v) * etaRatios.point) : null
-    if (p.state !== 'done') p.eta = { min: corrected ?? round(Number(v)), at: now, held: p.heldMs ?? 0 }
+    if (p.state !== 'done') p.eta = { min: isRefresh ? round(Number(v)) : (corrected ?? round(Number(v))), at: now, held: p.heldMs ?? 0 }
     // A point's first estimate is its own (one added since the list's first estimate gets it here).
     if (isRefresh && p.estimateMin != null) return
     p.estimateMin = round(Number(v))
     p.correctedMin = corrected
   })
-  if (isRefresh) return `Noted: about ${listMin} min still to go for the list${each.length ? `, ${each.length} points` : ''} (the time log keeps your first estimate).${named}`
-  const corrected = m.list.correctedMin !== null ? ` (by your past estimates, about ${m.list.correctedMin} min)` : ''
-  return `Noted: ${round(minutes)} min for the list${corrected}${each.length ? `, ${each.length} points` : ''}.${named}`
+  const told = `tell the person ${listMin} min, the figure the bar shows.`
+  if (isRefresh) return `Noted: ${listMin} min still to go for the list${each.length ? `, ${each.length} points` : ''}, shown as you gave it (the time log keeps your first estimate); ${told}${named}`
+  const corrected = m.list.correctedMin !== null ? `; by your past estimates the bar shows about ${listMin} min` : ''
+  return `Noted: ${round(minutes)} min for the list${each.length ? `, ${each.length} points` : ''}${corrected}: ${told}${named}`
 }
 
 /**
@@ -3344,8 +3367,29 @@ function progressReminder(m: Model, now: number): string | null {
     const owner = kind >= 0 && kind !== t.point ? `; it is point ${kind + 1} "${m.points[kind]!.name}"'s kind of work: count it there` : ''
     stale.push(`background command "${t.name}" has run ${since >= STALE_CALLS ? `${since} of your calls` : `${minutes} minutes`} with no count${owner}`)
   }
-  const notes = [due.length || stale.length ? progressNote(due, stale) : null, partsNote(m, calls)].filter(Boolean)
+  const notes = [due.length || stale.length ? progressNote(due, stale) : null, partsNote(m, calls), partsMissNote(m)].filter(Boolean)
   return notes.length ? notes.join('\n') : null
+}
+
+/**
+ * A running job (a progress job, or an agent's) on a point with listed parts whose steps fill none of them: those parts
+ * would sit at 0 while it works. Claude is told once per job, with the job's steps, so it can lay the parts out again
+ * after them. Null when none is due; the ones in it are marked told.
+ */
+function partsMissNote(m: Model): string | null {
+  const missed: string[] = []
+  m.points.forEach((p, i) => {
+    if (p.state === 'done' || !p.subs?.length) return
+    for (const v of subViews(m, i)) {
+      const t = v.task
+      const steps = t ? sourceOf(m, t).steps : []
+      if (v.s || !t || t.state !== 'running' || t.partsMissTold || !steps.length) continue
+      t.partsMissTold = true
+      const listed = p.subs.map(s => `"${s.name}"`).join(', ')
+      missed.push(`point ${i + 1} "${p.name}": its job "${t.name}" (steps ${steps.map(st => `"${st.name}"`).join(', ')}) fills none of its listed parts (${listed}), which stay at 0 while it works. Lay the parts out again after the job's steps ({point: ${i + 1}, subs: [...]}), or drop the ones it does`)
+    }
+  })
+  return missed.length ? `PulseWise: ${missed.join('; ')}.` : null
 }
 
 // A new list's points still without parts are asked for them once, this many of Claude's calls after the list came.
@@ -4965,6 +5009,44 @@ function otherPulses(ui: Ui, $: Api, chats: SideChat[], width: number) {
   )
 }
 
+// ---- Nudge ------------------------------------------------------------------
+
+/**
+ * A press on Nudge: the ask reaches Claude at once. Mid-turn it rides the next request (the next tool round); with
+ * Claude idle (background work may still run) a prompt marked as PulseWise's starts a turn by itself.
+ */
+async function pressNudge($: Api, m: Model, isWorking: boolean) {
+  if (nudgeWaiting !== 'none') return
+  nudgedAt = Date.now()
+  $.ui.invalidate('ui.render')
+  $.clock.after(NUDGED_MS + 100, () => $.ui.invalidate('ui.render'))
+  const text = nudgeText(m)
+  if (isWorking) {
+    nudgeWaiting = 'reminder'
+    await remindClaude($, text)
+  } else await wakeForNudge($, text, 'Pressed Nudge')
+}
+
+/**
+ * Starts Claude's turn for a Nudge (`text`, PulseWise's own prompt, never the person's words); `consent` for a press.
+ * It waits as 'wake' until that turn starts; a prompt refused leaves the reminder for the next turn instead.
+ */
+async function wakeForNudge($: Api, text: string, consent?: string) {
+  nudgeWaiting = 'wake'
+  const entered = await $.prompt.submit(consent ? { text, consent } : { text }).catch(() => null)
+  if (entered && entered.drop === undefined) return
+  if (nudgeWaiting === 'wake') nudgeWaiting = 'none'
+  await remindClaude($, text)
+}
+
+/** A reminder for Claude's next request (never the person's words). */
+const remindClaude = ($: Api, text: string) => $.session.append({ message: { type: 'user', content: [{ type: 'text', text }] } }).catch(() => undefined)
+
+/** Any call of Claude's own (PulseWise's tools too): a mid-turn Nudge's reminder rides the request it came after. */
+function nudgeRead(e: unknown) {
+  if (nudgeWaiting === 'reminder' && !(e as { agentId?: unknown }).agentId) nudgeWaiting = 'none'
+}
+
 // ---- the hooks -------------------------------------------------------------
 
 export const register: Register = (on, options) => {
@@ -4991,6 +5073,7 @@ export const register: Register = (on, options) => {
   lastInvalidate = 0
   lastPollAt = 0
   nudgedAt = 0
+  nudgeWaiting = 'none'
   answeredFocus = null
   seenDone.clear()
   isSeenDirty = false
@@ -5046,7 +5129,8 @@ export const register: Register = (on, options) => {
 
   // The person's latest message, for the small model that lays out a new list (organiseList); Claude's work starts over.
   on('prompt.submit', async ($, e, next) => {
-    if (isOrganised && !e.command && !e.isMeta && e.text.trim()) {
+    // A Nudge's own prompt is not the person's request.
+    if (isOrganised && !e.command && !e.isMeta && !(e.origin?.kind === 'plugin' && e.origin.name === 'pulsewise') && e.text.trim()) {
       const request = scrubSecrets(e.text.trim()).slice(0, REQUEST_KEPT)
       await mutate($, m => {
         m.request = request
@@ -5059,6 +5143,7 @@ export const register: Register = (on, options) => {
 
   // Claude's count for a point's own work, and its estimate for a new list: applied, and the bar drawn at once.
   on('tool.call', { tool: COUNT_TOOL }, async ($, e) => {
+    nudgeRead(e)
     let reply = ''
     await mutate($, (m, now, fx) => {
       reply = applyCount(m, e as unknown as Record<string, unknown>, now, fx)
@@ -5069,6 +5154,7 @@ export const register: Register = (on, options) => {
   }).catch(() => ({ result: 'PulseWise could not take the count this time.' }))
 
   on('tool.call', { tool: ESTIMATE_TOOL }, async ($, e) => {
+    nudgeRead(e)
     let reply = ''
     await mutate($, (m, now) => {
       reply = applyEstimate(m, e as unknown as Record<string, unknown>, now)
@@ -5084,6 +5170,7 @@ export const register: Register = (on, options) => {
     const agentId = typeof input.agentId === 'string' ? input.agentId : undefined
     const text = (key: string) => (typeof input[key] === 'string' ? (input[key] as string) : '')
 
+    nudgeRead(e)
     // PulseWise's own tools are answered by their own hooks above.
     if (tool.startsWith('mcp__pulsewise__')) return next(e)
 
@@ -5337,6 +5424,8 @@ export const register: Register = (on, options) => {
 
   on('turn.start', async ($, e, next) => {
     if (!e.agentId) {
+      // This turn reads any Nudge ask still waiting.
+      nudgeWaiting = 'none'
       // Claude's turn runs (after a reply, a Stop or a background task's end): its own part moves again. The time it
       // waited on the person counts against no point. (Its tools, if a reload came since they were declared.)
       await mutate($, (m, now) => {
@@ -5375,6 +5464,10 @@ export const register: Register = (on, options) => {
       // Its turn over: with points still open Claude's own part stands still, waiting for the person (or stopped by
       // them); its background work runs on, and shows. A step matched to a waiting point this turn no longer counts.
       const isStop = e.isAborted
+      // A mid-turn Nudge the turn ended without reading: a turn of its own reads it (not after the person's Stop).
+      const wasWaiting = nudgeWaiting
+      nudgeWaiting = 'none'
+      if (wasWaiting === 'reminder' && !isStop) $.clock.after(0, () => void wakeForNudge($, NUDGE_WAITING))
       await mutate($, (m, now) => {
         m.actions = []
         // A turn that ended with no wrap_up (an app with no such tool): the same end-of-turn tick (wrapUp). Only for a turn that ended with an answer (not a Stop, an API error or a refusal), and not
@@ -5820,12 +5913,7 @@ export const register: Register = (on, options) => {
               <Button
                 key="nudge"
                 label={nudgeLabel}
-                onPress={() => {
-                  void $.session.append({ message: { type: 'user', content: [{ type: 'text', text: nudgeText(m) }] } })
-                  nudgedAt = Date.now()
-                  $.ui.invalidate('ui.render')
-                  $.clock.after(NUDGED_MS + 100, () => $.ui.invalidate('ui.render'))
-                }}
+                onPress={() => void pressNudge($, m, e.props.isWorking)}
               />
               {rowTip(nudgeLabel, NUDGE_TIP)}
             </Box>

@@ -148,6 +148,8 @@ export type Task = {
   /** A helper job whose command has printed a while with no count (its file says so), and whether Claude was told. */
   noCount?: boolean
   noCountTold?: boolean
+  /** A running job on a point with listed parts whose steps fill none of them, and Claude was told once. */
+  partsMissTold?: boolean
   /**
    * A background command that only waits (a sleep, a wait-and-wake timer, a loop polling for a file or a process):
    * Claude's check on its own work, not work. Kept off the bar altogether, its tracks too (it is a service as well).

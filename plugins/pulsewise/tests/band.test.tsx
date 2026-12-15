@@ -2391,7 +2391,7 @@ test('a new list asks for an estimate; the finished list goes to the time log on
   // A two-point list is asked for its heading only, not an estimate.
   expect(JSON.stringify(first)).toContain('send mcp__pulsewise__estimate with its heading')
   expect(JSON.stringify(first)).not.toContain('clock time')
-  expect(JSON.stringify(await $.tool.call({ tool: ESTIMATE, minutes: 10, points: [6, 4] }))).toContain('Noted: 10 min for the list, 2 points.')
+  expect(JSON.stringify(await $.tool.call({ tool: ESTIMATE, minutes: 10, points: [6, 4] }))).toContain('Noted: 10 min for the list, 2 points: tell the person 10 min')
   await $.tool.call({ tool: COUNT, point: 1, done: 4, total: 4, unit: 'edits' })
   await $.turn.complete({ answer: 'over to you', durationMs: 1000, isAborted: false, turnId: 't1', reason: 'answer' } as never)
   await $.turn.start({ turnId: 't2' } as never)
@@ -2444,7 +2444,28 @@ ${past(10, 5)}
   expect(ask).toContain('send mcp__pulsewise__estimate')
   expect(ask).toContain('clock time')
   expect(ask).not.toContain('what you estimated')
-  expect(JSON.stringify(await $.tool.call({ tool: ESTIMATE, minutes: 20 }))).toContain('Noted: 20 min for the list (by your past estimates, about 10 min).')
+  // The reply names the corrected figure the bar shows, for Claude to quote.
+  expect(JSON.stringify(await $.tool.call({ tool: ESTIMATE, minutes: 20 }))).toContain('Noted: 20 min for the list; by your past estimates the bar shows about 10 min: tell the person 10 min, the figure the bar shows.')
+})
+
+test('a refresh shows on the bar exactly as Claude gives it, never corrected, and its reply names that figure', async ($, on) => {
+  const { clock, stored } = await countedChat($, on)
+  const past = (estimate: number, actual: number) => JSON.stringify({ v: 1, complete: true, estimate_min: estimate, actual_min: actual, points: [{ estimate_min: estimate, actual_min: actual }] })
+  stored.set('/home/me/.claude/progress/eta-log.jsonl', `${past(80, 20)}
+${past(40, 10)}
+${past(20, 5)}
+`)
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  await clock.advance(50)
+  const items = ['Sort the photos', 'Write the captions', 'Lay out the pages', 'Export the book'].map((content, i) => ({ content, status: i ? 'pending' : 'in_progress' }))
+  await $.tool.call({ tool: PLAN, scope: 'new_task', items })
+  expect(JSON.stringify(await $.tool.call({ tool: ESTIMATE, heading: 'Book', minutes: 80, points: [20, 20, 20, 20] }))).toContain('the bar shows about 20 min')
+  const reply = JSON.stringify(await $.tool.call({ tool: ESTIMATE, minutes: 55, points: [15, 15, 15, 10] }))
+  expect(reply).toContain('Noted: 55 min still to go for the list')
+  expect(reply).toContain('tell the person 55 min')
+  const ui = await $.ui.mount({ ...BAND, props: { ...BAND.props, isWorking: false }, surface: 'desktop' })
+  expect(await drawnText(ui)).toMatch(/Progress \d+% · 55 min left\./)
+  await ui.unmount()
 })
 
 test('a helper job that names its point by number joins that point, whatever its name', async ($, on) => {
@@ -2492,6 +2513,60 @@ test('Nudge asks Claude for the list and the counts', async ($, on) => {
   await $.tool.call({ tool: ESTIMATE, heading: 'Pages', minutes: 10, points: [6, 4] })
   asked = await nudge()
   expect(asked.some(text => text.includes('mcp__pulsewise__count') && text.includes('mcp__pulsewise__estimate again too, as a refresh'))).toBe(true)
+  expect(asked.every(text => text.includes('Answer this first'))).toBe(true)
+})
+
+test('Nudge wakes an idle Claude once, with a prompt of its own, however often it is pressed', async ($, on) => {
+  const appended: string[] = []
+  on('session.append', (_, e, next) => {
+    appended.push(JSON.stringify((e as { message?: unknown }).message ?? ''))
+    return next(e)
+  })
+  const submitted: { text: string; origin: unknown }[] = []
+  on('prompt.submit', (_, e) => {
+    const p = e as unknown as { text: string; origin: unknown }
+    submitted.push({ text: p.text, origin: p.origin })
+    return { text: p.text } as never
+  })
+  await countedChat($, on)
+  // Claude idle (its turn over), background work or not: the press starts a turn by itself.
+  const ui = await $.ui.mount({ ...BAND, surface: 'desktop', props: { ...BAND.props, isWorking: false } })
+  await ui.press({ key: 'nudge' })
+  await ui.press({ key: 'nudge' })
+  await new Promise<void>(resolve => setTimeout(resolve, 20))
+  await ui.unmount()
+  const nudges = submitted.filter(s => s.text.includes('the person pressed Nudge'))
+  expect(nudges.length).toBe(1)
+  expect(nudges[0]!.text).toContain('Answer this first')
+  expect(nudges[0]!.origin).toMatchObject({ kind: 'plugin', name: 'pulsewise' })
+  expect(appended.some(text => text.includes('the person pressed Nudge'))).toBe(false)
+})
+
+test('Nudge mid-turn rides the next tool round, once a press', async ($, on) => {
+  const appended: string[] = []
+  on('session.append', (_, e, next) => {
+    appended.push(JSON.stringify((e as { message?: unknown }).message ?? ''))
+    return next(e)
+  })
+  const submitted: string[] = []
+  on('prompt.submit', (_, e) => {
+    submitted.push((e as unknown as { text: string }).text)
+    return { text: (e as unknown as { text: string }).text } as never
+  })
+  await countedChat($, on)
+  const press = async () => {
+    const ui = await $.ui.mount({ ...BAND, surface: 'desktop' })
+    await ui.press({ key: 'nudge' })
+    await ui.unmount()
+    return appended.splice(0).filter(text => text.includes('the person pressed Nudge')).length
+  }
+  // Mid-turn: a reminder for the next request, no prompt; a second press before it is read adds nothing.
+  expect(await press()).toBe(1)
+  expect(await press()).toBe(0)
+  // The next tool round carries it: a later press asks again.
+  await $.tool.call({ tool: 'Bash', command: 'ls', description: 'List' })
+  expect(await press()).toBe(1)
+  expect(submitted.some(text => text.includes('pressed Nudge'))).toBe(false)
 })
 
 test("a command whose script starts its own helper job shows as that job's one bar, not as two parts at once", async ($, on) => {
@@ -3839,6 +3914,54 @@ test("one job whose steps are the point's sub-tasks fills each with its step: on
   await ui.unmount()
 })
 
+test("an agent's brief for a point with listed parts names them, for its job's steps", async ($, on) => {
+  mock.clock(on, { now: Date.now() })
+  mock.env(on, { HOME: '/home/me', CLAUDE_CODE_HOST_SESSION_ID: 'local_x' })
+  inProject(on)
+  on('tool.call', () => ({ result: {} }))
+  on('fs.list', () => ({ value: [] }))
+  const briefs: string[] = []
+  on('agent.spawn', (_, e) => {
+    briefs.push((e as { prompt: string }).prompt)
+    return { agentId: `agent-${briefs.length}`, model: 'test' }
+  })
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  await $.tool.call({ tool: PLAN, scope: 'first_task', items: [{ content: 'Build v02', status: 'in_progress' }, { content: 'Post r02', status: 'pending' }, { content: 'Close the notes', status: 'pending' }] })
+  await $.tool.call({ tool: COUNT, point: 1, subs: [{ name: 'Title card', total: 3, unit: 'edits' }, { name: 'Map wipe', total: 2, unit: 'edits' }] })
+  await $.agent.spawn(spawnOf({ prompt: 'build it', description: 'Build v02', subagentType: 'general-purpose' }))
+  expect(briefs[0]).toContain('point 1\'s parts are listed on the bar already')
+  expect(briefs[0]).toContain('--steps "Title card,Map wipe"')
+  // An agent doing several points gets each point's listed parts; a point with none gets no such line.
+  await $.tool.call({ tool: COUNT, point: 3, subs: [{ name: 'Reply', total: 2, unit: 'notes' }, { name: 'Resolve', total: 2, unit: 'notes' }] })
+  await $.agent.spawn(spawnOf({ prompt: 'Do points 2-3.', description: 'Post and close', subagentType: 'general-purpose' }))
+  expect(briefs[1]).toContain('--steps "Reply,Resolve"')
+  expect(briefs[1]).not.toContain("point 2's parts are listed")
+})
+
+test("a running job that fills none of its point's listed parts is told to Claude once", async ($, on) => {
+  const clock = mock.clock(on, { now: Date.now() })
+  mock.env(on, { HOME: '/home/me', CLAUDE_CODE_HOST_SESSION_ID: 'local_x' })
+  inProject(on)
+  on('tool.call', () => ({ result: {} }))
+  const { files } = jobFolder(on)
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  await $.tool.call({ tool: PLAN, scope: 'first_task', items: [{ content: 'Build the app shell', status: 'in_progress' }, { content: 'Check it', status: 'pending' }] })
+  await $.tool.call({ tool: COUNT, point: 1, subs: [{ name: 'Tray icon', total: 2, unit: 'files' }, { name: 'Settings pane', total: 3, unit: 'files' }] })
+  const now = Date.now()
+  const steps = [
+    { name: 'Window frame', state: 'running', done: 1, total: 4, unit: 'files', weight: null, est_ms: null, started: now - 30_000, ended: null },
+    { name: 'Build fixes', state: 'pending', done: 0, total: 0, unit: null, weight: null, est_ms: null, started: null, ended: null },
+  ]
+  files.set('j-shell', { mtime: 1, body: () => jobBody({ id: 'j-shell', name: 'Shell work', point: '1', steps }) })
+  await clock.advance(1100)
+  const call = async () => JSON.stringify(await $.tool.call({ tool: 'Read', file_path: '/notes.md' } as never))
+  const first = await call()
+  expect(first).toContain('its job \\"Shell work\\"')
+  expect(first).toContain('\\"Window frame\\", \\"Build fixes\\"')
+  expect(first).toContain('fills none of its listed parts')
+  expect(await call()).not.toContain('fills none of its listed parts')
+})
+
 test("a list's layout that never came back is asked again after a minute, twice in all, and only while the list still wants one", () => {
   const base = { points: [{ name: 'Work the notes', state: 'running' }], tasks: [], actions: [], log: [], side: [], finishedAt: null, list: { started: 100 } }
   const lost = (extra: Record<string, unknown>, now: number) => isLayoutLost({ ...base, ...extra } as never, now)
@@ -4962,7 +5085,7 @@ test("a refresh renews the time left only: the time log keeps the first estimate
   const { clock, stored } = await countedChat($, on)
   await $.tool.call({ tool: ESTIMATE, heading: 'Pages', minutes: 10, points: [6, 4] })
   const reply = JSON.stringify(await $.tool.call({ tool: ESTIMATE, minutes: 3, points: [2, 1] }))
-  expect(reply).toContain('about 3 min still to go for the list')
+  expect(reply).toContain('Noted: 3 min still to go for the list')
   const ui = await $.ui.mount({ ...BAND, props: { ...BAND.props, isWorking: false }, surface: 'desktop' })
   expect(await drawnText(ui)).toMatch(/Progress \d+% · 3 min left\./)
   await ui.unmount()

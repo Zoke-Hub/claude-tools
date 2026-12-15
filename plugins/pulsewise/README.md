@@ -123,8 +123,10 @@ A beat fills from what it is told, never from a guess:
 - **Headings and estimates.** When Claude writes a new task list, it is asked for its heading (about 40 tokens); a list
   of more than three points, or one with background work running, is also asked (about 60 tokens) for its estimate:
   minutes of clock time for the whole list and for each point, decimals allowed. See "The time log".
-- **Nudge.** When you press Nudge, Claude gets a one-line reminder (about 60 tokens) at its next step: the list, the
-  counts and any background work that is done or keeps running.
+- **Nudge.** When you press Nudge, Claude gets a one-line reminder (about 60 tokens) at once, and answers it first:
+  the list, the counts and any background work that is done or keeps running. Mid-turn it arrives at the next tool
+  round; with Claude idle (background work may still run) it starts a turn by itself, marked as PulseWise's message,
+  not yours. One press asks once: a second press before the first is read adds nothing.
 - **Side-by-side planning (on unless you turn it off).** When Claude writes a new task list, PulseWise asks it to start the points that need nothing from each other at the same time, as background agents or commands, without being asked. See Settings to turn it off.
 
 ## The time log
@@ -142,8 +144,9 @@ the time worked since (waits for your replies left out), and no more than the op
 finished early takes its share off. Running work's own time left stands in wherever it can tell, and the total is never
 less than it. Once the estimate is used up it reads "over the estimate" until Claude sends a fresh one (an opened point
 past its own estimate says the same beside its %); Nudge asks for
-one, and so does adding points to the list (a list never estimated is not asked). A refresh renews only the time left:
-the time log keeps the first estimate.
+one, and so does adding points to the list (a list never estimated is not asked). A refresh renews only the time left,
+shown exactly as Claude gives it (never corrected), and the time log keeps the first estimate. The estimate tool's
+reply names the figure the bar shows, and Claude tells you that figure, so its words and the bar always agree.
 
 To bring in the log from another computer, append its lines to this file: each line names its computer.
 
