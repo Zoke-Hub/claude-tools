@@ -3,6 +3,10 @@
 Newest first, each entry dated. A version number can stay the same from one entry to the next, so an update goes by the
 date: the entries after the date a tool's copy was installed on a computer are new there.
 
+## 2026-12-16 · MarkRoom: no empty strip at the top of full screen on a Mac
+
+- **MarkRoom:** full screen on a Mac no longer pushes the header down; it starts at the very top, as on other systems.
+
 ## 2026-12-15 (b)
 
 - **PulseWise:** when a point is ticked while parts listed under it are still short and no job filled them, Claude is told which, so a finished point isn't left over empty parts.

@@ -402,12 +402,7 @@ textarea::placeholder { color: var(--muted); }
 .vin { position: absolute; top: 0; bottom: 0; border-left: 2px dashed var(--accent); pointer-events: none; }
 .app.full { position: fixed; inset: 0; z-index: 15; min-height: 0; overflow: hidden; background: var(--bg); grid-template-rows: auto minmax(0, 1fr);
   padding-block: env(safe-area-inset-top, 0px) env(safe-area-inset-bottom, 0px); }
-/* full screen keeps the slim header on top: at the very top of a full screen the system's own bar (the macOS menu bar, the
-   app's title bar) slides over the page and catches clicks, so the tool bar sits below that strip, not in it */
 .app.full .status { display: none; }
-/* on a Mac the header (its tools are clicked) starts below that strip; the strip shows the header's own ground. Elsewhere
-   no bar slides in, so the header starts at the top */
-.app.full.mac-top .top { padding-top: 36px; }
 /* the notes panel keeps its share of a full screen's width (about the share it has in the page), so the frame takes the
    extra room */
 .app.full .work { grid-template-columns: minmax(0, 1fr) clamp(300px, 19vw, 360px); }
@@ -2993,8 +2988,6 @@ window.MARKROOM_CFG = /*CFG*/{"title":"MarkRoom","subtitle":"","key":"markroom",
   function setFull(on) {
     if (on === app.classList.contains("full")) return;
     app.classList.toggle("full", on);
-    // only a Mac's menu bar slides over the top of a full screen; elsewhere the header starts at the very top
-    app.classList.toggle("mac-top", on && /mac/i.test(navigator.userAgentData?.platform || navigator.platform || ""));
     const fb = $("#fullBtn"); fb.setAttribute("aria-pressed", String(on)); fb.setAttribute("aria-label", on ? "Exit full screen" : "Full screen");
     fb.removeAttribute("data-tip"); fb.title = on ? "Exit full screen (F or Esc)" : "Full screen (F)";
     try {
