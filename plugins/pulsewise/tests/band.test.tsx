@@ -2483,12 +2483,14 @@ test('a helper job that names its point by number joins that point, whatever its
   await ui.unmount()
 })
 
-test('a point renamed in place keeps its count; its beat shows the new name at once', async ($, on) => {
+test('a point renamed in place shows the new name at once and starts with no count (it carries over only by name)', async ($, on) => {
   await countedChat($, on)
   await $.tool.call({ tool: COUNT, point: 1, done: 1, total: 3, unit: 'pages' })
   await $.tool.call({ tool: PLAN, scope: 'continuation', items: [{ content: 'Edit the three pages', status: 'in_progress' }, { content: 'Report back', status: 'pending' }] })
   const ui = await $.ui.mount({ ...BAND, surface: 'desktop' })
-  expect(await drawnText(ui)).toContain('Edit the three pages: Claude · 1 / 3 pages')
+  const drawn = await drawnText(ui)
+  expect(drawn).toContain('Edit the three pages')
+  expect(drawn).not.toContain('1 / 3 pages')
   await ui.unmount()
 })
 
@@ -3401,6 +3403,19 @@ test('a point ticked over listed parts nothing filled tells Claude which, and on
   expect(short).not.toContain('Header pages (')
   await $.tool.call({ tool: COUNT, point: 2, subs: [{ name: 'Frames', total: 4, unit: 'frames', done: 4 }, { name: 'Sound', total: 1, unit: 'files', done: 1 }] })
   expect(JSON.stringify(await $.tool.call(ticked(['completed', 'completed', 'in_progress'])))).not.toContain('still short')
+})
+
+test('an agent handed points with no parts laid out is refused, naming them; laid out, it launches', async ($, on) => {
+  await tickChat($, on)
+  const agent = (prompt: string) => ({ tool: 'Agent', description: 'Render and post', subagent_type: 'general-purpose', prompt }) as never
+  const refused = await $.tool.call(agent('You do points 2-3. Render and post r02.'))
+  expect(refused.deny ?? '').toContain('point 2 "Render r02", point 3 "Post r02" have no parts laid out')
+  // Point 1 has its count; a lookup agent and a brief naming no points are never refused.
+  expect((await $.tool.call(agent('You do point 1.'))).deny).toBeUndefined()
+  expect((await $.tool.call({ tool: 'Agent', description: 'Find files', subagent_type: 'Explore', prompt: 'points 2-3' } as never)).deny).toBeUndefined()
+  await $.tool.call({ tool: COUNT, point: 2, subs: [{ name: 'Frames', total: 4, unit: 'frames' }, { name: 'Sound', total: 1, unit: 'files' }] })
+  await $.tool.call({ tool: COUNT, point: 3, done: 0, total: 1, unit: 'posts' })
+  expect((await $.tool.call(agent('You do points 2-3. Render and post r02.'))).deny).toBeUndefined()
 })
 
 test("wrap_up's end-of-turn tick is never refused, nor a list sent after it", async ($, on) => {
@@ -5423,4 +5438,99 @@ test('wrap_up leaves points never started open; a short count of its own waits f
   expect(drawn).not.toContain('min left')
   expect(drawn).toContain('waiting · 0%')
   await ui.unmount()
+})
+
+test("a follow-up tells a working agent to restart its job with --redoes; the redo replaces it and the dropped step leaves the bar", async ($, on) => {
+  const clock = mock.clock(on, { now: Date.now() })
+  mock.env(on, { HOME: '/home/me', CLAUDE_CODE_HOST_SESSION_ID: 'local_x' })
+  inProject(on)
+  on('tool.call', () => ({ result: {} }))
+  on('agent.spawn', () => ({ agentId: 'agent-1', model: 'test' }))
+  const now = Date.now()
+  const step = (name: string, state: string) => ({ name, state, done: null, total: null, unit: null, weight: null, est_ms: null, started: state === 'pending' ? null : now, ended: null })
+  const job = (id: string, steps: string[], extra: Record<string, unknown> = {}) => ({
+    id, name: 'Find photos', point: '1', session: 'chat-1', host_session: 'local_x', pid: null, heartbeat: false, ttl_ms: 1800000,
+    script: 'progress.py', argv: '', started: now, updated: now, ended: null, state: 'running', message: null,
+    steps: steps.map((name, i) => step(name, i === 0 ? 'running' : 'pending')), ...extra,
+  })
+  const files: Record<string, unknown> = {}
+  on('fs.list', (_, e) => ({ value: pathOf(e).includes('/jobs') ? Object.keys(files).map(name => ({ name, kind: 'file', size: 10, mtimeMs: 1, isLink: false })) : [] }))
+  on('fs.read', (_, e) => {
+    const name = Object.keys(files).find(one => pathOf(e).includes(`/${one}`))
+    return { value: JSON.stringify(name ? files[name] : {}) }
+  })
+  on('fs.write', () => ({ value: undefined }))
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  await $.tool.call({ tool: PLAN, scope: 'first_task', items: [{ content: 'Find photos', status: 'in_progress' }, { content: 'Pick with Zoke', status: 'pending' }] })
+  await $.agent.spawn(spawnOf({ prompt: 'find them', description: 'Find photos', subagentType: 'general-purpose' }))
+  await $.tool.call({ tool: 'Bash', command: 'python progress.py start "Find photos" --point 1 --steps "Search sources,Check licences,Download files,Measure and list"', agentId: 'agent-1' } as never)
+  files['1.json'] = job('old', ['Search sources', 'Check licences', 'Download files', 'Measure and list'])
+  await clock.advance(1100)
+  const open = async () => {
+    const ui = await $.ui.mount({ ...BAND, surface: 'desktop' })
+    await ui.press({ key: 'open-p:0' })
+    const drawn = await drawnText(ui)
+    await ui.unmount()
+    return drawn
+  }
+  expect(await open()).toContain('Check licences')
+  // The follow-up drops the licence check: the agent's next call carries the restart line, naming its job.
+  await $.tool.call({ tool: 'SendMessage', to: 'agent-1', message: 'Skip the licence check.' } as never)
+  const lines = JSON.stringify(await $.tool.call({ tool: 'Read', file_path: '/a.md', agentId: 'agent-1' } as never))
+  expect(lines).toContain('if this message changes your work')
+  expect(lines).toContain('--redoes \\"Find photos\\"')
+  // The redo replaces the job on the bar, and the dropped step leaves.
+  files['2.json'] = job('new', ['Search sources', 'Download files', 'Measure and list'], { redoes: 'Find photos', started: now + 2000, updated: now + 2000 })
+  await clock.advance(1100)
+  const after = await open()
+  expect(after).not.toContain('Check licences')
+  expect(after).toContain('Download files')
+})
+
+test('a point renamed under a running agent hands it the restart line with its next call, the point as it now stands', async ($, on) => {
+  const clock = mock.clock(on, { now: Date.now() })
+  mock.env(on, { HOME: '/home/me', CLAUDE_CODE_HOST_SESSION_ID: 'local_x' })
+  inProject(on)
+  on('tool.call', () => ({ result: {} }))
+  on('agent.spawn', () => ({ agentId: 'agent-1', model: 'test' }))
+  const now = Date.now()
+  const job = {
+    id: 'old', name: 'Find photos', point: '1', session: 'chat-1', host_session: 'local_x', pid: null, heartbeat: false, ttl_ms: 1800000,
+    script: 'progress.py', argv: '', started: now, updated: now, ended: null, state: 'running', message: null,
+    steps: [{ name: 'Search sources', state: 'running', done: null, total: null, unit: null, weight: null, est_ms: null, started: now, ended: null }],
+  }
+  on('fs.list', (_, e) => ({ value: pathOf(e).includes('/jobs') ? [{ name: '1.json', kind: 'file', size: 10, mtimeMs: 1, isLink: false }] : [] }))
+  on('fs.read', () => ({ value: JSON.stringify(job) }))
+  on('fs.write', () => ({ value: undefined }))
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  await $.tool.call({ tool: PLAN, scope: 'first_task', items: [{ content: 'Find photos', status: 'in_progress' }, { content: 'Pick with Zoke', status: 'pending' }] })
+  await $.agent.spawn(spawnOf({ prompt: 'find them', description: 'Find photos', subagentType: 'general-purpose' }))
+  await $.tool.call({ tool: 'Bash', command: 'python progress.py start "Find photos" --point 1 --steps "Search sources"', agentId: 'agent-1' } as never)
+  await clock.advance(1100)
+  // Nothing changed: no lines.
+  expect(JSON.stringify(await $.tool.call({ tool: 'Read', file_path: '/a.md', agentId: 'agent-1' } as never))).not.toContain('Progress (PulseWise')
+  // The point is renamed and re-planned: the agent's next call brings the lines, with the restart line, once.
+  await $.tool.call({ tool: PLAN, scope: 'continuation', items: [{ content: 'Find public domain photos', status: 'in_progress' }, { content: 'Pick with Zoke', status: 'pending' }] })
+  await $.tool.call({ tool: COUNT, point: 1, subs: [{ name: 'Search sources', total: 4, unit: 'sites' }, { name: 'Download files', total: 12, unit: 'files' }] })
+  const lines = JSON.stringify(await $.tool.call({ tool: 'Read', file_path: '/a.md', agentId: 'agent-1' } as never))
+  expect(lines).toContain('point 1 is now \\"Find public domain photos\\"')
+  expect(lines).toContain('--redoes \\"Find photos\\" --steps \\"Search sources,Download files\\"')
+  expect(JSON.stringify(await $.tool.call({ tool: 'Read', file_path: '/a.md', agentId: 'agent-1' } as never))).not.toContain('Progress (PulseWise')
+})
+
+test('a new point in the place of an old one starts with no parts or count; parts carry over only by name', async ($, on) => {
+  await tickChat($, on)
+  const items = (third: string) => [
+    { content: 'Edit the pages', status: 'in_progress' },
+    { content: 'Render r02', status: 'pending' },
+    { content: third, status: 'in_progress' },
+    { content: 'Report back', status: 'pending' },
+  ]
+  await $.tool.call({ tool: PLAN, scope: 'continuation', items: items('Post r02') })
+  await $.tool.call({ tool: COUNT, point: 3, subs: [{ name: 'Upload', total: 2, unit: 'files', done: 1 }, { name: 'Link', total: 1, unit: 'links', done: 1 }] })
+  // A new list keeps three names; point 3 has a new name in the same place.
+  await $.tool.call({ tool: PLAN, scope: 'continuation', items: items('Fix the captions') })
+  const reply = JSON.stringify(await $.tool.call({ tool: COUNT, point: 3, subs: [{ name: 'Captions', total: 12, unit: 'lines' }, { name: 'Export', total: 1, unit: 'files' }] }))
+  expect(reply).not.toContain('already under way')
+  expect(reply).toContain('Point 3: 0 / 2 sub-tasks')
 })

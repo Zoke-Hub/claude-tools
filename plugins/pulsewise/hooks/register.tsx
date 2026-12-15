@@ -431,17 +431,22 @@ const partLine = (job: string, example: string) =>
  * '' for a point with none. `job` is how the brief names that point's job.
  */
 const listedPartsLine = (m: Model, n: number, job: string) => {
-  const subs = m.points[n - 1]?.subs ?? []
-  if (!subs.length) return ''
-  const names = subs.map(s => s.name.replace(/"/g, "'"))
-  return `- point ${n}'s parts are listed on the bar already: name ${job}'s steps exactly after them, in order: \`--steps "${names.join(',')}"\` (a step named otherwise fills none of them, and the bar shows them stuck at 0);`
+  const steps = partsAsSteps(m.points[n - 1])
+  return steps ? `- point ${n}'s parts are listed on the bar already: name ${job}'s steps exactly after them, in order: \`--steps "${steps}"\` (a step named otherwise fills none of them, and the bar shows them stuck at 0);` : ''
 }
+/** A name safe inside a command line's double quotes, and the same quoted. */
+const safeName = (s: string) => s.replace(/"/g, "'")
+const quoted = (s: string) => `"${safeName(s)}"`
+/** A point's listed parts as a job's `--steps` ('' for none). */
+const partsAsSteps = (p: Point | undefined) => (p?.subs ?? []).map(s => safeName(s.name)).join(',')
+/** An agent's name as its brief and job have it, without the bar's "Agent:" label. */
+const agentName = (t: Task) => t.name.replace(/^Agent:\s*/, '')
 const seenLine = (what: string) =>
   `- the person follows this on the bar instead of reading messages: name your parts by what they work on, and count the things themselves (files, clips, tests), never steps. A later message may bring these lines again with ${what}: the newest ones win.`
 
 function agentProgressLines(name: string, point: number | null, m?: Model, points: number[] = []): string {
   if (m && points.length > 1) return severalPointLines(points, m)
-  const job = `"${name.replace(/"/g, "'")}"`
+  const job = quoted(name)
   // The list's other open points are done apart from this agent: its parts must not repeat their work.
   const own = point !== null ? m?.points[point - 1] : undefined
   const others = own && m ? m.points.flatMap((p, i) => (i + 1 !== point && p.state !== 'done' ? [`${i + 1} "${p.name}"`] : [])) : []
@@ -465,7 +470,7 @@ function agentProgressLines(name: string, point: number | null, m?: Model, point
  * point, so each fills its own beat instead of one track beside empty names.
  */
 function severalPointLines(points: number[], m: Model): string {
-  const jobOf = (n: number) => `"${(m.points[n - 1]?.name ?? `Point ${n}`).replace(/"/g, "'")}"`
+  const jobOf = (n: number) => quoted(m.points[n - 1]?.name ?? `Point ${n}`)
   const mine = points.map(n => `${n} ${jobOf(n)}`).join(', ')
   const others = m.points.flatMap((p, i) => (!points.includes(i + 1) && p.state !== 'done' ? [`${i + 1} "${p.name}"`] : []))
   const first = points[0] ?? 1
@@ -481,6 +486,45 @@ function severalPointLines(points: number[], m: Model): string {
   ]
     .filter(Boolean)
     .join('\n')
+}
+
+/** How an agent's points stand (their names and listed parts): a change means they were renamed or re-planned. */
+const planKey = (m: Model, points: number[]) =>
+  points.map(i => [m.points[i]?.name ?? '', ...(m.points[i]?.subs ?? []).map(s => s.name)].join('\u0001')).join('\u0002')
+
+/**
+ * The line that restarts an agent's running job when its work changed: one per point it has a job on, the job named as
+ * its lines name it, with `--redoes` naming the old one (linkRedo puts the redo in its place, so steps the work no longer
+ * has leave the bar), and the point's listed parts as its steps where it has them. `isReplanned`: the list renamed or
+ * re-planned its points (else a follow-up message, which may or may not change the work). '' with no job running.
+ */
+function redoLines(m: Model, agent: Task, points: number[], isReplanned: boolean): string {
+  const jobs = m.tasks.filter(o => o.owner === agent.id && o.kind === 'job' && !isFinal(o) && !o.coveredBy).sort((a, b) => b.started - a.started)
+  return points
+    .flatMap(i => {
+      const old = points.length > 1 ? jobs.find(o => o.point === i) : jobs[0]
+      const p = m.points[i]
+      if (!old || !p) return []
+      const start = `\`progress.py start ${quoted(points.length > 1 ? p.name : agentName(agent))} --point ${i + 1} --redoes ${quoted(old.name)} --steps "${partsAsSteps(p) ||'<part>,<part>,...'}"\``
+      const why = isReplanned ? `point ${i + 1} is now "${p.name}" with its parts as listed here, since your job ${quoted(old.name)} started` : 'if this message changes your work (a step dropped, added or renamed)'
+      return [`- ${why}: restart that job for the work as it now is, ${start}, so the old one's steps leave the bar; then step through the new one as above.`]
+    })
+    .join('\n')
+}
+
+/** The progress lines for an agent's points as the list stands now, with the restart line, and the points marked as handed. */
+function freshAgentLines(m: Model, agent: Task, points: number[], isReplanned: boolean): string {
+  const lines = [agentProgressLines(agentName(agent), points.length ? points[0]! + 1 : null, m, points.length > 1 ? points.map(i => i + 1) : []), redoLines(m, agent, points, isReplanned)]
+  markHanded(m, agent, points)
+  return lines.filter(Boolean).join('\n')
+}
+
+/** The points (indexes) an agent's lines hand it: the ones its brief or follow-up names, else the one it is on. */
+const handedPoints = (named: number[], point: number) => (named.length ? named.map(n => n - 1) : point >= 0 ? [point] : [])
+
+/** An agent's points as its lines hand them, kept to see whether the list renames or re-plans them later. */
+const markHanded = (m: Model, agent: Task, points: number[]) => {
+  agent.briefedOn = { points, key: planKey(m, points) }
 }
 
 /**
@@ -509,6 +553,16 @@ const briefPoints = (m: Model, brief: string, title: string) => {
   const named = namedPoints(m, brief)
   return named.length ? named : namedPoints(m, title)
 }
+
+/** The open points an agent's brief hands it by number that have no parts or count laid out yet. */
+export const unlaidPoints = (m: Model, brief: string, title: string) =>
+  briefPoints(m, brief, title).flatMap(n => {
+    const p = m.points[n - 1]
+    return p && p.state !== 'done' && !p.subs?.length && !p.count ? [{ n, name: p.name }] : []
+  })
+
+const unlaidNote = (bare: { n: number; name: string }[]) =>
+  `Not launched: ${bare.map(b => `point ${b.n} "${b.name}"`).join(', ')} ${bare.length > 1 ? 'have' : 'has'} no parts laid out. Send mcp__pulsewise__count for ${bare.length > 1 ? 'each' : 'it'} first ({point, subs: [{name, total, unit, min}]}, or {point, done: 0, total, unit}), then launch the agent again: its job's steps are named after those parts, so they fill as it works.`
 
 // The helper ships inside the plugin; its stable home is ~/.claude/progress, where scripts and briefs name it.
 // Put there when missing or older than the bundled copy (its HELPER_VERSION line).
@@ -2787,7 +2841,8 @@ function isSameList(old: Point[], items: { content?: unknown }[]): boolean {
 /**
  * The point an update of the current list (isSameList: most points carry over by name) carries on: the one of the same
  * name, else (the list as long as before) the one in the same place when that name is gone from the list and the new
- * name is new to it: a point renamed in place, which keeps its times, its count and its estimate.
+ * name is new to it: a point renamed in place, which keeps its times and its estimate (applyPlan drops its count and
+ * parts: they carry over only by name).
  */
 function carriedPoint(old: Point[], names: string[], i: number): Point | undefined {
   const name = names[i] ?? ''
@@ -2976,6 +3031,9 @@ function applyPlan(m: Model, input: Record<string, unknown>, now: number, fx: Ef
     } else if (!m.list) m.list = newList(now, m.calls ?? 0)
     const points: Point[] = named.map((item, i) => {
       const prev = carried[i]
+      // A point renamed in place (by its place alone) keeps its times and estimate, but starts with no count or parts:
+      // Claude lays them out fresh for the work as it now is.
+      const isRenamed = !!prev && !isRelaidHere && prev.name !== names[i]
       const state = item.status === 'completed' ? 'done' : item.status === 'in_progress' ? 'running' : 'pending'
       return {
         name: names[i] ?? '',
@@ -2985,7 +3043,7 @@ function applyPlan(m: Model, input: Record<string, unknown>, now: number, fx: Ef
         ended: state === 'done' ? (prev?.state === 'done' ? (prev.ended ?? now) : now) : null,
         seenAt: prev?.seenAt ?? null,
         activeAt: prev?.activeAt ?? null,
-        count: prev?.count ?? null,
+        count: isRenamed ? null : (prev?.count ?? null),
         estimateMin: prev?.estimateMin ?? null,
         correctedMin: prev?.correctedMin ?? null,
         eta: prev?.eta ?? null,
@@ -2994,7 +3052,7 @@ function applyPlan(m: Model, input: Record<string, unknown>, now: number, fx: Ef
         // and work carried on all the same).
         startCall: state === 'pending' ? (prev?.startCall ?? null) : isRelaidHere ? (m.calls ?? 0) : (prev?.startCall ?? m.calls ?? 0),
         remindedCall: isRelaidHere ? null : (prev?.remindedCall ?? null),
-        subs: prev?.subs ?? null,
+        subs: isRenamed ? null : (prev?.subs ?? null),
       }
     })
     if (isSame) {
@@ -3009,6 +3067,13 @@ function applyPlan(m: Model, input: Record<string, unknown>, now: number, fx: Ef
         if (p.state === 'done' && prev && prev.state !== 'done')
           m.log.push({ text: `${i + 1}. ${p.name} · ${fmt(now - (prev.started ?? prev.seenAt ?? now))}`, ok: true, at: now })
       })
+    }
+    // An agent's handed points follow them to their new places (by name in a new list); one gone loses the watch.
+    for (const t of m.tasks) {
+      if (!t.briefedOn) continue
+      const moved = t.briefedOn.points.map(i => (isSame ? carried.findIndex(prev => prev === old[i]) : names.indexOf(old[i]?.name ?? '')))
+      if (moved.some(i => i < 0)) delete t.briefedOn
+      else t.briefedOn.points = moved
     }
     m.points = points
     // Work running with no point (from an earlier list, or started before its point was written) joins the point
@@ -5174,6 +5239,13 @@ export const register: Register = (on, options) => {
     // PulseWise's own tools are answered by their own hooks above.
     if (tool.startsWith('mcp__pulsewise__')) return next(e)
 
+    // An agent handed points by number is refused while any of them, still open, has no parts or count laid out: its
+    // job's steps are named after them (agentProgressLines), so laid out first they fill; laid out later they never do.
+    if (!agentId && (tool === 'Agent' || tool === 'Task') && !LOOKUP_AGENTS.test(text('subagent_type'))) {
+      const bare = unlaidPoints(view(await read($, model)), text('prompt'), text('description'))
+      if (bare.length) return { deny: unlaidNote(bare) }
+    }
+
     if (!agentId && tool.includes('ccd_turn__')) {
       let note = ''
       if (tool.endsWith('__update_plan')) {
@@ -5261,6 +5333,9 @@ export const register: Register = (on, options) => {
         if (!t) return false
         // An agent that acts is running: between turns, or taken for ended, it runs again with the work its end closed.
         if (t.kind === 'agent' && t.state !== 'running') reviveAgent(m, t)
+        // Its points renamed or re-planned since its last lines: fresh ones, with the line to restart its job.
+        const handed = t.briefedOn
+        if (handed && handed.points.every(i => m.points[i]) && planKey(m, handed.points) !== handed.key) t.followUp = freshAgentLines(m, t, handed.points, true)
         if (t.followUp) {
           owed = t.followUp
           delete t.followUp
@@ -5300,21 +5375,21 @@ export const register: Register = (on, options) => {
     if (tool === 'SendMessage' && typeof input.message === 'string' && text('to')) {
       const to = text('to')
       const before = view(await read($, model))
-      const agent = before.tasks.find(t => t.kind === 'agent' && t.briefed && (t.id === to || t.name.replace(/^Agent:\s*/, '') === to))
+      const agent = before.tasks.find(t => t.kind === 'agent' && t.briefed && (t.id === to || agentName(t) === to))
       if (agent && before.points.length) {
         // The follow-up's own words name its point (it may hand the agent another point's work), else the one Claude is on.
         // Only points it names by number move the agent (several of them too). Its other words never do: a follow-up
         // that says "cut the testing" is no move to the list's test point. A message naming none reads the agent's title
         // ("Spine: points 1-5"), as its brief did. Else the agent keeps the point it is on.
-        const named = briefPoints(before, String(input.message), agent.name.replace(/^Agent:\s*/, ''))
+        const named = briefPoints(before, String(input.message), agentName(agent))
         const point = named.length ? named[0]! - 1 : agent.point
-        const lines = agentProgressLines(agent.name.replace(/^Agent:\s*/, ''), point >= 0 ? point + 1 : null, before, named)
         await mutate($, m => {
           const one = m.tasks.find(t => t.id === agent.id)
           if (!one) return false
           if (point >= 0) one.point = point
-          // A second follow-up before the agent acts replaces the first one's lines: they are sent once.
-          one.followUp = lines
+          // A second follow-up before the agent acts replaces the first one's lines: they are sent once. A running job
+          // is told how to restart if the message changes its work.
+          one.followUp = freshAgentLines(m, one, handedPoints(named, point), false)
           return true
         })
       }
@@ -5396,6 +5471,7 @@ export const register: Register = (on, options) => {
     const name = e.description || e.subagentType
     let prompt = e.prompt
     let spawnPoint = -1
+    let briefPointsAt: number[] = []
     const isBriefed = !!e.description && !LOOKUP_AGENTS.test(e.subagentType)
     if (isBriefed) {
       const m = view(await read($, model))
@@ -5405,6 +5481,7 @@ export const register: Register = (on, options) => {
       const point = named.length ? named[0]! - 1 : m.points.length ? matchingPoint(m, `Agent: ${name}`, Date.now()) : -1
       prompt = `${e.prompt}\n\n${agentProgressLines(name, point >= 0 ? point + 1 : null, m, named)}`
       spawnPoint = point
+      briefPointsAt = handedPoints(named, point)
     }
     const spawned = await next({ ...e, prompt })
     if (spawned.agentId) {
@@ -5415,7 +5492,10 @@ export const register: Register = (on, options) => {
       await mutate($, (m, now) => {
         addTask(m, { id, kind: 'agent', name: `Agent: ${name}`, started: now, command: null, model: agentModel, ...(spawnPoint >= 0 ? { point: spawnPoint } : {}) }, now)
         const added = m.tasks.find(t => t.id === id)
-        if (added && isBriefed) added.briefed = true
+        if (added && isBriefed) {
+          added.briefed = true
+          markHanded(m, added, briefPointsAt)
+        }
         return true
       })
     }

@@ -3,6 +3,18 @@
 Newest first, each entry dated. A version number can stay the same from one entry to the next, so an update goes by the
 date: the entries after the date a tool's copy was installed on a computer are new there.
 
+## 2026-12-16 (d)
+
+- **PulseWise:** an agent handed points by number is refused while any of them has no parts laid out, naming them, so its job's steps always have parts to fill.
+
+## 2026-12-16 (c) · PulseWise: an agent's job follows its changed work; a new point starts clean
+
+- **PulseWise:** when a follow-up message or a renamed or re-planned point changes an agent's work, the agent is told
+  how to restart its progress job for the work as it now is; the restart takes the old job's place on the bar, so a
+  step that was dropped no longer waits there.
+- **PulseWise:** a point that takes another one's place in the list under a new name keeps its times and estimate but
+  starts with no count or parts; parts already under way carry over only to a point of the same name.
+
 ## 2026-12-16 (b) · PulseWise: Nudge reaches Claude at once; the time left matches what Claude says
 
 - **PulseWise:** Nudge reaches Claude at once. While Claude works, the reminder arrives at its next tool round; while

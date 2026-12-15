@@ -145,6 +145,11 @@ export type Task = {
   briefed?: boolean
   /** Progress lines a follow-up (SendMessage) left for this agent, handed to it once with the answer to its next call. */
   followUp?: string
+  /**
+   * The points (indexes) an agent's last progress lines named, and how they stood then (planKey: names and parts). When
+   * the list renames or re-plans them, the agent's next call brings fresh lines with the line to restart its job.
+   */
+  briefedOn?: { points: number[]; key: string }
   /** A helper job whose command has printed a while with no count (its file says so), and whether Claude was told. */
   noCount?: boolean
   noCountTold?: boolean
