@@ -3,6 +3,15 @@
 Newest first, each entry dated. A version number can stay the same from one entry to the next, so an update goes by the
 date: the entries after the date a tool's copy was installed on a computer are new there.
 
+## 2026-12-16 (e) · PulseWise: a done point shows done; only live pulses under Other pulses; steady scroll
+
+- **PulseWise:** a point ticked done whose own job has ended shows done even while the agent that did it (one doing
+  several points, named after the first) works on its later points: the agent moves on to its next open point.
+- **PulseWise:** "Other pulses" lists only chats with a point open or work running. An empty or finished pulse no
+  longer shows; one stopped with points open stays until you open it.
+- **PulseWise:** scrolling the bar with the wheel works after a click inside it: while the wheel turns, the bar holds
+  still, and it catches up once the wheel rests.
+
 ## 2026-12-16 (d)
 
 - **PulseWise:** an agent handed points by number is refused while any of them has no parts laid out, naming them, so its job's steps always have parts to fill.

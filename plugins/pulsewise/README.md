@@ -179,12 +179,13 @@ steps since, to lay the list out. Your message is kept in memory only, never on 
 
 - `jobs/`: one small status file per job. Finished ones are removed after a day.
 - `chats/`: each chat's progress, which the other local chats read for "Other pulses". A file nobody has
-  touched for two days is removed. `chats/.seen.json` remembers which finished chats you have already seen.
+  touched for two days is removed. `chats/.seen.json` remembers which stopped chats you have already seen.
 - `history.json`: how long each step of a job took, used to size the job's next run.
 - `eta-log.jsonl`: each task list's estimates beside its real times (see "The time log").
 
 PulseWise also reads the desktop app's own record of each local chat (its title, when you last opened it, and whether
-it is archived). A finished chat leaves "Other pulses" once you open it, or if you were on it when it finished.
+it is archived). "Other pulses" lists only chats with a point open or work running: a finished or empty pulse leaves at
+once, and one you stopped leaves once you open it, or if you were on it when it stopped.
 
 ## Settings
 

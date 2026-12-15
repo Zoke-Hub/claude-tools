@@ -690,18 +690,18 @@ test('a background agent that ran its own background command leaves the bar once
   await ui.unmount()
 })
 
-test('a finished other chat stays until opened; one opened since it finished is gone', async ($, on) => {
+test('a stopped other chat stays until opened; one opened since it stopped is gone', async ($, on) => {
   const clock = mock.clock(on, { now: Date.now() })
   mock.env(on, { HOME: '/home/me', CLAUDE_CODE_HOST_SESSION_ID: 'local_x' })
   inProject(on)
   const now = Date.now()
-  const done = (session: string, title: string, focusedAt: number | null) => ({
-    session, host: `local_${session}`, project: '/projects/demo', parent: '', title, busy: false, pct: 100, line: '',
-    updated: now - 60_000, finishedAt: now - 60_000, focusedAt, segs: [{ name: 'All', fill: 1, state: 'done', weight: 10000 }],
+  const stopped = (session: string, title: string, focusedAt: number | null) => ({
+    session, host: `local_${session}`, project: '/projects/demo', parent: '', title, busy: false, isStopped: true, pct: 40, line: '',
+    updated: now - 60_000, finishedAt: now - 60_000, focusedAt, segs: [{ name: 'Build', fill: 0.4, state: 'running', weight: 10000 }],
   })
   const files: Record<string, unknown> = {
-    'a.json': done('chat-2', 'Finished, not opened yet', now - 120_000),
-    'b.json': done('chat-3', 'Finished and opened since', now - 30_000),
+    'a.json': stopped('chat-2', 'Stopped, not opened yet', now - 120_000),
+    'b.json': stopped('chat-3', 'Stopped and opened since', now - 30_000),
   }
   on('fs.list', (_, e) => ({ value: pathOf(e).includes('/chats') ? Object.keys(files).map(name => ({ name, kind: 'file', size: 10, mtimeMs: 1, isLink: false })) : [] }))
   on('fs.read', (_, e) => {
@@ -713,13 +713,47 @@ test('a finished other chat stays until opened; one opened since it finished is 
   await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
   await clock.advance(1100)
 
-  // Nothing runs in this chat, yet the button shows for the finished, unopened chat.
+  // Nothing runs in this chat, yet the button shows for the stopped, unopened chat.
   const ui = await $.ui.mount({ ...BAND, surface: 'desktop' })
   expect(await ui.find({ key: 'toggle-side' })).toBeDefined()
   await ui.press({ key: 'toggle-side' })
   const drawn = await drawnText(ui)
-  expect(drawn).toContain('Finished, not opened yet')
-  expect(drawn).not.toContain('Finished and opened since')
+  expect(drawn).toContain('Stopped, not opened yet')
+  expect(drawn).toContain('Other pulses · 1 stopped')
+  expect(drawn).not.toContain('Stopped and opened since')
+  await ui.unmount()
+})
+
+test('other pulses show only chats with a point open or work running: an empty or finished pulse is not listed', async ($, on) => {
+  const clock = mock.clock(on, { now: Date.now() })
+  mock.env(on, { HOME: '/home/me', CLAUDE_CODE_HOST_SESSION_ID: 'local_x' })
+  inProject(on)
+  const now = Date.now()
+  const chat = (session: string, title: string, o: Record<string, unknown>) => ({
+    session, host: `local_${session}`, project: '/projects/demo', parent: '', title, busy: false, pct: 100, line: '',
+    updated: now - 1000, finishedAt: now - 60_000, focusedAt: now - 120_000, segs: [{ name: 'All', fill: 1, state: 'done', weight: 10000 }], ...o,
+  })
+  const files: Record<string, unknown> = {
+    'a.json': chat('chat-2', 'Finished, not opened yet', {}),
+    'b.json': chat('chat-3', 'Busy but empty', { busy: true, finishedAt: null, segs: [] }),
+    'c.json': chat('chat-4', 'Work in progress', { busy: true, finishedAt: null, pct: 40, segs: [{ name: 'Build', fill: 0.4, state: 'running', weight: 10000 }] }),
+  }
+  on('fs.list', (_, e) => ({ value: pathOf(e).includes('/chats') ? Object.keys(files).map(name => ({ name, kind: 'file', size: 10, mtimeMs: 1, isLink: false })) : [] }))
+  on('fs.read', (_, e) => {
+    const name = Object.keys(files).find(one => pathOf(e).includes(one))
+    return { value: JSON.stringify(name ? files[name] : {}) }
+  })
+  on('fs.write', () => ({ value: undefined }))
+
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  await clock.advance(1100)
+
+  const ui = await $.ui.mount({ ...BAND, surface: 'desktop' })
+  await ui.press({ key: 'toggle-side' })
+  const drawn = await drawnText(ui)
+  expect(drawn).toContain('Work in progress')
+  expect(drawn).not.toContain('Busy but empty')
+  expect(drawn).not.toContain('Finished, not opened yet')
   await ui.unmount()
 })
 
@@ -978,19 +1012,19 @@ test('by default a new task list carries the parallel-planning note for Claude; 
   expect(JSON.stringify(single)).not.toContain('this task list is new')
 })
 
-test('an idle other chat never shows; a finished one seen before a restart stays gone; a new look is shared', async ($, on) => {
+test('an idle other chat never shows; a stopped one seen before a restart stays gone; a new look is shared', async ($, on) => {
   const clock = mock.clock(on, { now: Date.now() })
   mock.env(on, { HOME: '/home/me', CLAUDE_CODE_HOST_SESSION_ID: 'local_x' })
   inProject(on)
   const now = Date.now()
   const chat = (session: string, title: string, finishedAt: number | null) => ({
-    session, host: `local_${session}`, project: '/projects/demo', parent: '', title, busy: false, pct: finishedAt ? 100 : 0, line: '',
-    updated: now - 60_000, finishedAt, focusedAt: null, segs: finishedAt ? [{ name: 'All', fill: 1, state: 'done', weight: 10000 }] : [],
+    session, host: `local_${session}`, project: '/projects/demo', parent: '', title, busy: false, isStopped: !!finishedAt, pct: finishedAt ? 40 : 0, line: '',
+    updated: now - 60_000, finishedAt, focusedAt: null, segs: finishedAt ? [{ name: 'All', fill: 0.4, state: 'running', weight: 10000 }] : [],
   })
   const files: Record<string, unknown> = {
     'a.json': chat('chat-2', 'Idle since it started', null),
-    'b.json': chat('chat-3', 'Finished, seen before the restart', now - 60_000),
-    'c.json': chat('chat-4', 'Finished, not seen yet', now - 60_000),
+    'b.json': chat('chat-3', 'Stopped, seen before the restart', now - 60_000),
+    'c.json': chat('chat-4', 'Stopped, not seen yet', now - 60_000),
     '.seen.json': { 'chat-3': { finished: now - 60_000, at: now - 50_000 } },
   }
   const writes: string[] = []
@@ -1011,9 +1045,9 @@ test('an idle other chat never shows; a finished one seen before a restart stays
   const ui = await $.ui.mount({ ...BAND, surface: 'desktop' })
   await ui.press({ key: 'toggle-side' })
   const drawn = await drawnText(ui)
-  expect(drawn).toContain('Finished, not seen yet')
+  expect(drawn).toContain('Stopped, not seen yet')
   expect(drawn).not.toContain('Idle since it started')
-  expect(drawn).not.toContain('Finished, seen before the restart')
+  expect(drawn).not.toContain('Stopped, seen before the restart')
   // Looking at the open panel marks the chat as seen in the shared file, so other chats and later restarts know.
   await clock.advance(1100)
   expect(writes.some(one => one.includes('.seen.json') && one.includes('chat-4'))).toBe(true)
@@ -2645,16 +2679,16 @@ test('background work running on with no count is asked about after 20 calls; fi
   expect(JSON.stringify(await $.tool.call({ tool: COUNT, work: 'Nothing like it', service: true }))).toContain('No background work named')
 })
 
-test("the app's chat records are found where the Store app keeps them: titles show, and a finished chat you opened or watched finish leaves", async ($, on) => {
+test("the app's chat records are found where the Store app keeps them: titles show, and a stopped chat you opened or watched stop leaves", async ($, on) => {
   const clock = mock.clock(on, { now: Date.now() })
   mock.env(on, { HOME: 'C:/Users/me', USERPROFILE: 'C:/Users/me', CLAUDE_CODE_HOST_SESSION_ID: 'local_x', APPDATA: 'C:/Users/me/AppData/Roaming', LOCALAPPDATA: 'C:/Users/me/AppData/Local' })
   inProject(on)
   const now = Date.now()
   const dir = '/Users/me/AppData/Local/Claude-Data/claude_pkg/claude-code-sessions/acct/org'
   const chat = (session: string, project: string, title: string, finishedAt: number | null) => ({
-    session, host: `local_${session}`, project, parent: '', title, busy: finishedAt === null, pct: finishedAt === null ? 40 : 100,
+    session, host: `local_${session}`, project, parent: '', title, busy: finishedAt === null, isStopped: finishedAt !== null, pct: 40,
     line: finishedAt === null ? '2. Render: Frames · 12 / 30 · 40%' : '', updated: finishedAt ?? now, finishedAt,
-    segs: [{ name: 'All', fill: finishedAt === null ? 0.4 : 1, state: finishedAt === null ? 'running' : 'done', weight: 10000 }],
+    segs: [{ name: 'All', fill: 0.4, state: 'running', weight: 10000 }],
   })
   const chats: Record<string, unknown> = {
     'c2.json': chat('chat-2', '/projects/demo', 'Opened after it finished', now - 60_000),
@@ -4566,7 +4600,7 @@ test("with no list of its own, the Other pulses button's hover box opens beside 
   mock.env(on, { HOME: '/home/me', CLAUDE_CODE_HOST_SESSION_ID: 'local_x' })
   inProject(on)
   const now = Date.now()
-  const other = { session: 'chat-2', title: 'Other chat', pct: 40, busy: true, line: 'working', updated: now, segs: [] }
+  const other = { session: 'chat-2', title: 'Other chat', pct: 40, busy: true, line: 'working', updated: now, segs: [{ name: 'Build', fill: 0.4, state: 'running', weight: 10000 }] }
   on('fs.list', (_, e) => ({ value: pathOf(e).includes('/chats') ? [{ name: 'chat-2.json', kind: 'file', size: 10, mtimeMs: 1, isLink: false }] : [] }))
   on('fs.read', (_, e) => {
     if (pathOf(e).endsWith('/chats/chat-2.json')) return { value: JSON.stringify(other) }
@@ -4889,7 +4923,7 @@ const buttonRow = async ($: Engine, on: On) => {
   mock.env(on, { HOME: '/home/me', CLAUDE_CODE_HOST_SESSION_ID: 'local_x' })
   inProject(on)
   on('tool.call', () => ({ result: {} }))
-  const other = { session: 'chat-2', title: 'Other chat', pct: 40, busy: true, line: 'working', updated: Date.now(), segs: [] }
+  const other = { session: 'chat-2', title: 'Other chat', pct: 40, busy: true, line: 'working', updated: Date.now(), segs: [{ name: 'Build', fill: 0.4, state: 'running', weight: 10000 }] }
   on('fs.list', (_, e) => ({ value: pathOf(e).includes('/chats') ? [{ name: 'chat-2.json', kind: 'file', size: 10, mtimeMs: 1, isLink: false }] : [] }))
   on('fs.read', (_, e) => {
     if (pathOf(e).endsWith('/chats/chat-2.json')) return { value: JSON.stringify(other) }
@@ -5533,4 +5567,81 @@ test('a new point in the place of an old one starts with no parts or count; part
   const reply = JSON.stringify(await $.tool.call({ tool: COUNT, point: 3, subs: [{ name: 'Captions', total: 12, unit: 'lines' }, { name: 'Export', total: 1, unit: 'files' }] }))
   expect(reply).not.toContain('already under way')
   expect(reply).toContain('Point 3: 0 / 2 sub-tasks')
+})
+
+test("a point ticked done whose own job ended shows done while the agent named after it works on its later points", async ($, on) => {
+  const clock = mock.clock(on, { now: Date.now() })
+  mock.env(on, { HOME: '/home/me', CLAUDE_CODE_HOST_SESSION_ID: 'local_x' })
+  inProject(on)
+  on('tool.call', () => ({ result: {} }))
+  const { files } = jobFolder(on)
+  on('agent.spawn', () => ({ agentId: 'agent-1', model: 'test' }))
+  on('agent.list', () => ({ value: [agentRow({ id: 'agent-1', description: 'Measure the memory', type: 'general-purpose', status: 'running' })] }))
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  const names = ['Plan the probe', 'Measure the memory', 'Draw the chart', 'Write the notes']
+  await $.tool.call({ tool: PLAN, scope: 'first_task', items: names.map((content, i) => ({ content, status: i === 1 ? 'in_progress' : i === 0 ? 'completed' : 'pending' })) })
+  for (const point of [2, 3, 4]) await $.tool.call({ tool: COUNT, point, done: 0, total: 2, unit: 'files' })
+  // One agent does points 2-4, described with point 2's name.
+  await $.agent.spawn(spawnOf({ prompt: 'You do points 2-4.', description: 'Measure the memory', subagentType: 'general-purpose' }))
+  for (const name of names.slice(1, 3))
+    await $.tool.call({ tool: 'Bash', command: `python progress.py start "${name}" --point 2`, description: 'Start job', agentId: 'agent-1' } as never)
+  const now = Date.now()
+  const step = (state: string) => [{ name: 'Files', state, done: state === 'done' ? 2 : 1, total: 2, unit: 'files', weight: null, est_ms: null, started: now - 30_000, ended: state === 'done' ? now - 1000 : null }]
+  files.set('j-2', { mtime: 1, body: () => jobBody({ id: 'j-2', name: 'Measure the memory', point: '2', state: 'done', ended: now - 1000, steps: step('done') }) })
+  files.set('j-3', { mtime: 1, body: () => jobBody({ id: 'j-3', name: 'Draw the chart', point: '3', steps: step('running') }) })
+  await clock.advance(1100)
+  // Point 2 ticked done, its own job ended; the agent works on point 3.
+  await $.tool.call({ tool: PLAN, scope: 'first_task', items: names.map((content, i) => ({ content, status: i < 2 ? 'completed' : i === 2 ? 'in_progress' : 'pending' })) })
+  await clock.advance(1100)
+  const ui = await $.ui.mount({ ...BAND, surface: 'desktop' })
+  const drawn = await drawnText(ui)
+  await ui.unmount()
+  expect(drawn).toContain('Measure the memory: done')
+  expect(drawn).toContain('Draw the chart: Agent (Test): Measure the memory')
+})
+
+test("after a press inside the band, the wheel moves its window steadily: the band is drawn as it was until the wheel rests", async ($, on) => {
+  const clock = mock.clock(on, { now: Date.now() })
+  mock.env(on, { HOME: '/home/me', CLAUDE_CODE_HOST_SESSION_ID: 'local_x' })
+  inProject(on)
+  on('tool.call', () => ({ result: {} }))
+  on('session.surfaces', () => ({ value: ['desktop'] }))
+  // The engine beneath: the ring and the window move as asked.
+  on('ui.focus', { plugin: '*' }, () => ({}))
+  on('ui.scroll', () => ({}))
+  const now = Date.now()
+  const other = (session: string, title: string) => ({
+    session, host: `local_${session}`, project: '/projects/demo', parent: '', title, busy: true, pct: 40, line: 'working',
+    updated: now, finishedAt: null, focusedAt: null, segs: [{ name: 'Build', fill: 0.4, state: 'running', weight: 10000 }],
+  })
+  const files: Record<string, unknown> = { 'a.json': other('chat-2', 'Site build'), 'b.json': other('chat-3', 'Notes round') }
+  on('fs.list', (_, e) => ({ value: pathOf(e).includes('/chats') ? Object.keys(files).map(name => ({ name, kind: 'file', size: 10, mtimeMs: 1, isLink: false })) : [] }))
+  on('fs.read', (_, e) => {
+    const name = Object.keys(files).find(one => pathOf(e).includes(one))
+    return { value: JSON.stringify(name ? files[name] : {}) }
+  })
+  on('fs.write', () => ({ value: undefined }))
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  const names = Array.from({ length: 12 }, (_, i) => `Fix note ${i + 1} on the map`)
+  await $.tool.call({ tool: PLAN, scope: 'first_task', items: names.map((content, i) => ({ content, status: i === 0 ? 'in_progress' : 'pending' })) })
+  await $.tool.call({ tool: COUNT, point: 1, done: 0, total: 9, unit: 'edits' })
+  await clock.advance(1100)
+  const ui = await $.ui.mount({ ...BAND, surface: 'desktop' })
+  // A long list with Other pulses open, and a press inside the band.
+  await ui.press({ key: 'toggle-side' })
+  await ui.press({ key: 'open-p:0' })
+  const wheel = () => $.ui.scroll({ component: 'AbovePrompt', requestId: 'band', offset: 3, by: 1, bodyRows: 10, contentRows: 30, origin: { kind: 'person' } } as never)
+  expect((await wheel())?.deny ?? '').not.toContain('PulseWise')
+  const before = await drawnText(ui)
+  expect(before).toContain('Site build')
+  // Work moves on while the wheel turns: the band's rows stay as they were, so the window is not put back.
+  await $.tool.call({ tool: COUNT, point: 1, done: 4, total: 9, unit: 'edits' })
+  await clock.advance(500)
+  expect((await wheel())?.deny ?? '').not.toContain('PulseWise')
+  await $.tool.call({ tool: COUNT, point: 1, done: 5, total: 9, unit: 'edits' })
+  expect(await drawnText(ui)).toBe(before)
+  // Once the wheel rests, one draw brings the band up to date.
+  await clock.advance(2000)
+  expect(await drawnText(ui)).toContain('5 / 9 edits')
+  await ui.unmount()
 })

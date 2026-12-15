@@ -1114,6 +1114,12 @@ function subViews(m: Model, index: number): SubView[] {
 // sub-task views, worked out once for the whole draw instead of again by each part of the band that asks.
 let drawing: { m: Model; views: Map<number, SubView[]> } | null = null
 
+// While the person's wheel moves the band (and this long after), it is drawn from the last draw's model, time and tick.
+const SCROLL_HOLD_MS = 1500
+let scrolledAt = -Infinity
+let heldDraw: { m: Model; now: number; tick: number } | null = null
+let isRestDrawPending = false
+
 /** How far one listed sub-task is: its job's progress once a job fills it (or Claude's count, if that is further). */
 function subViewFraction(m: Model, v: SubView): number {
   const s = v.s
@@ -3870,13 +3876,24 @@ function linkToAgent(m: Model, job: Task) {
 /**
  * An agent sits on the point its own progress jobs report (their `--point`): one whose jobs all lie elsewhere moves to
  * its newest job's point. Its words, or a follow-up's, are only a guess; the job is the agent's own word. An agent with
- * a job on its point stays (its other jobs show on their own beats); true when one moved.
+ * a job on its point stays (its other jobs show on their own beats), unless that point is ticked done with its jobs
+ * there ended: the agent goes on to its running job's point, else the first open point its brief handed it, so the
+ * done point shows done (not running through the agent). True when one moved.
  */
 function followJobs(m: Model): boolean {
   let changed = false
   for (const agent of m.tasks) {
     if (agent.kind !== 'agent' || isFinal(agent)) continue
     const jobs = m.tasks.filter(o => o.owner === agent.id && o.kind === 'job' && o.point >= 0).sort((a, b) => b.started - a.started)
+    const isOpen = (i: number) => !!m.points[i] && m.points[i]?.state !== 'done'
+    if (m.points[agent.point]?.state === 'done' && !jobs.some(o => o.point === agent.point && !isFinal(o))) {
+      const next = jobs.find(o => !isFinal(o) && isOpen(o.point))?.point ?? agent.briefedOn?.points.find(isOpen)
+      if (next !== undefined && next !== agent.point) {
+        agent.point = next
+        changed = true
+      }
+      continue
+    }
     const newest = jobs[0]
     if (!newest || jobs.some(o => o.point === agent.point)) continue
     agent.point = newest.point
@@ -4218,11 +4235,12 @@ function applySideChats(m: Model, fresh: SideChat[] | null, now: number): boolea
   const kept = new Map(m.side.map(chat => [chat.session, chat]))
   let changed = fresh.length > 0
   for (const chat of fresh) kept.set(chat.session, { ...chat, listedAt: kept.get(chat.session)?.listedAt ?? now })
-  // A chat that is not working and never finished anything (idle since it started) is not shown, nor one archived. A
-  // finished chat leaves once the person opened it after it finished, or was on it when it finished (they opened no
-  // other chat between opening it and its end), by the app's records of the local chats; or a little after they saw
-  // it in the panel of any chat; unseen and unopened, after a long cap. One that stopped writing while busy leaves
-  // after 2 minutes.
+  // A chat that is not working and never finished anything (idle since it started) is not shown, nor one archived, nor
+  // one with nothing in it: no point open and no work running (an empty pulse, or a finished one). One that ended with
+  // points left open (stopped) leaves once the person opened it after it ended, or was on it when it ended (they
+  // opened no other chat between opening it and its end), by the app's records of the local chats; or a little after
+  // they saw it in the panel of any chat; unseen and unopened, after a long cap. One that stopped writing while busy
+  // leaves after 2 minutes.
   for (const [id, chat] of kept) {
     const record = records.get(chat.host ?? '')
     if (record?.title && chat.title !== record.title) {
@@ -4230,6 +4248,7 @@ function applySideChats(m: Model, fresh: SideChat[] | null, now: number): boolea
       changed = true
     }
     const isIdle = !chat.busy && chat.finishedAt == null
+    const isEmpty = !chat.segs.some(seg => seg.state === 'running' || seg.state === 'pending')
     const finished = chat.finishedAt ?? chat.updated
     const opened = Math.max(chat.focusedAt ?? 0, record?.focusedAt ?? 0)
     const isOpenedSince = !chat.busy && opened > finished
@@ -4237,7 +4256,7 @@ function applySideChats(m: Model, fresh: SideChat[] | null, now: number): boolea
     const seen = seenDone.get(id)
     const isSeen = !chat.busy && seen !== undefined && seen.finished === finished && now - seen.at > SEEN_GRACE_MS
     const isStale = chat.busy ? now - chat.updated > 120_000 : now - finished > UNSEEN_CAP_MS
-    if (isIdle || record?.isArchived || isOpenedSince || isWatched || isSeen || isStale) {
+    if (isIdle || isEmpty || record?.isArchived || isOpenedSince || isWatched || isSeen || isStale) {
       kept.delete(id)
       changed = true
     }
@@ -5592,13 +5611,38 @@ export const register: Register = (on, options) => {
     return surfaces.length > 0 && !surfaces.includes('terminal') ? { deny: 'PulseWise: pointer-only buttons keep no focus' } : next(e)
   }).catch(($, e, next) => next(e))
 
+  // The person's wheel over the band: while it moves the band's window, and a moment after, the band is drawn as it
+  // last was (heldDraw). A band drawn afresh every second or so while work runs (a time, a count, another chat's
+  // line) changes its rows under the window; after a click inside, where the band holds the keys, each such draw put
+  // the window back, so it jittered and never scrolled. One draw once the wheel rests brings it up to date.
+  on('ui.scroll', { component: 'AbovePrompt' }, async ($, e, next) => {
+    if (e.origin.kind === 'person') {
+      scrolledAt = await clockNow($)
+      // One draw once the wheel rests, however many ticks it turned: a pending one waits on until then.
+      if (!isRestDrawPending) {
+        isRestDrawPending = true
+        const drawWhenRested = async () => {
+          const left = scrolledAt + SCROLL_HOLD_MS - (await clockNow($))
+          if (left > 0) return void $.clock.after(left + 100, () => void drawWhenRested())
+          isRestDrawPending = false
+          $.ui.invalidate('ui.render')
+        }
+        $.clock.after(SCROLL_HOLD_MS + 100, () => void drawWhenRested())
+      }
+    }
+    return next(e)
+  }).catch(($, e, next) => next(e))
+
   on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
     if (e.props.hasSurvey) return next(e)
-    const m = view(await read($, model))
+    const at = await clockNow($)
+    const held = heldDraw && at - scrolledAt < SCROLL_HOLD_MS ? heldDraw : null
+    const m = held?.m ?? view(await read($, model))
+    const now = held?.now ?? Date.now()
+    const tickNow = held?.tick ?? (await read($, tick))
+    heldDraw = { m, now, tick: tickNow }
     // This draw's sub-task views, worked out once (subViews).
     drawing = { m, views: new Map() }
-    const tickNow = await read($, tick)
-    const now = Date.now()
     // Drawn after a quiet spell (the app holds an idle chat's timers back): check jobs and other chats now, so what
     // this chat shows catches up with the others at once instead of at its next message.
     if (session && now - lastPollAt > 3000) $.clock.after(0, () => void poll($))
@@ -5625,7 +5669,8 @@ export const register: Register = (on, options) => {
     const sideCounts = [sideBusy ? `${sideBusy} working` : '', sideWaiting ? `${sideWaiting} need${sideWaiting === 1 ? 's' : ''} input` : ''].filter(Boolean).join(' · ')
     // Short labels, so the three buttons fit in one row; each explains itself in a hover box.
     // The desktop draws the button's chevron (chevronButton); the terminal, which draws no pictures, a text arrow.
-    const sideName = `Other pulses · ${sideCounts || `${m.side.length} done`}`
+    // A finished or empty pulse is not listed (applySideChats): what is neither working nor waiting was stopped.
+    const sideName = `Other pulses · ${sideCounts || `${m.side.length} stopped`}`
     const sideLabel = chevronLabel(sideName)
     const sideText = `${isSideOpen ? '▾' : '▸'} ${sideName}`
     const SIDE_TIP = 'Pulses of the other chats on this computer'
