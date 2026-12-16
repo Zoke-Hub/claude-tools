@@ -2687,9 +2687,11 @@ function leftoverPoint(m: Model, name: string): number {
 function fileLeftovers(m: Model) {
   for (const t of m.tasks) {
     if (t.point >= 0 || t.state !== 'running' || t.coveredBy || t.service) continue
-    // A job that named its point by number (an agent's own too) keeps that number in a list written afresh: its agent
-    // follows it there (followJobs) and fills the part named like it, instead of standing beside the list.
-    const named = t.kind === 'job' && t.pointName && /^\d+$/.test(t.pointName.trim()) ? pointNamed(m, t.pointName) : -1
+    // An agent's job that named its point by number keeps that number in a list written afresh: its agent follows it
+    // there (followJobs) and fills the part named like it, instead of standing beside the list. Any other job of an
+    // earlier list goes by its name only: the new list's point of that number is other work.
+    const isNumbered = t.kind === 'job' && !!t.pointName && /^\d+$/.test(t.pointName.trim()) && (!!t.owner || !isOfEarlierList(m, t.started))
+    const named = isNumbered ? pointNamed(m, t.pointName ?? '') : -1
     if (named >= 0 && m.points[named]?.state !== 'done') t.point = named
     else if (!t.owner) t.point = leftoverPoint(m, t.name)
   }
@@ -2999,7 +3001,14 @@ function isNewPlan(m: Model, input: Record<string, unknown>): boolean {
 }
 
 /** A task list just written: started now, with no estimate and no waits yet. */
-const newList = (now: number, call: number): ListInfo => ({ started: now, estimateMin: null, heldMs: 0, logged: false, call })
+const newList = (now: number, call: number, prior: number | null = null): ListInfo => ({ started: now, prior, estimateMin: null, heldMs: 0, logged: false, call })
+
+// A job started this long before a new list is written still counts in it (Claude may start a point's job just before
+// it sends the list that marks the point in progress).
+const LIST_GRACE_MS = 60_000
+
+/** Whether a job started at `started` belongs to a list before the current one (a chat's first list takes any). */
+const isOfEarlierList = (m: Model, started: number) => m.list?.prior != null && started < m.list.started - LIST_GRACE_MS
 
 /**
  * The points of a list laid out again (the small model's plan sent back for the list in hand), each carried on by the
@@ -3030,16 +3039,17 @@ function applyPlan(m: Model, input: Record<string, unknown>, now: number, fx: Ef
       // A new list: the one it replaces goes to the time log if it ran; finished work and its log go; work not ended
       // (running, or quiet) loses its point until fileLeftovers finds it one.
       logList(m, now, fx)
-      m.list = newList(now, m.calls ?? 0)
+      m.list = newList(now, m.calls ?? 0, m.list?.started ?? null)
       m.log = []
       dropTasks(m, t => !isFinal(t))
       m.tasks = m.tasks.map(t => ({ ...t, point: -1 }))
     } else if (!m.list) m.list = newList(now, m.calls ?? 0)
+    // A point renamed in place (by its place alone) keeps its times and estimate, but starts with no count or parts
+    // (Claude lays them out fresh for the work as it now is), and ended work under its old name leaves it.
+    const isRenamedAt = (i: number) => !isRelaidHere && !!carried[i] && carried[i]?.name !== names[i]
     const points: Point[] = named.map((item, i) => {
       const prev = carried[i]
-      // A point renamed in place (by its place alone) keeps its times and estimate, but starts with no count or parts:
-      // Claude lays them out fresh for the work as it now is.
-      const isRenamed = !!prev && !isRelaidHere && prev.name !== names[i]
+      const isRenamed = isRenamedAt(i)
       const state = item.status === 'completed' ? 'done' : item.status === 'in_progress' ? 'running' : 'pending'
       return {
         name: names[i] ?? '',
@@ -3068,6 +3078,7 @@ function applyPlan(m: Model, input: Record<string, unknown>, now: number, fx: Ef
         const from = old[t.point]
         t.point = from ? carried.findIndex(prev => prev === from) : -1
       }
+      dropTasks(m, t => !(isFinal(t) && t.point >= 0 && isRenamedAt(t.point)))
       points.forEach((p, i) => {
         const prev = carried[i]
         if (p.state === 'done' && prev && prev.state !== 'done')
@@ -3608,8 +3619,8 @@ function endTask(m: Model, t: Task, ok: boolean, now: number, fx: Effect[], mess
   const isCommand = t.kind === 'shell' || t.kind === 'task'
   const job = !ok && isCommand && t.coveredBy ? m.tasks.find(o => o.id === t.coveredBy) : undefined
   if (job) endTask(m, job, false, now, fx, message ?? 'stopped')
-  // A wait (a wake-up timer) was never work: its end is no news either.
-  if (t.coveredBy || t.owner || t.waits) return
+  // A wait (a wake-up timer) was never work, nor is an earlier list's job this list's: their ends are no news either.
+  if (t.coveredBy || t.owner || t.waits || t.older) return
   announce(m, t, ok, now, fx, message)
 }
 
@@ -3739,7 +3750,9 @@ function tellNoCount(m: Model, t: Task) {
 
 /** A job file first seen, as a running task (its file's end, if it says one, is applied after: applyJobFile). */
 export function jobToTask(m: Model, d: JobFile): Task {
-  const point = pointFor(m, d.point, d.started, d.name)
+  // A job of an earlier list joins a point by its name only: a number, or the point running now, is other work.
+  const older = isOfEarlierList(m, d.started)
+  const point = older ? leftoverPoint(m, d.name) : pointFor(m, d.point, d.started, d.name)
   tellEarlyWork(m, d.name, point)
   return {
     ...progressOf(d),
@@ -3750,6 +3763,7 @@ export function jobToTask(m: Model, d: JobFile): Task {
     state: 'running',
     actions: 0,
     coveredBy: null,
+    ...(older ? { older } : {}),
   }
 }
 
@@ -3766,8 +3780,9 @@ const SILENT_CAP_MS = 2 * 60 * 60_000
 /**
  * One job file read afresh, applied to the model:
  *   new to the bar     added and linked (to the command it reports, the agent that runs it, the stopped job it
- *                      redoes) unless it is history: ended before the bar saw it, ended or taken off by this bar
- *                      already (closedJobs) with no report since, or long gone at first sight
+ *                      redoes) unless it is history: ended before the bar saw it or under an earlier list, ended or
+ *                      taken off by this bar already (closedJobs) with no report since, or long gone at first sight;
+ *                      one of an earlier list still running joins a point by its name only (older)
  *   ended in the bar   left alone (the same report read again never reopens it), unless the bar ended it itself (its
  *                      process looked gone, it was stopped) and its own file reports running since: it lives after all
  *   still open         takes the file's progress; a silent job runs again when the file has reported since; the file's
@@ -3795,8 +3810,9 @@ function applyJobFile(m: Model, d: JobFile, now: number, fx: Effect[]): boolean 
   if (!existing) {
     const closed = m.closedJobs[d.id]
     if (closed !== undefined && d.updated <= closed) return false
-    // A job that ended before this bar saw it is history, not news.
-    if (d.state !== 'running' && now - (d.ended ?? 0) > LINGER_MS) return false
+    // A job that ended before this bar saw it is history, not news; so is an ended job of an earlier list, however
+    // lately its file was written: its failure belongs to that list, never to the points of this one.
+    if (d.state !== 'running' && (now - (d.ended ?? 0) > LINGER_MS || isOfEarlierList(m, d.started))) return false
     const task = jobToTask(m, d)
     const isLongGone = d.state === 'running' && (d.pid !== null && d.heartbeat ? now - d.updated > LONG_GONE_MS : isOverdue(task, now))
     if (isLongGone) {
@@ -3983,9 +3999,12 @@ async function readChanged<T>($: Api, dir: string, seen: Map<string, number>): P
   return files
 }
 
-/** This chat's job files written since the last read, parsed. Applied later, by applyJobFile. */
+/**
+ * This chat's job files written since the last read, parsed: its session's, under its own host chat (a job of the
+ * same session id started under another chat of the app is that chat's). Applied later, by applyJobFile.
+ */
 async function fetchJobs($: Api): Promise<JobFile[]> {
-  return ((await readChanged<JobFile>($, jobsDir, seenMtime)) ?? []).filter(d => d.session === session)
+  return ((await readChanged<JobFile>($, jobsDir, seenMtime)) ?? []).filter(d => d.session === session && (!host || !d.host_session || d.host_session === host))
 }
 
 const chatsDir = () => `${home}/.claude/progress/chats`
@@ -4324,9 +4343,13 @@ async function checkPids($: Api, seen: Model, read: JobFile[], now: number): Pro
   return { pids: doubtful, alive, ends }
 }
 
+// A heartbeat job unheard this long while the process list can't be read has stopped: its helper writes every 5 s.
+const HEARTBEAT_GONE_MS = 2 * 60_000
+
 /**
  * The process check applied: a job whose process lives runs (a silent one again); one whose process is gone fails,
- * once; when the check could not run, a heartbeat job long unheard goes silent, never failed on that alone.
+ * once; when the check could not run, a heartbeat job unheard for a while goes silent, and fails once it has missed
+ * HEARTBEAT_GONE_MS of heartbeats, so it never keeps its point running.
  */
 function applyPids(m: Model, check: PidCheck, now: number, fx: Effect[]): boolean {
   let changed = false
@@ -4335,7 +4358,10 @@ function applyPids(m: Model, check: PidCheck, now: number, fx: Effect[]): boolea
     const pid = check.pids.get(t.id)
     if (pid === undefined || pid !== t.pid || !isDoubtful(t, now)) continue
     if (check.alive === null) {
-      if (t.heartbeat && t.state === 'running') {
+      if (t.heartbeat && now - t.updated > HEARTBEAT_GONE_MS) {
+        endTask(m, t, false, now, fx, `stopped (no heartbeat for ${fmt(now - t.updated)})`)
+        changed = true
+      } else if (t.heartbeat && t.state === 'running') {
         pause(t, now)
         changed = true
       }
@@ -4370,6 +4396,16 @@ export function settleOverdue(m: Model, now: number): boolean {
     }
   }
   return changed
+}
+
+/**
+ * Ended jobs of an earlier list (older: read only after a new list was written) leave the bar, with no line in "Done so
+ * far" (endTask): their end belongs to that list. A job ended while its own list is current stays until a new list.
+ */
+function reapStale(m: Model): boolean {
+  if (!m.tasks.some(t => t.older && isFinal(t))) return false
+  dropTasks(m, t => !(t.older && isFinal(t)))
+  return true
 }
 
 /**
@@ -4767,6 +4803,7 @@ function applyPoll(m: Model, found: PollRead, now: number, fx: Effect[]): boolea
   }
   if (found.pids) changed = applyPids(m, found.pids, now, fx) || changed
   if (found.agents) changed = applyAgents(m, found.agents, now, fx) || changed
+  changed = reapStale(m) || changed
   if (!isVisible(m, now) && m.finishedAt !== null && !m.points.length && m.tasks.length) {
     // Nothing left to show: clear the finished tasks (they stay in "Done so far").
     dropTasks(m, () => false)
@@ -5408,7 +5445,9 @@ export const register: Register = (on, options) => {
           if (point >= 0) one.point = point
           // A second follow-up before the agent acts replaces the first one's lines: they are sent once. A running job
           // is told how to restart if the message changes its work.
-          one.followUp = freshAgentLines(m, one, handedPoints(named, point), false)
+          // A message naming no points keeps the points the agent was handed (several of them too), never only its first.
+          const kept = !named.length && (one.briefedOn?.points.length ?? 0) > 1 && one.briefedOn?.points.every(i => m.points[i]) ? one.briefedOn.points : null
+          one.followUp = freshAgentLines(m, one, kept ?? handedPoints(named, point), false)
           return true
         })
       }

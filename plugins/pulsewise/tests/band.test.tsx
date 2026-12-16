@@ -3646,6 +3646,22 @@ test('an agent whose brief names several points gets one progress job per point,
   expect(next).not.toContain('point 1 \\"Plan the air mouse\\" only')
 })
 
+test('a follow-up naming no points to an agent handed several keeps them all, never only its first', async ($, on) => {
+  mock.clock(on, { now: Date.now() })
+  mock.env(on, { HOME: '/home/me', CLAUDE_CODE_HOST_SESSION_ID: 'local_x' })
+  inProject(on)
+  on('tool.call', () => ({ result: {} }))
+  on('fs.list', () => ({ value: [] }))
+  on('agent.spawn', () => ({ agentId: 'agent-1', model: 'test' }))
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  await $.tool.call({ tool: PLAN, scope: 'first_task', items: [{ content: 'Scope jobs to their list', status: 'in_progress' }, { content: 'Reap dead jobs', status: 'in_progress' }, { content: 'Clean-up and suite', status: 'in_progress' }] })
+  await $.agent.spawn(spawnOf({ prompt: 'You do points 1-3.', description: 'Job tied to list', subagentType: 'general-purpose' }))
+  await $.tool.call({ tool: 'SendMessage', to: 'agent-1', message: 'Fix every clean-up finding yourself.' } as never)
+  const next = JSON.stringify(await $.tool.call({ tool: 'Read', file_path: '/a.md', agentId: 'agent-1' } as never))
+  expect(next).toContain('your points: 1 \\"Scope jobs to their list\\", 2 \\"Reap dead jobs\\", 3 \\"Clean-up and suite\\"')
+  expect(next).not.toContain('only.')
+})
+
 /** A six-point list with point 6 running and counted last, and an agent's brief kept as sent. */
 const sixPointChat = async ($: Engine, on: On) => {
   mock.clock(on, { now: Date.now() })

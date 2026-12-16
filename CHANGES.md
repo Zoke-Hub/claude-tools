@@ -3,6 +3,17 @@
 Newest first, each entry dated. A version number can stay the same from one entry to the next, so an update goes by the
 date: the entries after the date a tool's copy was installed on a computer are new there.
 
+## 2026-12-16 (f) · PulseWise: a failed or stale job never pins a later list
+
+- **PulseWise:** a job counts only on its own chat's bar and its own list. A new list starts clean: an ended job of an
+  earlier list never shows on it, even when its file is written again later, and a job of an earlier list that is
+  still running joins a point only by its name, never by its number. A failed job shows as failed only while its own
+  list is current; one of an earlier list leaves the bar when it ends.
+- **PulseWise:** a point renamed in place drops the ended work done under its old name.
+- **PulseWise:** a script whose heartbeat has stopped, while the process list can't be read, ends as stopped after
+  2 minutes instead of keeping its point running.
+- **PulseWise:** a follow-up message that names no points keeps all the points an agent was handed, not only its first.
+
 ## 2026-12-16 (e) · PulseWise: a done point shows done; only live pulses under Other pulses; steady scroll
 
 - **PulseWise:** a point ticked done whose own job has ended shows done even while the agent that did it (one doing

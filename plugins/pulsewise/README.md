@@ -84,9 +84,13 @@ A beat fills from what it is told, never from a guess:
 - A point whose jobs are done but whose own work has no count stops just short of full until it is ticked.
 - A job that stops reporting shows "no report" after its time (30 minutes unless it says otherwise) and waits, since
   it may report again. One whose command or agent was stopped ends with it, and one with no report for 2 hours leaves
-  the bar as stopped (a power cut, say); it comes back if it reports after all.
+  the bar as stopped (a power cut, say); it comes back if it reports after all. A script whose heartbeat stops while
+  the process list can't be read ends as stopped after 2 minutes.
+- A job counts only on its own chat's bar and its own list. A new list starts clean: an ended job of an earlier list
+  never shows on it, and a job of an earlier list still running joins a point only by its name, never by its number.
+  A failed job shows as failed only while its own list is current.
 - Changes to the task list (points added, taken off, renamed) show at once; a point renamed in place keeps its time
-  and its count.
+  but starts with no count or parts, and ended work under its old name leaves it.
 - A name longer than 32 characters gets a short label for the bar, written by a small model (Haiku), once per name.
   The long names of one list go together in one call, so their labels read apart; each keeps its name's first word,
   and none cuts a word short.

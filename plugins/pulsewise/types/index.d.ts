@@ -134,6 +134,11 @@ export type Task = {
   model?: string | null
   /** A job with no process to watch stays alive this long after its last report. */
   ttl?: number | null
+  /**
+   * A job of an earlier list, first read after a new list was written (a restart, a late file): it never joins the
+   * current list's points by number, and once ended it leaves the bar (reapStale).
+   */
+  older?: boolean
   /** The stopped job this one redoes (its name), shown on its line. */
   redoOf?: string | null
   /** A server or watcher that keeps running (its words, or Claude said so): not progress, kept off the pulse. */
@@ -268,6 +273,8 @@ export type Plan = { list: number; at: number; heading: string; points: PlanPoin
 /** The current task list as a whole, for the estimate and the time log. */
 export type ListInfo = {
   started: number
+  /** The start of the list this one replaced; null (or missing) for a chat's first list. */
+  prior?: number | null
   estimateMin: number | null
   /** The estimate corrected by how past ones turned out; null before enough are on record. */
   correctedMin?: number | null
