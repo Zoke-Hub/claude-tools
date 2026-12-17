@@ -41,9 +41,9 @@ const CAP_PX = PART_PX / 2
 // thin part never vanishes and the bar never leaves its box.
 export const MIN_PART_COLUMNS = 2
 
-// Kept short: every part draws two, and the panel's whole drawing must stay
-// small for the app to take it.
-// A half-disc as tall as the strip, its flat side against the box.
+// A half-disc as tall as the strip, its flat side against the box. Kept
+// short: every part draws two, and the panel's whole drawing must stay small
+// for the app to take it.
 function capSvg(color: string, side: 'left' | 'right'): string {
   const d = side === 'left' ? `M${CAP_PX} 0A${CAP_PX} ${CAP_PX} 0 0 0 ${CAP_PX} ${PART_PX}Z` : `M0 0A${CAP_PX} ${CAP_PX} 0 0 1 0 ${PART_PX}Z`
 

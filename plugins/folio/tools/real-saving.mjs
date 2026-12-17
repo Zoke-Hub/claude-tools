@@ -22,26 +22,12 @@
 // Needs Node 22.18 or later (it reads the .ts file directly); on an older
 // Node 22 it starts itself again with --experimental-strip-types.
 
-import { spawnSync } from 'node:child_process'
-import { closeSync, createReadStream, existsSync, fstatSync, openSync, readdirSync, readFileSync, readSync } from 'node:fs'
+import { closeSync, createReadStream, existsSync, fstatSync, openSync, readSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { basename, dirname, join } from 'node:path'
+import { basename, join } from 'node:path'
 import { createInterface } from 'node:readline'
-import { fileURLToPath, pathToFileURL } from 'node:url'
 
-const here = dirname(fileURLToPath(import.meta.url))
-
-async function loadModel() {
-  try {
-    return await import(pathToFileURL(join(here, '..', 'hooks', 'saving.ts')).href)
-  } catch (err) {
-    if (process.env.FOLIO_STRIPPED !== '1' && /ERR_UNKNOWN_FILE_EXTENSION|Unknown file extension/.test(String(err?.code ?? err))) {
-      const again = spawnSync(process.execPath, ['--experimental-strip-types', '--no-warnings', fileURLToPath(import.meta.url), ...process.argv.slice(2)], { stdio: 'inherit', env: { ...process.env, FOLIO_STRIPPED: '1' } })
-      process.exit(again.status ?? 1)
-    }
-    throw err
-  }
-}
+import { loadModel, logLines } from './common.mjs'
 
 function argsOf(argv) {
   const o = { transcripts: [], log: join(homedir(), '.claude', 'folio', 'log'), window: null, json: false }
@@ -54,18 +40,6 @@ function argsOf(argv) {
   }
 
   return o
-}
-
-// The chat's lines in Folio's log, day by day, oldest first (rereads.ts logLinesOf).
-function logLines(dir, chat) {
-  if (!existsSync(dir)) return []
-  const lines = []
-  for (const day of readdirSync(dir, { withFileTypes: true }).filter(d => d.isDirectory()).map(d => d.name).sort()) {
-    const file = join(dir, day, `${chat}.jsonl`)
-    if (existsSync(file)) lines.push(...readFileSync(file, 'utf8').split('\n'))
-  }
-
-  return lines
 }
 
 // A record's first and last timestamps, from its opening and closing lines
@@ -89,7 +63,7 @@ if (o.transcripts.length === 0 || o.transcripts.some(t => !existsSync(t))) {
   console.error('Usage: node real-saving.mjs <transcript.jsonl> [<more.jsonl> ...] [--log <folio log dir>] [--window <tokens>] [--json]')
   process.exit(2)
 }
-const model = await loadModel()
+const model = await loadModel(import.meta.url)
 const records = o.transcripts.map(file => ({ file, ...timesOf(file) })).sort((a, b) => a.first - b.first || a.last - b.last).map(r => r.file)
 const ids = [...new Set(records.map(t => basename(t, '.jsonl')))]
 const chat = ids.join(' + ')

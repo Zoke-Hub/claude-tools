@@ -40,7 +40,7 @@ when an update keeps the version number; the repository's `UPDATE.md` reinstalls
 
 - **Claude Code**, tested with 2.1.309 in the desktop app.
 - **A claude.ai account whose artifacts can use a database, comments, file uploads and the viewer's profile** (Claude
-  uses them through its ArtifactData and ArtifactComments tools). Without the database a board can't save notes; it
+  uses them through its Artifact tools or the claude-artifacts server). Without the database a board can't save notes; it
   then offers to copy them as text instead.
 - **Node.js** 18 or later, to build boards (no npm packages).
 - **Python 3.10 or later with Pillow**, to draw the notes onto the images: `python3 -m pip install Pillow`.
@@ -52,12 +52,13 @@ when an update keeps the version number; the repository's `UPDATE.md` reinstalls
 
 - Each board is a folder in your project (`Work/MarkRoom/<name>`: the page, the prepared images and `board.json`),
   plus the artifact on claude.ai, which is private until you share it.
-- Notes, replies, closed tabs and tab order live in that artifact's database on claude.ai; pictures pasted into notes
-  and live rounds go to its file store. What Claude reads back is saved under the board folder (`feedback/`,
+- Notes, replies, closed tabs and tab order live in that artifact's database on claude.ai; pictures and videos pasted into
+  notes and live rounds go to its file store. What Claude reads back is saved under the board folder (`feedback/`,
   `feedback-render/`).
-- Your browser keeps a few conveniences (which round you last saw, an unsaved draft) in its local storage.
-- **Send notes to Claude** posts one comment on the artifact for the Claude chat watching the board. The page loads
-  its fonts from Google Fonts. Nothing else leaves your computer or claude.ai.
+- Your browser keeps a few conveniences (which round you last saw, where you left off, notes made where the board has
+  no database) in its local storage.
+- **Send notes to Claude** posts one comment on the artifact for the Claude chat watching the board. The page's fonts
+  are inside the page itself, so it loads nothing from elsewhere. Nothing else leaves your computer or claude.ai.
 
 ## Settings
 

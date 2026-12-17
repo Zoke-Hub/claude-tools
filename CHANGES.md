@@ -3,6 +3,22 @@
 Newest first, each entry dated. A version number can stay the same from one entry to the next, so an update goes by the
 date: the entries after the date a tool's copy was installed on a computer are new there.
 
+## 2026-12-18 · Clean-up of all three tools; videos in MarkRoom notes
+
+- **MarkRoom:** videos (MP4, MOV, WebM, up to 20 MB) can be pasted or dropped into notes like pictures, with a
+  play-icon thumbnail and playback in the large view. Copy all notes says "Whole video:" for a video's whole-file note
+  and includes whole-file notes that hold only attachments. Clearing a text mark's words removes only that mark, as
+  Delete does. The "Show on the image" cue is one short swell, or a still ring with reduced motion. A removed live round
+  no longer opens from its waiting notice; author names are fetched once instead of on every keystroke; help text and
+  docs match the current header; the README says the fonts are inside the page; a first test suite.
+- **PulseWise:** a reload no longer leaves the scroll hold stuck; other chats' time left holds still while the band
+  scrolls; a part named with a code in it can be removed; old-version fallbacks, duplicate code and stale comments
+  removed; a slow test sped up.
+- **Folio:** keep-warm check-ins and fold notes that answer late are logged and counted in Folio's own cost; one
+  session's saving notes no longer reach the next; duplicate helpers joined and stale comments fixed; the settings-replay
+  tool takes its numbers from the chat it replays or a --needs file instead of built-in study figures; the README
+  covers small windows, keeping the cache warm, Suggestions and keepWarm.
+
 ## 2026-12-16 (f) · PulseWise: a failed or stale job never pins a later list
 
 - **PulseWise:** a job counts only on its own chat's bar and its own list. A new list starts clean: an ended job of an

@@ -112,7 +112,8 @@ type Answer = { path: string[]; about: string; members: string[] }
 // of (`files`: all but a computer's own), and those it sees one by one.
 type Folder = { dir: string; all: ListedFile[]; files: ListedFile[]; listed: ListedFile[] }
 
-function sizeText(n: number): string {
+// A size as the listing and FolioPack's form show it: 1.2 GB, 340 MB, 12 KB, 900 B.
+export function bytesText(n: number): string {
   if (n >= 1024 ** 3) return `${(n / 1024 ** 3).toFixed(1)} GB`
   if (n >= 1024 ** 2) return `${Math.round(n / 1024 ** 2)} MB`
 
@@ -192,10 +193,10 @@ export function listingBatches(files: readonly ListedFile[], root: string, heads
     const draw = (b: Batch) => {
       const d = b.folders.length + 1
       const total = folder.files.reduce((s, f) => s + f.bytes, 0)
-      const lines = [`d${d} ${folder.dir === '' ? '.' : folder.dir}/ · ${folder.files.length} file${folder.files.length === 1 ? '' : 's'} · ${sizeText(total)}`]
+      const lines = [`d${d} ${folder.dir === '' ? '.' : folder.dir}/ · ${folder.files.length} file${folder.files.length === 1 ? '' : 's'} · ${bytesText(total)}`]
       folder.listed.forEach((f, i) => {
         const head = heads.get(f.path)
-        lines.push(`  f${b.files.length + i + 1} ${base(f.path)} · ${sizeText(f.bytes)} · ${kindOf(f.path)}${head === undefined || head.trim() === '' ? '' : ` · starts "${headLine(head)}"`}`)
+        lines.push(`  f${b.files.length + i + 1} ${base(f.path)} · ${bytesText(f.bytes)} · ${kindOf(f.path)}${head === undefined || head.trim() === '' ? '' : ` · starts "${headLine(head)}"`}`)
         if (i === LISTED_FIRST - 1 && folder.files.length > folder.listed.length) {
           const rest = folder.files.slice(LISTED_FIRST, -LISTED_LAST)
           const kinds = [...new Set(rest.map(x => kindOf(x.path)))].slice(0, 3).join(', ')

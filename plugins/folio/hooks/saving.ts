@@ -3,7 +3,7 @@
 
 // The real saving (Zoke, 2026-12-08): what this chat would have cost without
 // Folio, with Claude Code's own compaction, less what it really cost with
-// Folio. No imports but types, so the Mac's script (tools/real-saving.mjs)
+// Folio. No imports but types, so the saving script (tools/real-saving.mjs)
 // runs this very file under Node and prints the panel's own number.
 //
 // Prices per model (PRICES, dollars a million tokens): each request of the
@@ -217,7 +217,7 @@ export function savedOf(s: Pick<RealSaving, 'real' | 'other'>): number {
 }
 
 // Tokens in the panel's short form: 6.3M, 412k, 900. Kept here, where the
-// Mac's script reads it too; chunks.ts hands it on to the panel.
+// saving script reads it too; chunks.ts hands it on to the panel.
 export function shortTokens(n: number): string {
   if (n >= 1_000_000) return `${+(n / 1_000_000).toFixed(1)}M`
   if (n >= 1000) return `${Math.round(n / 1000)}k`
@@ -234,7 +234,7 @@ export function pointTokens(n: number): string {
   return String(n)
 }
 
-// The figure as the panel and the Mac's script show it: tokens' worth in
+// The figure as the panel and the saving script show it: tokens' worth in
 // the panel's short form, a loss as it is; `isPoint`, one digit after the
 // point always (pointTokens).
 export function savingFigure(n: number, isPoint = false): string {

@@ -1,0 +1,127 @@
+// MarkRoom · by Zoke · Copyright 2026 Zoke. Free to use and to share unchanged; fixes only, no other changes (see LICENSE).
+// Test helpers: a tiny PNG made in code, a board built in a throwaway folder (its own home, so the real
+// ~/.claude/markroom/boards.json is never touched), and a headless Chromium browser (Edge or Chrome) driven over the
+// DevTools protocol, with the page loaded beside assets/mock-runtime.js. No npm packages: Node 22+ (global WebSocket).
+import fs from "fs";
+import os from "os";
+import path from "path";
+import zlib from "zlib";
+import { spawn, execFileSync } from "child_process";
+import { fileURLToPath } from "url";
+
+export const SKILL = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "skills", "markroom");
+export const BUILD = path.join(SKILL, "scripts", "build_board.mjs");
+
+// a w×h solid PNG
+export function png(w, h, rgb = [200, 80, 60]) {
+  const crcT = Array.from({ length: 256 }, (_, n) => { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; return c >>> 0; });
+  const crc = (b) => { let c = 0xffffffff; for (const x of b) c = crcT[(c ^ x) & 255] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; };
+  const chunk = (type, data) => { const len = Buffer.alloc(4); len.writeUInt32BE(data.length); const td = Buffer.concat([Buffer.from(type), data]);
+    const c = Buffer.alloc(4); c.writeUInt32BE(crc(td)); return Buffer.concat([len, td, c]); };
+  const ihdr = Buffer.alloc(13); ihdr.writeUInt32BE(w, 0); ihdr.writeUInt32BE(h, 4); ihdr[8] = 8; ihdr[9] = 2;
+  const row = Buffer.concat([Buffer.from([0]), Buffer.from(Array.from({ length: w }, () => rgb).flat())]);
+  return Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), chunk("IHDR", ihdr),
+    chunk("IDAT", zlib.deflateSync(Buffer.concat(Array.from({ length: h }, () => row)))), chunk("IEND", Buffer.alloc(0))]);
+}
+
+// throwaway folders, removed when the test run ends
+const made = [];
+export function tmpDir(name) { const d = fs.mkdtempSync(path.join(os.tmpdir(), "markroom-test-" + name + "-")); made.push(d); return d; }
+process.on("exit", () => { for (const d of made) try { fs.rmSync(d, { recursive: true, force: true }); } catch (_) {} });
+
+// runs build_board.mjs with its own home folder; returns stdout
+export function build(args, home) {
+  const env = Object.assign({}, process.env, { HOME: home, USERPROFILE: home });
+  delete env.CLAUDE_CODE_SESSION_ID;
+  return execFileSync(process.execPath, [BUILD, ...args], { env, encoding: "utf8" });
+}
+
+// a board of the given PNGs (name -> [w, h]) in a fresh folder; returns { dir, home }
+export function makeBoard(files, extra = []) {
+  const dir = tmpDir("board"), home = tmpDir("home"), src = path.join(dir, "src");
+  fs.mkdirSync(src);
+  const specs = Object.entries(files).map(([name, [w, h]]) => { const f = path.join(src, name + ".png"); fs.writeFileSync(f, png(w, h)); return f; });
+  build(["--out", path.join(dir, "board"), "--title", "Test MarkRoom", ...extra, ...specs], home);
+  return { dir, home, board: path.join(dir, "board") };
+}
+
+// a short test-pattern video made with ffmpeg (null when ffmpeg isn't on PATH)
+export const HAS_FFMPEG = (() => { try { execFileSync("ffmpeg", ["-version"], { stdio: "ignore" }); return true; } catch (_) { return false; } })();
+export function mp4(file, secs = 2) {
+  execFileSync("ffmpeg", ["-v", "error", "-y", "-f", "lavfi", "-i", `testsrc=size=160x90:rate=25:duration=${secs}`, "-pix_fmt", "yuv420p", file]);
+  return file;
+}
+
+// a board of one image (One) and one video (Clip) in a fresh folder; returns { dir, home, board }
+export function makeMixedBoard() {
+  const dir = tmpDir("board"), home = tmpDir("home"), src = path.join(dir, "src");
+  fs.mkdirSync(src);
+  const img = path.join(src, "One.png"); fs.writeFileSync(img, png(40, 30));
+  build(["--out", path.join(dir, "board"), "--title", "Test MarkRoom", img, mp4(path.join(src, "Clip.mp4"))], home);
+  return { dir, home, board: path.join(dir, "board") };
+}
+
+// a copy of the board's page that loads the mock runtime first, with `seed` (a script run before it) setting test hooks
+export function mockPage(board, seed = "") {
+  fs.copyFileSync(path.join(SKILL, "assets", "mock-runtime.js"), path.join(board, "mock-runtime.js"));
+  const html = fs.readFileSync(path.join(board, "index.html"), "utf8")
+    .replace('<script id="markroom-config">', () => `<script>${seed}</script>\n<script src="mock-runtime.js"></script>\n<script id="markroom-config">`);
+  const f = path.join(board, "test.html");
+  fs.writeFileSync(f, html);
+  return "file:///" + f.split(path.sep).join("/");
+}
+
+function findBrowser() {
+  const c = process.platform === "win32"
+    ? ["C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe", "C:/Program Files/Microsoft/Edge/Application/msedge.exe",
+       "C:/Program Files/Google/Chrome/Application/chrome.exe"]
+    : process.platform === "darwin"
+      ? ["/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", "/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge"]
+      : ["/usr/bin/google-chrome", "/usr/bin/chromium", "/usr/bin/microsoft-edge"];
+  return c.find((p) => fs.existsSync(p)) || null;
+}
+export const BROWSER = findBrowser();
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+// a headless browser with one page; page.eval(js) runs an expression (awaiting a promise) and returns its value;
+// page.errors collects uncaught exceptions
+export async function openBrowser() {
+  const profile = tmpDir("profile");
+  const proc = spawn(BROWSER, ["--headless=new", "--remote-debugging-port=0", "--user-data-dir=" + profile, "--no-first-run", "--window-size=1400,900",
+    "--no-default-browser-check", "--disable-extensions", "--allow-file-access-from-files", "about:blank"], { stdio: "ignore" });
+  const portFile = path.join(profile, "DevToolsActivePort");
+  for (let i = 0; i < 100 && !fs.existsSync(portFile); i++) await sleep(100);
+  const port = fs.readFileSync(portFile, "utf8").split("\n")[0].trim();
+  const list = await (await fetch(`http://127.0.0.1:${port}/json/list`)).json();
+  const target = list.find((t) => t.type === "page");
+  const ws = new WebSocket(target.webSocketDebuggerUrl);
+  await new Promise((r, j) => { ws.onopen = r; ws.onerror = j; });
+  let id = 0; const waiting = new Map(), events = [];
+  ws.onmessage = (m) => { const d = JSON.parse(m.data); if (d.id && waiting.has(d.id)) { waiting.get(d.id)(d); waiting.delete(d.id); } else events.push(d); };
+  const send = (method, params = {}) => new Promise((r) => { const i = ++id; waiting.set(i, r); ws.send(JSON.stringify({ id: i, method, params })); });
+  await send("Runtime.enable"); await send("Page.enable");
+  const page = {
+    get errors() { return events.filter((e) => e.method === "Runtime.exceptionThrown").map((e) => e.params.exceptionDetails.exception?.description || e.params.exceptionDetails.text); },
+    async goto(url) { events.length = 0; await send("Page.navigate", { url }); for (let i = 0; i < 100; i++) { await sleep(100); if (await page.eval("document.readyState === 'complete'")) break; } },
+    async eval(expression) {
+      const r = await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true });
+      if (r.result.exceptionDetails) throw new Error(r.result.exceptionDetails.exception?.description || r.result.exceptionDetails.text);
+      return r.result.result.value;
+    },
+    // waits until the expression is truthy (or the time runs out), and returns its last value
+    async until(expression, ms = 4000) { let v; for (let t = 0; t < ms; t += 50) { v = await page.eval(expression); if (v) return v; await sleep(50); } return v; },
+    // a real mouse click (pointer events too) at page coordinates; twice for a double-click
+    async click(x, y, times = 1) {
+      for (let i = 0; i < times; i++) for (const type of ["mousePressed", "mouseReleased"])
+        await send("Input.dispatchMouseEvent", { type, x, y, button: "left", clickCount: 1, pointerType: "mouse" });
+    },
+    // turns prefers-reduced-motion on or off
+    async reducedMotion(on) { await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: on ? "reduce" : "no-preference" }] }); },
+    // a PNG of the page (or of the clip rect {x, y, width, height}), as a Buffer
+    async shot(clip) { const r = await send("Page.captureScreenshot", Object.assign({ format: "png" }, clip ? { clip: Object.assign({ scale: 2 }, clip) } : {})); if (!r.result) throw new Error(JSON.stringify(r.error)); return Buffer.from(r.result.data, "base64"); },
+    sleep,
+  };
+  const close = async () => { try { ws.close(); } catch (_) {} proc.kill(); await sleep(300); try { fs.rmSync(profile, { recursive: true, force: true }); } catch (_) {} };
+  return { page, close };
+}

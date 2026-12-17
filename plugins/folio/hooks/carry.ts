@@ -4,6 +4,7 @@
 import type { EngineInterface, SessionMessage } from 'claude-code'
 
 import type { ChunkRecord, Ledger, PickerView, TaskList } from '../types'
+import { escapeRegExp } from './chunks'
 import type { Vault } from './private'
 import { importLedger, emptyLedger } from './ledger'
 import { emptyTasks } from './tasks'
@@ -118,7 +119,7 @@ function marksOf(older: Vault, newer: Vault): { vault: Vault; marks: Map<string,
 
 function remap(text: string, marks: ReadonlyMap<string, string>): string {
   if (marks.size === 0) return text
-  const re = new RegExp([...marks.keys()].map(m => m.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|'), 'g')
+  const re = new RegExp([...marks.keys()].map(escapeRegExp).join('|'), 'g')
 
   return text.replace(re, m => marks.get(m) ?? m)
 }

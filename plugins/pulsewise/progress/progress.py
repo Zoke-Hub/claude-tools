@@ -43,7 +43,7 @@ chat's id (CLAUDE_CODE_SESSION_ID), so a chat's bar shows only its own jobs.
 """
 
 # Raised with every change, so PulseWise replaces an older copy in ~/.claude/progress.
-HELPER_VERSION = 11
+HELPER_VERSION = 12
 
 import atexit
 import builtins
@@ -199,13 +199,6 @@ def _clean_old_jobs():
                     path.unlink()
             except OSError:
                 pass
-    # A job file an older helper wrote with a code in it (its command line, its name): written again without it.
-    for path in JOBS.glob("*.json"):
-        if path.name.startswith("."):
-            continue
-        data = _read_json(path, None)
-        if isinstance(data, dict) and _scrub_job(data):
-            _write_json(path, data)
     # A temp file or a lock a command left when it was killed.
     cutoff = time.time() - KEEP_FINISHED_S
     for pattern in (".*.tmp", ".*.lock"):

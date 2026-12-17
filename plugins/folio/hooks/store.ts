@@ -357,7 +357,7 @@ async function withCards($: EngineInterface, chat: string, chunks: ChunkRecord[]
   const isMissing = (c: ChunkRecord, i: number) => c.isSummarised && (cards[i] === null || cards[i] === undefined)
   let older = new Map<string, ChunkRecord>()
   if (chunks.some(isMissing)) {
-    for (const backup of ['index.v2.json', 'index.v1.json']) {
+    for (const backup of INDEX_COPIES) {
       const old = await readJson<Partial<PickerView>>($, `${chat}/${backup}`)
       for (const c of old?.chunks ?? []) if (!older.has(c.id)) older = older.set(c.id, c)
     }
@@ -738,7 +738,6 @@ export function foldableOf(v: PickerView, context: number): number {
   return Math.max(0, context - baseOf(neverFoldsOf(v), keepRecentOf(v.context?.window)))
 }
 
-// The session's private items; the caller saves it after adding to it.
 // The session's private items; the caller saves it after adding to it. None
 // while no store is open.
 export function privateVault(): Vault {

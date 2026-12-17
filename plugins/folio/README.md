@@ -36,6 +36,11 @@ original stays on your computer word for word, and Claude can bring any of it ba
 - **Quiet connectors.** Once a chat has 20 chunks, each fold moves the connectors its newest 20 chunks didn't use behind
   ToolSearch, for that chat alone: their tools' schemas leave the context, their names stay listed, and Claude can
   load one when it needs it. One used again comes back at the next fold.
+- **Small windows.** On a model window of 200k or less, Folio hides the strategies and uses one setting picked for that
+  size: each fold starts just under the point where Claude Code would compact and goes deep, and Folio's own part
+  (the brief and the folded history) stays small.
+- **Keeping the cache warm.** While you're away, Folio sends a tiny check-in 55 minutes after the last reply, so the
+  next message reads the prompt cache instead of writing the whole chat again (see `keepWarm` below).
 - **Stripped, then folded.** A fold first strips the oldest chunks: your words and Claude's stay exactly as they were,
   and each big tool input (a script written, a long command, a long edit) and each big output becomes a one-line note
   that names the chunk to recall. Short commands and small edits stay whole. A stripped chunk folds at a later fold.
@@ -53,6 +58,10 @@ original stays on your computer word for word, and Claude can bring any of it ba
   command saves the window for the model, so the last chat switched decides for every chat on it.
 - **What fills the context.** The panel shows each part of the context, the work that counts toward the next fold,
   the newest to-dos, and what Folio did recently, each recall as one line.
+- **Suggestions.** Ways to cut what every message reads again (tools loaded in every chat, long CLAUDE.md lines, the
+  memory index, the skills list), and kept chunks or connectors a chat no longer uses, shown only while there are some,
+  each with what it would change. Folio changes a file only when you press **Do it**, keeps a backup and offers
+  **Undo**; **Got it** puts a row away.
 - **Tasks.** Every chunk belongs to a task. The panel lists the tasks, newest first, each with how much of it is
   folded; a task opens to its chunks (the other tasks step aside until you go back), and a chunk to its card, where you
   can keep it word for word. Empty chunks (a compaction's own marks, with no messages) are left out of the lists.
@@ -189,6 +198,9 @@ Plugin settings:
   of, and what in the chunks about to fold it needs word for word. The answer closes finished to-dos, writes the
   map's State now, and can hold a chunk back from that fold. It costs about one ordinary request a fold, and a fold waits
   at most 30 seconds for it. Never on a cold fold or Claude Code's own compaction.
+- **Keep the prompt cache warm while you're away** (`keepWarm`), on by default: a check-in 55 minutes after the last
+  reply, at most 3 in a row, never during a reply, after a fold, on a chat under 20k or one already cold. Each costs
+  one cache read of the chat and counts as Folio's own cost.
 - **Where the list of tasks sits** (`tasksPlace`): under the chat strip (the default), or in a box of their own.
 - **Where FolioPack sits** (`footerPlace`): pinned at the bottom of the panel under a thin rule (the default), or right
   after the last box.

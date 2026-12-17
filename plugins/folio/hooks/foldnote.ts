@@ -4,12 +4,13 @@
 import type { EngineInterface } from 'claude-code'
 
 import type { PickerView } from '../types'
-import { errorText } from './debug'
+import { errorText, logEvent } from './debug'
 import { partNo } from './fold'
 import { applyChanges, newestFirst, noChanges } from './ledger'
+import { noteOwnCall } from './rereads'
 import { ownCallOf } from './saving'
 import type { OwnCall } from './saving'
-import { isShown } from './store'
+import { isShown, sessionEpoch } from './store'
 import { parseJsonObject } from './summarize'
 
 // The fold note (3.5, N3): before a warm fold in Automatic, Folio asks Claude
@@ -107,8 +108,25 @@ export async function askNote($: EngineInterface, v: Pick<PickerView, 'chunks' |
     ...(usage === undefined ? {} : { usage }),
   })
   try {
-    const reply = await Promise.race([$.model.fork({ prompt: notePrompt(v, foldIds) }), timeOut])
-    if (reply === 'time-out') return result('time-out')
+    const forked = $.model.fork({ prompt: notePrompt(v, foldIds) })
+    const reply = await Promise.race([forked, timeOut])
+    if (reply === 'time-out') {
+      // The fold goes on without it, but its answer still comes and is paid
+      // for: logged with its usage and counted as Folio's own call when it
+      // lands, unless the chat's session ended meanwhile (as keepwarm.ts does).
+      const epoch = sessionEpoch()
+      void forked
+        .then(late => {
+          const usage = ownCallOf('usage' in late ? late.usage : undefined)
+          if (usage === undefined || sessionEpoch() !== epoch) return
+          void logEvent($, 'fold-note', { ok: false, why: 'answered after the time-out', cacheRead: usage.cacheRead, tokensIn: usage.input, cacheWrite: usage.cacheWrite, tokensOut: usage.output })
+
+          return noteOwnCall($, usage)
+        })
+        .catch(() => {})
+
+      return result('time-out')
+    }
     if (!reply.isAnswered) return result(reply.reason === 'api-error' ? `api-error ${reply.status ?? ''}`.trim() : reply.reason)
     const answer = parseNote(reply.text)
     const u = reply.usage

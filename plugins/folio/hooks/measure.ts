@@ -316,20 +316,8 @@ export function newestSummarised(chunks: readonly ChunkRecord[], before = Infini
   return chunks.filter(c => c.isSummarised && c.order < before).sort((a, b) => b.order - a.order)[0]
 }
 
+// The brief's four lists (brief.ts briefLines, the to-dos aside), as a FolioPack's brief.md reads them.
 export type BriefLists = Pick<BriefLines, 'rules' | 'decisions' | 'terms' | 'files'>
-
-// The brief's four lists, as the ledger gives them by rule: each kind's open
-// items, newest first, up to its cap; files tied to one chat left out.
-export function briefLists(v: Pick<PickerView, 'ledger' | 'tasks'>): BriefLists {
-  const { openTasks: _, ...lists } = briefLines(v.ledger, v.tasks)
-
-  return lists
-}
-
-// The to-dos Claude reads: the ledger's open ones, newest first, up to its cap.
-export function openTasksOf(v: Pick<PickerView, 'ledger' | 'tasks'>): string[] {
-  return briefLines(v.ledger, v.tasks).openTasks
-}
 
 function briefTokens(v: PickerView): number {
   return textTokens(Object.values(briefLines(v.ledger, v.tasks)).flat().join('\n'))

@@ -124,6 +124,25 @@ test('a fold waits at most 30 seconds for the note, then folds without it', { op
   expect(notes(files)[0]).toMatchObject({ ok: false, why: 'time-out', ms: NOTE_WAIT_MS })
 })
 
+test('a note that answers after the fold gave up on it is still logged and counted as Folio\'s own cost (clean-up 2026-12-18)', { options: { foldNote: true } }, async ($, on) => {
+  let answer: (r: ModelForkResult) => void = () => {}
+  let called = () => {}
+  const isCalled = new Promise<void>(resolve => (called = resolve))
+  const { messages, files, clock } = await chatWithNote($, on, () => {
+    called()
+
+    return new Promise<ModelForkResult>(resolve => (answer = resolve))
+  })
+  const folding = foldNow($, messages)
+  await isCalled
+  await clock.advance(NOTE_WAIT_MS)
+  await folding
+  answer({ isAnswered: true, text: REPLY, usage: { input_tokens: 10, output_tokens: 40, cache_creation_input_tokens: 0, cache_read_input_tokens: 400_000 } })
+  await clock.advance(1000)
+  // Logged with its usage: the saving, counted live or worked out again from the log, includes it.
+  expect(notes(files).at(-1)).toMatchObject({ ok: false, why: 'answered after the time-out', cacheRead: 400_000, tokensOut: 40 })
+})
+
 test('with the setting off (the default), no note is asked', async ($, on) => {
   const { engine, messages, files } = await chatWithNote($, on, () => answered(REPLY))
   await foldNow($, messages)

@@ -186,7 +186,7 @@ async function logLinesOf($: EngineInterface, home: string, chat: string): Promi
 
 // The real saving (saving.ts) from a chat's whole history: its transcript,
 // streamed a range at a time and never held whole, and Folio's log. Null
-// when the chat has no transcript to read. The Mac's script reads the same
+// when the chat has no transcript to read. The saving script reads the same
 // files the same way (tools/real-saving.mjs).
 export async function savingFromHistory($: EngineInterface, transcript: string, logLines: readonly string[], window: number | null): Promise<RealSaving | null> {
   const stat = await $.fs.stat(transcript).catch(() => null)
@@ -264,6 +264,12 @@ export function noteRecallRead(chars: number, fromChunks: string | null, outputs
   const times = [fromChunks === null ? NaN : Date.parse(fromChunks), ...outputs.map(id => shortenedAt.get(id) ?? NaN)].filter(Number.isFinite)
   sinceRequest.tokens += tokensOfChars(chars)
   sinceRequest.froms.push(times.length > 0 ? Math.min(...times) : null)
+}
+
+// A new session: nothing noted for its first request yet.
+export function resetReplayNotes(): void {
+  sinceRequest = { cut: 0, tokens: 0, froms: [], isOther: false }
+  shortenedAt.clear()
 }
 
 // One tool call of the main chat other than recall.

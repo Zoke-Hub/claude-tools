@@ -9,7 +9,13 @@
 // priced (tokens' worth at Opus 5.5's input price, saving.ts's prices) and in
 // plain tokens, beside Claude Code alone (saving.ts's own replay).
 //
-//   node fold-replay.mjs <transcript.jsonl> [--log <folio log dir>] [--json]
+//   node fold-replay.mjs <transcript.jsonl> [--log <folio log dir>] [--needs <needs.json>] [--json]
+//
+// The fairer comparison's numbers (how often Claude goes back for earlier text,
+// and how far back) come from the chat replayed: its recalls in Folio's log,
+// each with when what it read was from. `--needs` gives them instead, as JSON
+// { "needEvery": <tokens of new work per need>, "reach": [[<distance>, <share
+// of needs within it>], ...] }. With neither, the fair rows are left out.
 //
 // The model, per request: the context is Claude Code's own part (the log's
 // `fixed`), Folio's history and brief (once a fold has run: what the log's
@@ -26,32 +32,19 @@
 // compaction (96.5% of the window) still runs where a setting's context gets
 // there.
 
-import { spawnSync } from 'node:child_process'
-import { createReadStream, existsSync, readdirSync, readFileSync } from 'node:fs'
+import { createReadStream, existsSync, readFileSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { basename, dirname, join } from 'node:path'
+import { basename, join } from 'node:path'
 import { createInterface } from 'node:readline'
-import { fileURLToPath, pathToFileURL } from 'node:url'
 
-const here = dirname(fileURLToPath(import.meta.url))
-
-async function loadModel() {
-  try {
-    return await import(pathToFileURL(join(here, '..', 'hooks', 'saving.ts')).href)
-  } catch (err) {
-    if (process.env.FOLIO_STRIPPED !== '1' && /ERR_UNKNOWN_FILE_EXTENSION|Unknown file extension/.test(String(err?.code ?? err))) {
-      const again = spawnSync(process.execPath, ['--experimental-strip-types', '--no-warnings', fileURLToPath(import.meta.url), ...process.argv.slice(2)], { stdio: 'inherit', env: { ...process.env, FOLIO_STRIPPED: '1' } })
-      process.exit(again.status ?? 1)
-    }
-    throw err
-  }
-}
+import { loadModel, logLines } from './common.mjs'
 
 function argsOf(argv) {
-  const o = { transcript: null, log: join(homedir(), '.claude', 'folio', 'log'), json: false }
+  const o = { transcript: null, log: join(homedir(), '.claude', 'folio', 'log'), json: false, needs: null }
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i]
     if (a === '--log') o.log = argv[++i]
+    else if (a === '--needs') o.needs = argv[++i]
     else if (a === '--json') o.json = true
     else if (o.transcript === null) o.transcript = a
   }
@@ -59,24 +52,12 @@ function argsOf(argv) {
   return o
 }
 
-// The chat's lines in Folio's log, day by day, oldest first (as real-saving.mjs).
-function logLines(dir, chat) {
-  if (!existsSync(dir)) return []
-  const lines = []
-  for (const day of readdirSync(dir, { withFileTypes: true }).filter(d => d.isDirectory()).map(d => d.name).sort()) {
-    const file = join(dir, day, `${chat}.jsonl`)
-    if (existsSync(file)) lines.push(...readFileSync(file, 'utf8').split('\n'))
-  }
-
-  return lines
-}
-
 const o = argsOf(process.argv.slice(2))
 if (o.transcript === null || !existsSync(o.transcript)) {
-  console.error('Usage: node fold-replay.mjs <transcript.jsonl> [--log <folio log dir>] [--json]')
+  console.error('Usage: node fold-replay.mjs <transcript.jsonl> [--log <folio log dir>] [--needs <needs.json>] [--json]')
   process.exit(2)
 }
-const model = await loadModel()
+const model = await loadModel(import.meta.url)
 const chat = basename(o.transcript, '.jsonl')
 const log = logLines(o.log, chat)
 const logged = model.fromLog(log)
@@ -156,18 +137,20 @@ const summaryPlainPerToken = freedLogged > 0 ? lightPlain / freedLogged : 0
 const recallRate = freedLogged > 0 ? recallsLogged.length / freedLogged : 0
 const readBack = recallsLogged.length > 0 ? Math.round(recallsLogged.reduce((n, e) => n + (e.chars ?? 0), 0) / 4 / recallsLogged.length) : 3000
 const RECALL_OUT = 200
-// The fairer comparison (Zoke, 2026-12-12): Claude goes back for earlier text about once per NEED_EVERY tokens of
-// new work (the Mac's finished long chat: 1,344 needs over ~7.6M), reaching back as the Mac measured (share of needs
-// within each distance). A need past what the context still holds word for word (since Claude Code's last
-// compaction, or Folio's newest work since its last fold) costs a re-fetch: one request on the context then, and
-// the median Read/Bash result written and kept.
-const NEED_EVERY = 7_600_000 / 1_344
-const REACH = [[0, 0], [20_000, 0.07], [40_000, 0.08], [60_000, 0.09], [80_000, 0.12], [120_000, 0.49], [200_000, 0.96], [400_000, 0.98], [2_200_000, 1]]
+// The fairer comparison (Zoke, 2026-12-12): Claude goes back for earlier text about once per `needs.needEvery`
+// tokens of new work, reaching back as `needs.reach` says (the share of needs within each distance). A need past what
+// the context still holds word for word (since Claude Code's last compaction, or Folio's newest work since its last
+// fold) costs a re-fetch: one request on the context then, and the median Read/Bash result written and kept. The
+// rule it taught (learnings, not data): most needs reach a little past the newest work, few reach far, so a fold that
+// keeps the newest stretch whole loses little. The numbers themselves come from the chat replayed, or `--needs`
+// (measured below, once the replay's growth is known); none, and the fair rows are left out.
+let needs = null
 const within = d => {
-  if (d === Infinity) return 1
-  for (let j = 1; j < REACH.length; j++) {
-    const [x1, y1] = REACH[j]
-    const [x0, y0] = REACH[j - 1]
+  if (d === Infinity || needs === null) return 1
+  const reach = needs.reach
+  for (let j = 1; j < reach.length; j++) {
+    const [x1, y1] = reach[j]
+    const [x0, y0] = reach[j - 1]
     if (d <= x1) return y0 + ((y1 - y0) * (d - x0)) / (x1 - x0)
   }
 
@@ -195,6 +178,48 @@ const growthOf = (() => {
 // The chat's measured growth per request (the requests that grow it), for the payback rule.
 const grown = growthOf.filter(g => !g.skip).map(g => g.grow)
 const GROWTH = grown.length > 0 ? grown.reduce((n, g) => n + g, 0) / grown.length : 0
+
+// The fairer comparison's numbers: from `--needs`, else from this chat. A need is one of the main chat's recalls;
+// how far back it reached is the new work between when what it read was from and when it was made, on the replay's
+// own count of growth. Fewer than NEEDS_LEAST recalls that say how far back they read say too little.
+const NEEDS_LEAST = 10
+const REACH_AT = [20_000, 40_000, 60_000, 80_000, 120_000, 200_000, 400_000]
+const needsSource = (() => {
+  if (o.needs !== null) {
+    const given = JSON.parse(readFileSync(o.needs, 'utf8'))
+    if (!(given?.needEvery > 0) || !Array.isArray(given.reach)) throw new Error(`${o.needs}: give { "needEvery": <tokens>, "reach": [[<distance>, <share>], ...] }`)
+    needs = { needEvery: given.needEvery, reach: given.reach }
+
+    return `from ${basename(o.needs)}`
+  }
+  // The work grown by each request's time.
+  const at = []
+  let sum = 0
+  requests.forEach((q, i) => {
+    sum += growthOf[i].grow
+    at.push([q.at, sum])
+  })
+  const workAt = t => {
+    let w = 0
+    for (const [when, s] of at) {
+      if (when > t) break
+      w = s
+    }
+
+    return w
+  }
+  const reaches = recallsLogged.flatMap(e => {
+    const made = Date.parse(e.at)
+    const from = typeof e.from === 'string' ? Date.parse(e.from) : NaN
+
+    return Number.isFinite(made) && Number.isFinite(from) ? [Math.max(0, workAt(made) - workAt(from))] : []
+  })
+  if (reaches.length < NEEDS_LEAST || sum <= 0) return `left out: ${reaches.length} of this chat's recalls say how far back they read (${NEEDS_LEAST} needed); give --needs`
+  const share = d => reaches.filter(r => r <= d).length / reaches.length
+  needs = { needEvery: sum / recallsLogged.length, reach: [[0, 0], ...REACH_AT.map(d => [d, share(d)]), [Math.max(REACH_AT.at(-1) + 1, ...reaches), 1]] }
+
+  return `from this chat's ${recallsLogged.length} recalls (${reaches.length} with their reach)`
+})()
 // The write÷read price ratio (a 1-hour write against a cache read).
 const RATIO = (W * P.input) / P.read
 // The payback rule (one rule for every window): a warm fold costs a rewrite of
@@ -296,7 +321,7 @@ function simulate(s) {
     context = fixed + hist + work
     if (s.fair && i > 0) {
       // Needs past what the context still holds: each a request on the context, its result written and kept.
-      const lost = (grow / NEED_EVERY) * (1 - within(reach))
+      const lost = (grow / needs.needEvery) * (1 - within(reach))
       fetches += lost
       fetchCost += lost * (P.read * context + W * P.input * FETCH + P.output * RECALL_OUT)
       fetchPlain += lost * (context + FETCH + RECALL_OUT)
@@ -401,16 +426,18 @@ function settingsFor(window) {
   rows.push(fitted('Fit 4%', fit4))
   rows.push(fitted('Fit 8%', fit8))
   // The fairer comparison: every row charged for the needs past what its context still holds, against Claude Code alone charged the same.
-  rows.push({ label: 'CC alone (sim), fair', ceiling: Infinity, floor: 0, keep: KEEP, window, folio: false, fair: true, base: 'fair' })
-  rows.push(fitted('Fit 4%, fair', fit4, { fair: true, vs: 'fair' }))
-  rows.push(fitted('Fit 8%, fair', fit8, { fair: true, vs: 'fair' }))
-  rows.push(row('Custom 450k, fair', 450_000, 225_000, KEEP, { fair: true, vs: 'fair' }))
+  if (needs !== null) {
+    rows.push({ label: 'CC alone (sim), fair', ceiling: Infinity, floor: 0, keep: KEEP, window, folio: false, fair: true, base: 'fair' })
+    rows.push(fitted('Fit 4%, fair', fit4, { fair: true, vs: 'fair' }))
+    rows.push(fitted('Fit 8%, fair', fit8, { fair: true, vs: 'fair' }))
+    rows.push(row('Custom 450k, fair', 450_000, 225_000, KEEP, { fair: true, vs: 'fair' }))
+  }
   // As built (Zoke, 2026-12-12; store.ts settingsOf, measure.ts foldTopOf): each mode's fold point on the chat's own
   // work, capped 50k under Claude Code's point (less fixed and history, to 10k below); every fold, warm or cold, deep
   // to the newest keep, 4% of the window (10k to 40k); Folio's own part as it is, not capped.
   const builtKeep = Math.min(40_000, Math.max(10_000, Math.round(window * 0.04)))
   const builtTop = Math.min(700_000, Math.max(0, Math.floor((window * model.COMPACT_SHARE - 50_000 - fixed - history) / 10_000) * 10_000))
-  for (const fair of [false, true]) {
+  for (const fair of needs === null ? [false] : [false, true]) {
     for (const [label, c] of presets) {
       const ceiling = Math.min(c, builtTop)
       rows.push({ label: `As built ${label.replace(' 450k', '')}${ceiling < c ? ` (${k(ceiling)})` : ''}${fair ? ', fair' : ''}`, ceiling, floor: builtKeep, keep: builtKeep, window, folio: true, ...(fair ? { fair: true, vs: 'fair' } : {}) })
@@ -425,7 +452,7 @@ function settingsFor(window) {
     const smallHistory = Math.min(history, Math.round(window * 0.05))
     const small = { ceiling: Infinity, floor: builtKeep, keep: builtKeep, window, folio: true, payback: true, stepCap: true, history: smallHistory, coldAny: true }
     rows.push({ label: `Small-window mode (keep ${k(builtKeep)}, part ${k(smallHistory)})`, ...small })
-    rows.push({ label: 'Small-window mode, fair', ...small, fair: true, vs: 'fair' })
+    if (needs !== null) rows.push({ label: 'Small-window mode, fair', ...small, fair: true, vs: 'fair' })
   }
 
   return { rows, top, f }
@@ -448,13 +475,18 @@ for (const [window, alone] of [
 }
 
 if (o.json) {
-  console.log(JSON.stringify({ chat, fixed, history, summaryPerToken, recallRate, readBack, requests: requests.length, tables: out }, null, 1))
+  console.log(JSON.stringify({ chat, fixed, history, summaryPerToken, recallRate, readBack, requests: requests.length, needs, needsSource, tables: out }, null, 1))
 } else {
   console.log(`Folio settings replay · ${chat}`)
   console.log(`  ${requests.length} requests · fixed ${k(fixed)} · Folio history and brief ${k(history)} (from ${deepLines.length} deep folds) · newest keep ${k(KEEP)}`)
   console.log(`  Summaries ${(summaryPerToken / P.input * 1000).toFixed(2)} tokens' worth per 1k folded (${logged.calls.length} light calls over ${k(freedLogged)} folded) · recalls ${(recallRate * 1_000_000).toFixed(1)} per 1M folded (${recallsLogged.length} recalls), ${k(readBack)} read back each`)
   console.log(`  Payback rule: growth ${k(GROWTH)} a request (${grown.length} requests), write÷read ${RATIO.toFixed(0)}, step sqrt(2 × ${RATIO.toFixed(0)} × floor × ${k(GROWTH)}) = ${k(paybackStep(fixed + history + KEEP))} at the floor ${k(fixed + history + KEEP)}; last fold ${k(GUARD)} before Claude Code's point`)
-  console.log(`  Fair rows: a need every ${k(NEED_EVERY)} of new work (the Mac's long chat), reach as measured there (12% within 80k, 96% within 200k); each past the context's word-for-word reach re-fetches ${k(FETCH)} (median of ${fetchSizes.length} Read/Bash results) and replaces the recall estimate`)
+  const reachAt = d => `${Math.round(100 * within(d))}% within ${k(d)}`
+  console.log(
+    needs === null
+      ? `  Fair rows ${needsSource}`
+      : `  Fair rows (${needsSource}): a need every ${k(needs.needEvery)} of new work, ${reachAt(80_000)}, ${reachAt(200_000)}; each past the context's word-for-word reach re-fetches ${k(FETCH)} (median of ${fetchSizes.length} Read/Bash results) and replaces the recall estimate`,
+  )
   console.log("  Priced: tokens' worth at Opus 5.5's input price ($4 a million), 1-hour cache writes; plain: every token read or written")
   const cols = ['setting', 'step', 'folds', 'avg context', 're-reads', 'fold rewrites', 'summaries', 'total priced', 'total plain', 'vs CC alone (priced / plain)']
   for (const t of out) {

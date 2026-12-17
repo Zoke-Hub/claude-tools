@@ -183,7 +183,6 @@ const FOOTER_PLACES = ['Right after the last box', 'Pinned at the bottom'] as co
 export function layoutOf(options: Readonly<Record<string, unknown>>): PanelLayout {
   return { tasks: options.tasksPlace === TASKS_PLACES[1] ? 'own' : 'chat', footer: options.footerPlace === FOOTER_PLACES[0] ? 'after' : 'pinned' }
 }
-const DEFAULT_LAYOUT: PanelLayout = { tasks: 'chat', footer: 'after' }
 
 // A quiet line: the strategies' frame and the rule over a pinned footer. A
 // mid-grey, mostly see-through, so it reads on the light and dark themes alike.
@@ -320,7 +319,7 @@ export function breakdownRows(v: PickerView, isTokens = false): BreakdownRow[] {
 // and offers a way back. `rows` is the panel's height in lines: the panel
 // fills it, so a pinned FolioPack sits at its bottom and grows upward.
 // `layout`: where the tasks and the footer sit (the plugin's settings).
-export async function drawPanel($: EngineInterface, e: Parameters<EngineInterface['ui']['resolve']>[0], columns: number, rows: number, layout: PanelLayout = DEFAULT_LAYOUT) {
+export async function drawPanel($: EngineInterface, e: Parameters<EngineInterface['ui']['resolve']>[0], columns: number, rows: number, layout: PanelLayout) {
   try {
     // Every value the drawing reads is read here, on every draw, so the panel
     // is drawn again when any of them is written, the drawing made last too.
@@ -410,8 +409,10 @@ const isSavingKey = (x: string) => x === SAVING_BOX || x === SAVING_TOKENS
 const isFoldsKey = (x: string) => x === FOLDS_BOX || x.startsWith(FOLDS_PAGE_KEY)
 // Both boxes shut.
 const withoutBoxes = (list: readonly string[]) => list.filter(x => !isSavingKey(x) && !isFoldsKey(x))
+// The look of a box drawn over the panel: the hover notes, the saving's box and the fold list.
+const BOX_LOOK = { backgroundColor: '#2b2b2b', borderStyle: 'round', borderColor: '#444444', paddingX: 'sm', paddingY: 'xs' } as const
 // The saving's box and the fold list float the same way, under their figure, over what lies below.
-const FLOATING_BOX = { position: 'absolute', top: 2, right: 0, flexDirection: 'column', backgroundColor: '#2b2b2b', borderStyle: 'round', borderColor: '#444444', paddingX: 'sm', paddingY: 'xs' } as const
+const FLOATING_BOX = { position: 'absolute', top: 2, right: 0, flexDirection: 'column', ...BOX_LOOK } as const
 
 // The open list after a press on Folio's panel (register.tsx's ui.press
 // hook, before the press's own action): a press on any other control shuts an
@@ -493,7 +494,7 @@ async function drawPanelBody($: EngineInterface, e: Parameters<EngineInterface['
   // A note shown while the pointer rests on what it sits in.
   // Every note is one short line, written to fit the box it opens beside.
   const tipBox = (text: string, place: { bottom: number; left?: number; right?: number }) => (
-    <Box position="absolute" {...place} display="none" hover={{ display: 'flex' }} backgroundColor="#2b2b2b" borderStyle="round" borderColor="#444444" paddingX="sm" paddingY="xs">
+    <Box position="absolute" {...place} display="none" hover={{ display: 'flex' }} {...BOX_LOOK}>
       <Text size="footnote" color={LIGHT} wrap="end">
         {text}
       </Text>
@@ -2242,7 +2243,7 @@ async function packSection(
         {filesSize > 0 && zip(`${filesName(name)}.zip`, bytesText(filesSize))}
       </Box>
       <Box flexDirection="row" justifyContent="flex-end" gap="xs" marginTop="lg">
-        <Button key="pack-close" label="Close" onPress={toggle('pack')} />
+        <Button key="pack-close" label="Close" onPress={closePack} />
         {/* Pressed once, it says so at once and takes no second press: it
             reads Packing… while Folio writes the pack and Claude zips it, and
             Packed only once the zips are there, until the panel opens again. */}

@@ -9,7 +9,7 @@ import { countText, escapeRegExp, TRIM_MARK } from './chunks'
 export const RECALL_TOOL = 'mcp__folio__recall'
 
 // The stripped stage (3.2, F8, section 7): a part between word for word and
-// folded. Zoke's words and Claude's words stay exactly as they are. Each big
+// folded. The person's words and Claude's stay exactly as they are. Each big
 // tool-call input and each big result becomes a one-line note that says what
 // happened and how to get it back, so Claude asks instead of rebuilding it.
 // An input keeps its keys: only its long values are replaced, so it still

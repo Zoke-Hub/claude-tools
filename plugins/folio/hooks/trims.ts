@@ -7,7 +7,7 @@ import type { EngineInterface } from 'claude-code'
 import type { Applied, PickerView, Trim, TrimState } from '../types'
 
 export type { Applied, Trim, TrimKind, TrimState } from '../types'
-import { shortTokens, textTokens } from './chunks'
+import { escapeRegExp, shortTokens, textTokens } from './chunks'
 import { errorText, note } from './debug'
 import { houseFiles, wordsOf } from './house'
 import { slash } from './paths'
@@ -197,9 +197,8 @@ export function isNamed(name: string, text: string): boolean {
   const bare = name.replace(/^claude\.ai /i, '')
   const forms = new Set([bare, bare.replace(/[_-]+/g, ' '), serverKey(bare)].map(f => f.toLowerCase()).filter(f => f.length >= 3))
   const lower = text.toLowerCase()
-  const escaped = (f: string) => f.replace(/[.*+?^$()|[\]\\{}]/g, '\\$&')
 
-  return [...forms].some(f => new RegExp(`(^|[^a-z0-9])${escaped(f)}($|[^a-z0-9])`).test(lower))
+  return [...forms].some(f => new RegExp(`(^|[^a-z0-9])${escapeRegExp(f)}($|[^a-z0-9])`).test(lower))
 }
 
 const isOwnServer = (name: string, own: readonly string[]) => /^claude\.ai /i.test(name) || own.some(s => serverKey(s) === serverKey(name))

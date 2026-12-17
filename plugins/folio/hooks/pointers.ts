@@ -12,7 +12,7 @@ import { readOriginal } from './store'
 // Pointers at the prompt (3.5, section 7): when a prompt, or a subagent's
 // brief, names something that only folded parts hold (a file name, an id such
 // as A29, a task's title), Claude gets one line saying which parts mention
-// it, by rule, with no model: "Folded parts that mention A29: 77, 79, 96."
+// it, by rule, with no model: "Folded chunks that mention A29: 77, 79, 96."
 
 // File names, and ids: a letter, then letters and digits holding a digit,
 // joined by - or _ (A29, r10, a28-r19, seq_1100_2000).

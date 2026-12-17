@@ -61,8 +61,10 @@
   // comments: Send to Claude. window.__canSend sets what canSendToClaude answers ("available" by default); sends land in window.__sent
   const comments = { anchorFor: async () => ({ path: "body", x: 0, y: 0 }), canSendToClaude: async () => window.__canSend || "available",
     sendToClaude: async (t) => { if (window.__sendError) throw { code: window.__sendError, message: "mock" }; window.__sent.push(t); return { threadId: "t1", commentId: "c1" }; } };
-  // assets: pictures pasted into notes. Uploads land in window.__assets (id -> blob url); window.__assetError fails the next one
+  // assets: pictures and videos pasted into notes. Uploads land in window.__assets (id -> blob url); window.__assetError fails
+  // the next one; a file over the store's 20 MiB (runtime 0.2.96) is refused as the real store does
   const assets = { upload: async (blob, o) => { if (window.__assetError) { const c = window.__assetError; window.__assetError = null; throw { code: c, message: "mock" }; }
+    if (blob.size > 20 * 1048576) throw { code: "too_large", message: "mock" };
     const id = [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, "0")).join(""), url = URL.createObjectURL(blob);
     window.__assets[id] = url; return { id, url, sizeBytes: blob.size, contentType: (o && o.type) || blob.type }; } };
   // permissions: window.__perm is the comments state ("granted" by default); manage() applies window.__permAfter (if set) as the

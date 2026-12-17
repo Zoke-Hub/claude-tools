@@ -7,7 +7,8 @@ import type { EngineInterface, SessionMessage } from 'claude-code'
 import { FOLD_LINE, FOLD_MARK, TIDY_MARK, chunksOf, currentChat, splitChunks } from '../hooks/chunks'
 import { buildFolded, FOLD_GAP, freedOf, isPaired, noPlan, partRef, planFold, protectedIds, waitReason } from '../hooks/fold'
 import { blockOf, nextMap } from '../hooks/map'
-import { briefLists, hasHistory, openTasksOf, keptParts } from '../hooks/measure'
+import { briefLines } from '../hooks/brief'
+import { hasHistory, keptParts } from '../hooks/measure'
 import { isOneChatPath } from '../hooks/paths'
 import { EMPTY_REAL, EMPTY_VIEW, normaliseChunk, normaliseView } from '../hooks/store'
 import type { ChunkRecord, PickerView } from '../types'
@@ -83,7 +84,7 @@ test('chunks the person keeps never fold; ones with exact details fold unless ke
 test('the open tasks are what the ledger holds open, newest first, not every list ever made', () => {
   const ledger = ledgerOf([{ opened: ['draw the map'] }, { opened: ['check the footer'] }, { closed: [{ id: 'O1', evidence: 'map drawn' }] }], 'the map drawn and approved')
   const v = { ...viewFor(chat(4)), ledger }
-  expect(openTasksOf(v)).toEqual(['check the footer'])
+  expect(briefLines(v.ledger, v.tasks).openTasks).toEqual(['check the footer'])
   expect(ledger.items.find(x => x.id === 'O1')).toMatchObject({ status: 'done', evidence: 'map drawn', endedIn: 2 })
 })
 
@@ -175,7 +176,7 @@ test('joins an older Folio saved are not read: each folded part shows on its own
 test('the brief Claude reads is built from the ledger, not from each part\'s own items', async () => {
   const v = viewFor(chat(12))
   const folded = { ...v, chunks: v.chunks.map((c, i) => (i < 2 ? { ...c, status: 'folded' as const } : c)), ledger: ledgerOf([{ rules: [{ text: 'one standing rule', isBeyondTask: true }] }]) }
-  expect(briefLists(folded).rules).toEqual(['one standing rule'])
+  expect(briefLines(folded.ledger, folded.tasks).rules).toEqual(['one standing rule'])
   const block = (await historyBlock(noFs, folded))!
   expect(block).toContain('one standing rule')
   expect(block).not.toContain('rule 0')

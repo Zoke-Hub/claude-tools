@@ -5,11 +5,11 @@
 // Build (or extend) a MarkRoom board: prepares each image or video for publishing and fills the page template.
 //
 //   node build_board.mjs --out <board dir> --title "<Name> MarkRoom" [--key <slug>] [--append]
+//                        <image|video>[=<label>] [<image|video>[=<label>] ...]
+//   node build_board.mjs --append --out <board dir>      (no files: refresh index.html from the template)
 //   --title           the board's name: the page's <title>, the artifact's title on the first publish, and the name a Send
 //                     and Copy all notes give. The page shows no name; to rename a published board, rename the artifact
 //                     and pass its new title here on the next build. (--subtitle is still accepted, and ignored.)
-//                        <image|video>[=<label>] [<image|video>[=<label>] ...]
-//   node build_board.mjs --append --out <board dir>      (no files: refresh index.html from the template)
 //   --group "<name>"  puts these files in one tab as rounds of the same thing: the tab opens the latest, and a
 //                     Version dropdown opens older ones (e.g. --append --group "Preview" r05.mp4="Preview r05").
 //   --for "<tab>"     these files are made for another tab's work (a character sheet for an animation's tab, say):
@@ -279,7 +279,7 @@ let board = { title: opt.title || "MarkRoom", key: opt.key || "", url: null, ima
 if (opt.append && fs.existsSync(boardFile)) {
   board = JSON.parse(fs.readFileSync(boardFile, "utf8"));
   if (opt.title) board.title = opt.title;
-} else if (fs.existsSync(boardFile) && !opt.append) {
+} else if (fs.existsSync(boardFile)) {                // a new board in a folder that holds one
   const old = JSON.parse(fs.readFileSync(boardFile, "utf8"));
   if (old.url) { console.error(`${boardFile} already belongs to ${old.url}. Use --append to add a round, or pick a new --out.`); process.exit(1); }
 }
@@ -385,7 +385,7 @@ register(board, out);
 const files = Object.fromEntries(added.flatMap((im) => [[im.src, path.join(out, im.src)], ...(im.poster ? [[im.poster, path.join(out, im.poster)]] : [])]));
 console.log(`Board: ${board.title}`);
 for (const im of added) console.log(`  + ${im.id}: ${im.type === "video" ? "video · " : ""}${im.label} · ${im.w}×${im.h}${im.type === "video" ? ` · ${im.dur}s @ ${im.fps}fps` : ""} · ${(fs.statSync(path.join(out, im.src)).size / 1048576).toFixed(1)} MB${im.scale !== 1 ? ` · scaled ${im.scale}` : ""}`);
-const CAPS = '{"db": {}, "user": {"scopes": ["profile"]}, "comments": {}, "assets": {}}';   // comments: Send to Claude; assets: live rounds and pictures pasted into notes
+const CAPS = '{"db": {}, "user": {"scopes": ["profile"]}, "comments": {}, "assets": {}}';   // comments: Send to Claude; assets: live rounds and pictures or videos pasted into notes
 // The Claude app's artifact runtime every board is published on. On 0.2.98 and 0.2.99 the app refuses Send notes to Claude
 // (claude_unavailable just after canSendToClaude says "available"); on 0.2.96 it sends. Move it only once a newer one is
 // checked with a real Send.
@@ -433,7 +433,7 @@ if (show("server")) {
   console.log(`\nPublish with the claude-artifacts server${board.url ? "" : " (publish_files, then declare_capabilities)"}:`);
   console.log(board.url
     ? `  1) get_artifact, slug: "${slugOf(board.url)}" (for base_version, and shared_live when it isn't "owner")\n  2) publish_files, slug: "${slugOf(board.url)}", base_version, contract: "${RUNTIME}", files: ${JSON.stringify(pub)}\n     (patch: the files already published stay; omit title and icon. The declared capabilities stay as they are: if the\n     board was ever published without "comments" or "assets", declare_capabilities with the full set ${CAPS})`
-    : `  1) publish_files, title: "${board.title}", icon: "pencil", contract: "${RUNTIME}", files: ${JSON.stringify(pub)}\n  2) declare_capabilities, slug: <from the result>, base_version: <the version from the result>, capabilities: ${CAPS}\n     (comments: Send notes to Claude; assets: live rounds and pictures pasted into notes)`);
+    : `  1) publish_files, title: "${board.title}", icon: "pencil", contract: "${RUNTIME}", files: ${JSON.stringify(pub)}\n  2) declare_capabilities, slug: <from the result>, base_version: <the version from the result>, capabilities: ${CAPS}\n     (comments: Send notes to Claude; assets: live rounds and pictures or videos pasted into notes)`);
   console.log("  publish_files attaches only files inside this chat's own folders: a board kept elsewhere needs its folder added to\n  the session first.");
 }
 if (!board.url) console.log(`Then save the artifact URL into board.json ("url")${show("server") ? `, and with claude-artifacts its slug ("slug")` : ""}, so later rounds reuse it.`);

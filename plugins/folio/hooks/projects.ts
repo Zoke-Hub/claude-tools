@@ -14,11 +14,11 @@ export const TIDY_LINE =
 // How a project's folders are laid out, as one block every chat carries, so
 // every computer with Folio keeps its projects tidy in the same spirit: the
 // rule's ideas of order are fixed, and Claude shapes the folders to the way the
-// person works. For video work the names match what FolioPack groups by
-// (pack.ts): renders by stage and animation (RENDER_DIR, STAGE_DIR), segments
-// by animation (SEGMENT_DIR), references (REFERENCE_DIR), the script and
-// breakdown in Work/Scripts (SCRIPT_DIR) and the tools' folders in Work, so a
-// tidy project reads as clean groups in the pack's list. Whatever the work,
+// person works. For video work the names match what FolioPack's list shows
+// (pack.ts groupFiles: the top folders in TOP_ORDER, the Renders folder by
+// stage and animation) and what the layout note reads (layout.ts RENDER_DIR,
+// STAGE_DIR, REFERENCE_DIR), so a tidy project reads as clean groups in the
+// pack's list. Whatever the work,
 // Work/Folio is where Folio's copies go and Work/Folio/Folio packs its packs
 // (work.ts). The engine sends it with the recall line: at the start, and again
 // after each compaction. The setting (projectLayout) turns it off. This is

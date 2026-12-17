@@ -44,15 +44,16 @@ export type Point = {
    */
   wrappedAt?: number | null
   /**
-   * The time still to go Claude last gave for this point (the estimate tool: its first estimate, or a refresh), corrected
-   * like the estimate, with when it came and the point's held time then: the list's total time left counts from it.
+   * The time still to go Claude last gave for this point (the estimate tool: its first estimate, corrected like the
+   * list's, or a refresh, as given), with when it came and the point's held time then: the list's total time left counts
+   * from it.
    */
   eta?: Eta | null
 }
 
 /**
- * Minutes still to go as Claude gave them (corrected by past estimates), when, and the held time (ms) then. The list's
- * also keeps the minutes as sent (`said`), for the time left's hover note.
+ * Minutes still to go as Claude gave them (a first estimate corrected by past ones; a refresh as given), when, and the
+ * held time (ms) then. The list's also keeps the minutes as sent (`said`), for the time left's hover note.
  */
 export type Eta = { min: number; at: number; held: number; said?: number }
 

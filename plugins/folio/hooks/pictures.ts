@@ -15,7 +15,7 @@ export const WARN = '#c98a2b'
 export const FULL = '#6e8fc7'
 // The meter's figure once the context is past the ceiling.
 export const OVER = '#e5534b'
-// The Custom slider's fill from 650k up (CUSTOM_HIGH in panel.tsx): a lighter amber than the meter's WARN.
+// The Custom slider's fill from 550k up (CUSTOM_HIGH in panel.tsx): a lighter amber than the meter's WARN.
 export const HIGH = '#e3b063'
 export const TRIMMED = '#a9bfe0'
 // Lighter than word for word's blue, so the two stay apart for colour-blind eyes too.

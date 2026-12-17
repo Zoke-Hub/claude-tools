@@ -123,7 +123,6 @@ A beat fills from what it is told, never from a guess:
   laid out its parts, the reminder quotes them, ready to send. A count gone 8 of Claude's calls without a change, or a
   background command still running 20 calls on with none, gets a one-line note at Claude's next step, at most once per
   8 calls a point (40 a command). For background work Claude can answer that it keeps running (a server) or is done.
-  A sub-task that can't be counted beside ones that can is told to be a point of its own.
 - **Headings and estimates.** When Claude writes a new task list, it is asked for its heading (about 40 tokens); a list
   of more than three points, or one with background work running, is also asked (about 60 tokens) for its estimate:
   minutes of clock time for the whole list and for each point, decimals allowed. See "The time log".

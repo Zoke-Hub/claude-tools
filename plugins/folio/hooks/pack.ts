@@ -23,7 +23,7 @@ import { isClaudeReplying } from './actions'
 import { errorText, logEvent } from './debug'
 import { currentChat } from './chunks'
 import { MAX_COMMANDS, namedPaths, shellCommandsIn, shellCommandsOf } from './shell'
-import { categorise, JUNK, STILL_EXT, TEXT_EXT } from './categories'
+import { bytesText, categorise, JUNK, STILL_EXT, TEXT_EXT } from './categories'
 import { isFilesProject, workFolders } from './work'
 import type { Category } from './categories'
 import type { NamedPath, ShellCommand } from './shell'
@@ -156,13 +156,8 @@ export function filesName(name: string): string {
   return `${FILES_PREFIX} - ${name} - ${today()}`
 }
 
-export function bytesText(n: number): string {
-  if (n >= 1024 ** 3) return `${(n / 1024 ** 3).toFixed(1)} GB`
-  if (n >= 1024 ** 2) return `${Math.round(n / 1024 ** 2)} MB`
-  if (n >= 1024) return `${Math.round(n / 1024)} KB`
-
-  return `${n} B`
-}
+// One copy, in categories.ts; the panel takes it from here.
+export { bytesText }
 
 // The project's files and cache folders, down to SCAN_DEPTH and up to SCAN_LIMIT
 // entries (`isCut` when it stopped there). Folders whose names `skip` matches
@@ -712,9 +707,6 @@ function chatTitle(chunks: ChunkRecord[]): string {
   return first?.topic || first?.title || 'Untitled chat'
 }
 
-// Looks through the project folder and the chat for what a pack could carry:
-// for this chat, the files it touched; for the whole project, every file in it
-// and every other chat Folio kept there. Haiku sorts the files (categories.ts).
 // One stage of a scan or a pack, logged as it starts and as it ends or fails,
 // so a pack that stops shows in the log where it stopped (a stage that never
 // ends has a start line and no end).
@@ -732,6 +724,9 @@ async function stage<T>($: EngineInterface, kind: string, name: string, work: ()
   }
 }
 
+// Looks through the project folder and the chat for what a pack could carry:
+// for this chat, the files it touched; for the whole project, every file in it
+// and every other chat Folio kept there. Haiku sorts the files (categories.ts).
 export async function scanProject(
   $: EngineInterface,
   isStopped: () => boolean = () => false,

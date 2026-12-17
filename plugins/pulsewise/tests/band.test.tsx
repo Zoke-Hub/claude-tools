@@ -2947,13 +2947,15 @@ test("an agent Claude stops takes the helper job its own command reports with it
   await $.agent.spawn(spawnOf({ prompt: 'record it', description: 'Record the site', subagentType: 'general-purpose' }))
   await $.tool.call({ tool: 'Bash', command: 'node logger.mjs --name "Log the ads"', description: 'Run the logger', run_in_background: true, agentId: 'agent-1' } as never)
   const started = Date.now() + 500
-  files.set('j-ads', { mtime: 1, body: () => jobBody({ id: 'j-ads', name: 'Log the ads', started, updated: started }) })
+  // A job alive a minute after its last report (its ttl), so the test needs only a few minutes past it, not 30.
+  files.set('j-ads', { mtime: 1, body: () => jobBody({ id: 'j-ads', name: 'Log the ads', started, updated: started, ttl_ms: 60_000 }) })
   await clock.advance(1100)
   // Claude stops the agent: the logger died with it, and its job ends as stopped, its file closed.
   await $.tool.call({ tool: 'TaskStop', task_id: 'agent-1' } as never)
   await clock.advance(1100)
   expect(writes.some(w => w.path.endsWith('/jobs/j-ads.json') && w.text.includes('"failed"'))).toBe(true)
-  await clock.advance(31 * 60_000)
+  // Well past its time: a job still taken for running would read "no report" by now.
+  await clock.advance(3 * 60_000)
   const ui = await $.ui.mount({ ...BAND, surface: 'desktop' })
   expect(await drawnText(ui)).not.toContain('no report')
   await ui.unmount()
@@ -3555,8 +3557,8 @@ test("a follow-up moves an agent only by a point's number, never by its words; a
   await $.tool.call({ tool: PLAN, scope: 'first_task', items: [{ content: 'Build the v02 scenes', status: 'in_progress' }, { content: 'Test, export the subtitle files', status: 'pending' }] })
   await $.agent.spawn(spawnOf({ prompt: 'build it', description: 'Build the v02 scenes', subagentType: 'general-purpose' }))
   // Words that fit another point ("cut the testing", "export") leave the agent where it is.
-  await $.tool.call({ tool: 'SendMessage', to: 'agent-1', message: 'Zoke wants this fast: cut the testing and export only the SRT.' } as never)
-  expect(sent[0]?.message).toBe('Zoke wants this fast: cut the testing and export only the SRT.')
+  await $.tool.call({ tool: 'SendMessage', to: 'agent-1', message: 'The person wants this fast: cut the testing and export only the SRT.' } as never)
+  expect(sent[0]?.message).toBe('The person wants this fast: cut the testing and export only the SRT.')
   const kept = JSON.stringify(await $.tool.call({ tool: 'Read', file_path: '/subs.srt', agentId: 'agent-1' } as never))
   expect(kept).toContain('--point 1')
   expect(kept).not.toContain('--point 2')
@@ -3620,6 +3622,14 @@ test('a subs list sent again replaces the old one; a part under way stays until 
   const removed = JSON.stringify(await $.tool.call({ tool: COUNT, point: 1, sub: 'Phone page', remove: true }))
   expect(removed).toContain('Removed \\"Phone page\\".')
   expect(removed).toContain('Point 1: 0 / 2 files over 2 sub-tasks')
+})
+
+test('a part named with a code in it is removed by the name Claude sent (kept with "[code]" in its place)', async ($, on) => {
+  await countedChat($, on)
+  await $.tool.call({ tool: COUNT, point: 1, subs: [{ name: 'Upload --owner-code abc123', total: 1, unit: 'uploads' }, { name: 'Helper', total: 1, unit: 'uploads' }] })
+  const removed = JSON.stringify(await $.tool.call({ tool: COUNT, point: 1, sub: 'Upload --owner-code abc123', remove: true }))
+  expect(removed).toContain('Removed')
+  expect(removed).toContain('Point 1: 0 / 1 uploads.')
 })
 
 test('an agent whose brief names several points gets one progress job per point, and a follow-up keeps its numbers', async ($, on) => {
@@ -4635,7 +4645,7 @@ test("with no list of its own, the Other pulses button's hover box opens beside 
     expect(Number(box?.[1])).toBeGreaterThan(0)
     expect(Number(box?.[1]) + Number(box?.[2])).toBeLessThanOrEqual(bodyColumns)
     // The credit: the lockup, the mark beside "PulseWise" over "by Zoke", both words outlined from the bundled fonts, the
-    // whole lockup drawn at 0.85 of the shared size (Zoke's pick, 2026-12-05) in a 92 x 23 px picture.
+    // whole lockup drawn at 0.85 of the shared size in a 92 x 23 px picture.
     expect(drawn).toMatch(/<g transform=\\"scale\(0\.85\)\\">.*<path class=\\"t1\\" transform=\\"translate\(36\.73 11\.27\)\\" d=\\"m4\.2-3\.2/)
     expect(drawn).toMatch(/<path class=\\"t3\\" transform=\\"translate\(36\.73 24\.34\)\\" d=\\"m[^"]*"\/><\/g>/)
     // Kept light: the app turns every picture into an image again on each click, and the full-precision outlines (about
@@ -5511,7 +5521,7 @@ test("a follow-up tells a working agent to restart its job with --redoes; the re
   })
   on('fs.write', () => ({ value: undefined }))
   await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
-  await $.tool.call({ tool: PLAN, scope: 'first_task', items: [{ content: 'Find photos', status: 'in_progress' }, { content: 'Pick with Zoke', status: 'pending' }] })
+  await $.tool.call({ tool: PLAN, scope: 'first_task', items: [{ content: 'Find photos', status: 'in_progress' }, { content: 'Pick with the owner', status: 'pending' }] })
   await $.agent.spawn(spawnOf({ prompt: 'find them', description: 'Find photos', subagentType: 'general-purpose' }))
   await $.tool.call({ tool: 'Bash', command: 'python progress.py start "Find photos" --point 1 --steps "Search sources,Check licences,Download files,Measure and list"', agentId: 'agent-1' } as never)
   files['1.json'] = job('old', ['Search sources', 'Check licences', 'Download files', 'Measure and list'])
@@ -5553,14 +5563,14 @@ test('a point renamed under a running agent hands it the restart line with its n
   on('fs.read', () => ({ value: JSON.stringify(job) }))
   on('fs.write', () => ({ value: undefined }))
   await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
-  await $.tool.call({ tool: PLAN, scope: 'first_task', items: [{ content: 'Find photos', status: 'in_progress' }, { content: 'Pick with Zoke', status: 'pending' }] })
+  await $.tool.call({ tool: PLAN, scope: 'first_task', items: [{ content: 'Find photos', status: 'in_progress' }, { content: 'Pick with the owner', status: 'pending' }] })
   await $.agent.spawn(spawnOf({ prompt: 'find them', description: 'Find photos', subagentType: 'general-purpose' }))
   await $.tool.call({ tool: 'Bash', command: 'python progress.py start "Find photos" --point 1 --steps "Search sources"', agentId: 'agent-1' } as never)
   await clock.advance(1100)
   // Nothing changed: no lines.
   expect(JSON.stringify(await $.tool.call({ tool: 'Read', file_path: '/a.md', agentId: 'agent-1' } as never))).not.toContain('Progress (PulseWise')
   // The point is renamed and re-planned: the agent's next call brings the lines, with the restart line, once.
-  await $.tool.call({ tool: PLAN, scope: 'continuation', items: [{ content: 'Find public domain photos', status: 'in_progress' }, { content: 'Pick with Zoke', status: 'pending' }] })
+  await $.tool.call({ tool: PLAN, scope: 'continuation', items: [{ content: 'Find public domain photos', status: 'in_progress' }, { content: 'Pick with the owner', status: 'pending' }] })
   await $.tool.call({ tool: COUNT, point: 1, subs: [{ name: 'Search sources', total: 4, unit: 'sites' }, { name: 'Download files', total: 12, unit: 'files' }] })
   const lines = JSON.stringify(await $.tool.call({ tool: 'Read', file_path: '/a.md', agentId: 'agent-1' } as never))
   expect(lines).toContain('point 1 is now \\"Find public domain photos\\"')

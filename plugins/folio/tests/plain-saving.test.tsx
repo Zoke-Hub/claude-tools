@@ -4,7 +4,7 @@
 import { expect, test as kitTest } from 'claude-code/testing'
 
 import { boxesShutFor, foldRows } from '../hooks/panel'
-import { paybackOf } from '../hooks/rereads'
+import { noteRecallRead, noteShortened, paybackOf, resetReplayNotes, takeReplayNotes } from '../hooks/rereads'
 import { addLightCall, dollarsOf, EMPTY_SAVING, foldCostOf, fromLog, otherWayOf, plainBreakdown, replayChat, stepRequest } from '../hooks/saving'
 import type { RequestUsage } from '../hooks/saving'
 import type { RealSaving } from '../types'
@@ -22,6 +22,13 @@ const replayed = (transcript: readonly string[], log: readonly string[]) => {
 
   return r.end()
 }
+
+kitTest("what one session noted for its next request doesn't reach the next session's first request (clean-up 2026-12-18)", () => {
+  noteShortened('abcd1234', 1000, 40_000, 4_000)
+  noteRecallRead(8_000, null, ['abcd1234'])
+  resetReplayNotes()
+  expect(takeReplayNotes()).toEqual({})
+})
 
 kitTest('a request copied into the record (a chat carried on under a new id) is counted once', () => {
   const plain = replayed(TRANSCRIPT_LINES, LOG_LINES)

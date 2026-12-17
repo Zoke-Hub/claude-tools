@@ -212,10 +212,17 @@ def describe(it, sc):
 
 
 def pics_line(m):
-    """Pictures pasted into a note: their asset ids, to fetch with the Artifact tool (read, path = the id)."""
-    ids = [a for a in (m.get("atts") or []) if isinstance(a, str) and len(a) == 32]
-    return ("\n  - pictures pasted with the note (fetch each with the Artifact tool: read, path = the id): "
-            + ", ".join(f"`{a}`" for a in ids)) if ids else ""
+    """Pictures and videos pasted into a note: their asset ids, to fetch with the Artifact tool (read, path = the id) or
+    the claude-artifacts server (read_asset); on the board each is served at /_blob/<id>."""
+    def ids(k):
+        return [a for a in (m.get(k) or []) if isinstance(a, str) and len(a) == 32]
+    how = " (fetch each with the Artifact tool: read, path = the id; or with claude-artifacts: read_asset): "
+    out = ""
+    for k, what in (("atts", "pictures"), ("vids", "videos")):
+        got = ids(k)
+        if got:
+            out += f"\n  - {what} pasted with the note{how}" + ", ".join(f"`{a}` (/_blob/{a})" for a in got)
+    return out
 
 
 def note_line(m):
@@ -337,7 +344,7 @@ def main():
             lines.append(line + pics_line(m) + reply_lines(m))
 
     if a.overall:
-        ov = [b for _, _, b in read_docs(a.overall) if isinstance(b, dict) and ((b.get("text") or "").strip() or b.get("atts"))]
+        ov = [b for _, _, b in read_docs(a.overall) if isinstance(b, dict) and ((b.get("text") or "").strip() or b.get("atts") or b.get("vids"))]
         if ov:
             lines.insert(1, "\n## Notes on the whole image / video (the box at the top of the notes panel)\n")
             for i, b in enumerate(ov):

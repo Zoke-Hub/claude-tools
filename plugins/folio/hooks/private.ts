@@ -12,10 +12,11 @@ const PATTERNS: Array<{ kind: string; re: RegExp; group?: number }> = [
   { kind: 'token', re: /\bBearer\s+[A-Za-z0-9._~+/-]{20,}=*/g },
   { kind: 'password', re: /\b(?:password|passwd|pwd|secret|api[_-]?key|access[_-]?token)\b\s*[:=]\s*["']?([^\s"'`,;]{6,})/gi, group: 1 },
   // An unlock code: the value after an owner-code or check-code flag, a CODE / TOKEN / SECRET / PASSWORD variable's
-  // value, and a word in the owner code's shape (one word starting with "!").
+  // value, and a word in the owner code's shape (one word starting with "!"), except the stylesheet keywords
+  // (!important, !default, !optional, !global), which are never codes.
   { kind: 'code', re: /--(?:owner|check)-code(?:\s+|=)["']?([^\s"'`]{3,})/gi, group: 1 },
   { kind: 'code', re: /\b[A-Z][A-Z0-9_]*(?:CODE|TOKEN|SECRET|PASSWORD)\s*=\s*["']?([^\s"'`]{3,})/g, group: 1 },
-  { kind: 'code', re: /(?:^|[\s"'(=`])(![A-Za-z0-9_]{3,})(?![A-Za-z0-9_])/g, group: 1 },
+  { kind: 'code', re: /(?:^|[\s"'(=`])(!(?!(?:important|default|optional|global)(?![A-Za-z0-9_]))[A-Za-z0-9_]{3,})(?![A-Za-z0-9_])/g, group: 1 },
   { kind: 'card number', re: /\b(?:\d[ -]?){13,19}\b/g },
   { kind: 'phone number', re: /\+\d{1,3}[ -]?\(?\d{2,5}\)?[ -]?\d{3,5}[ -]?\d{3,5}\b/g },
   { kind: 'email address', re: /\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/g },

@@ -404,9 +404,14 @@ export async function packUpNow($: Engine, clock: { advance: (ms: number) => Pro
   await ui.unmount()
 }
 
-// Folio's footer button, as the desktop draws it.
-export function mountFooter($: Engine) {
-  return $.ui.mount({ plugin: 'folio', component: 'SessionMode', surface: 'desktop', props: { modes: [] } })
+// Folio's footer button, as the desktop draws it. The footer draws the mode
+// words itself in place of what is beneath (next(e)), on purpose: checked here
+// once for every test that draws it.
+export async function mountFooter($: Engine) {
+  const footer = await $.ui.mount({ plugin: 'folio', component: 'SessionMode', surface: 'desktop', props: { modes: [] } })
+  if (await footer.keepsBeneath()) throw new Error("Folio's footer now keeps what is beneath it: the mode words would show twice")
+
+  return footer
 }
 
 // A large tool result, so a chat of a few turns has chunks to fold.

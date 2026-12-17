@@ -58,9 +58,9 @@ Claude: on someone else's computer, fix only what stops this working (a path, a 
 body { margin: 0; background: var(--bg); color: var(--fg); font: 14px/1.45 var(--f-ui); }
 .app { height: 100vh; height: 100dvh; min-height: 560px; display: grid; grid-template-rows: auto minmax(0, 1fr); }
 
-/* header: two slim rows. Row 1 (44 px): the MarkRoom lockup, the mark-up tools centred, the save state and the Version
-   list at the far right. Row 2 (36 px): the file tabs, and the zoom at its right end. No board name: the artifact's own
-   title names the board. */
+/* header: two slim rows. Row 1 (38 px): the MarkRoom lockup with the save state beside it, the mark-up tools centred, and
+   the zoom and full screen at the far right. Row 2 (36 px): the file tabs, and the Version list at its right end. No board
+   name: the artifact's own title names the board. */
 .top { background: var(--surface); border-bottom: 1px solid var(--line); min-width: 0; }
 .row1, .row2 { display: grid; align-items: center; column-gap: 12px; padding: 0 12px; min-width: 0; }
 .row1 { grid-template-columns: 1fr auto 1fr; height: 38px; }
@@ -215,9 +215,14 @@ html.drag-lock, html.drag-lock * { user-select: none !important; -webkit-user-se
 .done-mark { opacity: .45; }
 .done-mark .head::after, .badge.done-mark::after { content: "✓"; position: absolute; right: -7px; top: -7px; width: 14px; height: 14px; border-radius: 50%;
   background: #23864F; color: #fff; font: 700 9px/14px var(--f-ui); box-shadow: 0 0 0 1.5px var(--halo); }
-@keyframes pulse { 0% { transform: scale(1); } 40% { transform: scale(1.35); } 100% { transform: scale(1); } }
-.pulse .head, .badge.pulse, .tlabel.pulse { animation: pulse .6s ease-out 2; }
-@media (prefers-reduced-motion: reduce) { .pulse .head, .badge.pulse, .tlabel.pulse { animation: none; } }
+/* "Show on the image": one short swell on the house curve; with reduced motion a still accent ring for the same moment */
+@keyframes pulse { 0% { transform: scale(1); } 45% { transform: scale(1.15); } 100% { transform: scale(1); } }
+.pulse .head, .badge.pulse, .tlabel.pulse { animation: pulse .3s cubic-bezier(0.33, 0, 0.10, 1); }
+@media (prefers-reduced-motion: reduce) {
+  .pulse .head, .badge.pulse, .tlabel.pulse { animation: none; }
+  .pin.pulse .head, .badge.pulse { box-shadow: 0 0 0 2px var(--halo), 0 0 0 7px var(--accent); }   /* over the .sel ring */
+  .tlabel.pulse { outline: 3px solid var(--accent); outline-offset: 4px; }
+}
 
 /* the Done button beside the group of marks being collected, and the editor for text written on the image */
 .donebtn { position: absolute; z-index: 5; display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 13px 0 10px; border: 0;
@@ -242,16 +247,20 @@ html.drag-lock, html.drag-lock * { user-select: none !important; -webkit-user-se
 .pop-head .kind { font-weight: 600; min-width: 0; }
 .pop-head .where { margin-left: auto; color: var(--muted); font: 11px var(--f-mono); text-align: right; white-space: nowrap; }
 .pop-hint { margin-top: -3px; color: var(--muted); font: 11px/1.35 var(--f-mono); }
-/* pictures pasted or dropped into a note box: thumbnails under it, full size on click */
+/* pictures and videos pasted or dropped into a note box: thumbnails under it, full size (a video plays) on click */
 .pics { display: flex; flex-wrap: wrap; gap: 6px; }
 .pic { position: relative; width: 64px; height: 48px; border-radius: 6px; overflow: hidden; border: 1px solid var(--line); background: var(--chip); flex: none; }
-.pic img { width: 100%; height: 100%; object-fit: cover; display: block; cursor: zoom-in; max-width: none; }
+.pic img, .pic video { width: 100%; height: 100%; object-fit: cover; display: block; cursor: zoom-in; max-width: none; }
+.pic .play { position: absolute; left: 50%; top: 50%; width: 22px; height: 22px; margin: -11px 0 0 -11px; border-radius: 50%; background: rgba(0,0,0,.6);
+  color: #fff; display: grid; place-items: center; pointer-events: none; }
+.pic .play svg { width: 12px; height: 12px; margin-left: 2px; fill: currentColor; }
 .picx { appearance: none; position: absolute; top: 2px; right: 2px; width: 18px; height: 18px; padding: 0; border: 0; border-radius: 50%;
   background: rgba(0,0,0,.6); color: #fff; font: 13px/18px var(--f-ui); cursor: pointer; display: none; }
 .pic:hover .picx, .picx:focus-visible { display: block; }
 textarea.drop-on { outline: 2px dashed var(--accent); outline-offset: -2px; }
 .picview { position: fixed; inset: 0; z-index: 40; display: grid; place-items: center; background: rgba(0,0,0,.82); padding: 24px; cursor: zoom-out; }
-.picview img { max-width: 100%; max-height: 100%; object-fit: contain; box-shadow: 0 20px 60px rgba(0,0,0,.5); }
+.picview img, .picview video { max-width: 100%; max-height: 100%; object-fit: contain; box-shadow: 0 20px 60px rgba(0,0,0,.5); }
+.picview video { width: min(960px, 100%); height: auto; cursor: auto; background: #000; }   /* a small clip still gets room for its controls */
 .pop-foot { display: flex; align-items: center; gap: 8px; }
 .pop-foot .swatches { padding: 0; margin-right: auto; }
 .pop-foot .sw { width: 18px; height: 18px; }
@@ -433,7 +442,7 @@ textarea::placeholder { color: var(--muted); }
 @media (max-width: 720px) {
   .viewer { height: 52vh; }
 }
-/* a phone: the mark-up tools take a row of their own under the lockup and the Version list */
+/* a phone: the mark-up tools take a row of their own under the lockup and the zoom */
 @media (max-width: 600px) {
   .row1 { grid-template-columns: auto 1fr; height: auto; row-gap: 4px; padding-block: 6px; }
   .row1 .tools { grid-row: 2; grid-column: 1 / -1; justify-self: center; }
@@ -443,8 +452,8 @@ textarea::placeholder { color: var(--muted); }
 <body>
 
 <div class="app">
-  <!-- Two slim rows. Row 1: the MarkRoom lockup, the mark-up tools centred, the save state and the Version list. Row 2: the
-       file tabs, and the zoom at its right end. The board's name isn't shown: the artifact's own title names it. -->
+  <!-- Two slim rows. Row 1: the MarkRoom lockup with the save state, the mark-up tools centred, the zoom at the right. Row 2:
+       the file tabs, and the Version list at its right end. The board's name isn't shown: the artifact's own title names it. -->
   <header class="top">
    <div class="row1">
     <div class="brand">
@@ -560,11 +569,11 @@ textarea::placeholder { color: var(--muted); }
       <div class="side-lbl" id="sideLbl">Note</div>
       <div id="popDock"></div>
     </div>
-    <section class="whole" id="whole" aria-labelledby="ovLabel">
+    <section class="whole" aria-labelledby="ovLabel">
       <div class="overall">
         <div class="ov-head"><label for="overall"><span class="side-lbl" id="ovLabel">Notes on the whole image</span></label><span class="state" id="ovState" hidden></span>
           <span class="ov-saved" id="ovSaved" aria-live="polite"><span aria-hidden="true"></span><span class="vh"></span></span></div>
-        <textarea id="overall" rows="4" placeholder="Anything that applies everywhere: spacing, density, colour, type… It saves as you type; Claude reads it with the other notes. Paste or drop a picture to add it."></textarea>
+        <textarea id="overall" rows="4" placeholder="Anything that applies everywhere: spacing, density, colour, type… It saves as you type; Claude reads it with the other notes. Paste or drop a picture or video to add it."></textarea>
         <div class="pics" id="ovPics" hidden></div>
         <div class="reply" id="ovReply" hidden><b>Claude</b><span></span></div>
         <div class="ov-foot" id="ovFoot" hidden><button class="link" id="ovToggle"></button></div>
@@ -600,11 +609,11 @@ textarea::placeholder { color: var(--muted); }
 </div>
 <div class="toast" id="toast" hidden aria-live="polite"></div>
 <div class="hovertip" id="tip" role="tooltip" hidden></div>
-<div class="picview" id="picView" hidden role="dialog" aria-label="Picture"><img id="picViewImg" alt="Pasted picture, full size"></div>
+<div class="picview" id="picView" hidden role="dialog" aria-label="Picture or video"><img id="picViewImg" alt="Pasted picture, full size"><video id="picViewVid" controls playsinline preload="metadata" hidden></video></div>
 <div class="newround" id="newRound" role="status" aria-live="polite" hidden><span id="nrText"></span><button class="btn primary" id="nrOpen">Open</button><button class="link" id="nrClose">Dismiss</button></div>
 
 <script id="markroom-config">
-window.MARKROOM_CFG = /*CFG*/{"title":"MarkRoom","subtitle":"","key":"markroom","images":[]}/*/CFG*/;
+window.MARKROOM_CFG = /*CFG*/{"title":"MarkRoom","key":"markroom","images":[]}/*/CFG*/;
 </script>
 <script>
 (() => {
@@ -703,11 +712,11 @@ window.MARKROOM_CFG = /*CFG*/{"title":"MarkRoom","subtitle":"","key":"markroom",
     const r = $("#ovReply"); r.hidden = !m.reply; r.querySelector("span").textContent = m.reply || "";
     $("#ovFoot").hidden = !has || RO || mode !== "db"; $("#ovToggle").textContent = m.status === "done" ? "Reopen" : "Mark done";
     paintOvSaid(m.said);
-    paintPics($("#ovPics"), m.atts, { ov: cur.id });
+    paintPics($("#ovPics"), m, { ov: cur.id });
     renderSendBtn();                                           // the whole-image box counts as an open note
   }
   // a file's whole-file box holds an open note: it has words or pictures, and isn't marked done
-  const ovHas = (id) => !!((overall.get(id) || "").trim() || ((ovMeta.get(id) || {}).atts || []).length);
+  const ovHas = (id) => !!((overall.get(id) || "").trim() || attCount(ovMeta.get(id)));
   const ovOpen = (id) => ovHas(id) && (ovMeta.get(id) || {}).status !== "done";
   // a whole-file box changed (typed, pictures, done, a reply from Claude): the box and its tab's count. Opening a file
   // redraws the tabs anyway, so it uses renderOverallMeta alone.
@@ -1084,8 +1093,7 @@ window.MARKROOM_CFG = /*CFG*/{"title":"MarkRoom","subtitle":"","key":"markroom",
   tabRow.addEventListener("scroll", queueTabCue, { passive: true });
   for (const [b, dir] of [[tabsL, -1], [tabsR, 1]]) {
     b.addEventListener("pointerdown", (e) => e.preventDefault());   // a note being typed keeps its focus
-    b.addEventListener("click", () => tabRow.scrollBy({ left: dir * Math.max(120, tabRow.clientWidth - 96),
-      behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" }));
+    b.addEventListener("click", () => tabRow.scrollBy({ left: dir * Math.max(120, tabRow.clientWidth - 96), behavior: scrollMotion() }));
   }
   if (window.ResizeObserver) new ResizeObserver(() => showActiveTab()).observe(tabRow);   // its frame redraws the cue too
   if (document.fonts) document.fonts.ready.then(() => showActiveTab());
@@ -1424,12 +1432,13 @@ window.MARKROOM_CFG = /*CFG*/{"title":"MarkRoom","subtitle":"","key":"markroom",
     m.tc = tcOf(m.t);
     setRange(null);
   }
-  // a new note on the file in view, made the active one and saved; on a video it is stamped with the playhead (or the range)
-  function newNote(items, mode) {
+  // a new note on the file in view, made the active one and saved; on a video it is stamped with the playhead (or the range).
+  // uiState: the `ui` it opens in ("collect" or "edit")
+  function newNote(items, uiState) {
     const m = { id: newId(), n: nextN(), img: cur.id, items, color: items[0] ? items[0].color : color, text: "", status: "open", at: new Date().toISOString(), by: myId, reply: "", edited: "" };
     if (VID()) stampTime(m);
     marks.set(m.id, m); undo.push({ t: "create", id: m.id });
-    activeId = m.id; ui = mode; selMark = null;
+    activeId = m.id; ui = uiState; selMark = null;
     saveNow(m.id, "all");
     return m;
   }
@@ -1443,6 +1452,7 @@ window.MARKROOM_CFG = /*CFG*/{"title":"MarkRoom","subtitle":"","key":"markroom",
     const m = marks.get(id); if (!m) return;
     deleteNote(id); toast("Note #" + m.n + " deleted. Undo with ⌘Z / Ctrl+Z.");
   }
+  const PULSE_MS = 400;                                       // how long a note shown from its card keeps .pulse (the swell is .3s)
   const keepsEmpty = (m) => m.t != null;                       // a note at a moment of a video stands without marks; on an image it can't
   // the mark picked inside a note goes and the note stays; its only mark takes the note with it unless it keeps empty
   function removeMark(m, i) {
@@ -1468,8 +1478,8 @@ window.MARKROOM_CFG = /*CFG*/{"title":"MarkRoom","subtitle":"","key":"markroom",
     if (focusId === id) focusId = null;
   }
   const dropSteps = (id) => { for (let i = undo.length - 1; i >= 0; i--) if (undo[i].id === id) undo.splice(i, 1); };
-  // a note with nothing in it: no marks, no words, no pictures (a video note started by typing, then cleared)
-  const isEmpty = (m) => !m.items.length && !(m.text || "").trim() && !(m.atts || []).length;
+  // a note with nothing in it: no marks, no words, no pictures or videos (a video note started by typing, then cleared)
+  const isEmpty = (m) => !m.items.length && !(m.text || "").trim() && !attCount(m);
   // an empty draft that is finished or cancelled goes: nothing of it stays in the list, the store or undo
   function discard(id) {
     const m = marks.get(id); if (!m || !isEmpty(m)) return false;
@@ -1525,10 +1535,9 @@ window.MARKROOM_CFG = /*CFG*/{"title":"MarkRoom","subtitle":"","key":"markroom",
     if (t.id == null) { if (v.trim()) addItem({ kind: "text", color: t.color, x: t.x, y: t.y, label: v }); else schedule(); return; }
     const m = marks.get(t.id), it = m && m.items[t.i];
     if (!it || it.kind !== "text" || v === it.label) { schedule(); return; }
-    if (!v.trim() && m.items.length === 1) { removeNote(m.id); return; }
+    if (!v.trim()) { removeMark(m, t.i); return; }              // cleared words: as Delete on the mark (a video note stays)
     undo.push({ t: "items", id: m.id, before: cloneItems(m) });
-    if (v.trim()) it.label = v; else m.items.splice(t.i, 1);
-    touched(m); saveNow(m.id, "items"); renderAll();
+    it.label = v; touched(m); saveNow(m.id, "items"); renderAll();
   }
   function cancelTextEdit() { tdraft = null; tedit.hidden = true; schedule(); }
   tedit.addEventListener("input", fitTextEdit);
@@ -1549,7 +1558,7 @@ window.MARKROOM_CFG = /*CFG*/{"title":"MarkRoom","subtitle":"","key":"markroom",
     });
   }
   function setHint() {
-    $("#popHint").textContent = document.activeElement === popText ? "Enter saves · Shift + Enter adds a line · paste or drop a picture to add it"
+    $("#popHint").textContent = document.activeElement === popText ? "Enter saves · Shift + Enter adds a line · paste or drop a picture or video to add it"
       : selIndex(marks.get(activeId)) >= 0 ? "Delete removes this mark · drag moves it · Esc picks the whole note again"
       : VID() ? "Mark the frame to point at things; the marks join this note · C to type" : "Draw to add more marks to this note · Enter to finish";
   }
@@ -1610,7 +1619,7 @@ window.MARKROOM_CFG = /*CFG*/{"title":"MarkRoom","subtitle":"","key":"markroom",
   }
   function positionUI() {
     const m = activeId && marks.get(activeId);
-    paintPics($("#popPics"), (m && m.atts) || [], { note: m ? m.id : "" });
+    paintPics($("#popPics"), m, { note: m ? m.id : "" });
     if (VID()) { dockUI(); return; }
     const on = !!(m && cur && m.img === cur.id && m.items.length);
     doneBtn.hidden = !(on && ui === "collect");
@@ -1639,29 +1648,40 @@ window.MARKROOM_CFG = /*CFG*/{"title":"MarkRoom","subtitle":"","key":"markroom",
   $("#popSave").addEventListener("click", finish);
   $("#popDel").addEventListener("click", () => removeNote(activeId));
 
-  // ---------- pictures in notes ----------
-  // Paste (⌘V) or drop a picture into any note box: it goes to the artifact's asset store (only editors of the board can
-  // add one) and the note keeps its asset id in `atts` (marks/<id>.atts, overall/<image id>.atts). Thumbnails sit under the
-  // box and a click shows the picture full size. Removing a thumbnail only takes it off the note; the stored file stays.
+  // ---------- pictures and videos in notes ----------
+  // Paste (⌘V) or drop a picture or a video into any note box: it goes to the artifact's asset store (only editors of the
+  // board can add one) and the note keeps its asset id, a picture's in `atts` and a video's in `vids` (marks/<id>,
+  // overall/<image id>). Thumbnails sit under the box (a video's first frame with a play icon); a click shows the picture
+  // full size or plays the video. Removing a thumbnail only takes it off the note; the stored file stays.
   let assetsNs = null, assetsP = null;         // assetsP: the asset store's answer, still on its way in the first moments
   const assetUrls = new Map();                 // asset id -> the url its upload returned (this view only)
   const PIC_TYPES = ["image/png", "image/jpeg", "image/gif", "image/webp"];
+  const VID_TYPES = ["video/mp4", "video/quicktime", "video/webm"];
+  const VID_EXT = /\.(mp4|m4v|mov|webm)$/i;     // a dropped .mov can come without a type
+  const ASSET_MB = 20;                          // the asset store's limit for one file on the pinned runtime (0.2.96; newer ones allow 32)
+  const isVidFile = (f) => VID_TYPES.includes(f.type) || (!f.type && VID_EXT.test(f.name || ""));
+  const vidType = (f) => (VID_TYPES.includes(f.type) ? f.type : /\.webm$/i.test(f.name) ? "video/webm" : /\.mov$/i.test(f.name) ? "video/quicktime" : "video/mp4");
   function picIds(v) { return Array.isArray(v) ? v.filter(isAssetId) : []; }
+  function attCount(r) { return r ? (r.atts || []).length + (r.vids || []).length : 0; }   // a function: read before this section runs
   const picUrl = (id) => assetUrls.get(id) || "/_blob/" + id;
-  function paintPics(el, ids, owner) {
+  const PLAY = `<span class="play"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M7 4.5v15a1 1 0 0 0 1.5.86l12.5-7.5a1 1 0 0 0 0-1.72L8.5 3.64A1 1 0 0 0 7 4.5z"/></svg></span>`;
+  // r: the note or whole-file record (its atts and vids)
+  function paintPics(el, r, owner) {
     if (!el) return;
-    const key = JSON.stringify([ids, owner]);
+    const ids = (r && r.atts) || [], vids = (r && r.vids) || [];
+    const key = JSON.stringify([ids, vids, owner]);
     if (el.dataset.key === key) return;
     el.dataset.key = key; el.dataset.note = owner.note || ""; el.dataset.ov = owner.ov || "";
-    el.hidden = !ids.length;
-    el.innerHTML = ids.map((id) => `<span class="pic"><img src="${esc(picUrl(id))}" alt="Pasted picture" loading="lazy" data-pic="${esc(id)}">`
-      + (RO ? "" : `<button class="picx" data-unpic="${esc(id)}" aria-label="Remove this picture" title="Remove from this note">×</button>`) + `</span>`).join("");
+    el.hidden = !ids.length && !vids.length;
+    const x = (id, what) => (RO ? "" : `<button class="picx" data-unpic="${esc(id)}" aria-label="Remove this ${what}" title="Remove from this note">×</button>`);
+    el.innerHTML = ids.map((id) => `<span class="pic"><img src="${esc(picUrl(id))}" alt="Pasted picture" loading="lazy" data-pic="${esc(id)}">${x(id, "picture")}</span>`).join("")
+      + vids.map((id) => `<span class="pic vid"><video src="${esc(picUrl(id))}#t=0.1" muted playsinline preload="metadata" data-vid="${esc(id)}" aria-label="Attached video. Click to play"></video>${PLAY}${x(id, "video")}</span>`).join("");
   }
   function picFiles(dt) {
     const out = [];
     for (const it of (dt && dt.items) || []) if (it.kind === "file") { const f = it.getAsFile(); if (f) out.push(f); }
     if (!out.length) for (const f of (dt && dt.files) || []) out.push(f);
-    return out.filter((f) => PIC_TYPES.includes(f.type));
+    return out.filter((f) => PIC_TYPES.includes(f.type) || isVidFile(f));
   }
   // target: a function giving the note to attach to, or "overall" for the whole-image box of the file in view
   function picDrop(el, target) {
@@ -1671,54 +1691,85 @@ window.MARKROOM_CFG = /*CFG*/{"title":"MarkRoom","subtitle":"","key":"markroom",
     el.addEventListener("dragleave", () => el.classList.remove("drop-on"));
     el.addEventListener("drop", (e) => { el.classList.remove("drop-on"); const fs = picFiles(e.dataTransfer); if (!fs.length) return; e.preventDefault(); addPics(fs, target); });
   }
+  // "the picture and 2 videos" (the: true), "Picture and 2 videos"
+  function attWords(np, nv, the) {
+    const one = (n, w) => (n > 1 ? n + " " + w + "s" : (the ? "the " : "") + w);
+    const t = [np && one(np, "picture"), nv && one(nv, "video")].filter(Boolean).join(" and ");
+    return the ? t : t.charAt(0).toUpperCase() + t.slice(1);
+  }
   async function addPics(files, target) {
     if (RO || stillConnecting()) return;
-    if (mode !== "db") { toast("Pictures need the board's database, and this copy has none."); return; }
+    if (mode !== "db") { toast("Pictures and videos need the board's database, and this copy has none."); return; }
     if (assetsP) await assetsP;
-    if (!assetsNs) { toast("Only editors of this board can add pictures, and only on a board published with its file store (assets)."); return; }
+    if (!assetsNs) { toast("Only editors of this board can add pictures and videos, and only on a board published with its file store (assets)."); return; }
     const ovId = target === "overall" ? cur && cur.id : null;
     const note = ovId ? null : typeof target === "function" ? target() : null;
     if (!ovId && !note) return;
-    toast("Adding " + (files.length > 1 ? files.length + " pictures" : "the picture") + "…");
-    const ids = [];
+    // too big for the store: said plainly, at once when nothing else goes up, else after what did
+    const big = files.filter((f) => f.size > ASSET_MB * 1048576);
+    const bigMsg = !big.length ? "" : (big.length > 1 ? big.length + " files are" : "“" + (big[0].name || "That file") + "” is") + " over " + ASSET_MB
+      + " MB, the limit for one file here, so " + (big.length > 1 ? "they weren't" : "it wasn't") + " added." + (big.some(isVidFile) ? " A shorter or smaller export fits." : "");
+    files = files.filter((f) => !big.includes(f));
+    if (!files.length) { toast(bigMsg); return; }
+    const nv0 = files.filter(isVidFile).length;
+    toast("Adding " + attWords(files.length - nv0, nv0, true) + "…");
+    const ids = [], vids = [];
     for (const f of files) {
-      try { const r = await assetsNs.upload(f, { type: f.type }); assetUrls.set(r.id, r.url); ids.push(r.id); }
+      const v = isVidFile(f), type = v ? vidType(f) : f.type;
+      try { const r = await assetsNs.upload(f, { type }); assetUrls.set(r.id, r.url); (v ? vids : ids).push(r.id); }
       catch (e) {
         const c = e && e.code;
-        toast(c === "too_large" ? "That picture is over 20 MB, so it wasn't added." : c === "unsupported_type" ? "Only PNG, JPEG, GIF or WebP pictures can be added."
-          : c === "quota_or_state" ? "This board's file storage is full." : "Couldn't add the picture. Try again.");
+        toast(c === "too_large" ? "That " + (v ? "video" : "picture") + " is over " + ASSET_MB + " MB, so it wasn't added."
+          : c === "unsupported_type" ? (e.message || "Only PNG, JPEG, GIF or WebP pictures and MP4, MOV or WebM videos can be added.")
+          : c === "quota_or_state" ? "This board's file storage is full." : "Couldn't add the " + (v ? "video" : "picture") + ". Try again.");
       }
     }
-    if (!ids.length) return;
+    if (!ids.length && !vids.length) return;
+    const what = attWords(ids.length, vids.length, false), more = bigMsg ? " " + bigMsg : "";
     if (note) {
       const m = marks.get(note.id); if (!m) return;
-      m.atts = (m.atts || []).concat(ids); touched(m); saveNow(m.id, "atts");
-      toast((ids.length > 1 ? ids.length + " pictures" : "Picture") + " added to #" + m.n + ".");
+      m.atts = (m.atts || []).concat(ids); m.vids = (m.vids || []).concat(vids); touched(m); saveNow(m.id, "atts");
+      toast(what + " added to #" + m.n + "." + more);
       renderAll();
-    } else { setOverallPics(ovId, ((ovMeta.get(ovId) || {}).atts || []).concat(ids)); toast((ids.length > 1 ? ids.length + " pictures" : "Picture") + " added to the whole-file notes."); }
+    } else {
+      const r = ovMeta.get(ovId) || {};
+      setOverallPics(ovId, (r.atts || []).concat(ids), (r.vids || []).concat(vids));
+      toast(what + " added to the whole-file notes." + more);
+    }
   }
-  function setOverallPics(id, atts) {
-    ovRec(id).atts = atts;
-    ovSave(id, { atts });
+  function setOverallPics(id, atts, vids) {
+    const r = ovRec(id); r.atts = atts; r.vids = vids;
+    ovSave(id, { atts, vids });
     renderOv();
   }
+  const viewImg = $("#picViewImg"), viewVid = $("#picViewVid");
+  function closeView() { $("#picView").hidden = true; viewVid.pause(); viewVid.removeAttribute("src"); viewVid.load(); }
   document.addEventListener("click", (e) => {
     const im = e.target.closest && e.target.closest("[data-pic]");
-    if (im) { $("#picViewImg").src = im.src; $("#picView").hidden = false; return; }
+    if (im) { viewVid.hidden = true; viewImg.hidden = false; viewImg.src = im.src; $("#picView").hidden = false; return; }
+    const vd = e.target.closest && e.target.closest("[data-vid]");
+    if (vd) { viewImg.hidden = true; viewVid.hidden = false; viewVid.src = picUrl(vd.dataset.vid); $("#picView").hidden = false; viewVid.play().catch(() => {}); return; }
     const x = e.target.closest && e.target.closest("[data-unpic]");
     if (!x || RO) return;
-    const box = x.closest(".pics"), id = x.dataset.unpic;
-    if (box.dataset.note) { const m = marks.get(box.dataset.note); if (m) { m.atts = (m.atts || []).filter((a) => a !== id); touched(m); saveNow(m.id, "atts"); renderAll(); } }
-    else if (box.dataset.ov) setOverallPics(box.dataset.ov, ((ovMeta.get(box.dataset.ov) || {}).atts || []).filter((a) => a !== id));
+    const box = x.closest(".pics"), id = x.dataset.unpic, off = (a) => (a || []).filter((v) => v !== id);
+    if (box.dataset.note) { const m = marks.get(box.dataset.note); if (m) { m.atts = off(m.atts); m.vids = off(m.vids); touched(m); saveNow(m.id, "atts"); renderAll(); } }
+    else if (box.dataset.ov) { const r = ovMeta.get(box.dataset.ov) || {}; setOverallPics(box.dataset.ov, off(r.atts), off(r.vids)); }
   });
-  $("#picView").addEventListener("click", () => { $("#picView").hidden = true; });
-  window.addEventListener("keydown", (e) => { if (e.key === "Escape" && !$("#picView").hidden) { $("#picView").hidden = true; e.stopImmediatePropagation(); } }, true);
+  $("#picView").addEventListener("click", (e) => { if (e.target !== viewVid) closeView(); });   // the video's own controls don't close it
+  // while the large view is open the board's keys stay off: Escape closes it, Space plays or pauses a video in it
+  window.addEventListener("keydown", (e) => {
+    if ($("#picView").hidden) return;
+    e.stopImmediatePropagation();
+    if (e.key === "Escape") closeView();
+    else if (e.key === " " && !viewVid.hidden && document.activeElement !== viewVid) { e.preventDefault(); if (viewVid.paused) viewVid.play().catch(() => {}); else viewVid.pause(); }
+  }, true);
   picDrop(popText, () => marks.get(activeId) || (VID() && !RO ? startTimedNote() : null));
   picDrop(overallEl, "overall");
 
   // ---------- note cards ----------
   const cardEls = new Map();
-  let names = {};
+  const names = {};                            // user id -> profile, for the names on the cards and in Closed tabs
+  const askedNames = new Set();                // user ids whose profile has been asked for
   function makeCard(m) {
     const li = document.createElement("li");
     li.className = "card"; li.dataset.id = m.id;
@@ -1739,7 +1790,7 @@ window.MARKROOM_CFG = /*CFG*/{"title":"MarkRoom","subtitle":"","key":"markroom",
       const [x, y] = anchorI(mk); if (mk.items.length) centerOn(x, y);
       openComment(id, false);
       pulseId = id; renderAll();
-      setTimeout(() => { if (pulseId === id) { pulseId = null; schedule(); } }, 1300);
+      setTimeout(() => { if (pulseId === id) { pulseId = null; schedule(); } }, PULSE_MS);
       viewer.scrollIntoView({ block: "nearest", behavior: scrollMotion() });
     };
     li.querySelector(".num").addEventListener("click", show);
@@ -1789,7 +1840,7 @@ window.MARKROOM_CFG = /*CFG*/{"title":"MarkRoom","subtitle":"","key":"markroom",
       el.querySelector(".show").textContent = isVid(imgById(m.img)) ? "Show on the video" : "Show on the image";
       el.classList.toggle("sel", m.id === activeId || m.id === focusId);
       el.classList.toggle("is-done", done);
-      paintPics(el.querySelector(".pics"), m.atts || [], { note: m.id });
+      paintPics(el.querySelector(".pics"), m, { note: m.id });
       const visible = inScope.includes(m) && (filter === "all" || (filter === "done") === done);
       el.hidden = !visible; if (visible) shown++;
     }
@@ -1817,12 +1868,15 @@ window.MARKROOM_CFG = /*CFG*/{"title":"MarkRoom","subtitle":"","key":"markroom",
       : "<b>No notes" + (IMAGES.length > 1 && all.length ? " on this image" : "") + " yet.</b> Pick <b>Marker</b> (M), <b>Arrow</b> (A), <b>Box</b> (B), <b>Draw</b> (D) or <b>Text</b> (T) and mark the image."
         + " Add as many marks as the note needs: they stay together until you click <b>Done</b> beside them, then write what should change and press Enter."
         + " Click any mark later to reopen its note, and anything you draw then joins it.";
-    if (users && authors.size > 1) {
-      users.profiles([...authors]).then((ps) => {
+    // each author's name is asked for once (not on every render: a keystroke renders); a failed answer is asked again later
+    const unnamed = users && authors.size > 1 ? [...authors].filter((id) => !names[id] && !askedNames.has(id)) : [];
+    if (unnamed.length) {
+      for (const id of unnamed) askedNames.add(id);
+      users.profiles(unnamed).then((ps) => {
         let changed = false;
-        for (const id of authors) if (!names[id] || names[id].name !== ps[id].name) { names[id] = ps[id]; changed = true; }
+        for (const id of unnamed) if (ps && ps[id]) { names[id] = ps[id]; changed = true; }
         if (changed) renderCards();
-      }, () => {});
+      }, () => { for (const id of unnamed) askedNames.delete(id); });
     }
   }
   function renderAll() { schedule(); renderCards(); renderMiniDots(); renderTabs(); if (VID()) renderPins(); }
@@ -1834,7 +1888,7 @@ window.MARKROOM_CFG = /*CFG*/{"title":"MarkRoom","subtitle":"","key":"markroom",
   }));
 
   // ---------- saving: the page writes only the fields it changed, so Claude's replies are never overwritten ----------
-  const GROUPS = { text: ["text", "edited"], items: ["items", "v"], color: ["color"], status: ["status"], time: ["t", "t2", "tc"], atts: ["atts"] };
+  const GROUPS = { text: ["text", "edited"], items: ["items", "v"], color: ["color"], status: ["status"], time: ["t", "t2", "tc"], atts: ["atts", "vids"] };
   function itemDoc(it) {
     const o = { kind: it.kind, color: it.color };
     if (it.kind === "pen") o.p = it.p.map(Math.round);
@@ -1852,6 +1906,7 @@ window.MARKROOM_CFG = /*CFG*/{"title":"MarkRoom","subtitle":"","key":"markroom",
     if (m.t != null) { o.t = +m.t.toFixed(3); o.tc = m.tc || tcOf(m.t, fpsOf(imgById(m.img))); }
     if (m.t2 != null) o.t2 = +m.t2.toFixed(3);
     o.atts = (m.atts || []).slice();
+    o.vids = (m.vids || []).slice();
     return o;
   }
   const isNum = (v) => typeof v === "number" && isFinite(v);
@@ -1868,7 +1923,7 @@ window.MARKROOM_CFG = /*CFG*/{"title":"MarkRoom","subtitle":"","key":"markroom",
   function fromDoc(id, d) {
     const m = { id, n: d.n | 0, img: d.img || (IMAGES[0] && IMAGES[0].id), text: "", status: d.status === "done" ? "done" : "open", at: d.at || "",
       by: d.by || null, reply: d.reply || "", edited: d.edited || "", items: [], color: COLORS[d.color] ? d.color : null,
-      t: isNum(d.t) ? d.t : null, t2: isNum(d.t2) ? d.t2 : null, tc: d.tc || "", atts: picIds(d.atts) };
+      t: isNum(d.t) ? d.t : null, t2: isNum(d.t2) ? d.t2 : null, tc: d.tc || "", atts: picIds(d.atts), vids: picIds(d.vids) };
     if (Array.isArray(d.items)) {
       m.text = d.text || "";
       for (const o of d.items) { const it = itemFrom(o); if (it) m.items.push(it); }
@@ -2067,7 +2122,7 @@ window.MARKROOM_CFG = /*CFG*/{"title":"MarkRoom","subtitle":"","key":"markroom",
   let ovSeen = false;                          // the store has listed the whole-file docs: a file it didn't list has none
   function ovRec(id) {
     let m = ovMeta.get(id);
-    if (!m) ovMeta.set(id, (m = { reply: "", status: "open", atts: [], exists: ovSeen ? "no" : "unknown", fields: null, flying: null, timer: 0, queued: false, said: "" }));
+    if (!m) ovMeta.set(id, (m = { reply: "", status: "open", atts: [], vids: [], exists: ovSeen ? "no" : "unknown", fields: null, flying: null, timer: 0, queued: false, said: "" }));
     return m;
   }
   const ovMine = (m, k) => !!((m.fields && k in m.fields) || (m.flying && k in m.flying));
@@ -2108,8 +2163,8 @@ window.MARKROOM_CFG = /*CFG*/{"title":"MarkRoom","subtitle":"","key":"markroom",
     const fields = m.fields; if (!fields) return;
     m.fields = null; m.flying = fields;
     const doc = Object.assign({ img: id }, fields, { at: new Date().toISOString() });
-    if (m.reply && ("text" in fields || "atts" in fields)) { doc.edited = doc.at; doc.status = "open"; m.status = "open"; }   // changed after Claude's reply: open again
-    const ref = ovCol.doc(id), whole = () => Object.assign({ status: "open", text: overall.get(id) || "", atts: m.atts }, doc);
+    if (m.reply && ("text" in fields || "atts" in fields || "vids" in fields)) { doc.edited = doc.at; doc.status = "open"; m.status = "open"; }   // changed after Claude's reply: open again
+    const ref = ovCol.doc(id), whole = () => Object.assign({ status: "open", text: overall.get(id) || "", atts: m.atts, vids: m.vids }, doc);
     try {
       if (m.exists === "no") await ref.set(whole());
       else try { await ref.update(doc); }
@@ -2167,7 +2222,7 @@ window.MARKROOM_CFG = /*CFG*/{"title":"MarkRoom","subtitle":"","key":"markroom",
     }
     col = db.collection("marks"); ovCol = db.collection("overall"); tabCol = db.collection("tabs"); layoutCol = db.collection("layout");
     commentsP = use("comments").then((c) => { commentsNs = c; });   // Send to Claude; null where the board doesn't declare it
-    assetsP = use("assets").then((a) => { assetsNs = a; });         // pictures in notes; null for viewers who can't edit, or a board without "assets"
+    assetsP = use("assets").then((a) => { assetsNs = a; });         // pictures and videos in notes; null for viewers who can't edit, or a board without "assets"
     mode = "db";
     flushAll();                                                  // notes and whole-file notes written while connecting
     listen("marks", col, onMarks);
@@ -2227,6 +2282,7 @@ window.MARKROOM_CFG = /*CFG*/{"title":"MarkRoom","subtitle":"","key":"markroom",
       m.exists = d ? "yes" : "no"; m.reply = (d && d.reply) || "";
       if (!ovMine(m, "status")) m.status = (d && d.status) || "open";
       if (!ovMine(m, "atts")) m.atts = d ? picIds(d.atts) : [];
+      if (!ovMine(m, "vids")) m.vids = d ? picIds(d.vids) : [];
       if (!ovMine(m, "text")) overall.set(ch.doc.id, (d && d.text) || "");
     }
     if (!ovSeen && !(snap.metadata && snap.metadata.fromCache)) { ovSeen = true; for (const m of ovMeta.values()) if (m.exists === "unknown") m.exists = "no"; }
@@ -2300,6 +2356,7 @@ window.MARKROOM_CFG = /*CFG*/{"title":"MarkRoom","subtitle":"","key":"markroom",
       if (ch.type === "removed") {
         if (i < 0 || !IMAGES[i].live || IMAGES.length < 2) continue;
         const g = groupOf(IMAGES[i]); IMAGES.splice(i, 1);
+        if (nrFor && nrFor.id === id) hideNewRound();               // its notice goes too: a waiting one would open it later
         if (cur && cur.id === id) showImage(latestOf(g) || IMAGES[IMAGES.length - 1]);
         continue;
       }
@@ -2376,8 +2433,8 @@ window.MARKROOM_CFG = /*CFG*/{"title":"MarkRoom","subtitle":"","key":"markroom",
     nrHide = setTimeout(hideNewRound, 12000);
   }
   $("#nrOpen").addEventListener("click", () => {
-    const im = nrFor, back = nrBack, mode = nrMode;
-    if ((mode === "wait" || mode === "elsewhere") && im) landOn(im);
+    const im = nrFor, back = nrBack, was = nrMode;
+    if ((was === "wait" || was === "elsewhere") && im) landOn(im);
     else { hideNewRound(); if (back && IMAGES.includes(back)) goTo(back); }
   });
   $("#nrClose").addEventListener("click", () => { if (nrFor) markSeen(nrFor); hideNewRound(); });
@@ -2668,14 +2725,14 @@ window.MARKROOM_CFG = /*CFG*/{"title":"MarkRoom","subtitle":"","key":"markroom",
   function notesText() {
     const lines = [(CFG.title || "MarkRoom") + " · notes", ""];
     for (const im of IMAGES) {
-      const list = sorted().filter((m) => m.img === im.id), ov = (overall.get(im.id) || "").trim();
+      const list = sorted().filter((m) => m.img === im.id), ov = ovHas(im.id) && ((overall.get(im.id) || "").trim() || "(attachments only)");   // as Send words it
       if ((!list.length && !ov) || !tabShown(im.id)) continue;                   // closed tabs are listed at the end instead
       if (IMAGES.length > 1) lines.push("## " + im.label);
-      if (ov) lines.push("Whole image: " + ov + picsNote((ovMeta.get(im.id) || {}).atts));
+      if (ov) lines.push("Whole " + (isVid(im) ? "video" : "image") + ": " + ov + picsNote(ovMeta.get(im.id)));
       for (const m of list) {
         const [ax, ay] = anchorI(m), words = textsOf(m);
         lines.push("#" + m.n + " " + summary(m) + " (" + m.status + ") at " + whereText(m, false) + (m.t != null && m.items.length ? ", x " + Math.round(ax) + ", y " + Math.round(ay) : "")
-          + " · note: " + (m.text.trim() || "(no note)") + picsNote(m.atts) + (words.length ? " · text on image: " + words.map((w) => "“" + w + "”").join(", ") : "")
+          + " · note: " + (m.text.trim() || "(no note)") + picsNote(m) + (words.length ? " · text on image: " + words.map((w) => "“" + w + "”").join(", ") : "")
           + (m.reply ? "\n   Claude: " + m.reply : ""));
       }
       lines.push("");
@@ -2725,7 +2782,12 @@ window.MARKROOM_CFG = /*CFG*/{"title":"MarkRoom","subtitle":"","key":"markroom",
   }
   const clip = (t, k) => { t = String(t || "").replace(/[\u0000-\u0008\u000B-\u001F\u007F]/g, " ").replace(/\s+/g, " ").trim(); return t.length > k ? t.slice(0, k - 1) + "…" : t; };
   const bytes = (t) => new TextEncoder().encode(t).length;
-  const picsNote = (a) => (a && a.length ? " [+" + a.length + (a.length > 1 ? " pictures" : " picture") + "]" : "");
+  // " [+2 pictures, +1 video]" for what is attached to a note or whole-file box
+  const picsNote = (r) => {
+    const n = (k, one) => { const c = ((r && r[k]) || []).length; return c ? "+" + c + " " + one + (c > 1 ? "s" : "") : ""; };
+    const parts = [n("atts", "picture"), n("vids", "video")].filter(Boolean);
+    return parts.length ? " [" + parts.join(", ") + "]" : "";
+  };
   function sendText(all) {
     const { ims, notes, ovs } = openSet(all);
     // several chats post to this board: each file is named with its chat, and each chat takes only its own files
@@ -2743,8 +2805,8 @@ window.MARKROOM_CFG = /*CFG*/{"title":"MarkRoom","subtitle":"","key":"markroom",
       const list = notes.filter((m) => m.img === im.id), ov = ovs.includes(im);
       if (!list.length && !ov) continue;
       if (all) body.push("— " + tabTitle(im) + " (id " + im.id + ")" + by(im));
-      if (ov) body.push("Whole " + (isVid(im) ? "video" : "image") + ": " + clip(overall.get(im.id) || "(pictures only)", 220) + picsNote((ovMeta.get(im.id) || {}).atts));
-      for (const m of list) body.push("#" + m.n + " at " + whereText(m, false) + ": " + clip(m.text || "(no comment, marks only)", 180) + picsNote(m.atts));
+      if (ov) body.push("Whole " + (isVid(im) ? "video" : "image") + ": " + clip(overall.get(im.id) || "(attachments only)", 220) + picsNote(ovMeta.get(im.id)));
+      for (const m of list) body.push("#" + m.n + " at " + whereText(m, false) + ": " + clip(m.text || "(no comment, marks only)", 180) + picsNote(m));
     }
     const LIMIT = 3900;                                          // a comment holds 4 KiB
     let kept = body.length;

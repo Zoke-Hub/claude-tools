@@ -56,7 +56,7 @@
     "tasksPlace": {
       "type": "string",
       "title": "Where the list of tasks sits",
-      "description": "Under the chat strip, in the chat's own box, or in a box of its own just after it.",
+      "description": "Under the chat strip, in the chat's own box (the default), or in a box of their own just after it.",
       "options": [
         "Under the chat strip",
         "In a box of their own"

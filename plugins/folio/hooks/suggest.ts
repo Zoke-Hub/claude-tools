@@ -5,7 +5,7 @@ import type { ChunkRecord, PickerView } from '../types'
 import { shortTokens } from './chunks'
 import { realOf, summaryTokens } from './measure'
 import { base } from './paths'
-import { QUIET_PARTS } from './quiet'
+import { QUIET_PARTS, serverKey } from './quiet'
 
 // A suggestion shows only when it would take this many real tokens out of every turn.
 const WORTH = 2000
@@ -67,8 +67,9 @@ export function suggestionsFor(v: PickerView): Suggestion[] {
     })
   }
 
-  const used = new Set(v.chunks.flatMap(c => c.servers))
-  const idle = (v.context?.mcpServers ?? []).filter(s => !used.has(s.name) && !used.has(s.name.replace(/[^A-Za-z0-9_-]/g, '_')))
+  // Names met as quiet.ts meets them (serverKey), so both lists name the same servers.
+  const used = new Set(v.chunks.flatMap(c => c.servers.map(serverKey)))
+  const idle = (v.context?.mcpServers ?? []).filter(s => !used.has(serverKey(s.name)))
   const idleTokens = idle.reduce((sum, s) => sum + s.tokens, 0)
   if (idleTokens >= WORTH && v.chunks.length >= 3 && !isSnoozed(v, 'connectors')) {
     out.push({

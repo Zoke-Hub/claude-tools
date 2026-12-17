@@ -10,7 +10,7 @@ import { cacheUsedAt, IDLE_MS, realContext, setWarmAt } from './measure'
 import { noteOwnCall } from './rereads'
 import { addOwnCall, EMPTY_SAVING, ownCallOf, pointTokens, shortTokens, worthOf } from './saving'
 import type { OwnCall } from './saving'
-import { EMPTY_VIEW } from './store'
+import { EMPTY_VIEW, sessionEpoch } from './store'
 
 const view = atom({ plugin: 'folio', key: 'view' } as const, EMPTY_VIEW)
 
@@ -126,14 +126,31 @@ export async function checkIn($: EngineInterface, from: 'timer' | 'asked'): Prom
     const timeOut = new Promise<'time-out'>(resolve => {
       wait = $.clock.after(WARM_WAIT_MS, () => resolve('time-out'))
     })
-    const reply = await Promise.race([$.model.fork({ prompt: WARM_ASK }), timeOut])
+    const forked = $.model.fork({ prompt: WARM_ASK })
+    const reply = await Promise.race([forked, timeOut])
     const fail = (why: string, usage?: OwnCall): WarmResult => {
       const used = usage === undefined ? {} : { cacheRead: usage.cacheRead, cacheWrite: usage.cacheWrite, tokensIn: usage.input, tokensOut: usage.output }
       void logEvent($, 'keep-warm', { from, sent: false, why, context, streak, ...used })
 
       return { isSent: false, why, context, ...(usage === undefined ? {} : { usage }) }
     }
-    if (reply === 'time-out') return fail('time-out')
+    if (reply === 'time-out') {
+      // Its answer still comes and is paid for: counted as Folio's own call when
+      // it lands, unless the chat's session ended meanwhile, and logged with its
+      // usage, so the saving worked out from the log counts it too.
+      const epoch = sessionEpoch()
+      void forked
+        .then(late => {
+          const usage = ownCallOf('usage' in late ? late.usage : undefined)
+          if (usage === undefined || sessionEpoch() !== epoch) return
+          void logEvent($, 'keep-warm', { from, sent: false, why: 'answered after the time-out', context, streak, cacheRead: usage.cacheRead, cacheWrite: usage.cacheWrite, tokensIn: usage.input, tokensOut: usage.output })
+
+          return noteOwnCall($, usage)
+        })
+        .catch(() => {})
+
+      return fail('time-out')
+    }
     const usage = ownCallOf('usage' in reply ? reply.usage : undefined)
     if (usage !== undefined) await noteOwnCall($, usage)
     if (!reply.isAnswered) return fail(reply.reason === 'api-error' ? `api-error ${reply.status ?? ''}`.trim() : reply.reason, usage)

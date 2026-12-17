@@ -86,23 +86,6 @@ const showSide = atom({ plugin: 'pulsewise', key: 'showSide' } as const, false)
 // The band folded down to one row (its chevron in the top-right corner folds and unfolds it).
 const folded = atom({ plugin: 'pulsewise', key: 'folded' } as const, false)
 
-/**
- * The model in this version's shape. The host keeps the model across a hot reload of the code, so a model an older
- * version wrote can arrive here: it gets the fields it lacked (its Stop moment becomes the stopped phase).
- */
-function view(m: Model): Model {
-  if (m.phase !== undefined && m.closedJobs !== undefined) return m
-  const { stoppedAt, ...rest } = m as Model & { stoppedAt?: number | null }
-  return {
-    ...rest,
-    phase: m.phase ?? (stoppedAt != null ? 'stoppedByPerson' : 'idle'),
-    phaseAt: m.phaseAt ?? stoppedAt ?? null,
-    turn: m.turn ?? 0,
-    listTurn: m.listTurn ?? -1,
-    closedJobs: m.closedJobs ?? {},
-  }
-}
-
 // ---- the life of a task (TaskState in ../types) ---------------------------
 
 /** Done or failed: ended, once. Only an agent that acts again comes back from it. */
@@ -414,11 +397,6 @@ export const longJobsBlock = (isOrganising: boolean) => ({
 // Agents that look things up and answer, with no work of their own to show on the bar: their briefs are left as they are.
 const LOOKUP_AGENTS = /^(explore|plan|claude-code-guide|statusline-setup|web-fetch)$/i
 
-/**
- * The lines PulseWise adds to a working agent's brief: its job carries the agent's own name and its point's number,
- * so it lands on its own beat with no guessing by words, and its steps count the right things. The same lines every
- * time; they stand over any other progress instructions in the brief.
- */
 // The parts of an agent's progress lines that read the same for one point or several (agentProgressLines,
 // severalPointLines): how they open, where the helper is, how a part counts, and what the person sees.
 const LINES_LEAD = 'Progress (PulseWise, the progress bar; these lines stand over any other progress instructions in this brief): '
@@ -439,11 +417,17 @@ const safeName = (s: string) => s.replace(/"/g, "'")
 const quoted = (s: string) => `"${safeName(s)}"`
 /** A point's listed parts as a job's `--steps` ('' for none). */
 const partsAsSteps = (p: Point | undefined) => (p?.subs ?? []).map(s => safeName(s.name)).join(',')
-/** An agent's name as its brief and job have it, without the bar's "Agent:" label. */
-const agentName = (t: Task) => t.name.replace(/^Agent:\s*/, '')
+/** A name without the bar's "Agent:" label (an agent's name as its brief and job have it). */
+const bareName = (name: string) => name.replace(/^Agent:\s*/, '')
+const agentName = (t: Task) => bareName(t.name)
 const seenLine = (what: string) =>
   `- the person follows this on the bar instead of reading messages: name your parts by what they work on, and count the things themselves (files, clips, tests), never steps. A later message may bring these lines again with ${what}: the newest ones win.`
 
+/**
+ * The lines PulseWise adds to a working agent's brief: its job carries the agent's own name and its point's number,
+ * so it lands on its own beat with no guessing by words, and its steps count the right things. The same lines every
+ * time; they stand over any other progress instructions in the brief.
+ */
 function agentProgressLines(name: string, point: number | null, m?: Model, points: number[] = []): string {
   if (m && points.length > 1) return severalPointLines(points, m)
   const job = quoted(name)
@@ -770,7 +754,7 @@ export function leftText(ms: number): string {
 }
 
 /** A running task's status, with its time left when it can tell (left out where the time left shows beside it). */
-function taskStatus(m: Model, t: Task, now: number, withLeft = true): string {
+function taskStatus(t: Task, now: number, withLeft = true): string {
   const status = taskStatusBare(t, now)
   const left = withLeft ? taskLeftAt(t, now) : null
   return left !== null ? `${status} · ${leftText(left)}` : status
@@ -1014,7 +998,7 @@ function carriedFraction(m: Model, index: number, job: Task): number {
 
 /** A carrying job's status: its own while it counts or has ended, else Claude's count with the job's running time. */
 function carriedStatus(m: Model, index: number, job: Task, now: number): string {
-  if (jobCounts(job) || job.state !== 'running') return taskStatus(m, job, now)
+  if (jobCounts(job) || job.state !== 'running') return taskStatus(job, now)
   return `${countText(m.points[index]) ?? '0'} · running ${fmt(now - job.started)}`
 }
 
@@ -1234,7 +1218,7 @@ function workName(t: Task, pointName: string): string {
   if (t.kind !== 'agent') return t.name
   const tag = modelTag(t.model)
   const label = `Agent${tag ? ` (${tag})` : ''}`
-  const own = t.name.replace(/^Agent:\s*/, '')
+  const own = bareName(t.name)
   return nameFit(nameWords(own), nameWords(pointName)) >= 1.75 ? label : `${label}: ${own}`
 }
 
@@ -1255,7 +1239,7 @@ function pointStatus(m: Model, index: number, now: number): string {
   // A job that fills a listed sub-task goes by that sub-task's name: the piece of work, named once. One that carries
   // Claude's count (countJob) says that count until it counts itself.
   if (running.length === 1 && only)
-    return `${filledName(m, only) ?? workName(only, p.name)} · ${countJob(m, index)?.id === only.id ? carriedStatus(m, index, only, now) : taskStatus(m, sourceOf(m, only), now)}`
+    return `${filledName(m, only) ?? workName(only, p.name)} · ${countJob(m, index)?.id === only.id ? carriedStatus(m, index, only, now) : taskStatus(sourceOf(m, only), now)}`
   // Left open by wrap_up while its work runs on (wrapUp): running in the background, at its last count.
   if (p.wrappedAt != null && p.state !== 'done' && isHeld(m)) return `running in the background${countText(p) ? ` · ${countText(p)}` : ''}`
   if (p.state === 'running' && isHeld(m)) return `${heldWords(m)} · ${fmt(ownNow(m, now) - (p.started ?? now))}`
@@ -1378,7 +1362,7 @@ const minWords = (min: number) => `${min < 10 ? Math.round(min * 10) / 10 : Math
  * Where the pulse's time left comes from, for its hover note: the running work's own counts, or Claude's estimate and,
  * where its past estimates corrected it, by how much (so a time left far from what Claude said in the chat explains
  * itself). Empty when no time left shows. Short (50 characters at most), so the note shows whole above the pulse's
- * right end, where it is pulled in from the band's edge: a long one ran off the window's left (Zoke, 2026-12-12).
+ * right end, where it is pulled in from the band's edge: a long one ran off the window's left.
  */
 export function etaNote(m: Model, now: number): string {
   const isByWork = mainLeft(m, now) !== null
@@ -1418,7 +1402,7 @@ function taskSeg(t: Task, now: number, m: Model): Seg {
     fill: isFinal(t) ? 1 : (fraction ?? 0),
     state: t.state === 'done' || t.state === 'failed' ? t.state : 'running',
     stripe: t.state === 'running' && fraction === null,
-    status: taskStatus(m, source, now),
+    status: taskStatus(source, now),
   }
 }
 
@@ -1449,45 +1433,43 @@ function mainSegs(m: Model, now: number, isWorking: boolean): Seg[] {
   // Work that fits no point is never lumped together: each running piece is a beat of its own, by its own name.
   for (const t of otherTasks(m).filter(one => one.state === 'running')) {
     const seg = taskSeg(t, now, m)
-    segs.push({ ...seg, name: seg.name.replace(/^Agent:\s*/, '') })
+    segs.push({ ...seg, name: bareName(seg.name) })
   }
   return segs
 }
 
 /** A job's steps as segments, each sized by its time (real once done, estimated before). */
 export function stepSegs(t: Task, now: number): Seg[] {
-  {
-    const known = t.steps.filter(s => s.started !== null).map(s => ((s.ended ?? now) - (s.started as number)))
-    const average = known.length ? mean(known) : 10_000
-    // Where weights or items size the steps, a step ahead is drawn at the pace the finished ones kept per share.
-    const { shares, isEven } = stepShares(t)
-    const finished = t.steps.map((s, i) => i).filter(i => t.steps[i]?.state === 'done' && t.steps[i]?.started != null)
-    const finishedShares = finished.reduce((a, i) => a + (shares[i] ?? 0), 0)
-    const finishedMs = finished.reduce((a, i) => a + ((t.steps[i]?.ended ?? now) - (t.steps[i]?.started ?? now)), 0)
-    const perShare = !isEven && finishedShares > 0 ? finishedMs / finishedShares : null
-    return t.steps.map((s, i) => {
-      const elapsed = s.started !== null ? (s.ended ?? now) - s.started : 0
-      const f = stepFraction(s)
-      const ahead = s.estMs ?? (perShare !== null ? (shares[i] ?? 1) * perShare : (s.weight ?? 1) * average)
-      const weight = s.state === 'done' ? elapsed : s.state === 'running' && f > 0.03 ? elapsed / f : ahead
-      return {
-        key: `s:${t.id}:${i}`,
-        name: s.name,
-        weight: Math.max(1000, weight),
-        fill: f,
-        state: s.state === 'done' ? 'done' : s.state === 'failed' ? 'failed' : s.state === 'running' ? 'running' : 'pending',
-        stripe: s.state === 'running' && !s.total,
-        status:
-          s.state === 'done'
-            ? `done · ${fmt(elapsed)}`
-            : s.state === 'running'
-              ? s.total
-                ? `${s.done ?? 0} / ${s.total}${f >= 0.03 && f < 1 && elapsed >= 5000 ? ` · ${leftText((elapsed * (1 - f)) / f)}` : ''}`
-                : `working ${fmt(elapsed)}`
-              : 'not started',
-      }
-    })
-  }
+  const known = t.steps.filter(s => s.started !== null).map(s => ((s.ended ?? now) - (s.started as number)))
+  const average = known.length ? mean(known) : 10_000
+  // Where weights or items size the steps, a step ahead is drawn at the pace the finished ones kept per share.
+  const { shares, isEven } = stepShares(t)
+  const finished = t.steps.map((s, i) => i).filter(i => t.steps[i]?.state === 'done' && t.steps[i]?.started != null)
+  const finishedShares = finished.reduce((a, i) => a + (shares[i] ?? 0), 0)
+  const finishedMs = finished.reduce((a, i) => a + ((t.steps[i]?.ended ?? now) - (t.steps[i]?.started ?? now)), 0)
+  const perShare = !isEven && finishedShares > 0 ? finishedMs / finishedShares : null
+  return t.steps.map((s, i) => {
+    const elapsed = s.started !== null ? (s.ended ?? now) - s.started : 0
+    const f = stepFraction(s)
+    const ahead = s.estMs ?? (perShare !== null ? (shares[i] ?? 1) * perShare : (s.weight ?? 1) * average)
+    const weight = s.state === 'done' ? elapsed : s.state === 'running' && f > 0.03 ? elapsed / f : ahead
+    return {
+      key: `s:${t.id}:${i}`,
+      name: s.name,
+      weight: Math.max(1000, weight),
+      fill: f,
+      state: s.state === 'done' ? 'done' : s.state === 'failed' ? 'failed' : s.state === 'running' ? 'running' : 'pending',
+      stripe: s.state === 'running' && !s.total,
+      status:
+        s.state === 'done'
+          ? `done · ${fmt(elapsed)}`
+          : s.state === 'running'
+            ? s.total
+              ? `${s.done ?? 0} / ${s.total}${f >= 0.03 && f < 1 && elapsed >= 5000 ? ` · ${leftText((elapsed * (1 - f)) / f)}` : ''}`
+              : `working ${fmt(elapsed)}`
+            : 'not started',
+    }
+  })
 }
 
 /**
@@ -1603,16 +1585,16 @@ function lineItems(m: Model, now: number, isWorking: boolean, onlyClaude = false
     m.points.forEach((p, i) => {
       if (!onlyClaude)
         for (const t of pointTasks(m, i).filter(one => one.state === 'running'))
-          items.push({ key: `p:${i}`, text: `${i + 1}. ${p.name}: ${t.name} · ${taskStatus(m, sourceOf(m, t), now)}` })
+          items.push({ key: `p:${i}`, text: `${i + 1}. ${p.name}: ${t.name} · ${taskStatus(sourceOf(m, t), now)}` })
       if (i === claudePoint(m, now) && claude) items.push({ key: `p:${i}`, text: `${i + 1}. ${p.name}: ${claude}` })
     })
     if (!onlyClaude)
       for (const t of otherTasks(m).filter(one => one.state === 'running'))
-        items.push({ key: `t:${t.id}`, text: `${t.name.replace(/^Agent:\s*/, '')} · ${taskStatus(m, sourceOf(m, t), now)}` })
+        items.push({ key: `t:${t.id}`, text: `${bareName(t.name)} · ${taskStatus(sourceOf(m, t), now)}` })
   } else {
     if (!onlyClaude)
       for (const t of m.tasks.filter(one => one.state === 'running' && !one.coveredBy && !one.owner && !one.waits))
-        items.push({ key: `t:${t.id}`, text: `${t.name} · ${taskStatus(m, sourceOf(m, t), now)}` })
+        items.push({ key: `t:${t.id}`, text: `${t.name} · ${taskStatus(sourceOf(m, t), now)}` })
     if (claude && act) items.push({ key: '', text: claude })
   }
   return items
@@ -1688,15 +1670,15 @@ function laneRows(m: Model, now: number): Lane[] {
         : isCarrying
           ? carriedStatus(m, t.point, t, now)
           : source !== t
-            ? taskStatus(m, source, now, false)
+            ? taskStatus(source, now, false)
             : t.kind === 'agent'
               ? 'working, no steps reported'
-              : taskStatus(m, t, now, false)
+              : taskStatus(t, now, false)
       const forPoint = t.point >= 0 && m.points[t.point] ? `point ${t.point + 1} · ` : ''
       const line = isEnded ? `${forPoint}${t.state === 'failed' ? 'stopped' : 'done'} · ${elapsed}` : t.service ? `${forPoint}serving · running ${elapsed}` : `${forPoint}${what}`
       const tag = t.kind === 'agent' ? modelTag(t.model) : ''
       // A job that fills a listed sub-task is that sub-task's track, under its listed name.
-      return { key: `l:${t.id}`, title: `${filledName(m, t) ?? labelOf(m, t.name).replace(/^Agent:\s*/, '')}${tag ? ` · ${tag}` : ''}`, kind: t.kind === 'agent' ? 'agent' : undefined, right: t.service && !isEnded ? 'serving' : right, isBusy: isBusy && !t.service, segs, line, point: t.point, isAlert: t.state === 'silent' }
+      return { key: `l:${t.id}`, title: `${filledName(m, t) ?? bareName(labelOf(m, t.name))}${tag ? ` · ${tag}` : ''}`, kind: t.kind === 'agent' ? 'agent' : undefined, right: t.service && !isEnded ? 'serving' : right, isBusy: isBusy && !t.service, segs, line, point: t.point, isAlert: t.state === 'silent' }
     })
 }
 
@@ -1889,13 +1871,13 @@ function mainLabels(segs: Seg[], spots: { x: number; w: number }[], width: numbe
 }
 
 /** The pulse, with each beat's number and name under it (cut to fit); the opened one brighter. */
-function mainPicture(segs: Seg[], share: number[], open: string | null, current: string | null, width: number, right = ''): { source: string; height: number } {
+function mainPicture(segs: Seg[], share: number[], open: string | null, width: number, right = ''): { source: string; height: number } {
   const spots = placeSegments(share, width, pulseRightRoom(right))
-  const laid = mainLabels(segs, spots, width, right, open ?? current)
+  const laid = mainLabels(segs, spots, width, right, open)
   const labels = segs
     .map((s, i) => {
       const { x, text } = laid[i] ?? { x: 0, text: '' }
-      const isBright = s.key === (open ?? current)
+      const isBright = s.key === open
       return text ? `<text class="${isBright ? 't1' : 't3'}" x="${pc(x, width)}" y="25" font-size="11"${isBright ? ' font-weight="500"' : ''}>${esc(text)}</text>` : ''
     })
     .join('')
@@ -1915,6 +1897,18 @@ function pctMarkup(text: string): string {
 const pulseRightRoom = (right: string) => (right ? Math.ceil(right.length * 7) + 16 : 0)
 
 /**
+ * A "title: what" line as the readout and the now line draw it, cut to `room` px: the title (`titlePx` a character),
+ * then " · what" (`whatPx` a character) only when the whole title fits.
+ */
+function splitFit(line: string, room: number, titlePx: number, whatPx: number): [string, string] {
+  const cut = line.indexOf(': ')
+  const title = cut > 0 ? line.slice(0, cut) : line
+  const what = cut > 0 ? ` · ${line.slice(cut + 2)}` : ''
+  const shownTitle = fitLabel(title, room, titlePx)
+  return [shownTitle, shownTitle === title ? fitLabel(what, room - title.length * titlePx, whatPx) : '']
+}
+
+/**
  * The readout, shown while a beat is open: that beat's number and name (bright), its status (dimmer), its own % and a
  * close mark at the right end.
  */
@@ -1922,11 +1916,7 @@ function headerPicture(line: string, pct: string, width: number): { source: stri
   // The % keeps a clear gap from the ×'s click square (its highlight), not only from the × itself.
   const closeW = CORNER_MID + CORNER_SIZE / 2 + PCT_GAP
   const room = width - Math.ceil(pct.length * 7) - 12 - closeW
-  const cut = line.indexOf(': ')
-  const title = cut > 0 ? line.slice(0, cut) : line
-  const what = cut > 0 ? ` · ${line.slice(cut + 2)}` : ''
-  const shownTitle = fitLabel(title, room, 7.2)
-  const shownWhat = shownTitle === title ? fitLabel(what, room - title.length * 7.2, 6.6) : ''
+  const [shownTitle, shownWhat] = splitFit(line, room, 7.2, 6.6)
   const body = [
     `<text x="0" y="15" font-size="13"><tspan class="t1" font-weight="500">${esc(shownTitle)}</tspan><tspan class="t2">${esc(shownWhat)}</tspan></text>`,
     // The % bright, its time left dimmer, as at the pulse's right end.
@@ -1943,13 +1933,13 @@ function detailPicture(segs: Seg[], width: number): { source: string; height: nu
     .map((s, i) => {
       const spot = spots[i] ?? { x: 0, w: 0 }
       const text = fitLabel(`${s.name} · ${s.status}`, spot.w)
-      return text ? `<text class="t3" x="${pc(spot.x, width)}" y="45" font-size="11">${esc(text)}</text>` : ''
+      return text ? `<text class="t3" x="${pc(spot.x, width)}" y="${DETAIL_TOP + 23}" font-size="11">${esc(text)}</text>` : ''
     })
     .join('')
   const body = [
     `<rect class="track" x="0" y="0" width="100%" height="1" opacity="0.6"/>`,
     barMarkup(segs, spots, width, DETAIL_TOP, 8, null, 'd'),
-  ].join('') + labels.replace(/y="45"/g, `y="${DETAIL_TOP + 23}"`)
+  ].join('') + labels
   return { source: svgDoc(DETAIL_TOP + 29, body), height: DETAIL_TOP + 29 }
 }
 
@@ -2025,7 +2015,7 @@ function chevronButton(ui: Ui, o: { key: string; name: string; isOpen: boolean; 
       {/* The pill keeps its own onPress on purpose, as a fallback: the press area over it takes every press it covers,
           and a strip it might miss (its width is an estimate) still works through the pill. */}
       <Button key={`toggle-${o.key}`} label={chevronLabel(o.name)} onPress={o.onPress} />
-      {/* The press area, over everything (Zoke, 2026-12-07: a press on the chevron did nothing, and only the label's
+      {/* The press area, over everything (without it, a press on the chevron did nothing, and only the label's
           text took a press): the picture takes the press, so a clear plain button the pill's size goes on top, the
           last child, and presses anywhere on the pill. Its label is no-break spaces as wide as the pill's own label
           (pressLabel, from the pill's width), so the app sizes it, and rounds and places its hover highlight, the way
@@ -2130,7 +2120,8 @@ function closeUpSegs(m: Model, segs: Seg[], index: number, now: number): Seg[] {
   const listed = isBar ? [] : views.filter(v => !v.task)
   const own0 = segs.find(one => one.key === `c:${index}`)
   if (listed.length && own0 && (shown.length || rest.length)) {
-    const sizes = listed.map(v => (v.s?.none ? 1 : Math.max(1, v.s?.total ?? 1)))
+    // Each part's pieces (one for a part with no count): its size with no minutes given (subWeight).
+    const sizes = listed.map(v => (v.s ? subWeight(v.s, null) : 1))
     const size = sizes.reduce((a, n) => a + n, 0)
     // Each part's pieces done (its share of its size), for the words; the fill weighs each part by its share (subWeight).
     const doneEach = listed.map((v, j) => (sizes[j] ?? 1) * subViewFraction(m, v))
@@ -2188,23 +2179,19 @@ function headingPicture(text: string, width: number): { source: string; height: 
 
 /** The line under the heading while no beat is open (nowLine): the running point bright, what it does dimmer. */
 function nowPicture(line: string, width: number): { source: string; height: number } {
-  const cut = line.indexOf(': ')
-  const title = cut > 0 ? line.slice(0, cut) : line
-  const what = cut > 0 ? ` · ${line.slice(cut + 2)}` : ''
-  const shownTitle = fitLabel(title, width, 6.8)
-  const shownWhat = shownTitle === title ? fitLabel(what, width - title.length * 6.8, 6.4) : ''
+  const [shownTitle, shownWhat] = splitFit(line, width, 6.8, 6.4)
   return { source: svgDoc(20, `<text x="0" y="14" font-size="12.5"><tspan class="t2">${esc(shownTitle)}</tspan><tspan class="t3">${esc(shownWhat)}</tspan></text>`), height: 20 }
 }
 
 /** What runs in another chat, after its project folder's name when that is not this chat's. */
 const sideLine = (chat: SideChat) => [chat.place, chat.line || (chat.busy ? 'working' : '')].filter(Boolean).join(' · ')
 
-/** The other local chats: each one's title and %, a thin bar of its own points, and what runs there now. */
-function otherChatsPicture(chats: SideChat[], width: number): { source: string; height: number } {
+/** The other local chats: each one's title and %, a thin bar of its own points, and what runs there now (as of `now`, the draw's time). */
+function otherChatsPicture(chats: SideChat[], width: number, now: number): { source: string; height: number } {
   const rows: Lane[] = chats.map((chat, n) => ({
     key: `x${n}`,
     title: chat.title,
-    right: chat.needsInput ? 'needs input' : chat.busy ? mainRight(chat.pct, chat.left != null ? Math.max(0, chat.left - (Date.now() - chat.updated)) : null) : chatState(chat),
+    right: chat.needsInput ? 'needs input' : chat.busy ? mainRight(chat.pct, chat.left != null ? Math.max(0, chat.left - (now - chat.updated)) : null) : chatState(chat),
     isBusy: chat.busy,
     isAlert: !!chat.needsInput,
     line: sideLine(chat),
@@ -2400,7 +2387,7 @@ async function mutate($: Api, fn: (m: Model, now: number, fx: Effect[]) => boole
   // Beaten fifty times running (it never is), this change is dropped rather than written over another's.
   for (let attempt = 0; attempt < 50; attempt += 1) {
     const held = await $.state.get({ plugin: 'pulsewise', key: 'model' })
-    before = view(held.value ?? EMPTY)
+    before = held.value ?? EMPTY
     const next = copy(before)
     const now = Date.now()
     const fx: Effect[] = []
@@ -2544,7 +2531,7 @@ const isNamedLike = (mine: Set<string>, theirs: Set<string>) =>
   commonWords(mine, theirs).length >= Math.max(1, Math.min(2, mine.size, theirs.size))
 
 /** A task's telling words: an agent's name without its "Agent:" label. */
-const taskWords = (name: string) => nameWords(name.replace(/^Agent:\s*/, ''))
+const taskWords = (name: string) => nameWords(bareName(name))
 
 /** A word that ties a job to a point on its own: six letters or more (as Claude's steps do), or a code. */
 const isTellingWord = (word: string) => word.length >= 6 || isCode(word)
@@ -2584,7 +2571,7 @@ const kindsOf = (text: string) => new Set(text.toLowerCase().split(/[^a-z]+/).fl
  * point. A running one first, else the first waiting one; -1 when the task names no kind or no point names it.
  */
 function kindPoint(m: Model, name: string): number {
-  const mine = kindsOf(name.replace(/^Agent:\s*/, ''))
+  const mine = kindsOf(bareName(name))
   if (!mine.size) return -1
   const fits = (i: number) => {
     const p = m.points[i]
@@ -2614,7 +2601,7 @@ function tellEarlyWork(m: Model, name: string, point: number) {
  * 3 for the same words, else nameFit (0 when they share no telling word). An agent's "Agent: " doesn't count.
  */
 const workFit = (a: string, b: string) => {
-  const bare = (name: string) => name.replace(/^Agent:\s*/, '').trim().toLowerCase()
+  const bare = (name: string) => bareName(name).trim().toLowerCase()
   return bare(a) === bare(b) ? 3 : nameFit(taskWords(a), taskWords(b))
 }
 
@@ -3172,10 +3159,10 @@ function subCount(p: Point, now: number, call: number) {
   p.count = { done, total, unit: isSummed ? unit : 'sub-tasks', at: now, call, peak }
 }
 
-/** One sub-task's count (`raw`: name, done, total, unit, none, finished), applied to point `p`; an error, or ''. */
 /** A sub-task's name as sent, kept: spaces evened out, any code in it put as "[code]". */
 const subName = (raw: Record<string, unknown>) => scrubSecrets(String(raw.name ?? '').trim().replace(/\s+/g, ' '))
 
+/** One sub-task's count (`raw`: name, done, total, unit, none, finished), applied to point `p`; an error, or ''. */
 function applySub(p: Point, raw: Record<string, unknown>, now: number): string {
   const name = subName(raw)
   if (!name) return 'Give each sub-task a name.'
@@ -3230,7 +3217,7 @@ function applySubs(m: Model, n: number, input: Record<string, unknown>, now: num
   const notes: string[] = []
   // {point, sub, remove: true}: that sub-task leaves the list.
   if (!isList && input.remove === true) {
-    const name = String(input.sub ?? '').trim().replace(/\s+/g, ' ').toLowerCase()
+    const name = subName({ name: input.sub }).toLowerCase()
     const had = (p.subs ?? []).length
     p.subs = (p.subs ?? []).filter(s => s.name.toLowerCase() !== name)
     notes.push(p.subs.length < had ? `Removed "${String(input.sub).trim()}".` : `No sub-task "${String(input.sub).trim()}" to remove.`)
@@ -3777,17 +3764,6 @@ const isOverdue = (t: Task, now: number) => t.kind === 'job' && t.pid === null &
 // A silent job with no report for this long leaves the bar as stopped (settleOverdue).
 const SILENT_CAP_MS = 2 * 60 * 60_000
 
-/**
- * One job file read afresh, applied to the model:
- *   new to the bar     added and linked (to the command it reports, the agent that runs it, the stopped job it
- *                      redoes) unless it is history: ended before the bar saw it or under an earlier list, ended or
- *                      taken off by this bar already (closedJobs) with no report since, or long gone at first sight;
- *                      one of an earlier list still running joins a point by its name only (older)
- *   ended in the bar   left alone (the same report read again never reopens it), unless the bar ended it itself (its
- *                      process looked gone, it was stopped) and its own file reports running since: it lives after all
- *   still open         takes the file's progress; a silent job runs again when the file has reported since; the file's
- *                      own end ends it
- */
 // The most notes kept waiting for Claude's next call: older ones go first.
 const NOTES_KEPT = 6
 
@@ -3805,6 +3781,17 @@ function takeNotes(m: Model): string | null {
   return notes.map(note => `PulseWise: ${note}`).join('\n')
 }
 
+/**
+ * One job file read afresh, applied to the model:
+ *   new to the bar     added and linked (to the command it reports, the agent that runs it, the stopped job it
+ *                      redoes) unless it is history: ended before the bar saw it or under an earlier list, ended or
+ *                      taken off by this bar already (closedJobs) with no report since, or long gone at first sight;
+ *                      one of an earlier list still running joins a point by its name only (older)
+ *   ended in the bar   left alone (the same report read again never reopens it), unless the bar ended it itself (its
+ *                      process looked gone, it was stopped) and its own file reports running since: it lives after all
+ *   still open         takes the file's progress; a silent job runs again when the file has reported since; the file's
+ *                      own end ends it
+ */
 function applyJobFile(m: Model, d: JobFile, now: number, fx: Effect[]): boolean {
   const existing = m.tasks.find(t => t.id === d.id)
   if (!existing) {
@@ -3834,8 +3821,9 @@ function applyJobFile(m: Model, d: JobFile, now: number, fx: Effect[]): boolean 
     if (existing.endedByFile || d.state !== 'running' || !hasReported) return false
     reopenJob(m, existing)
   }
-  Object.assign(existing, { ...progressOf(d), updated: Math.max(existing.updated, d.updated) })  // Not yet linked to the command that runs it (the bar read the job before the command came in, or saw it before a
-  // reload brought this rule in): tried again at each report.
+  Object.assign(existing, { ...progressOf(d), updated: Math.max(existing.updated, d.updated) })
+  // Not yet linked to the command that runs it (the bar read the job before the command came in): tried again at each
+  // report.
   if (existing.state === 'running' && !m.tasks.some(t => t.coveredBy === existing.id)) linkToShell(m, existing)
   if (existing.state === 'silent' && hasReported) resume(existing)
   if (d.state !== 'running') endTask(m, existing, d.state === 'done', d.ended ?? now, fx, d.message ?? undefined, true)
@@ -4056,7 +4044,6 @@ async function restoreList($: Api) {
   })
 }
 
-/** The answer when Claude acts on a list the bar doesn't have (lost in a restart or compaction it couldn't follow). */
 /**
  * The points this call ticked done whose listed parts are still short and filled by no job (subViews): a job that
  * named its steps otherwise joined as a part of its own, so the parts Claude listed never moved.
@@ -4072,6 +4059,7 @@ export function shortTicked(before: Model, after: Model): { n: number; parts: st
 const shortTickedNote = (short: { n: number; parts: string[] }[]) =>
   `Ticked with listed parts still short: ${short.map(s => `point ${s.n}: ${s.parts.join(', ')}`).join('; ')}. A job named its steps otherwise, so nothing filled them. Send their counts as they really ended (or the point's parts again without them), so the bar doesn't show a done point over empty parts.`
 
+/** The answer when Claude acts on a list the bar doesn't have (lost in a restart or compaction it couldn't follow). */
 const LIST_LOST =
   'PulseWise has no task list for this chat (lost in an app restart or a compaction). Send update_plan with the whole list again: every item, each marked as it stands now (completed, in_progress, pending), then the counts of the points in progress.'
 
@@ -4197,7 +4185,7 @@ async function publish($: Api, m: Model, now: number) {
   }
 }
 
-/** Reads the progress the other local chats published, keeping only the ones still worth showing. */
+/** The shared file of seen marks, beside the chats' own files (a dot file, so readChanged leaves it out). */
 const seenFile = () => `${chatsDir()}/.seen.json`
 
 /** The shared seen marks: which finished chats the person saw in a panel, for which finish, and when. */
@@ -4790,7 +4778,8 @@ function applyPoll(m: Model, found: PollRead, now: number, fx: Effect[]): boolea
   changed = followJobs(m) || changed
   changed = applySideChats(m, found.chats, now) || changed
   changed = settleOverdue(m, now) || changed
-  // Work an older version of PulseWise added: sorted once (a server or watcher, and where it started in Claude's calls).
+  // Work added without these (every job read from its file: jobToTask sets neither): sorted once, a server or watcher
+  // or not, and where it started in Claude's calls.
   for (const t of m.tasks) {
     if (t.service === undefined) {
       t.service = isServiceWork(t)
@@ -4886,7 +4875,7 @@ async function poll($: Api) {
     // The model as the poll begins says only what to look at. What the looks find is applied to the newest model
     // (applyPoll, through mutate), so a hook's change that lands while they run (a task's end, a new agent, a ticked
     // point, the end of a turn) is never written over.
-    const seen = view(await read($, model))
+    const seen = await read($, model)
     await readRecords($, now)
     const jobs = await fetchJobs($)
     const chats = await fetchSideChats($)
@@ -4953,8 +4942,8 @@ function clickArea(ui: Ui, key: string, w: number, tall: number, onPress: () => 
 }
 /**
  * A hover-only area exactly w by tall px: a plain keyed box holding its hover box, for what shows a note but does
- * nothing on a press. No app button, so hovering it draws no highlight, only the note (Zoke, 2026-12-12: a highlight
- * round the time left read as something to press).
+ * nothing on a press. No app button, so hovering it draws no highlight, only the note (a highlight round
+ * the time left read as something to press).
  */
 function hoverArea(ui: Ui, key: string, w: number, tall: number, tip: RenderChildren) {
   const { Box } = ui
@@ -5018,11 +5007,11 @@ const LOCKUP_BY_D =
 // The lines as CSS stacks them: the name in a 16 px line, "by Zoke" in a 12 px line right under it, each baseline at half
 // its leading plus its font's ascent (13.72 px and 11.445 px; descents 3.78 and 3.36). The picture starts LOCKUP_CROP px
 // down that stack, just above the "l" (10.86 px over the name's baseline), and ends just under the "y" (1.75 px below).
-// All of this is the set's shared size. PulseWise draws its lockup at 0.85 of it, at Zoke's request (2026-12-05): the
+// All of this is the set's shared size. PulseWise draws its lockup at 0.85 of it: the
 // picture scales it whole (lockupScale), so the name is about 11.9 px, "by Zoke" about 8.9 px and the gap 6.8 px, in
 // the spec's proportions and alignment; the outlines scale with it, exactly, and the button row's height follows the
 // lockup's height. On Windows the app shows the same picture about a tenth larger next to the band's text than the Mac
-// does (measured on Zoke's screenshots, 2026-12-05: 90 px wide against 82, the band's text the same size), so there it
+// does (measured on screenshots: 90 px wide against 82, the band's text the same size), so there it
 // is drawn at 0.85 x 82/90 (lockupScale), to look the size it does on the Mac.
 const LOCKUP_SCALE_MAC = 0.85
 const LOCKUP_SCALE_WINDOWS = 0.85 * (82 / 90)
@@ -5033,10 +5022,9 @@ const BY_BASELINE = 16 + (12 - 14.805) / 2 + 11.445 - LOCKUP_CROP
 const lockupH = () => Math.ceil((BY_BASELINE + 1.75) * lockupScale + 0.4)
 // The mark's ink runs from the top of the name's capitals ("P", 9.97 px tall) to the baseline of "by Zoke". The pulse is
 // a 24-wide round stroke on a 256 box, its ink from y 36 to 220 and x 12 to 244: its box is sized so those rows meet
-// the two lines (LOCKUP_NUDGE moves it down, as measured on the 4x renders), and its ink starts half a px in (once scaled).
+// the two lines, and its ink starts half a px in (once scaled).
 const CAP_TOP = NAME_BASELINE - 9.97
 const MARK_BOX = ((BY_BASELINE - CAP_TOP) * 256) / 184
-const LOCKUP_NUDGE = 0
 const markInkLeft = () => 0.5 / lockupScale
 // 8 px from the mark's ink to the name's ("P" starts 0.91 px after its pen).
 const lockupTextX = () => markInkLeft() + (232 / 256) * MARK_BOX + 8 - 0.91
@@ -5047,7 +5035,7 @@ const r2 = (n: number) => Math.round(n * 100) / 100
 function creditMark(ui: Ui) {
   const { Svg } = ui
   const LOCKUP_TEXT_X = lockupTextX()
-  const [boxX, boxY] = [markInkLeft() - (12 / 256) * MARK_BOX, CAP_TOP - (36 / 256) * MARK_BOX + LOCKUP_NUDGE]
+  const [boxX, boxY] = [markInkLeft() - (12 / 256) * MARK_BOX, CAP_TOP - (36 / 256) * MARK_BOX]
   const mark = markPath
     ? `<svg x="${r2(boxX)}" y="${r2(boxY)}" width="${r2(MARK_BOX)}" height="${r2(MARK_BOX)}" viewBox="0 0 256 256" overflow="visible"><path class="mark" d="${esc(markPath)}" fill="none" stroke-width="24" stroke-linecap="round" stroke-linejoin="round"/></svg>`
     : ''
@@ -5110,9 +5098,9 @@ const chatState = (chat: SideChat) => (chat.needsInput ? 'needs input' : chat.bu
  * The other chats' pulses, each opening its chat from two click areas: one cut exactly to its bar (so the press
  * highlight is the bar alone) and one round its name.
  */
-function otherPulses(ui: Ui, $: Api, chats: SideChat[], width: number) {
+function otherPulses(ui: Ui, $: Api, chats: SideChat[], width: number, now: number) {
   const { Box, Svg } = ui
-  const others = otherChatsPicture(chats, width)
+  const others = otherChatsPicture(chats, width, now)
   return (
     <Box flexDirection="column" width={toColumns(width)}>
       <Svg source={others.source} alt={chats.map(chat => `${chat.title}: ${chatState(chat)}, ${chat.line}`).join('; ')} height={others.height} />
@@ -5214,6 +5202,12 @@ export const register: Register = (on, options) => {
   machine = ''
   modelName = ''
   etaRatios = NO_RATIOS
+  attentionAt = 0
+  // The scroll hold and the draw's views: a reload mid-hold must not leave a rest draw marked pending forever.
+  drawing = null
+  scrolledAt = -Infinity
+  heldDraw = null
+  isRestDrawPending = false
 
   on('session.start', async ($, e, next) => {
     const started = await next(e)
@@ -5298,7 +5292,7 @@ export const register: Register = (on, options) => {
     // An agent handed points by number is refused while any of them, still open, has no parts or count laid out: its
     // job's steps are named after them (agentProgressLines), so laid out first they fill; laid out later they never do.
     if (!agentId && (tool === 'Agent' || tool === 'Task') && !LOOKUP_AGENTS.test(text('subagent_type'))) {
-      const bare = unlaidPoints(view(await read($, model)), text('prompt'), text('description'))
+      const bare = unlaidPoints(await read($, model),text('prompt'), text('description'))
       if (bare.length) return { deny: unlaidNote(bare) }
     }
 
@@ -5310,7 +5304,7 @@ export const register: Register = (on, options) => {
         const sent = Array.isArray(input.items) ? (input.items as { content?: unknown; status?: unknown }[]) : null
         const items = sent ? sent.map(item => ({ ...item, content: scrubSecrets(String(item.content ?? '')) })) : null
         const listInput: Record<string, unknown> = items ? { ...input, items } : input
-        const before = view(await read($, model))
+        const before = await read($, model)
         const isNew = !!items && !isSameList(before.points, items)
         const isOpen = !!items && items.some(item => item.status !== 'completed')
         // A new list goes to the small model to be laid out, once the person's request is known (prompt.submit),
@@ -5430,7 +5424,7 @@ export const register: Register = (on, options) => {
     // lines wait on the agent and reach it with the answer to its next call.
     if (tool === 'SendMessage' && typeof input.message === 'string' && text('to')) {
       const to = text('to')
-      const before = view(await read($, model))
+      const before = await read($, model)
       const agent = before.tasks.find(t => t.kind === 'agent' && t.briefed && (t.id === to || agentName(t) === to))
       if (agent && before.points.length) {
         // The follow-up's own words name its point (it may hand the agent another point's work), else the one Claude is on.
@@ -5517,7 +5511,7 @@ export const register: Register = (on, options) => {
       return changed
     })
     // A layout asked for and never answered (a reload mid-ask, a timeout) is asked again (see organiseList's states).
-    const current = view(await read($, model))
+    const current = await read($, model)
     if (isOrganised && isLayoutLost(current, Date.now())) organiseList($, current)
     if (!said.reminder || ran.deny !== undefined || ran.isError) return ran
     return { ...ran, context: [...(ran.context ?? []), said.reminder] }
@@ -5532,7 +5526,7 @@ export const register: Register = (on, options) => {
     let briefPointsAt: number[] = []
     const isBriefed = !!e.description && !LOOKUP_AGENTS.test(e.subagentType)
     if (isBriefed) {
-      const m = view(await read($, model))
+      const m = await read($, model)
       // Points the brief (else the agent's title) names by number win over a guess from the agent's name; several get
       // one job each.
       const named = briefPoints(m, e.prompt, e.description)
@@ -5608,8 +5602,9 @@ export const register: Register = (on, options) => {
       if (wasWaiting === 'reminder' && !isStop) $.clock.after(0, () => void wakeForNudge($, NUDGE_WAITING))
       await mutate($, (m, now) => {
         m.actions = []
-        // A turn that ended with no wrap_up (an app with no such tool): the same end-of-turn tick (wrapUp). Only for a turn that ended with an answer (not a Stop, an API error or a refusal), and not
-        // twice in a turn that had its wrap_up.
+        // A turn that ended with no wrap_up (an app with no such tool): the same end-of-turn tick (wrapUp). Only for a
+        // turn that ended with an answer (not a Stop, an API error or a refusal), and not twice in a turn that had its
+        // wrap_up.
         if (e.reason === 'answer' && m.wrapTurn !== m.turn) {
           m.wrapTurn = m.turn
           wrapUp(m, now)
@@ -5676,7 +5671,7 @@ export const register: Register = (on, options) => {
     if (e.props.hasSurvey) return next(e)
     const at = await clockNow($)
     const held = heldDraw && at - scrolledAt < SCROLL_HOLD_MS ? heldDraw : null
-    const m = held?.m ?? view(await read($, model))
+    const m = held?.m ?? (await read($, model))
     const now = held?.now ?? Date.now()
     const tickNow = held?.tick ?? (await read($, tick))
     heldDraw = { m, now, tick: tickNow }
@@ -5749,7 +5744,7 @@ export const register: Register = (on, options) => {
               tip: hoverBox(ui, SIDE_TIP, { top: 0, left: sideCols, cols: Math.max(4, Math.min(tipColumns(SIDE_TIP), room - sideCols - 1)) }),
             })}
           </Box>
-          {isSideOpen && otherPulses(ui, $, m.side, width)}
+          {isSideOpen && otherPulses(ui, $, m.side, width, now)}
         </Box>
       )
     }
@@ -5866,7 +5861,7 @@ export const register: Register = (on, options) => {
     // Its click area: a square window over the chevron the first row's picture draws (chevronMarkup), as the readout's ×.
     // Its hover box lies on the same row, a column to its left (under it, it would run into the button's highlight), as
     // tall as the button's square, so the chip and the highlight share their top and bottom, as the Other pulses note
-    // does beside its pill; a row-tall chip hung 2 px below the 18 px square (Zoke, 2026-12-12).
+    // does beside its pill; a row-tall chip hung 2 px below the 18 px square.
     const chevron = (
       <Box position="absolute" top={0} right={CORNER_INSET} width={toColumns(CORNER_SIZE)} flexDirection="column">
         <Box height={((isFolded ? FOLDED_CHEVRON_Y : CORNER_CENTER_Y) - CORNER_SIZE / 2) / ROW_PX} />
@@ -5894,7 +5889,7 @@ export const register: Register = (on, options) => {
     // carries the whole list's % and time left at its right end, and no number under it is brightened.
     const pulseRight = openKey ? '' : right
     const spots = placeSegments(share, width, pulseRightRoom(pulseRight))
-    const main = mainPicture(segs, share, openKey, null, width, pulseRight)
+    const main = mainPicture(segs, share, openKey, width, pulseRight)
     // The labels as the pulse lays them out (mainLabels): a hover box only where one is cut.
     const laidLabels = mainLabels(segs, spots, width, pulseRight, openKey)
     // With a beat open, the readout follows it: its number and name, its status and its own %, and a close mark.
@@ -6084,18 +6079,16 @@ export const register: Register = (on, options) => {
           )}
           </Box>
           {/* The credit lockup, at the right end of the button row. */}
-          {(
-            <Box flexShrink={0} marginLeft={1}>
-              {creditMark(ui)}
-            </Box>
-          )}
+          <Box flexShrink={0} marginLeft={1}>
+            {creditMark(ui)}
+          </Box>
         </Box>
         {done && (
           <Box width={band}>
             <Svg source={done.source} alt={m.log.map(entry => `${entry.ok ? 'done' : 'stopped'}: ${entry.text}`).join('; ')} height={done.height} />
           </Box>
         )}
-        {isSideOpen && m.side.length > 0 && otherPulses(ui, $, m.side, width)}
+        {isSideOpen && m.side.length > 0 && otherPulses(ui, $, m.side, width, now)}
       </Box>
     )
   })

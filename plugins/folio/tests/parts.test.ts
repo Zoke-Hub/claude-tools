@@ -4,7 +4,8 @@
 import { expect, test } from 'claude-code/testing'
 
 import { alwaysLines, filesOf, projectRoot, tickOf, toggleGroup } from '../hooks/pack'
-import { briefLists, customTopOf, foldTopOf } from '../hooks/measure'
+import { briefLines } from '../hooks/brief'
+import { customTopOf, foldTopOf } from '../hooks/measure'
 import { contextParts } from '../hooks/pictures'
 import { redact, reveal } from '../hooks/private'
 import type { Vault } from '../hooks/private'
@@ -39,6 +40,10 @@ test('an unlock code is set apart: a flag value, a CODE variable and a word star
   expect(reveal(hidden, vault)).toBe(text)
   // Ordinary words and commands stay.
   expect(redact('if ! grep -q x file; then echo hi!; fi', vault)).toBe('if ! grep -q x file; then echo hi!; fi')
+  // Stylesheet keywords are never codes; a code that only starts like one still is.
+  const css = 'color: red !important; $gap: 8px !default; @extend .a !optional; $x: 1 !global;'
+  expect(redact(css, vault)).toBe(css)
+  expect(redact('try !importantX9 now', vault).includes('importantX9')).toBe(false)
 })
 
 test('a card number counts only when it passes the check digit', () => {
@@ -104,7 +109,8 @@ test("the brief lists newest first and leaves out one chat's paths", () => {
     { rules: [rule('old rule')], files: ['hooks/a.ts'] },
     { rules: [rule('new rule')], files: ['/private/tmp/x/scratchpad/y.png', 'hooks/b.ts'] },
   ])
-  expect(briefLists(viewWith({ ledger }))).toMatchObject({ rules: ['new rule', 'old rule'], files: ['hooks/b.ts', 'hooks/a.ts'] })
+  const v = viewWith({ ledger })
+  expect(briefLines(v.ledger, v.tasks)).toMatchObject({ rules: ['new rule', 'old rule'], files: ['hooks/b.ts', 'hooks/a.ts'] })
 })
 
 test("FolioPack's form counts the brief that brief.md will hold", () => {

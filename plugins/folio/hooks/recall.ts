@@ -602,8 +602,8 @@ function choose(w: Work, found: readonly Found[], parts: readonly Searched[], wa
     const run = [f]
     for (const step of [1, -1]) {
       for (let n = f.n + step; run.length < RUN_MOST; n += step) {
-        const next = scores.get(keyOf(f.chunk, n))
         const k = keyOf(f.chunk, n)
+        const next = scores.get(k)
         if (next === undefined || next.score < f.score * RUN_SHARE || (all[n]?.length ?? 0) > RUN_CHARS || w.taken.has(k) || w.given.has(k)) break
         run.push(next)
       }
@@ -979,7 +979,7 @@ async function asked($: EngineInterface, w: Work, a: Ask, only: ((c: ChunkRecord
 // A task's card is the task itself ("Recall · T9"); a chunk's says so ("Recall · chunk 32 card").
 const partLabel = (part: string) => (TASK_REF.test(part) ? part.trim().toUpperCase() : `chunk ${part.trim()}`)
 
-// One line in Recent activity per recall: what came back ("Recall · part 32
+// One line in Recent activity per recall: what came back ("Recall · chunk 32
 // card", "Recall · 3 passages"), with the parts it read, which count it as
 // recalled. `isNamed`: the line names what it read already, so the panel adds
 // no part numbers after it.

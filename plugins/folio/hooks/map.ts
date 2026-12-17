@@ -386,5 +386,5 @@ export async function blockOf($: EngineInterface, v: PickerView, map: MapState |
   if (restored.length === 0) return map.text
   const texts = await Promise.all(restored.map(async c => `${partNo(c)}. ${cut(c.title || 'Untitled', TITLE_CHARS)}, restored word for word:\n${(await readOriginal($, c.id))?.text ?? c.summary}`))
 
-  return `${map.text}\n\nParts the person restored word for word (here, not in the chat):\n\n${texts.join('\n\n')}`
+  return `${map.text}\n\nChunks the person restored word for word (here, not in the chat):\n\n${texts.join('\n\n')}`
 }

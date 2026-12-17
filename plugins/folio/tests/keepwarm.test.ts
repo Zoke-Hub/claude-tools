@@ -4,7 +4,7 @@
 import { expect } from 'claude-code/testing'
 import type { ModelForkResult } from 'claude-code'
 
-import { WARM_AFTER_MS, WARM_ASK, WARM_MOST } from '../hooks/keepwarm'
+import { WARM_AFTER_MS, WARM_ASK, WARM_MOST, WARM_WAIT_MS } from '../hooks/keepwarm'
 import { HOME, openChat, request, saved, seed, talk, test } from './engine'
 import type { Engine, On } from './engine'
 
@@ -137,4 +137,21 @@ test('a check-in still out when a new turn starts changes nothing when it comes 
   await o.clock.advance(2 * WARM_AFTER_MS)
   expect(o.engine.forks).toHaveLength(1)
   expect(warmLines(o.files).filter(x => x.why === 'Claude is replying')).toHaveLength(0)
+})
+
+test('a check-in that times out still counts its cost once its answer lands (clean-up 2026-12-18)', async ($, on) => {
+  let answer: (r: ModelForkResult) => void = () => {}
+  const o = await warmChat($, on, () => new Promise<ModelForkResult>(resolve => (answer = resolve)) as never)
+  await turn($, o)
+  const before = saved(o.files).saving!
+  await o.clock.advance(WARM_AFTER_MS + WARM_WAIT_MS + 1000)
+  expect(o.engine.forks).toHaveLength(1)
+  expect(warmLines(o.files).at(-1)).toMatchObject({ sent: false, why: 'time-out' })
+  // The answer comes after the wait: its cost is Folio's own all the same.
+  answer(WARM)
+  await o.clock.advance(1000)
+  // Logged with its usage, so the saving worked out from the log counts it too.
+  expect(warmLines(o.files).at(-1)).toMatchObject({ sent: false, why: 'answered after the time-out', cacheRead: 449_000, tokensOut: 2 })
+  await turn($, o, 't2')
+  expect(saved(o.files).saving!.lightCalls).toBe(before.lightCalls + 1)
 })

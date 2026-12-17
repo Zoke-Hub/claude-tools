@@ -20,7 +20,7 @@ import { fixedBlocks, FOLDERS_DESCRIPTION, FOLDERS_SCHEMA, foldersCall, resetFol
 import { AGENT_LINE, noteCut, RECALL_DESCRIPTION, RECALL_SCHEMA, recallCall, resetRecall } from './recall'
 import { pointerLine, resetPointers, warmPointers } from './pointers'
 import { mendFoldedChats } from './relink'
-import { backfillRereads, noteOtherCall, noteRecallRead } from './rereads'
+import { backfillRereads, noteOtherCall, noteRecallRead, resetReplayNotes } from './rereads'
 import { backupsAsk, BIN_DESCRIPTION, BIN_SCHEMA, BIN_TOOL, BIN_TOOL_SEEN, binBackupsCall } from './backups'
 import { boundId, change, chunkOf, closeStore, CUSTOM_MAX, CUSTOM_MIN, CUSTOM_STEP, EMPTY_VIEW, folioDir, homeDir, openStore, sessionsDir, pickSettings, storeFailure } from './store'
 import { noteCommand, shortenRow } from './shorten'
@@ -131,12 +131,13 @@ async function endSession($: EngineInterface) {
   resetHouse()
   resetPack()
   resetFolders()
+  resetReplayNotes()
   setDueTokens(0)
   await resetActions($)
   await resetPanel($)
 }
 
-// Opens the panel in the side panel; the footer ring closes it when it is showing.
+// Opens the panel in the side panel; the footer's Folio button closes it when it is showing.
 // Each opening shuts What fills the context, sets Pack up back after a pack,
 // measures the context again and catches up on summaries, so the
 // panel never shows a size from before a compaction.
