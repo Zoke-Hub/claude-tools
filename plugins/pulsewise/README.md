@@ -195,7 +195,7 @@ once, and one you stopped leaves once you open it, or if you were on it when it 
 | Setting | Default | What it does |
 |---|---|---|
 | `organiseLists` (Lay out new task lists) | on | When Claude writes a new task list, a small model (Haiku) lays it out for the bar in the background (see "What it tells Claude"). Turn it off to keep Claude's lists as it writes them; Claude is still told what the bar is for. |
-| `sideBySide` (Plan side-by-side work) | on | When Claude writes a new task list, PulseWise asks it to start the points that need nothing from each other side by side, as background agents or commands, without being asked (about 90 tokens per new list, and about 60 when points are added). The note lets a big but mechanical point go to an agent on a cheaper model, but only under the rules in `progress/cheaper-agents.md`. Turn it off if you'd rather Claude work through a list one point at a time. |
+| `sideBySide` (Plan side-by-side work) | on | When Claude writes a new task list, PulseWise asks it to start the points that need nothing from each other side by side, as background agents or commands, without being asked (the rule once per conversation, then a line with each new list or added point). The rule lets a big but mechanical point go to an agent on a cheaper model, but only under the rules in `progress/cheaper-agents.md`. Turn it off if you'd rather Claude work through a list one point at a time. |
 
 To change it, run `claude plugin configure pulsewise` in a terminal, or open `/config` in an interactive `claude`
 terminal. You can also set it in `~/.claude/settings.json`:

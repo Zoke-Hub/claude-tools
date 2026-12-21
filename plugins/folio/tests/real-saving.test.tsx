@@ -87,6 +87,11 @@ kitTest('a 5-minute cache write is priced at 1.25 and goes cold after five minut
 
 kitTest('each request is priced by the model that answered it; an unknown model at Opus 5.5', () => {
   expect(priceOf('claude-opus-5-5-20261101')).toMatchObject({ model: 'claude-opus-5-5', isKnown: true, input: 4, output: 20, read: 0.2 })
+  expect(priceOf('claude-opus-5-6')).toMatchObject({ model: 'claude-opus-5-6', isKnown: true, input: 4, output: 20, read: 0.2 })
+  expect(priceOf('claude-sonnet-5-6')).toMatchObject({ model: 'claude-sonnet-5-6', isKnown: true, input: 2, output: 10, read: 0.1 })
+  // A short name is the newest of its family.
+  expect(priceOf('opus').model).toBe('claude-opus-5-6')
+  expect(priceOf('sonnet').model).toBe('claude-sonnet-5-6')
   // No read price stated: a tenth of input.
   const sonnet = priceOf('us.anthropic.claude-sonnet-4-6[1m]')
   expect(sonnet).toMatchObject({ model: 'claude-sonnet-4-6', input: 3, output: 15 })

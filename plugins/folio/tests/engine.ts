@@ -90,7 +90,7 @@ type StubOptions = {
   // What Claude Code measures of the context: its size and its own fixed part,
   // and where it compacts; `raw` and `source`: the compaction window it measures
   // against and who set it (`env` when CLAUDE_CODE_AUTO_COMPACT_WINDOW lowered it).
-  usage?: { tokens: number; fixed: number; window?: number; compactAt?: number; raw?: number; source?: string; unreadFirst?: number }
+  usage?: { tokens: number; fixed: number; window?: number; compactAt?: number; raw?: number; source?: string; model?: string; unreadFirst?: number }
   // Claude's answer to a fork of the chat ($.model.fork), as the session gives it.
   fork?: (prompt: string) => ModelForkResult | Promise<ModelForkResult>
   // The session's id as the engine reads it now ("test-session" unless given),
@@ -207,7 +207,7 @@ export function stubEngine(on: On, o: StubOptions = {}) {
       autoCompactThreshold: u.compactAt,
       rawMaxTokens: u.raw ?? u.window ?? 1_000_000,
       autocompactSource: u.source ?? 'auto',
-      model: 'test-model',
+      model: u.model ?? 'test-model',
     })
     // The first `unreadFirst` reads fail, as before the session has a size.
     let reads = 0

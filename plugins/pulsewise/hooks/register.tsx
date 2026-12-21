@@ -283,18 +283,15 @@ const ESTIMATE_SPEC: ToolSpec = {
 }
 
 // Read by Claude with a new list that a small model is laying out (organiseList): its plan comes later, by itself.
-const ORGANISING = ' A small model is laying this list out against the bar\'s four aims; its plan comes with one of your next calls.'
-
-// Read by Claude once per new list worth estimating (isWorthEstimating): its estimate, which PulseWise corrects itself.
-const estimateNote = (isOrganising: boolean) =>
-  `PulseWise: a new task list. With your next call, send ${ESTIMATE_TOOL}: its heading (what the list is for, in a few words) and minutes for the whole list (clock time: points that run side by side count once) and for each point, as long as they will really take you (waits for the person left out). Decimals are fine.${isOrganising ? ORGANISING : ''}`
+// Read by Claude when a new list worth estimating (isWorthEstimating) has gone PARTS_ASK_CALLS calls with no estimate:
+// PulseWise corrects the estimate itself.
+const ESTIMATE_NOTE = `PulseWise: this list has no estimate yet. With your next call, send ${ESTIMATE_TOOL}: its heading (what the list is for, in a few words) and minutes for the whole list (clock time: points that run side by side count once) and for each point, as long as they will really take you (waits for the person left out).`
 
 // Read by Claude when points come into a list it estimated already: the list's time left is renewed (a refresh).
 const REFRESH_NOTE = `PulseWise: points were added to a list you estimated. With your next call, send ${ESTIMATE_TOOL} again as a refresh: the minutes still to go for the whole list and for each open point (0 for points done), in list order.`
 
 // Read by Claude for a new list too short to estimate: its heading alone.
-const headingNote = (isOrganising: boolean) =>
-  `PulseWise: a new task list. With your next call, send ${ESTIMATE_TOOL} with its heading (what the list is for, in a few words).${isOrganising ? ORGANISING : ''}`
+const HEADING_NOTE = `PulseWise: this list has no heading yet. With your next call, send ${ESTIMATE_TOOL} with its heading (what the list is for, in a few words).`
 
 // A list this many points or longer is a long one: asked for an estimate (isWorthEstimating) and for every point's
 // parts (partsNote).
@@ -363,16 +360,19 @@ const NONE_REMIND_CALLS = 16
 
 // Read by Claude (never shown to the person) when points are added to the current list: the new ones get the same check.
 // Sent only while the "sideBySide" setting is on; `rules` is the path of the bundled cheaper-agents.md.
-const addedNote = (names: string[], rules: string) =>
-  `PulseWise (the progress bar): ${names.length === 1 ? 'a point was' : 'points were'} added to this task list (${names.map(name => `"${name}"`).join(', ')}). Check whether ${names.length === 1 ? 'it needs' : 'any of them needs'} nothing from the work running now or the other open points; if so, start it side by side now (a background agent or background command named like its point, marked in progress as its work starts), else it waits its turn. The cheaper-agent rules in ${rules} apply as before. Say in one line which.`
+const addedNote = (names: string[]) =>
+  `PulseWise (the progress bar): ${names.length === 1 ? 'a point was' : 'points were'} added to this task list (${names.map(name => `"${name}"`).join(', ')}). Start side by side now ${names.length === 1 ? 'it if it needs' : 'any that need'} nothing from the work running or the other open points, and say in one line which.`
 
-// Read by Claude (never shown to the person) once, when it writes a new task list: plan the parallel work up front.
-const parallelPlan = (rules: string) =>
-  `PulseWise (the progress bar): this task list is new. Before starting it, check which open points need nothing from each other (no result, file or decision of another point) and start those side by side now, without waiting to be asked: background agents or background commands named like their points, each point marked in progress as its work starts and kept there until that work is finished and checked; join the results at a later point. Inside a point too: many items of one kind (downloads, conversions, renders) go in one batched script that runs them side by side and counts them as they finish, not one call each, and agents doing such work are briefed the same way. A point that needs another one waits for it, and a piece of its kind of work started early (tests before the test point, to save time) still belongs to it: start that point then, beside the one running, and count the piece there. Say in one line which points run side by side. A big but mechanical point may go to an agent on a cheaper model only as ${rules} allows: read it before handing one off, and never for judgement, design or words the user reads.`
+// The side-by-side rule, part of the standing text (longJobsBlock) while the setting is on.
+const sideBySideRule = (rules: string) =>
+  `- Side by side: on a new task list, start the open points that need nothing from each other (no result, file or decision of another point) at once, without waiting to be asked: background agents or background commands named like their points, each point marked in progress as its work starts and kept there until that work is finished and checked; a later point joins the results. Inside a point too: many items of one kind (downloads, conversions, renders) go in one batched script that runs them side by side and counts them as they finish, not one call each, and agents doing such work are briefed the same way. Say in one line which points run side by side. A big but mechanical point may go to an agent on a cheaper model only as ${rules} allows: read it before handing one off, and never for judgement, design or words the user reads.`
+
+// Read by Claude with each new task list: a pointer to that rule, not the rule again.
+const PARALLEL_NOTE = 'PulseWise (the progress bar): this task list is new. Start its points that need nothing from each other side by side now, and say in one line which.'
 
 // Sent to Claude once per conversation (again after every compaction): what the bar is for (AIMS), then how to tell
 // it. The helper's stable copy is ~/.claude/progress/progress.py, which the mod puts there from its own bundled one.
-export const longJobsBlock = (isOrganising: boolean) => ({
+export const longJobsBlock = (isOrganising: boolean, cheaperRules: string | null = null) => ({
   name: 'pulsewise',
   text: [
     'PulseWise (the progress bar under the task list) shows what it is told.',
@@ -381,6 +381,7 @@ export const longJobsBlock = (isOrganising: boolean) => ({
     `- The task list holds the points, in the order they run; your reply itself, and waiting for the person, are not points.${isOrganising ? ' A new list goes to a small model that lays it out against these aims, and its plan comes back with one of your next calls: send it, keeping whatever you know better.' : ''} Mark each point in progress as its own work starts and tick it as it really finishes, one at a time, never in a batch (points running side by side each the moment their work starts); a tick for a point that was never in progress is refused.`,
     '- At every reply, before anything else: read the bar\'s jobs (`~/.claude/progress/jobs`) and your agents\' state, tick every point whose work is really finished (an agent or job that did all of a point\'s parts finishes it: nothing else tells you), and send fresh counts for the points still running. PulseWise never ticks a point itself; between replies, its Nudge asks for the same.',
     `- Counts go through ${COUNT_TOOL}, with another call: every point's parts with the list ({point, subs: [{name, total, unit, min}]} for two or more things, or {point, done: 0, total, unit} for one thing or one kind of piece; each part in the pieces it will finish one by one, with min, your minutes for it), then each as it moves; a point's beat stays still until it is in progress. A search for a cause gets parts too (the code it reads, the cause by name, the fix, its tests); none: true (with why) only for work that can't be split or sized up front. A new list's heading (what it is for) and estimate go through ${ESTIMATE_TOOL}; any time left you tell the person is the figure its reply says the bar shows.`,
+    ...(cheaperRules === null ? [] : [sideBySideRule(cheaperRules)]),
     '- Any script or command you expect to run longer than about half a minute (builds, renders, batch file or image jobs, quick inline scripts too) reports through `~/.claude/progress/progress.py` (`python3`; on Windows `python`, or `py` where only the launcher is installed), with `--point <its point\'s number>`:',
     '  - a command or tool that prints its own progress: `progress.py run --name "<what it does>" --point N -- <command>` (it reads ffmpeg\'s `time=`, `NN%` and `done/total` lines; a quick inline script prints one `done/total` line per item, flushed; a command that prints one line per item and no count gets `--count-lines "<regex>" --total N --unit <things>`, or is fed through its step);',
     '  - a Python script: `sys.path.insert(0, os.path.expanduser("~/.claude/progress")); import progress`, then `with progress.job(name, steps=[...], point="N"):`, `progress.step(name, done, total)`, `progress.track(items, name)`;',
@@ -2270,6 +2271,9 @@ let nudgedAt = 0
 //   none      nothing waits; a press asks
 //   reminder  pressed mid-turn: a reminder rides Claude's next request; over at the next tool call or the turn's end
 //   wake      pressed while Claude was idle: a prompt of PulseWise's own starts a turn; over once a turn starts or ends
+// Claude's requests in this chat, and the last one whose calls were counted: calls sent together count once (m.calls).
+let requests = 0
+let countedRequest = 0
 let nudgeWaiting: 'none' | 'reminder' | 'wake' = 'none'
 let answeredFocus: number | null = null
 // Finished other chats the person has seen in the open panel, and when: they leave a little later. Kept in a file
@@ -2339,8 +2343,11 @@ const etaLog = () => `${home}/.claude/progress/eta-log.jsonl`
 let machine = ''
 let modelName = ''
 type EtaRatios = { list: number | null; point: number | null }
-const NO_RATIOS: EtaRatios = { list: null, point: null }
-let etaRatios: EtaRatios = NO_RATIOS
+// The log's last lines, kept so the ratios follow a change of model in the chat.
+let etaLines: string[] = []
+// A model's own record counts alone from this many finished lists and points; until then every model's does.
+const OWN_LISTS = 5
+const OWN_POINTS = 10
 
 /** The middle value of some numbers. */
 const median = (values: number[]) => {
@@ -2352,21 +2359,34 @@ const median = (values: number[]) => {
 /**
  * What the time log says about Claude's estimates: real time over estimated, the median over finished lists (from
  * three) and over finished points (from five) that had both; null until then. PulseWise applies it to each new
- * estimate itself (applyEstimate) rather than asking Claude to keep it in mind.
+ * estimate itself (applyEstimate) rather than asking Claude to keep it in mind. Models estimate and work at their own
+ * pace, so `forModel`'s own lists and points count alone once there are enough of them.
  */
-function ratiosFrom(lines: string[]): EtaRatios {
+export function ratiosFrom(lines: string[], forModel = ''): EtaRatios {
   const lists: number[] = []
   const points: number[] = []
+  const ownLists: number[] = []
+  const ownPoints: number[] = []
   for (const line of lines) {
     try {
       const r = JSON.parse(line) as Partial<EtaRecord>
-      if (r.complete && r.estimate_min && r.actual_min) lists.push(r.actual_min / r.estimate_min)
-      for (const p of r.points ?? []) if (p.done && p.estimate_min && p.actual_min) points.push(p.actual_min / p.estimate_min)
+      const isOwn = !!forModel && r.model === forModel
+      if (r.complete && r.estimate_min && r.actual_min) {
+        lists.push(r.actual_min / r.estimate_min)
+        if (isOwn) ownLists.push(r.actual_min / r.estimate_min)
+      }
+      for (const p of r.points ?? [])
+        if (p.done && p.estimate_min && p.actual_min) {
+          points.push(p.actual_min / p.estimate_min)
+          if (isOwn) ownPoints.push(p.actual_min / p.estimate_min)
+        }
     } catch {
       // A line cut short or from a newer format: skipped.
     }
   }
-  return { list: lists.length >= 3 ? median(lists) : null, point: points.length >= 5 ? median(points) : null }
+  const list = ownLists.length >= OWN_LISTS ? ownLists : lists
+  const point = ownPoints.length >= OWN_POINTS ? ownPoints : points
+  return { list: list.length >= 3 ? median(list) : null, point: point.length >= 5 ? median(point) : null }
 }
 
 /** Reads the time log again (its last 400 lines) for the ratios the next estimate is corrected by. */
@@ -2374,9 +2394,9 @@ async function readEtaLog($: Api) {
   if (!home) return
   try {
     const text = String(await $.fs.read(etaLog()))
-    etaRatios = ratiosFrom(text.split('\n').filter(Boolean).slice(-400))
+    etaLines = text.split('\n').filter(Boolean).slice(-400)
   } catch {
-    etaRatios = NO_RATIOS
+    etaLines = []
   }
 }
 
@@ -3361,6 +3381,7 @@ function applyEstimate(m: Model, input: Record<string, unknown>, now: number): s
   // as Claude gives it (the figure it tells the person), never corrected; the time log keeps learning from the first
   // estimate and the real time, so the list's estimate stays as first sent.
   const isRefresh = m.list.estimateMin != null
+  const etaRatios = ratiosFrom(etaLines, modelName)
   const listMin = round(!isRefresh && etaRatios.list !== null ? minutes * etaRatios.list : minutes)
   m.list.eta = { min: listMin, at: now, held: m.list.heldMs, said: round(minutes) }
   if (!isRefresh) {
@@ -3451,7 +3472,7 @@ function progressReminder(m: Model, now: number): string | null {
     const owner = kind >= 0 && kind !== t.point ? `; it is point ${kind + 1} "${m.points[kind]!.name}"'s kind of work: count it there` : ''
     stale.push(`background command "${t.name}" has run ${since >= STALE_CALLS ? `${since} of your calls` : `${minutes} minutes`} with no count${owner}`)
   }
-  const notes = [due.length || stale.length ? progressNote(due, stale) : null, partsNote(m, calls), partsMissNote(m)].filter(Boolean)
+  const notes = [due.length || stale.length ? progressNote(due, stale) : null, estimateDue(m, calls), partsNote(m, calls), partsMissNote(m)].filter(Boolean)
   return notes.length ? notes.join('\n') : null
 }
 
@@ -3478,6 +3499,18 @@ function partsMissNote(m: Model): string | null {
 
 // A new list's points still without parts are asked for them once, this many of Claude's calls after the list came.
 const PARTS_ASK_CALLS = 2
+
+/**
+ * A new list PARTS_ASK_CALLS calls in: Claude is asked once for what it hasn't sent of the estimate (a list worth
+ * estimating) or the heading. Sent with the list, as the standing text says, neither is asked for.
+ */
+function estimateDue(m: Model, calls: number): string | null {
+  const list = m.list
+  if (!list || list.estimateTold || !m.points.some(p => p.state !== 'done') || calls - (list.call ?? calls) < PARTS_ASK_CALLS) return null
+  list.estimateTold = true
+  if (list.estimateMin == null && isWorthEstimating(m.points, m)) return ESTIMATE_NOTE
+  return list.heading ? null : HEADING_NOTE
+}
 
 /**
  * A new list of LONG_LIST or more points whose points not yet started still have no parts or count PARTS_ASK_CALLS
@@ -3511,7 +3544,7 @@ function stallNote(p: Point, i: number, calls: number): string | null {
   const from = p.movedCall ?? p.count.call ?? p.startCall ?? calls
   if (calls - from < STALL_CALLS || p.stallTold === from) return null
   p.stallTold = from
-  return `point ${i + 1} "${p.name}": its part "${open.name}" hasn't moved for ${calls - from} of your calls while work goes on. If that work is something its parts don't name (a retry, a re-encode, a format fix, an extra upload), add it as its own part now ({point: ${i + 1}, sub: "<what it is>", total, unit}); else split "${open.name}" or count what has finished in it`
+  return `point ${i + 1} "${p.name}": its part "${open.name}" hasn't moved for ${calls - from} of your calls while work goes on. Add work its parts don't name as its own part ({point: ${i + 1}, sub: "<what it is>", total, unit}), else split "${open.name}" or count what has finished in it`
 }
 
 /**
@@ -4699,7 +4732,7 @@ const plannedCount = (point: PlanPoint, n: number) =>
 /** What Claude reads with the organised plan for its new list. */
 const planNote = (plan: Omit<Plan, 'list' | 'at'>) =>
   [
-    "the plan for this list, laid out by a small model against the bar's four aims. Send what fits, keeping whatever you know better: update_plan with these points (their done and in-progress marks as they stand), the heading through estimate if it differs from yours, and every point's count now, with the list (each beat stays still until its point is in progress). A point with no count here works through things the request doesn't name: list them by name (the files, tests or clips) as soon as you can tell them, or count it as one kind of piece.",
+    "the small model's plan for this list. Send what fits, keeping whatever you know better: update_plan with these points (their marks as they stand) and the counts still missing. A point with no count here: list what it works through by name as soon as you can tell.",
     plan.heading ? `Heading: ${plan.heading}` : '',
     ...plan.points.map((point, i) => {
       const count = plannedCount(point, i + 1)
@@ -4771,7 +4804,8 @@ function organiseList($: Api, m: Model) {
         if (model.list?.started !== list || model.points.every(p => p.state === 'done')) return false
         model.plan = { ...plan, list, at: now }
         model.planAsk = null
-        tell(model, planNote(plan))
+        // Claude laid every open point out itself already: the plan is kept for its counts, not read out.
+        if (model.points.some(p => p.state !== 'done' && !p.count && !p.subs?.length)) tell(model, planNote(plan))
         return true
       })
     } catch {
@@ -5216,7 +5250,9 @@ export const register: Register = (on, options) => {
   toldLong.clear()
   machine = ''
   modelName = ''
-  etaRatios = NO_RATIOS
+  etaLines = []
+  requests = 0
+  countedRequest = 0
   attentionAt = 0
   // The scroll hold and the draw's views: a reload mid-hold must not leave a rest draw marked pending forever.
   drawing = null
@@ -5255,7 +5291,7 @@ export const register: Register = (on, options) => {
   })
 
   // How long jobs get a bar, sent once per conversation whether or not side-by-side planning is on.
-  on('prompt.context', async ($, e, next) => next({ ...e, blocks: [...e.blocks, longJobsBlock(isOrganised)] }))
+  on('prompt.context', async ($, e, next) => next({ ...e, blocks: [...e.blocks, longJobsBlock(isOrganised, isSideBySide ? `${$.plugin.root}/progress/cheaper-agents.md` : null)] }))
 
   // The person's latest message, for the small model that lays out a new list (organiseList); Claude's work starts over.
   on('prompt.submit', async ($, e, next) => {
@@ -5340,10 +5376,7 @@ export const register: Register = (on, options) => {
         }
         const isOrganising = isOrganised && !!before.request && isNew && isOpen && items.length >= 2 && !isSentBack
         const added = addedPoints(before, listInput)
-        const rules = `${$.plugin.root}/progress/cheaper-agents.md`
-        const parallel = !isSideBySide ? '' : isNewPlan(before, listInput) ? parallelPlan(rules) : added.length ? addedNote(added, rules) : ''
-        // A new list with work still to do: its heading, and Claude's estimate for it when it is worth estimating.
-        const estimate = isNew && isOpen ? (isWorthEstimating(items, before) ? estimateNote(isOrganising) : headingNote(isOrganising)) : ''
+        const parallel = !isSideBySide ? '' : isNewPlan(before, listInput) ? PARALLEL_NOTE : added.length ? addedNote(added) : ''
         // A name longer than the bar shows whole: Claude is asked once to rename it, so no label has to guess at it.
         const long = items ? items.flatMap((item, i) => (item.status !== 'completed' && item.content.length > NAME_LIMIT && !toldLong.has(item.content) ? [{ n: i + 1, name: item.content }] : [])) : []
         for (const one of long) toldLong.add(one.name)
@@ -5351,7 +5384,7 @@ export const register: Register = (on, options) => {
         const isGrown = !isNew && !!items && before.list?.estimateMin != null && newPointNames(before.points, items).length > 0
         // Moving points on a list the bar doesn't have (lost in a restart or compaction): Claude is asked for it whole.
         const isLost = !items && !before.points.length && (input.advance === true || Array.isArray(input.done) || typeof input.start === 'number')
-        note = [isLost ? LIST_LOST : '', parallel, estimate, isGrown ? REFRESH_NOTE : '', longNamesNote(long)].filter(Boolean).join('\n\n')
+        note = [isLost ? LIST_LOST : '', parallel, isGrown ? REFRESH_NOTE : '', longNamesNote(long)].filter(Boolean).join('\n\n')
         const { after } = await mutate($, (m, now, fx) => {
           // The plan sent back is the list in hand laid out again: its points keep their counts, times and work.
           applyPlan(m, listInput, now, fx, isSentBack)
@@ -5484,13 +5517,16 @@ export const register: Register = (on, options) => {
         return true
       })
     // How long the call took, on the engine's clock.
+    const request = requests
     const calledAt = await clockNow($)
     const ran = await next(e)
     const tookMs = (await clockNow($)) - calledAt
     const said: { reminder: string | null } = { reminder: null }
     await mutate($, (m, now, fx) => {
-      // One more of Claude's own calls: a point in progress gone a while without its count gets a reminder.
-      m.calls = (m.calls ?? 0) + 1
+      // One more of Claude's own calls (several sent together are one): a point in progress gone a while without its
+      // count gets a reminder.
+      if (requests === 0 || request !== countedRequest) m.calls = (m.calls ?? 0) + 1
+      countedRequest = request
       said.reminder = [progressReminder(m, now), takeNotes(m)].filter(Boolean).join('\n') || null
       let changed = true
       const action = (m.actions ?? []).find(a => a.toolUseId === toolUseId)
@@ -5599,6 +5635,12 @@ export const register: Register = (on, options) => {
       if (!machine) void learnMachine($).catch(() => undefined)
     }
     return next(e)
+  })
+
+  // Each request of Claude's own: the calls it sends count as one (m.calls).
+  on('turn.step', async function* ($, e, next) {
+    if (e.agentId === undefined) requests += 1
+    return yield* next(e)
   })
 
   on('turn.complete', async ($, e, next) => {

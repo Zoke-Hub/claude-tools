@@ -291,6 +291,8 @@ export type ListInfo = {
   call?: number
   /** That ask was checked once for this list (sent, or not needed). */
   partsTold?: boolean
+  /** The ask for a missing estimate or heading was checked once for this list (estimateDue). */
+  estimateTold?: boolean
   /**
    * The time still to go for the whole list as Claude last gave it (its first estimate, or a refresh since), for the
    * total time left at the pulse's right end. A refresh moves only this: the time log keeps the first estimate.

@@ -15,7 +15,8 @@ import { folioDir, homeDir, readJson } from './store'
 // A million is saved even where Claude Code's own 'auto' already gives one:
 // 'auto' can lower the window after a chat's first request, and only a saved
 // size stays put, so the chat keeps a million for as long as it is in
-// Automatic. Folio sets it as a chat opens and when Automatic is pressed.
+// Automatic. Folio sets it as a chat opens, when Automatic is pressed, and
+// after a turn on a model it hasn't looked at yet (the chat changed models).
 
 export const FOLIO_WINDOW = 1_000_000
 
@@ -56,12 +57,24 @@ export function matchWindow($: EngineInterface, mode: 'watch' | 'auto'): Promise
   return queue
 }
 
+// The model whose window was looked at last: another one has a window of its own.
+let seenModel: string | null = null
+
+// In Automatic, after a turn: a chat that changed models gets the million on
+// its new model too. On the same model nothing is done, so a window the person
+// set by hand stays.
+export async function followModel($: EngineInterface): Promise<void> {
+  const now = await windowNow($)
+  if (now !== null && now.model !== seenModel) await matchWindow($, 'auto')
+}
+
 async function setWindow($: EngineInterface, mode: 'watch' | 'auto') {
   // When Folio changes nothing, the log says why, once a day for each reason.
   const leave = (why: string) => note($, `Claude Code's auto-compact window left as it is (${mode}): ${why}`, true)
   try {
     const now = await windowNow($)
     if (now === null) return await leave('the chat has no size yet')
+    seenModel = now.model
     const at = `${now.window} tokens, set by ${now.source}`
     if (now.source === 'env') return await leave(`CLAUDE_CODE_AUTO_COMPACT_WINDOW sets it (${now.window} tokens), which /autocompact can't change`)
     const path = keptPath(await homeDir($))

@@ -5,7 +5,7 @@ import { expect, mock, test } from 'claude-code/testing'
 import type { Engine } from 'claude-code/testing'
 import type { AgentInfo, AgentStatus, On } from 'claude-code'
 
-import { cleanLabel, estimateText, etaNote, etaRecord, holdsSecret, leftText, isLabelOf, isLayoutLost, isWaitOnly, jobToTask, listLeft, listRight, openPointLeft, organisePrompt, parsePlan, pointFill, pointWeight, RESTART_TEXT, scrubSecrets, settleOverdue, stepSegs, subForm, taskLeftAt } from '../hooks/register'
+import { cleanLabel, estimateText, etaNote, etaRecord, holdsSecret, leftText, isLabelOf, isLayoutLost, isWaitOnly, jobToTask, listLeft, listRight, openPointLeft, organisePrompt, parsePlan, pointFill, pointWeight, ratiosFrom, RESTART_TEXT, scrubSecrets, settleOverdue, stepSegs, subForm, taskLeftAt } from '../hooks/register'
 
 const BAND = {
   plugin: 'pulsewise',
@@ -993,9 +993,8 @@ test('by default a new task list carries the parallel-planning note for Claude; 
   ]
   const first = await $.tool.call({ tool: PLAN, scope: 'first_task', items })
   expect(JSON.stringify(first)).toContain('this task list is new')
-  // It points to the rules for handing a minor point to a cheaper model, bundled in the plugin, rather than carrying them each time.
-  expect(JSON.stringify(first)).toContain('/progress/cheaper-agents.md')
-  expect(JSON.stringify(first)).not.toContain('~/.claude/progress/cheaper-agents.md')
+  // The rule itself is in the standing text, once per conversation; the list's note only points to it.
+  expect(JSON.stringify(first)).not.toContain('cheaper-agents.md')
   const again = await $.tool.call({ tool: PLAN, scope: 'continuation', items: items.map((item, i) => (i === 0 ? { ...item, status: 'completed' } : item)) })
   expect(JSON.stringify(again)).not.toContain('this task list is new')
   const advanced = await $.tool.call({ tool: PLAN, advance: true })
@@ -1179,6 +1178,16 @@ test('Claude is told once per conversation how long jobs get a bar, whatever the
   expect(block?.text).toContain('~/.claude/progress/progress.py')
   expect(block?.text).toContain('run --name')
   expect(block?.text).toContain('--redoes')
+  // The side-by-side rule, with the cheaper-model rules bundled in the plugin.
+  expect(block?.text).toContain('- Side by side:')
+  expect(block?.text).toContain('/progress/cheaper-agents.md')
+  expect(block?.text).not.toContain('~/.claude/progress/cheaper-agents.md')
+})
+
+test('with side-by-side planning turned off, the standing text leaves its rule out', { options: { sideBySide: false } }, async ($, on) => {
+  on('prompt.context', (_, e) => ({ blocks: e.blocks }))
+  const { blocks } = await $.prompt.context({ blocks: [] })
+  expect(blocks.find(one => one.name === 'pulsewise')?.text).not.toContain('- Side by side:')
 })
 
 test('the bundled helper is put in ~/.claude/progress when the copy there is older', async ($, on) => {
@@ -2422,9 +2431,8 @@ test('a point started with no count is asked for one at once, a stale count afte
 
 test('a new list asks for an estimate; the finished list goes to the time log once, its estimates beside its real times', async ($, on) => {
   const { clock, stored, first } = await countedChat($, on)
-  // A two-point list is asked for its heading only, not an estimate.
-  expect(JSON.stringify(first)).toContain('send mcp__pulsewise__estimate with its heading')
-  expect(JSON.stringify(first)).not.toContain('clock time')
+  // Nothing is asked with the list itself: the estimate may be on its way in the same message.
+  expect(JSON.stringify(first)).not.toContain('mcp__pulsewise__estimate')
   expect(JSON.stringify(await $.tool.call({ tool: ESTIMATE, minutes: 10, points: [6, 4] }))).toContain('Noted: 10 min for the list, 2 points: tell the person 10 min')
   await $.tool.call({ tool: COUNT, point: 1, done: 4, total: 4, unit: 'edits' })
   await $.turn.complete({ answer: 'over to you', durationMs: 1000, isAborted: false, turnId: 't1', reason: 'answer' } as never)
@@ -2474,12 +2482,28 @@ ${past(10, 5)}
   await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
   await clock.advance(50)
   const items = ['Sort the photos', 'Write the captions', 'Lay out the pages', 'Export the book'].map((content, i) => ({ content, status: i ? 'pending' : 'in_progress' }))
-  const ask = JSON.stringify(await $.tool.call({ tool: PLAN, scope: 'new_task', items }))
+  expect(JSON.stringify(await $.tool.call({ tool: PLAN, scope: 'new_task', items }))).not.toContain('mcp__pulsewise__estimate')
+  // Two calls on with none sent: asked for it, once.
+  const step = async () => JSON.stringify(await $.tool.call({ tool: 'Read', file_path: '/projects/demo/page.html' }))
+  expect(await step()).not.toContain('mcp__pulsewise__estimate')
+  const ask = await step()
+  expect(await step()).not.toContain('mcp__pulsewise__estimate')
   expect(ask).toContain('send mcp__pulsewise__estimate')
   expect(ask).toContain('clock time')
   expect(ask).not.toContain('what you estimated')
   // The reply names the corrected figure the bar shows, for Claude to quote.
   expect(JSON.stringify(await $.tool.call({ tool: ESTIMATE, minutes: 20 }))).toContain('Noted: 20 min for the list; by your past estimates the bar shows about 10 min: tell the person 10 min, the figure the bar shows.')
+})
+
+test("a model's own past lists correct its estimates once there are enough; until then every model's do", () => {
+  const line = (model: string, ratio: number) => JSON.stringify({ v: 1, model, complete: true, estimate_min: 10, actual_min: 10 * ratio, points: [1, 2].map(() => ({ done: true, estimate_min: 10, actual_min: 10 * ratio })) })
+  const old = Array.from({ length: 20 }, () => line('model-a', 0.25))
+  const own = (n: number) => Array.from({ length: n }, () => line('model-b', 0.8))
+  expect(ratiosFrom([...old, ...own(4)], 'model-b')).toEqual({ list: 0.25, point: 0.25 })
+  expect(ratiosFrom([...old, ...own(5)], 'model-b')).toEqual({ list: 0.8, point: 0.8 })
+  expect(ratiosFrom([...old, ...own(5)], 'model-a')).toEqual({ list: 0.25, point: 0.25 })
+  // No model known: every list counts, as before.
+  expect(ratiosFrom([...old, ...own(5)])).toEqual({ list: 0.25, point: 0.25 })
 })
 
 test('a refresh shows on the bar exactly as Claude gives it, never corrected, and its reply names that figure', async ($, on) => {
@@ -3813,7 +3837,6 @@ test("a vague list goes to the small model with the request, the draft and Claud
   await $.prompt.submit({ text: 'Two notes on A7 are in the MarkRoom: work them in, post r03, then reply and close them.' } as never)
   await $.tool.call({ tool: 'Read', file_path: '/projects/demo/A7/notes.md' })
   const first = JSON.stringify(await $.tool.call({ tool: PLAN, scope: 'continuation', items: MAC_LIST }))
-  expect(first).toContain('A small model is laying this list out')
   await clock.advance(20)
   // The small model's brief is the aims; it reads the request, the draft with its states, and the work so far.
   expect(asked.length).toBe(1)
@@ -3844,7 +3867,6 @@ test("a vague list goes to the small model with the request, the draft and Claud
       ],
     }),
   )
-  expect(back).not.toContain('A small model is laying this list out')
   await clock.advance(20)
   expect(asked.length).toBe(1)
   await $.tool.call({ tool: 'Read', file_path: '/projects/demo/A7/index.html' })
@@ -3915,8 +3937,8 @@ test('Claude is told a one-thing point as a plain count, and asked to name the t
   expect(said).toContain('1. Do last clean-up item S17 · {point: 1, done: 0, total: 1, unit: \\"items\\"}')
   expect(said).toContain('2. Freeze build g10o · {point: 2, done: 0, total: 1, unit: \\"builds\\"}')
   expect(said).toContain('4. Run full retest\\n')
-  expect(said).toContain('list them by name (the files, tests or clips) as soon as you can tell them')
-  expect(said).toContain("every point's count now, with the list")
+  expect(said).toContain('list what it works through by name as soon as you can tell')
+  expect(said).toContain("and the counts still missing")
   // The plan sent back with points 1 and 3 started: each is asked for its count as the plan has it.
   await $.tool.call({ tool: PLAN, scope: 'continuation', items: items.map((item, i) => ({ ...item, status: i === 0 || i === 2 ? 'in_progress' : 'pending' })) })
   await $.tool.call({ tool: 'Read', file_path: '/projects/demo/notes.md' })
@@ -4325,6 +4347,38 @@ test('a long foreground command not run through the helper is pointed at it once
   expect(JSON.stringify(await $.tool.call({ tool: 'Bash', command: 'ls', description: 'List files' }))).not.toContain('in the foreground')
 })
 
+test('a list sent with its heading is not asked for one; a short list without one is, once', async ($, on) => {
+  await countedChat($, on)
+  const step = async () => JSON.stringify(await $.tool.call({ tool: 'Read', file_path: '/projects/demo/page.html' }))
+  await step()
+  const ask = await step()
+  expect(ask).toContain('no heading yet')
+  expect(ask).not.toContain('clock time')
+  await $.tool.call({ tool: PLAN, scope: 'new_task', items: [{ content: 'Sort the photos', status: 'in_progress' }, { content: 'Export the book', status: 'pending' }] })
+  await $.tool.call({ tool: ESTIMATE, heading: 'Photo book' })
+  const said = [await step(), await step(), await step()]
+  expect(said.some(text => text.includes('no heading yet'))).toBe(false)
+})
+
+test('calls Claude sends together count as one towards a reminder', async ($, on) => {
+  on('turn.step', async function* (_, e) {
+    return { turnId: e.turnId, index: e.index, answer: '', toolUses: [], stopReason: 'end_turn', usage: null } as never
+  })
+  await countedChat($, on)
+  await $.tool.call({ tool: ESTIMATE, heading: 'Round two' })
+  const call = async () => JSON.stringify(await $.tool.call({ tool: 'Read', file_path: '/projects/demo/page.html' }))
+  const request = async (index: number) => {
+    for await (const _ of $.turn.step({ turnId: 't1', index } as never)) void _
+    return [await call(), await call(), await call()]
+  }
+  await $.tool.call({ tool: COUNT, point: 1, subs: [{ name: 'Joins checked', total: 1, unit: 'checks' }, { name: 'Round posted', total: 1, unit: 'checks' }] })
+  const said: string[] = []
+  for (let i = 0; i < 5; i += 1) said.push(...(await request(i)))
+  // Fifteen calls, five requests: nothing is said yet; the sixth request is the sixth.
+  expect(said.some(text => text.includes("hasn't moved"))).toBe(false)
+  expect((await request(5)).join('')).toContain("hasn't moved for 6 of your calls")
+})
+
 test('a part that has not moved for six calls while work goes on is asked about once', async ($, on) => {
   await countedChat($, on)
   const call = () => $.tool.call({ tool: 'Read', file_path: '/projects/demo/page.html' })
@@ -4356,7 +4410,6 @@ test('a code in the request or a command never reaches the small model, a headin
   await $.prompt.submit({ text: 'Pack the trailer skill as a PC zip from !Zq7xW2' } as never)
   await $.tool.call({ tool: 'Bash', command: "py make_pack.py --check-code --owner-code 'Fk3!pp9'" })
   const first = JSON.stringify(await $.tool.call({ tool: PLAN, scope: 'continuation', items: [{ content: 'Check the code', status: 'in_progress' }, { content: 'Pack the skill', status: 'pending' }] }))
-  expect(first).toContain('A small model is laying this list out')
   await clock.advance(20)
   expect(asked.length).toBe(1)
   for (const secret of ['Zq7xW2', 'Fk3!pp9']) {

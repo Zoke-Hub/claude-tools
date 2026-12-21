@@ -3,6 +3,17 @@
 Newest first, each entry dated. A version number can stay the same from one entry to the next, so an update goes by the
 date: the entries after the date a tool's copy was installed on a computer are new there.
 
+## 2026-12-22 (b) · Ready for Opus 5.6 and Sonnet 5.6; fewer reminders; MarkRoom's skill loads less
+
+- **Folio:** a chat in Automatic that changes models gets the million-token window on the new model after its next reply.
+  Opus 5.6 and Sonnet 5.6 have their own prices, and the short names "opus" and "sonnet" mean them.
+- **PulseWise:** estimates are corrected by the current model's own past lists once there are enough of them. Claude is
+  reminded less: the side-by-side rule is given once per conversation, an estimate or heading is asked for only when it
+  wasn't sent, the small model's plan is read out only when a point still lacks its count, and calls sent together
+  count as one towards a reminder.
+- **MarkRoom:** the skill's main file is less than half its old size. Publishing, shared boards, the reviewer's guide, the
+  data formats and upkeep are in `references/`, read when needed. The board itself is unchanged.
+
 ## 2026-12-22 · PulseWise: no bar left open after a refused tick; estimates on steps not started
 
 - **PulseWise:** a step Claude ticks done without having marked it started is refused as before, but when the turn

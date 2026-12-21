@@ -48,9 +48,11 @@ import type { RealSaving } from '../types'
 // where the price list states one.
 type ModelPrice = { input: number; output: number; read?: number }
 
-// The price list (Anthropic's, as of 2026-12-08). Cache writes for every
+// The price list (Anthropic's, as of 2026-12-22). Cache writes for every
 // model: 1.25 times input for 5 minutes, 2 times for an hour.
 const PRICES: Readonly<Record<string, ModelPrice>> = {
+  'claude-opus-5-6': { input: 4, output: 20, read: 0.2 },
+  'claude-sonnet-5-6': { input: 2, output: 10, read: 0.1 },
   'claude-opus-5-5': { input: 4, output: 20, read: 0.2 },
   'claude-sonnet-5-5': { input: 2, output: 10, read: 0.1 },
   'claude-fable-5-2': { input: 8, output: 40, read: 0.2 },
@@ -85,7 +87,7 @@ export type Price = { model: string; isKnown: boolean; input: number; output: nu
 // "claude-opus-5-5"); a bare alias is the newest of its family.
 function modelKey(id: string): string {
   const lower = id.toLowerCase().trim()
-  if (/^(opus|sonnet|haiku)$/.test(lower)) return { opus: 'claude-opus-5-5', sonnet: 'claude-sonnet-5-5', haiku: LIGHT_MODEL }[lower]!
+  if (/^(opus|sonnet|haiku)$/.test(lower)) return { opus: 'claude-opus-5-6', sonnet: 'claude-sonnet-5-6', haiku: LIGHT_MODEL }[lower]!
   const m = /claude-[a-z]+(?:-\d+)*/.exec(lower)
 
   return m === null ? lower : m[0].replace(/-\d{8}$/, '')

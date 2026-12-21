@@ -11,7 +11,7 @@ import { startSettings } from '../hooks/store'
 // Automatic (`/autocompact 1000000`), and in Watch what it was before.
 
 const KEPT = `${HOME}/.claude/folio/autocompact.json`
-type Usage = { tokens: number; fixed: number; window?: number; raw?: number; source?: string }
+type Usage = { tokens: number; fixed: number; window?: number; raw?: number; source?: string; model?: string }
 
 function setUp(on: Parameters<typeof stubEngine>[0], usage: Usage, mode: 'watch' | 'auto' = 'watch', command?: (command: string, args: string) => void | Promise<void>) {
   const engine = stubEngine(on, { files: savedView({ chunks: [], settings: { mode, strategy: 'balanced' } }), usage, ...(command === undefined ? {} : { command }) })
@@ -145,6 +145,27 @@ test('a chat that opens in Automatic raises the window once; pressing Automatic 
   await e.settle(2)
   expect(e.runs()).toEqual(['autocompact 1000000'])
   await ui.unmount()
+})
+
+test('a chat in Automatic that changes models gets the million on the new one after its turn; a window set by hand stays', async ($, on) => {
+  const u: Usage = { tokens: 120_000, fixed: 20_000, window: 1_000_000, raw: 1_000_000, source: 'settings', model: 'model-a' }
+  const e = setUp(on, u, 'auto')
+  const turn = async (turnId: string) => {
+    await $.turn.complete({ answer: 'done', durationMs: 1000, isAborted: false, turnId, reason: 'answer' } as never)
+    for (let i = 0; i < 20; i++) await e.clock.advance(100)
+  }
+  await start($)
+  await e.clock.advance(1000)
+  expect(e.runs()).toEqual([])
+  // The new model has no window of its own saved yet.
+  Object.assign(u, { model: 'model-b', raw: 400_000, source: 'auto' })
+  await turn('t1')
+  expect(e.runs()).toEqual(['autocompact 1000000'])
+  expect(e.kept()).toEqual({ 'model-b': 'auto' })
+  // The same model, its window then lowered by hand: left alone.
+  Object.assign(u, { raw: 600_000, source: 'settings' })
+  await turn('t2')
+  expect(e.runs()).toEqual(['autocompact 1000000'])
 })
 
 test("a Watch pressed while Automatic's command still waits for the chat to be idle puts the window back once it has run", async ($, on) => {

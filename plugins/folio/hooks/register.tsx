@@ -25,7 +25,7 @@ import { backupsAsk, BIN_DESCRIPTION, BIN_SCHEMA, BIN_TOOL, BIN_TOOL_SEEN, binBa
 import { boundId, change, chunkOf, closeStore, CUSTOM_MAX, CUSTOM_MIN, CUSTOM_STEP, EMPTY_VIEW, folioDir, homeDir, openStore, sessionsDir, pickSettings, storeFailure } from './store'
 import { noteCommand, shortenRow } from './shorten'
 import { noteRefusal } from './strip'
-import { matchWindow } from './window'
+import { followModel, matchWindow } from './window'
 import { resetHouse } from './house'
 import { armWarm, cancelWarm, checkIn, resetWarm, warmText } from './keepwarm'
 import { noteTurnGrowth, noteTurnStart, resetSync, syncChunks } from './sync'
@@ -280,6 +280,8 @@ export const register: Register = (on, options) => {
       later($, async () => {
         await ensureSession($)
         await refreshContext($).catch(() => {})
+        // A chat that changed models: the new one's window at a million too. Not waited for, as at the start.
+        if ((await read($, view)).settings.mode === 'auto') void followModel($)
         await syncChunks($).catch(err => note($, `sync failed: ${errorText(err, true)}`))
         await afterTurn($, withProjects).catch(err => note($, `the end of the turn failed: ${errorText(err, true)}`))
         await armIdle($)
