@@ -753,6 +753,9 @@ export function leftText(ms: number): string {
   return m < 60 ? `${m} min left` : `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, '0')} min left`
 }
 
+/** A point's whole estimate before it starts, in the same words as leftText: "estimate under 1 min", "estimate 6 min". */
+export const estimateText = (ms: number) => `estimate ${leftText(ms).replace(/ left$/, '')}`
+
 /** A running task's status, with its time left when it can tell (left out where the time left shows beside it). */
 function taskStatus(t: Task, now: number, withLeft = true): string {
   const status = taskStatusBare(t, now)
@@ -880,10 +883,22 @@ type WrapKept = { background: number[]; waiting: number[]; unstarted: number[] }
  * point stays open, waiting for the person (or stopped), its time standing still. The same tick runs when a turn ends
  * with no wrap_up (an app with no such tool).
  */
+/** Ticks the points whose tick was refused this turn as never started (refusedTicks): the turn being over, it stands. */
+function tickRefused(m: Model, now: number) {
+  const refused = new Set(m.refusedTicks?.turn === m.turn ? m.refusedTicks.names : [])
+  m.refusedTicks = null
+  m.points.forEach((p, i) => {
+    if (p.state !== 'done' && !hasRun(m, p, i) && refused.has(p.name)) endPoint(m, i, now)
+  })
+}
+
 function wrapUp(m: Model, now: number): WrapKept {
   const kept: WrapKept = { background: [], waiting: [], unstarted: [] }
   // Work running anywhere in the chat keeps every started point open, as before: the list waits for it.
   const isAnyRunning = isAnyWorkRunning(m)
+  // Points Claude ticked this turn and was refused for (never started): its turn is over, so they are ticked now
+  // rather than left open with nothing that could ever tick them.
+  tickRefused(m, now)
   m.points.forEach((p, i) => {
     if (p.state === 'done') return
     if (!hasRun(m, p, i)) kept.unstarted.push(i + 1)
@@ -5313,7 +5328,16 @@ export const register: Register = (on, options) => {
         // A point ticked done that never ran (not in progress, not counted, no work on it): the call is refused, the
         // app's list unchanged, and Claude told what to send instead.
         const skipped = skippedTicks(before, listInput, isSentBack)
-        if (skipped.length) return { deny: skippedTickNote(skipped) }
+        if (skipped.length) {
+          // Kept for the turn's end: a refused tick sent beside wrap_up (or with no turn left to fix it) would leave
+          // the point open for good, the list never finishing. The end of the turn ticks them (wrapUp).
+          await mutate($, m => {
+            const names = m.refusedTicks?.turn === m.turn ? m.refusedTicks.names : []
+            m.refusedTicks = { turn: m.turn, names: [...new Set([...names, ...skipped.map(s => s.name)])] }
+            return true
+          })
+          return { deny: skippedTickNote(skipped) }
+        }
         const isOrganising = isOrganised && !!before.request && isNew && isOpen && items.length >= 2 && !isSentBack
         const added = addedPoints(before, listInput)
         const rules = `${$.plugin.root}/progress/cheaper-agents.md`
@@ -5609,6 +5633,8 @@ export const register: Register = (on, options) => {
           m.wrapTurn = m.turn
           wrapUp(m, now)
         }
+        // A refused tick that came after this turn's wrap_up (sent beside it): ticked now, the turn being over.
+        if (e.reason === 'answer') tickRefused(m, now)
         const isOpen = m.points.some(p => p.state !== 'done')
         const phase: ChatPhase = isOpen ? (isStop ? 'stoppedByPerson' : 'awaitingReply') : 'finished'
         m.phase = phase
@@ -5905,8 +5931,11 @@ export const register: Register = (on, options) => {
       })
     const readLine = followed ? `${followed.key.startsWith('p:') ? `${Number(followed.key.slice(2)) + 1}. ` : ''}${followed.name}${isSaidBelow ? '' : `: ${followed.status}`}` : ''
     // An opened point's readout carries its own time left beside its %, where it can tell (openPointLeft).
-    const openLeft = followed && followed.key.startsWith('p:') && followed.fill < 1 ? openPointLeft(m, Number(followed.key.slice(2)), now) : null
-    const readRight = followed ? `${Math.round(Math.min(1, followed.fill) * 100)}%${openLeft !== null ? ` · ${openLeft === 'over' ? 'over the estimate' : leftText(openLeft)}` : ''}` : ''
+    const openIndex = followed && followed.key.startsWith('p:') ? Number(followed.key.slice(2)) : -1
+    const openLeft = followed && openIndex >= 0 && followed.fill < 1 ? openPointLeft(m, openIndex, now) : null
+    // A point not started yet has no time running down: it shows the estimate it was given ("estimate 3 min").
+    const isUnstarted = openIndex >= 0 && !!m.points[openIndex] && !hasRun(m, m.points[openIndex]!, openIndex)
+    const readRight = followed ? `${Math.round(Math.min(1, followed.fill) * 100)}%${openLeft !== null ? ` · ${openLeft === 'over' ? 'over the estimate' : isUnstarted ? estimateText(openLeft) : leftText(openLeft)}` : ''}` : ''
     // The list's heading (what it is for) stays on its own line over the pulse the whole time. Under it, the readout
     // of an opened beat, else what runs now (nowLine).
     const headingPic = headingPicture(title, width)

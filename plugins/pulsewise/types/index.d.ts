@@ -254,6 +254,8 @@ export type Model = {
   longToldList?: number | null
   /** The turn whose wrap_up came (turn.complete runs the same end-of-turn tick when a turn ends without one). */
   wrapTurn?: number | null
+  /** Points Claude ticked this turn that were refused as never started (by name): the turn's end ticks them (wrapUp). */
+  refusedTicks?: { turn: number; names: string[] } | null
 }
 
 /** The part of the model kept with the conversation (keptPart): the list, its counts, times and estimate. */

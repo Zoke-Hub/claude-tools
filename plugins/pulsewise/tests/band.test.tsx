@@ -5,7 +5,7 @@ import { expect, mock, test } from 'claude-code/testing'
 import type { Engine } from 'claude-code/testing'
 import type { AgentInfo, AgentStatus, On } from 'claude-code'
 
-import { cleanLabel, etaNote, etaRecord, holdsSecret, leftText, isLabelOf, isLayoutLost, isWaitOnly, jobToTask, listLeft, listRight, openPointLeft, organisePrompt, parsePlan, pointFill, pointWeight, RESTART_TEXT, scrubSecrets, settleOverdue, stepSegs, subForm, taskLeftAt } from '../hooks/register'
+import { cleanLabel, estimateText, etaNote, etaRecord, holdsSecret, leftText, isLabelOf, isLayoutLost, isWaitOnly, jobToTask, listLeft, listRight, openPointLeft, organisePrompt, parsePlan, pointFill, pointWeight, RESTART_TEXT, scrubSecrets, settleOverdue, stepSegs, subForm, taskLeftAt } from '../hooks/register'
 
 const BAND = {
   plugin: 'pulsewise',
@@ -3159,11 +3159,11 @@ test('a new job with the same name as one that stopped is its redo, wherever it 
 const beatPct = (drawn: string, point: string) => Number(new RegExp(`${point.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} (\\d+)%\\.`).exec(drawn)?.[1] ?? NaN)
 
 /** The beat of point 1, opened, as drawn now (shut again after, since the bar remembers an opened beat). */
-const openedBeat = async ($: Engine) => {
+const openedBeat = async ($: Engine, key = 'p:0') => {
   const ui = await $.ui.mount({ ...BAND, surface: 'desktop' })
-  await ui.press({ key: 'open-p:0' })
+  await ui.press({ key: `open-${key}` })
   const drawn = await drawnText(ui)
-  await ui.press({ key: 'open-p:0' })
+  await ui.press({ key: `open-${key}` })
   await ui.unmount()
   return drawn
 }
@@ -3460,6 +3460,33 @@ test("wrap_up's end-of-turn tick is never refused, nor a list sent after it", as
   // wrap_up left every point open (point 1's count is short; 2 and 3 never ran): the list sent after it ticks point 1.
   expect((await $.tool.call(ticked(['completed', 'pending', 'pending']))).deny).toBeUndefined()
   expect(reached.length).toBe(2)
+})
+
+test('a refused tick sent beside wrap_up is ticked at the turn\'s end, never left open for good', async ($, on) => {
+  on('turn.start', (_, e) => ({ turnId: (e as { turnId?: string }).turnId ?? 't' }) as never)
+  on('turn.complete', () => ({ text: '' }))
+  await tickChat($, on)
+  await $.turn.start({ turnId: 't1' } as never)
+  // Claude did point 2 in its reply and ticked it beside wrap_up, in one message: refused, with no turn left to fix it.
+  expect((await $.tool.call({ tool: PLAN, done: [2] })).deny ?? '').toContain('point 2 "Render r02" was never in progress')
+  const wrap = await $.tool.call({ tool: 'mcp__ccd_turn__wrap_up', recap: 'done' })
+  // Point 2 is ticked by the turn's end; point 3, never ticked, stays open as before.
+  expect(JSON.stringify(wrap.context ?? [])).toContain('point 3 stays open, not ticked: never started')
+  expect(JSON.stringify(wrap.context ?? [])).not.toMatch(/points? 2[ ,]/)
+  const ui = await $.ui.mount({ ...BAND, surface: 'desktop' })
+  expect(await drawnText(ui)).toContain('Done · 1')
+})
+
+test('a refused tick that comes after wrap_up is ticked when the turn completes', async ($, on) => {
+  on('turn.start', (_, e) => ({ turnId: (e as { turnId?: string }).turnId ?? 't' }) as never)
+  on('turn.complete', () => ({ text: '' }))
+  await tickChat($, on)
+  await $.turn.start({ turnId: 't1' } as never)
+  await $.tool.call({ tool: 'mcp__ccd_turn__wrap_up', recap: 'done' })
+  expect((await $.tool.call({ tool: PLAN, done: [2] })).deny ?? '').toContain('never in progress')
+  await $.turn.complete({ answer: 'done', durationMs: 1000, isAborted: false, turnId: 't1', reason: 'answer' } as never)
+  const ui = await $.ui.mount({ ...BAND, surface: 'desktop' })
+  expect(await drawnText(ui)).toContain('Done · 1')
 })
 
 test('a list laid out again and sent back is refused only for a point that never ran', async ($, on) => {
@@ -5377,6 +5404,18 @@ test('an opened point past its own estimate reads "over the estimate", never "un
   const drawn = await openedBeat($)
   expect(drawn).toMatch(/\d+% · over the estimate/)
   expect(drawn).not.toContain('under 1 min left')
+})
+
+test('an opened point not started yet shows its estimate, not time running down', async ($, on) => {
+  expect(estimateText(20_000)).toBe('estimate under 1 min')
+  expect(estimateText(6 * 60_000)).toBe('estimate 6 min')
+  await countedChat($, on)
+  await $.tool.call({ tool: ESTIMATE, heading: 'Effort fix', minutes: 10, points: [2, 8] })
+  await realWait(300)
+  // Point 2 never started: its readout gives its estimate; the running point 1 still counts down.
+  const drawn = await openedBeat($, 'p:1')
+  expect(drawn).toContain('2. Report back: not started. 0% · estimate 8 min')
+  expect(drawn).not.toContain('estimate 8 min left')
 })
 
 test("sub-tasks weigh by Claude's minutes for them: mixed given and missing, none given, an old list", async ($, on) => {

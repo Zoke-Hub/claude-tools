@@ -3,6 +3,12 @@
 Newest first, each entry dated. A version number can stay the same from one entry to the next, so an update goes by the
 date: the entries after the date a tool's copy was installed on a computer are new there.
 
+## 2026-12-22 · PulseWise: no bar left open after a refused tick; estimates on steps not started
+
+- **PulseWise:** a step Claude ticks done without having marked it started is refused as before, but when the turn
+  ends it is ticked, so a list never stays open (and showing in every chat's panel) over a step that was already done.
+  An opened step that hasn't started shows its estimate ("0% · estimate 8 min") instead of a time counting down.
+
 ## 2026-12-18 · Clean-up of all three tools; videos in MarkRoom notes
 
 - **MarkRoom:** videos (MP4, MOV, WebM, up to 20 MB) can be pasted or dropped into notes like pictures, with a
