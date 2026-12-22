@@ -2552,81 +2552,112 @@ test('a point renamed in place shows the new name at once and starts with no cou
   await ui.unmount()
 })
 
-test('Nudge asks Claude for the list and the counts', async ($, on) => {
-  const appended: string[] = []
+// Everything a Nudge could write in the chat: messages added and prompts sent.
+const chatWrites = (on: On) => {
+  const written: string[] = []
   on('session.append', (_, e, next) => {
-    appended.push(JSON.stringify((e as { message?: unknown }).message ?? ''))
+    written.push(JSON.stringify((e as { message?: unknown }).message ?? ''))
     return next(e)
   })
-  await countedChat($, on)
-  const nudge = async () => {
-    const ui = await $.ui.mount({ ...BAND, surface: 'desktop' })
-    await ui.press({ key: 'nudge' })
-    await ui.unmount()
-    return appended.splice(0).filter(text => text.includes('the person pressed Nudge'))
-  }
-  // A list never estimated: the list and the counts, and no refresh (it would be taken as the first estimate).
-  let asked = await nudge()
-  expect(asked.some(text => text.includes('mcp__pulsewise__count'))).toBe(true)
-  expect(asked.some(text => text.includes('mcp__pulsewise__estimate'))).toBe(false)
-  // An estimated list: a fresh estimate of the time still to go too, for the whole list and each open point.
-  await $.tool.call({ tool: ESTIMATE, heading: 'Pages', minutes: 10, points: [6, 4] })
-  asked = await nudge()
-  expect(asked.some(text => text.includes('mcp__pulsewise__count') && text.includes('mcp__pulsewise__estimate again too, as a refresh'))).toBe(true)
-  expect(asked.every(text => text.includes('Answer this first'))).toBe(true)
-})
-
-test('Nudge wakes an idle Claude once, with a prompt of its own, however often it is pressed', async ($, on) => {
-  const appended: string[] = []
-  on('session.append', (_, e, next) => {
-    appended.push(JSON.stringify((e as { message?: unknown }).message ?? ''))
-    return next(e)
-  })
-  const submitted: { text: string; origin: unknown }[] = []
   on('prompt.submit', (_, e) => {
-    const p = e as unknown as { text: string; origin: unknown }
-    submitted.push({ text: p.text, origin: p.origin })
-    return { text: p.text } as never
-  })
-  await countedChat($, on)
-  // Claude idle (its turn over), background work or not: the press starts a turn by itself.
-  const ui = await $.ui.mount({ ...BAND, surface: 'desktop', props: { ...BAND.props, isWorking: false } })
-  await ui.press({ key: 'nudge' })
-  await ui.press({ key: 'nudge' })
-  await new Promise<void>(resolve => setTimeout(resolve, 20))
-  await ui.unmount()
-  const nudges = submitted.filter(s => s.text.includes('the person pressed Nudge'))
-  expect(nudges.length).toBe(1)
-  expect(nudges[0]!.text).toContain('Answer this first')
-  expect(nudges[0]!.origin).toMatchObject({ kind: 'plugin', name: 'pulsewise' })
-  expect(appended.some(text => text.includes('the person pressed Nudge'))).toBe(false)
-})
-
-test('Nudge mid-turn rides the next tool round, once a press', async ($, on) => {
-  const appended: string[] = []
-  on('session.append', (_, e, next) => {
-    appended.push(JSON.stringify((e as { message?: unknown }).message ?? ''))
-    return next(e)
-  })
-  const submitted: string[] = []
-  on('prompt.submit', (_, e) => {
-    submitted.push((e as unknown as { text: string }).text)
+    written.push((e as unknown as { text: string }).text)
     return { text: (e as unknown as { text: string }).text } as never
   })
+  return () => written.filter(text => /nudge/i.test(text))
+}
+// Claude's quiet answers to Nudge ($.model.fork), and what it was asked.
+const quietAnswers = (on: On, answer: () => string | null) => {
+  const asked: string[] = []
+  on('model.fork', async (_, e) => {
+    asked.push(String((e as unknown as { prompt: string }).prompt))
+    // Slow enough for a second press to come while the first is out.
+    await new Promise<void>(resolve => setTimeout(resolve, 60))
+    const text = answer()
+    return { value: text === null ? { isAnswered: false, reason: 'nothing-to-fork' } : { isAnswered: true, text, usage: { input_tokens: 10, output_tokens: 10 } } } as never
+  })
+  return asked
+}
+const pressNudge = async ($: Engine, isWorking: boolean, times = 1) => {
+  const ui = await $.ui.mount({ ...BAND, surface: 'desktop', props: { ...BAND.props, isWorking } })
+  for (let i = 0; i < times; i += 1) await ui.press({ key: 'nudge' })
+  await new Promise<void>(resolve => setTimeout(resolve, 120))
+  const drawn = await drawnText(ui)
+  await ui.unmount()
+  return drawn
+}
+const nextCall = async ($: Engine) => JSON.stringify((await $.tool.call({ tool: 'Bash', command: 'ls', description: 'List' })).context ?? [])
+const oneFile = async ($: Engine) => {
+  await $.tool.call({ tool: PLAN, scope: 'continuation', items: [{ content: 'Write the list', status: 'in_progress' }] })
+  await $.tool.call({ tool: COUNT, point: 1, done: 0, total: 1, unit: 'files' })
+  await $.tool.call({ tool: 'mcp__ccd_turn__wrap_up', recap: 'Saved.', ask: 'Anything else?' })
+  await $.turn.complete({ answer: 'Saved.', durationMs: 1000, isAborted: false, turnId: 't1', reason: 'answer' } as never)
+}
+
+test("Nudge mid-turn rides Claude's next call, once a press, with nothing written in the chat", async ($, on) => {
+  const written = chatWrites(on)
   await countedChat($, on)
-  const press = async () => {
-    const ui = await $.ui.mount({ ...BAND, surface: 'desktop' })
-    await ui.press({ key: 'nudge' })
-    await ui.unmount()
-    return appended.splice(0).filter(text => text.includes('the person pressed Nudge')).length
-  }
-  // Mid-turn: a reminder for the next request, no prompt; a second press before it is read adds nothing.
-  expect(await press()).toBe(1)
-  expect(await press()).toBe(0)
-  // The next tool round carries it: a later press asks again.
-  await $.tool.call({ tool: 'Bash', command: 'ls', description: 'List' })
-  expect(await press()).toBe(1)
-  expect(submitted.some(text => text.includes('pressed Nudge'))).toBe(false)
+  await pressNudge($, true, 2)
+  let read = await nextCall($)
+  expect(read.split('the person pressed Nudge').length).toBe(2)
+  expect(read).toContain('mcp__pulsewise__count')
+  expect(read).toContain('without writing about it in the chat')
+  // A list never estimated: no refresh (it would be taken as the first estimate).
+  expect(read).not.toContain('as a refresh')
+  expect(await nextCall($)).not.toContain('pressed Nudge')
+  await $.tool.call({ tool: ESTIMATE, heading: 'Pages', minutes: 10, points: [6, 4] })
+  await pressNudge($, true)
+  read = await nextCall($)
+  expect(read).toContain('mcp__pulsewise__estimate again too, as a refresh')
+  expect(written()).toEqual([])
+})
+
+test('Nudge with Claude idle asks quietly, once, and the bar takes the answer: no message, no turn', async ($, on) => {
+  const written = chatWrites(on)
+  const asked = quietAnswers(on, () => 'Here: {"points": [{"point": 1, "done": true}]}')
+  await countedChat($, on)
+  await oneFile($)
+  const drawn = await pressNudge($, false, 2)
+  expect(asked.length).toBe(1)
+  expect(asked[0]).toContain('1. Write the list: in progress, 0 / 1 files')
+  expect(drawn).not.toContain('waiting')
+  expect(drawn).toContain('Done · 1')
+  expect(written()).toEqual([])
+})
+
+test("a mid-turn Nudge the turn ended without reading is asked quietly once it is over", async ($, on) => {
+  const written = chatWrites(on)
+  const asked = quietAnswers(on, () => '{"points": [{"point": 1, "done": true}]}')
+  const { clock } = await countedChat($, on)
+  await $.tool.call({ tool: PLAN, scope: 'continuation', items: [{ content: 'Write the list', status: 'in_progress' }] })
+  await $.tool.call({ tool: COUNT, point: 1, done: 0, total: 1, unit: 'files' })
+  await pressNudge($, true)
+  expect(asked.length).toBe(0)
+  await $.turn.complete({ answer: 'Saved.', durationMs: 1000, isAborted: false, turnId: 't1', reason: 'answer' } as never)
+  await clock.advance(1000)
+  await new Promise<void>(resolve => setTimeout(resolve, 120))
+  expect(asked.length).toBe(1)
+  expect(await nextCall($)).not.toContain('so the bar is behind')
+  expect(written()).toEqual([])
+})
+
+test("Nudge's quiet answer moves a count and leaves work that isn't finished open", async ($, on) => {
+  quietAnswers(on, () => '{"points": [{"point": 1, "count": {"done": 3, "total": 4, "unit": "files"}}, {"point": 9, "done": true}]}')
+  await countedChat($, on)
+  await oneFile($)
+  const drawn = await pressNudge($, false)
+  expect(drawn).toContain('3 / 4 files')
+  expect(drawn).toContain('waiting · 75%')
+})
+
+test("Nudge with no quiet answer leaves the bar as it is, and Claude reads the ask with its next call", async ($, on) => {
+  const written = chatWrites(on)
+  quietAnswers(on, () => null)
+  await countedChat($, on)
+  await oneFile($)
+  expect(await pressNudge($, false)).toContain('waiting · 0%')
+  await $.turn.start({ turnId: 't2' } as never)
+  expect(await nextCall($)).toContain('the person pressed Nudge')
+  expect(written()).toEqual([])
 })
 
 test("a command whose script starts its own helper job shows as that job's one bar, not as two parts at once", async ($, on) => {
@@ -4679,13 +4710,54 @@ test("a point whose job still runs stays on the bar after wrap_up, running in th
 test('a count with pieces to go keeps its point open after wrap_up, waiting for the reply, not running in the background', async ($, on) => {
   await countedChat($, on)
   await $.tool.call({ tool: COUNT, point: 1, done: 200, total: 453, unit: 'Shorts' })
-  await $.tool.call({ tool: 'mcp__ccd_turn__wrap_up', recap: 'browser loop running' })
+  await $.tool.call({ tool: 'mcp__ccd_turn__wrap_up', recap: 'browser loop running', ask: 'Which Shorts next?' })
   await $.turn.complete({ answer: '', durationMs: 1000, isAborted: false, turnId: 't1', reason: 'answer' } as never)
   const ui = await $.ui.mount({ ...BAND, props: { ...BAND.props, isWorking: false }, surface: 'desktop' })
   const drawn = await drawnText(ui)
   expect(drawn).toContain('Edit the pages: waiting for your reply')
   expect(drawn).not.toContain('running in the background')
   await ui.unmount()
+})
+
+// One file to write, its last count never sent, then wrap_up: what the bar does next depends on what was asked.
+const shortCount = async ($: Engine, on: On, wrap: Record<string, unknown> = {}) => {
+  await countedChat($, on)
+  await $.tool.call({ tool: PLAN, scope: 'continuation', items: [{ content: 'Write the list', status: 'in_progress' }] })
+  await $.tool.call({ tool: COUNT, point: 1, done: 0, total: 1, unit: 'files' })
+  return JSON.stringify(await $.tool.call({ tool: 'mcp__ccd_turn__wrap_up', recap: 'The list is saved.', ...wrap }))
+}
+const endSaved = ($: Engine, turnId: string) => $.turn.complete({ answer: 'Saved.', durationMs: 1000, isAborted: false, turnId, reason: 'answer' } as never)
+const drawnIdle = async ($: Engine) => {
+  const ui = await $.ui.mount({ ...BAND, props: { ...BAND.props, isWorking: false }, surface: 'desktop' })
+  const drawn = await drawnText(ui)
+  await ui.unmount()
+  return drawn
+}
+
+test('a short count wrapped up with nothing asked leaves the bar, and stays off it after a reply in words alone', async ($, on) => {
+  const said = await shortCount($, on)
+  expect(said).toContain('send mcp__pulsewise__count with the last count now')
+  expect(said).toContain('as you asked the person nothing')
+  await endSaved($, 't1')
+  expect(await drawnIdle($)).not.toContain('Write the list')
+  await $.turn.start({ turnId: 't2' } as never)
+  await endSaved($, 't2')
+  expect(await drawnIdle($)).not.toContain('Write the list')
+})
+
+test('a last count sent after wrap_up ticks its point when the turn ends', async ($, on) => {
+  await shortCount($, on)
+  await $.tool.call({ tool: COUNT, point: 1, done: 1, total: 1, unit: 'files' })
+  await endSaved($, 't1')
+  const drawn = await drawnIdle($)
+  expect(drawn).toContain('Done · 1')
+  expect(drawn).not.toContain('waiting')
+})
+
+test('a short count wrapped up with a question stays on the bar, waiting for the reply', async ($, on) => {
+  await shortCount($, on, { ask: 'Which parts?' })
+  await endSaved($, 't1')
+  expect(await drawnIdle($)).toContain('waiting · 0%')
 })
 
 test('on Windows (APPDATA set) the lockup is drawn at 82/90 of the Mac size, as the app shows it larger there', async ($, on) => {
@@ -5576,8 +5648,9 @@ test('wrap_up leaves points never started open; a short count of its own waits f
   await $.tool.call({ tool: PLAN, scope: 'continuation', items: [{ content: 'Edit the pages', status: 'in_progress' }, { content: 'Report back', status: 'pending' }, { content: 'Post the notes', status: 'pending' }] })
   await $.tool.call({ tool: ESTIMATE, heading: 'Pages', minutes: 30, points: [10, 10, 10] })
   await $.tool.call({ tool: COUNT, point: 1, done: 0, total: 3, unit: 'pages' })
-  const wrapped = JSON.stringify(await $.tool.call({ tool: 'mcp__ccd_turn__wrap_up', recap: 'asked a question' }))
-  expect(wrapped).toContain('point 1 stays open, waiting for the person')
+  const wrapped = JSON.stringify(await $.tool.call({ tool: 'mcp__ccd_turn__wrap_up', recap: 'asked a question', ask: 'Which pages?' }))
+  expect(wrapped).toContain('point 1 stays open: its count of yours is short')
+  expect(wrapped).toContain('it waits for the person')
   expect(wrapped).toContain('points 2, 3 stay open, not ticked: never started')
   expect(wrapped).not.toContain('running in the background')
   await $.turn.complete({ answer: 'Which pages?', durationMs: 1000, isAborted: false, turnId: 't1', reason: 'answer' } as never)

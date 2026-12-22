@@ -126,10 +126,11 @@ A beat fills from what it is told, never from a guess:
 - **Headings and estimates.** When Claude writes a new task list, it is asked for its heading (about 40 tokens); a list
   of more than three points, or one with background work running, is also asked (about 60 tokens) for its estimate:
   minutes of clock time for the whole list and for each point, decimals allowed. See "The time log".
-- **Nudge.** When you press Nudge, Claude gets a one-line reminder (about 60 tokens) at once, and answers it first:
-  the list, the counts and any background work that is done or keeps running. Mid-turn it arrives at the next tool
-  round; with Claude idle (background work may still run) it starts a turn by itself, marked as PulseWise's message,
-  not yours. One press asks once: a second press before the first is read adds nothing.
+- **Nudge.** Nudge brings the bar up to date and writes nothing in the chat. While Claude works, a short reminder (about
+  100 tokens) goes with the answer to its next tool call. With Claude idle, PulseWise asks it over a copy of the
+  conversation where the list stands ("Checking…" on the button) and puts the answer on the bar: no message, no turn, no
+  reply. That question reads the whole conversation once, from the cache while it is warm. If no answer comes, the
+  reminder waits for Claude's next tool call. One press asks once.
 - **Side-by-side planning (on unless you turn it off).** When Claude writes a new task list, PulseWise asks it to start the points that need nothing from each other at the same time, as background agents or commands, without being asked. See Settings to turn it off.
 
 ## The time log

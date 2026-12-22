@@ -254,12 +254,14 @@ export type Model = {
   longToldList?: number | null
   /** The turn whose wrap_up came (turn.complete runs the same end-of-turn tick when a turn ends without one). */
   wrapTurn?: number | null
+  /** That wrap_up asked the person nothing and left only short counts open: the list leaves the bar (isAtRest). */
+  isLeft?: boolean
   /** Points Claude ticked this turn that were refused as never started (by name): the turn's end ticks them (wrapUp). */
   refusedTicks?: { turn: number; names: string[] } | null
 }
 
 /** The part of the model kept with the conversation (keptPart): the list, its counts, times and estimate. */
-export type KeptList = Pick<Model, 'points' | 'list' | 'plan' | 'labels' | 'turn' | 'listTurn' | 'calls' | 'waitFrom' | 'phase' | 'phaseAt' | 'finishedAt' | 'closedJobs' | 'wrapTurn' | 'longToldList'>
+export type KeptList = Pick<Model, 'points' | 'list' | 'plan' | 'labels' | 'turn' | 'listTurn' | 'calls' | 'waitFrom' | 'phase' | 'phaseAt' | 'finishedAt' | 'closedJobs' | 'wrapTurn' | 'isLeft' | 'longToldList'>
 
 /** One part of a point in an organised plan: its pieces and what they are, or none for one that can't be counted. */
 export type PlanPart = { name: string; total?: number; unit?: string; none?: boolean }

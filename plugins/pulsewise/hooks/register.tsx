@@ -137,8 +137,9 @@ const ATTENTION_GAP_MS = 10_000
 // The mod's name and its author's credit: the lockup (creditMark) at the right end of the button row, nowhere else.
 const CREDIT = 'PulseWise · by Zoke'
 
+// Mid-turn: read with the answer to Claude's next call (tell), never a message in the chat.
 const NUDGE =
-  'PulseWise: the person pressed Nudge, so the bar is behind. Answer this first, before anything else you were doing: bring the task list up to the real state (tick each point as it really finishes), send mcp__pulsewise__count for each point in progress (and the parts of any open point that has none), and for background work still on the bar that is done or keeps running (a server), send it with work and finished: true or service: true. Then carry on.'
+  'the person pressed Nudge, so the bar is behind. With your next calls, before anything else you were doing, and without writing about it in the chat: bring the task list up to the real state (tick each point as it really finishes), send mcp__pulsewise__count for each point in progress (and the parts of any open point that has none), and for background work still on the bar that is done or keeps running (a server), send it with work and finished: true or service: true. Then carry on.'
 /**
  * Nudge's ask, with a refresh of the estimate only for a list Claude estimated: one never estimated would take the
  * minutes still to go as its first estimate, and the time log would learn from it.
@@ -147,8 +148,22 @@ const nudgeText = (m: Model) =>
   m.list?.estimateMin != null
     ? `${NUDGE} Send mcp__pulsewise__estimate again too, as a refresh: the minutes still to go for the whole list and for each open point (0 for points done).`
     : NUDGE
-// A mid-turn Nudge whose reminder the turn ended without reading: it waits for the next turn, which this starts.
-const NUDGE_WAITING = 'PulseWise: the person pressed Nudge as your last turn ended; the reminder about it is above. Answer it first.'
+const isNudgeNote = (note: string) => note.includes('the person pressed Nudge, so the bar is behind')
+
+/** The question Nudge asks Claude over a copy of the conversation while it is idle (quietNudge): nothing of it is in the chat. */
+const quietAsk = (m: Model) =>
+  [
+    'PulseWise (the progress bar), not the person: they pressed Nudge, so the bar may be behind. This is a side question: nothing you write here is shown and you have no tools. Answer straight away, without thinking it over, with JSON only, from what this conversation shows:',
+    '{"points": [{"point": 1, "done": true}, {"point": 2, "count": {"done": 3, "total": 5, "unit": "files"}}, {"point": 3, "parts": [{"name": "Tests", "done": 2, "total": 4}]}], "work": [{"name": "Render", "finished": true}], "minutes": 4}',
+    'points: only the open points below that are behind, each with its real state. done: true only when its work is really finished; never for work that waits for the person, was left out or still runs. parts: by their names below. work: background work below that has ended (finished: true) or is a server that keeps running (service: true). minutes: still to go for the list, left out when unknown. {} when nothing is behind.',
+    `The bar now:\n${m.points
+      .map((p, i) => {
+        const subs = (p.subs ?? []).map(one => `${one.name} ${one.none ? (one.finished ? 'finished' : 'not counted') : `${one.done}/${one.total}`}`).join('; ')
+        return `${i + 1}. ${p.name}: ${p.state === 'done' ? 'done' : p.state === 'running' ? 'in progress' : 'not started'}${countText(p) ? `, ${countText(p)}` : ''}${subs ? ` (parts: ${subs})` : ''}`
+      })
+      .join('\n')}`,
+    `Background work: ${m.tasks.filter(t => !isFinal(t) && !t.coveredBy && !t.service).map(t => t.name).join('; ') || 'none'}`,
+  ].join('\n')
 // How long the Nudge button reads "Nudged ✓" after a press (in place of a toast, which the app labels in lowercase).
 const NUDGED_MS = 4000
 
@@ -390,7 +405,7 @@ export const longJobsBlock = (isOrganising: boolean, cheaperRules: string | null
     '  - a step\'s numbers count the items inside it as they finish (`progress.py step "<name>" Tests 14 16 --unit tests`), never the step\'s own place in the list: a step that runs tests counts their checks (the run\'s own passed / total), one that fixes failures counts the failures; leave them out only when there is nothing inside it to count. Steps are named in one to three plain words.',
     '- Each background job, command and agent gets its own name: the name of the part it does, so it fills that part (one no part names joins its point as a new part). PulseWise adds the progress lines to each agent\'s brief itself, and hands them to it again after every follow-up message, with its point as the list stands: don\'t write your own. One agent doing several jobs: each job is still its own point (a big one split into named parts), and its brief names every point it does by number ("points 5-8"), so PulseWise gives it one progress job per point, each stepped through to the last part; never one job for several points beside empty part names. A redo of a stopped job passes `--redoes "<old name>"` (in Python, `redoes=`). Background work joins the point in progress you last counted, so send that point\'s count in the same message that starts it. A piece of work belongs to the point that names its kind of work (tests to the test point, a render to the render point, an install to the install point), even when it runs early beside another point: start that point and count the piece there.',
     '- A server or watcher left running is not progress, nor is a timer or wait you start for yourself (to check back later, to be told when a file lands): it stays off the bar (a plain sleep or wait loop by itself; else tell the count tool so, with work and service: true). The work being waited on is what the bar shows, counted as you check it.',
-    '- When your turn ends, with wrap_up or without it (where the app has no such tool), the points in progress whose work is over are ticked; points never started stay open; a point with a count of yours still short stays open, waiting for the person (your own count is not background work); a point whose job, agent or command still runs stays on the bar, as running in the background, until that work ends; between turns only progress lines (jobs) move it. Your tools\' replies say whether the bar is on screen: never tell the person it shows when they say it doesn\'t, and give the count in your reply while long work runs between turns.',
+    '- When your turn ends, with wrap_up or without it (where the app has no such tool), the points in progress whose work is over are ticked; points never started stay open; so send every last count before wrap_up: a point with a count of yours still short stays open, waiting for the person when you asked them something, else its list leaves the bar unfinished; a point whose job, agent or command still runs stays on the bar, as running in the background, until that work ends; between turns only progress lines (jobs) move it. Your tools\' replies say whether the bar is on screen: never tell the person it shows when they say it doesn\'t, and give the count in your reply while long work runs between turns.',
     `- Names (points, parts, jobs, commands, agents): ${NAME_LIMIT} characters or fewer, with the words that tell this one from its neighbours first. Leave out what they all share (a round, who does it, the model: the bar shows an agent's model itself).`,
   ].join('\n'),
 })
@@ -870,6 +885,12 @@ const isBackgroundOpen = (m: Model) => isAnyWorkRunning(m) || m.points.some(p =>
 /** Claude's turn over with points open and nothing going on between turns: the list waits on the person, no time left counting down. */
 const isListWaiting = (m: Model) => m.phase === 'awaitingReply' && !isBackgroundOpen(m)
 
+/**
+ * Claude's turn over with only short counts of its own left open, and wrap_up asked the person nothing (m.isLeft): the
+ * list waits on nobody, so it leaves the bar at its last count. It is back while Claude works again.
+ */
+const isAtRest = (m: Model) => !!m.isLeft && m.phase === 'awaitingReply'
+
 /** A count Claude sent that still has pieces to go. */
 const isCountOpen = (p: Point) => !!p.count && !p.count.none && p.count.done < p.count.total
 
@@ -912,12 +933,27 @@ function wrapUp(m: Model, now: number): WrapKept {
   return kept
 }
 
-/** wrap_up's reply to Claude: which points stayed open and why; empty when none did. */
-function wrapNote(kept: WrapKept): string {
+/**
+ * A count finished after this turn's wrap_up (wrapNote asks for it): its point is ticked with the turn's end, as wrap_up
+ * would have ticked it.
+ */
+function tickCounted(m: Model, now: number) {
+  if (isAnyWorkRunning(m)) return
+  m.points.forEach((p, i) => {
+    const isFull = !!p.count && !p.count.none && p.count.done >= p.count.total
+    if (p.state !== 'done' && isFull && hasRun(m, p, i) && !pointTasks(m, i).some(t => isPaused(t))) endPoint(m, i, now)
+  })
+}
+
+/**
+ * wrap_up's reply to Claude: which points stayed open and why; empty when none did. `isLeft`: it asked the person
+ * nothing, so a short count waits on nobody (isAtRest).
+ */
+function wrapNote(kept: WrapKept, isLeft: boolean): string {
   const list = (ns: number[]) => `point${ns.length === 1 ? '' : 's'} ${ns.join(', ')} stay${ns.length === 1 ? 's' : ''}`
   const lines = [
     kept.background.length ? `${list(kept.background)} open as running in the background until ${kept.background.length === 1 ? 'its' : 'their'} work (a job, agent or command) ends, which ticks ${kept.background.length === 1 ? 'it' : 'them'}.` : '',
-    kept.waiting.length ? `${list(kept.waiting)} open, waiting for the person: ${kept.waiting.length === 1 ? 'its' : 'their'} count of yours is short, and your own count is not background work (its time stands still until your next turn).` : '',
+    kept.waiting.length ? `${list(kept.waiting)} open: ${kept.waiting.length === 1 ? 'its' : 'their'} count of yours is short. If that work is finished, send ${COUNT_TOOL} with the last count now, before your closing message: the turn's end then ticks ${kept.waiting.length === 1 ? 'it' : 'them'}. If not, ${isLeft ? 'the list leaves the bar at its last count, as you asked the person nothing' : `${kept.waiting.length === 1 ? 'it waits' : 'they wait'} for the person, time standing still until your next turn`}.` : '',
     kept.unstarted.length ? `${list(kept.unstarted)} open, not ticked: never started.` : '',
   ].filter(Boolean)
   return lines.length ? `PulseWise: ${lines.join(' ')}` : ''
@@ -1568,7 +1604,7 @@ function shares(segs: Seg[]): number[] {
 }
 
 /** Work open in this chat: points not done (unless the person stopped Claude), or work running that counts. */
-const isBusy = (m: Model) => (m.points.some(p => p.state !== 'done') && m.phase !== 'stoppedByPerson') || isAnyWorkRunning(m)
+const isBusy = (m: Model) => (m.points.some(p => p.state !== 'done') && m.phase !== 'stoppedByPerson' && !isAtRest(m)) || isAnyWorkRunning(m)
 
 /** Whether this chat's own work is worth showing: running, or finished moments ago. */
 function isOwnVisible(m: Model, now: number): boolean {
@@ -2269,12 +2305,12 @@ let lastPollAt = 0
 let nudgedAt = 0
 // A Nudge ask not yet read, so another press adds nothing (one press, one ask; no repeats, no wake loop):
 //   none      nothing waits; a press asks
-//   reminder  pressed mid-turn: a reminder rides Claude's next request; over at the next tool call or the turn's end
-//   wake      pressed while Claude was idle: a prompt of PulseWise's own starts a turn; over once a turn starts or ends
+//   reminder  pressed mid-turn: a note rides the answer to Claude's next call; unread at the turn's end, it is asked quietly
+//   asking    pressed while Claude was idle: a quiet question over a copy of the conversation (quietNudge) is out
 // Claude's requests in this chat, and the last one whose calls were counted: calls sent together count once (m.calls).
 let requests = 0
 let countedRequest = 0
-let nudgeWaiting: 'none' | 'reminder' | 'wake' = 'none'
+let nudgeWaiting: 'none' | 'reminder' | 'asking' = 'none'
 let answeredFocus: number | null = null
 // Finished other chats the person has seen in the open panel, and when: they leave a little later. Kept in a file
 // every chat shares (seen in one chat is seen), so a restart or a reload does not bring a seen chat back.
@@ -2443,7 +2479,8 @@ function settle(before: Model, m: Model, now: number, fx: Effect[]) {
   settleWrapped(m, now)
   // Every point ticked: the list goes to the time log.
   if (m.points.length && m.points.every(p => p.state === 'done')) logList(m, now, fx)
-  if (isBusy(m)) m.finishedAt = null
+  // A list left at a short count (isAtRest) is not finished: it goes at once, with no flash.
+  if (isBusy(m) || isAtRest(m)) m.finishedAt = null
   else if (m.finishedAt === null && (m.points.length || m.tasks.length)) m.finishedAt = now
   if (before.finishedAt === null && m.finishedAt !== null && isLongFinish(m, now)) fx.push({ kind: 'attention' })
   m.log = m.log.slice(-60)
@@ -3051,6 +3088,8 @@ function relaidPoints(old: Point[], names: string[]): (Point | undefined)[] {
  * `isRelaid`: the list in hand laid out again (its plan sent back), which carries its points on like an update.
  */
 function applyPlan(m: Model, input: Record<string, unknown>, now: number, fx: Effect[], isRelaid = false) {
+  // A later turn sends its list: it is at work, no longer left (isAtRest).
+  if (m.wrapTurn !== m.turn) m.isLeft = false
   const items = input.items
   if (Array.isArray(items)) {
     const old = m.points
@@ -3295,6 +3334,8 @@ function applyCount(m: Model, input: Record<string, unknown>, now: number, fx: E
   const p = Number.isInteger(n) ? m.points[n - 1] : undefined
   if (!p) return m.points.length ? `No point ${String(input.point)}: the list has ${m.points.length} (numbered from 1).` : LIST_LOST
   const call = m.calls ?? 0
+  // A later turn counts again: the list is at work, no longer left (isAtRest).
+  if (m.wrapTurn !== m.turn) m.isLeft = false
   if ((typeof input.sub === 'string' && input.sub.trim()) || Array.isArray(input.subs)) return applySubs(m, n, input, now)
   if (input.none === true) {
     p.count = { done: 0, total: 0, unit: null, at: now, call, none: true }
@@ -4047,8 +4088,8 @@ const chatsDir = () => `${home}/.claude/progress/chats`
 
 /** The part of the model kept with the conversation: the list and its counts, times and estimate (the work is read again). */
 function keptPart(m: Model): KeptList {
-  const { points, list, plan, labels, turn, listTurn, calls, waitFrom, phase, phaseAt, finishedAt, closedJobs, wrapTurn, longToldList } = m
-  return { points, list, plan, labels, turn, listTurn, calls, waitFrom, phase, phaseAt, finishedAt, closedJobs, wrapTurn, longToldList }
+  const { points, list, plan, labels, turn, listTurn, calls, waitFrom, phase, phaseAt, finishedAt, closedJobs, wrapTurn, isLeft, longToldList } = m
+  return { points, list, plan, labels, turn, listTurn, calls, waitFrom, phase, phaseAt, finishedAt, closedJobs, wrapTurn, isLeft, longToldList }
 }
 
 /**
@@ -5170,39 +5211,95 @@ function otherPulses(ui: Ui, $: Api, chats: SideChat[], width: number, now: numb
 // ---- Nudge ------------------------------------------------------------------
 
 /**
- * A press on Nudge: the ask reaches Claude at once. Mid-turn it rides the next request (the next tool round); with
- * Claude idle (background work may still run) a prompt marked as PulseWise's starts a turn by itself.
+ * A press on Nudge. Neither way writes in the chat: mid-turn the ask rides the answer to Claude's next call; with Claude
+ * idle (background work may still run) it is asked quietly (quietNudge).
  */
-async function pressNudge($: Api, m: Model, isWorking: boolean) {
+async function pressNudge($: Api, isWorking: boolean) {
   if (nudgeWaiting !== 'none') return
+  if (!isWorking) return quietNudge($)
+  nudgeWaiting = 'reminder'
+  showNudged($)
+  await mutate($, m => {
+    tell(m, nudgeText(m))
+    return true
+  })
+}
+
+/** The button reads "Nudged ✓" for a moment. */
+function showNudged($: Api) {
   nudgedAt = Date.now()
   $.ui.invalidate('ui.render')
   $.clock.after(NUDGED_MS + 100, () => $.ui.invalidate('ui.render'))
-  const text = nudgeText(m)
-  if (isWorking) {
-    nudgeWaiting = 'reminder'
-    await remindClaude($, text)
-  } else await wakeForNudge($, text, 'Pressed Nudge')
 }
+
+// After a turn's end, before its conversation can be asked.
+const QUIET_AFTER_MS = 500
+// How long the quiet question may take before it is given up.
+const QUIET_WAIT_MS = 60_000
 
 /**
- * Starts Claude's turn for a Nudge (`text`, PulseWise's own prompt, never the person's words); `consent` for a press.
- * It waits as 'wake' until that turn starts; a prompt refused leaves the reminder for the next turn instead.
+ * Nudge while Claude is idle: Claude is asked over a copy of the conversation ($.model.fork) where the list really
+ * stands, and the bar takes its answer. No prompt, turn or reply enters the chat. With no answer, the note waits for
+ * Claude's next call; the same when a turn or another list began meanwhile, whose state the answer doesn't know.
  */
-async function wakeForNudge($: Api, text: string, consent?: string) {
-  nudgeWaiting = 'wake'
-  const entered = await $.prompt.submit(consent ? { text, consent } : { text }).catch(() => null)
-  if (entered && entered.drop === undefined) return
-  if (nudgeWaiting === 'wake') nudgeWaiting = 'none'
-  await remindClaude($, text)
+async function quietNudge($: Api) {
+  nudgeWaiting = 'asking'
+  $.ui.invalidate('ui.render')
+  const asked = await read($, model)
+  const stop = new AbortController()
+  const wait = $.clock.after(QUIET_WAIT_MS, () => stop.abort())
+  const reply = await $.model.fork({ prompt: quietAsk(asked) }, { signal: stop.signal }).catch(() => null)
+  wait.cancel()
+  const state = reply?.isAnswered ? parseState(reply.text) : null
+  await mutate($, (m, now, fx) => {
+    const isSame = m.turn === asked.turn && m.list?.started === asked.list?.started && m.phase !== 'working'
+    if (state && isSame) applyState(m, state, now, fx)
+    else if (m.points.some(p => p.state !== 'done') || isAnyWorkRunning(m)) tell(m, nudgeText(m))
+    return true
+  }).catch(() => undefined)
+  if (nudgeWaiting === 'asking') nudgeWaiting = 'none'
+  showNudged($)
+  redraw($, Date.now())
 }
 
-/** A reminder for Claude's next request (never the person's words). */
-const remindClaude = ($: Api, text: string) => $.session.append({ message: { type: 'user', content: [{ type: 'text', text }] } }).catch(() => undefined)
+/** Claude's quiet answer (quietAsk) as an object, or null when it isn't one. */
+function parseState(text: string): Record<string, unknown> | null {
+  try {
+    const raw: unknown = JSON.parse(text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1))
+    return raw && typeof raw === 'object' && !Array.isArray(raw) ? (raw as Record<string, unknown>) : null
+  } catch {
+    return null
+  }
+}
 
-/** Any call of Claude's own (PulseWise's tools too): a mid-turn Nudge's reminder rides the request it came after. */
-function nudgeRead(e: unknown) {
-  if (nudgeWaiting === 'reminder' && !(e as { agentId?: unknown }).agentId) nudgeWaiting = 'none'
+/** Claude's quiet answer put on the bar, as if its count tool had said it; Claude reads what changed with its next call. */
+function applyState(m: Model, state: Record<string, unknown>, now: number, fx: Effect[]) {
+  const rows = (value: unknown) => (Array.isArray(value) ? value : []).filter((one): one is Record<string, unknown> => !!one && typeof one === 'object')
+  for (const one of rows(state.work))
+    if (typeof one.name === 'string' && one.name.trim()) applyWork(m, { work: one.name, finished: one.finished === true, service: one.service === true }, now, fx)
+  const ticked: number[] = []
+  for (const one of rows(state.points)) {
+    const n = Number(one.point)
+    const p = m.points[n - 1]
+    if (!p || p.state === 'done') continue
+    for (const part of rows(one.parts)) {
+      // Only parts the point has: a name of its own would add one.
+      const known = p.subs?.find(sub => sub.name === part.name)
+      if (known) applyCount(m, known.none ? { point: n, sub: known.name, none: true, finished: part.finished === true } : { point: n, sub: known.name, done: part.done, total: part.total ?? known.total }, now, fx)
+    }
+    const count = rows([one.count])[0]
+    if (count && !p.subs?.length) applyCount(m, { point: n, done: count.done, total: count.total, ...(typeof count.unit === 'string' ? { unit: scrubSecrets(count.unit) } : {}) }, now, fx)
+    if (one.done === true && !pointTasks(m, n - 1).some(t => t.state === 'running' || isPaused(t))) {
+      endPoint(m, n - 1, now)
+      ticked.push(n)
+    }
+  }
+  if (m.points.every(p => p.state === 'done')) {
+    m.phase = 'finished'
+    m.phaseAt = now
+    m.waitFrom = null
+  } else if (m.list?.estimateMin != null && Number(state.minutes) > 0) applyEstimate(m, { minutes: Number(state.minutes) }, now)
+  if (ticked.length) tell(m, `the person pressed Nudge between your turns, and by your own answer point${ticked.length === 1 ? '' : 's'} ${ticked.join(', ')} of the last list ${ticked.length === 1 ? 'was' : 'were'} ticked on the bar. If you send that list again, mark ${ticked.length === 1 ? 'it' : 'them'} completed.`)
 }
 
 // ---- the hooks -------------------------------------------------------------
@@ -5309,7 +5406,6 @@ export const register: Register = (on, options) => {
 
   // Claude's count for a point's own work, and its estimate for a new list: applied, and the bar drawn at once.
   on('tool.call', { tool: COUNT_TOOL }, async ($, e) => {
-    nudgeRead(e)
     let reply = ''
     await mutate($, (m, now, fx) => {
       reply = applyCount(m, e as unknown as Record<string, unknown>, now, fx)
@@ -5320,7 +5416,6 @@ export const register: Register = (on, options) => {
   }).catch(() => ({ result: 'PulseWise could not take the count this time.' }))
 
   on('tool.call', { tool: ESTIMATE_TOOL }, async ($, e) => {
-    nudgeRead(e)
     let reply = ''
     await mutate($, (m, now) => {
       reply = applyEstimate(m, e as unknown as Record<string, unknown>, now)
@@ -5336,7 +5431,6 @@ export const register: Register = (on, options) => {
     const agentId = typeof input.agentId === 'string' ? input.agentId : undefined
     const text = (key: string) => (typeof input[key] === 'string' ? (input[key] as string) : '')
 
-    nudgeRead(e)
     // PulseWise's own tools are answered by their own hooks above.
     if (tool.startsWith('mcp__pulsewise__')) return next(e)
 
@@ -5417,7 +5511,9 @@ export const register: Register = (on, options) => {
           // This turn's end-of-turn tick is done: its turn.complete runs none of its own.
           m.wrapTurn = m.turn
           const kept = wrapUp(m, now)
-          const said = wrapNote(kept)
+          const isAsked = input.blocked === true || !!text('ask').trim()
+          m.isLeft = !isAsked && kept.waiting.length > 0 && !kept.unstarted.length && !kept.background.length
+          const said = wrapNote(kept, m.isLeft)
           note = said
             ? `${said}${barState(m, now)}${kept.background.length ? " Between turns only progress lines move it: don't promise the person a bar you can't see, give the count in your reply too." : ''}`
             : ''
@@ -5574,6 +5670,8 @@ export const register: Register = (on, options) => {
     const current = await read($, model)
     if (isOrganised && isLayoutLost(current, Date.now())) organiseList($, current)
     if (!said.reminder || ran.deny !== undefined || ran.isError) return ran
+    // A mid-turn Nudge is read with this answer.
+    if (nudgeWaiting === 'reminder' && isNudgeNote(said.reminder)) nudgeWaiting = 'none'
     return { ...ran, context: [...(ran.context ?? []), said.reminder] }
   }).catch(($, e, next) => next(e))
 
@@ -5616,8 +5714,6 @@ export const register: Register = (on, options) => {
 
   on('turn.start', async ($, e, next) => {
     if (!e.agentId) {
-      // This turn reads any Nudge ask still waiting.
-      nudgeWaiting = 'none'
       // Claude's turn runs (after a reply, a Stop or a background task's end): its own part moves again. The time it
       // waited on the person counts against no point. (Its tools, if a reload came since they were declared.)
       await mutate($, (m, now) => {
@@ -5662,12 +5758,14 @@ export const register: Register = (on, options) => {
       // Its turn over: with points still open Claude's own part stands still, waiting for the person (or stopped by
       // them); its background work runs on, and shows. A step matched to a waiting point this turn no longer counts.
       const isStop = e.isAborted
-      // A mid-turn Nudge the turn ended without reading: a turn of its own reads it (not after the person's Stop).
-      const wasWaiting = nudgeWaiting
-      nudgeWaiting = 'none'
-      if (wasWaiting === 'reminder' && !isStop) $.clock.after(0, () => void wakeForNudge($, NUDGE_WAITING))
+      // A mid-turn Nudge the turn ended without reading: asked quietly once the turn is over (not after the person's Stop,
+      // when its note waits for the next turn).
+      const wasWaiting = nudgeWaiting === 'reminder'
+      if (wasWaiting) nudgeWaiting = 'none'
+      if (wasWaiting && !isStop) $.clock.after(QUIET_AFTER_MS, () => void quietNudge($))
       await mutate($, (m, now) => {
         m.actions = []
+        if (wasWaiting && !isStop) m.notes = (m.notes ?? []).filter(note => !isNudgeNote(note))
         // A turn that ended with no wrap_up (an app with no such tool): the same end-of-turn tick (wrapUp). Only for a
         // turn that ended with an answer (not a Stop, an API error or a refusal), and not twice in a turn that had its
         // wrap_up.
@@ -5676,7 +5774,11 @@ export const register: Register = (on, options) => {
           wrapUp(m, now)
         }
         // A refused tick that came after this turn's wrap_up (sent beside it): ticked now, the turn being over.
-        if (e.reason === 'answer') tickRefused(m, now)
+        // So is a point whose last count came after it.
+        if (e.reason === 'answer') {
+          tickRefused(m, now)
+          tickCounted(m, now)
+        }
         const isOpen = m.points.some(p => p.state !== 'done')
         const phase: ChatPhase = isOpen ? (isStop ? 'stoppedByPerson' : 'awaitingReply') : 'finished'
         m.phase = phase
@@ -6039,7 +6141,7 @@ export const register: Register = (on, options) => {
     // and Other pulses labels leave room on their left for their chevrons (chevronButton).
     const doneName = `Done · ${m.log.length}`
     const doneLabel = chevronLabel(doneName)
-    const nudgeLabel = now - nudgedAt < NUDGED_MS ? 'Nudged ✓' : 'Nudge'
+    const nudgeLabel = nudgeWaiting === 'asking' ? 'Checking…' : now - nudgedAt < NUDGED_MS ? 'Nudged ✓' : 'Nudge'
     const rowLabels = [m.log.length > 0 ? doneLabel : '', m.side.length > 0 ? sideLabel : '', showNudge ? nudgeLabel : ''].filter(Boolean)
     const rowTips = buttonTips(ui, rowLabels, width, lockupW() + PX_PER_COLUMN)
     const rowTip = (label: string, text: string) => rowTips(rowLabels.indexOf(label), text)
@@ -6143,7 +6245,7 @@ export const register: Register = (on, options) => {
               <Button
                 key="nudge"
                 label={nudgeLabel}
-                onPress={() => void pressNudge($, m, e.props.isWorking)}
+                onPress={() => void pressNudge($, e.props.isWorking)}
               />
               {rowTip(nudgeLabel, NUDGE_TIP)}
             </Box>

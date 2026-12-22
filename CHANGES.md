@@ -3,6 +3,19 @@
 Newest first, each entry dated. A version number can stay the same from one entry to the next, so an update goes by the
 date: the entries after the date a tool's copy was installed on a computer are new there.
 
+## 2026-12-22 (d) · PulseWise: Nudge writes nothing in the chat
+
+- **PulseWise:** a press on Nudge no longer sends a message or makes Claude reply. With Claude idle, it is asked over a
+  copy of the conversation where the list stands ("Checking…" on the button) and the bar takes the answer. While Claude
+  works, the reminder goes with the answer to its next tool call.
+
+## 2026-12-22 (c) · PulseWise: no bar left "waiting" over a forgotten last count
+
+- **PulseWise:** when Claude wraps up with a count still short, it is told to send the last count at once if the work is
+  finished, and the point is ticked as the turn ends. If it sends none and asked the person nothing, the list leaves the
+  bar at its last count instead of showing "waiting"; it is back when Claude works on it again. A list wrapped up with a
+  question stays, waiting for the reply, as before.
+
 ## 2026-12-22 (b) · Ready for Opus 5.6 and Sonnet 5.6; fewer reminders; MarkRoom's skill loads less
 
 - **Folio:** a chat in Automatic that changes models gets the million-token window on the new model after its next reply.
