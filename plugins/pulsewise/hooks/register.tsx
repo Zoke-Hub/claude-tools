@@ -285,13 +285,13 @@ const COUNT_SPEC: ToolSpec = {
 const ESTIMATE_SPEC: ToolSpec = {
   name: 'estimate',
   description:
-    "A new task list's heading and estimate, sent once, in the same message as its first call (with every point's parts, through count): heading, what the whole list is for in a few words (it stays over the bar the whole time), and minutes for the whole list and for each point, in list order, as long as they will really take you (waits for the person left out). A short list may send its heading alone. The list's total is clock time: points that run side by side count once. Decimals are fine (0.5 is half a minute). PulseWise corrects this first estimate by how your past ones turned out, sizes each point on the bar by it until the point is done, shows the list's time left from it, and logs both against the real times; its reply names the figure the bar shows: tell the person that figure, never your own, so your words and the bar agree. Later, for the same list (when Nudge asks, or points are added), send it again as a refresh: minutes still to go for the whole list and for each open point (0 for points done); a refresh is shown exactly as you give it (no correction), so give the honest time and say the same; it renews the time left only, and the time log keeps your first estimate.",
+    "A new task list's heading and estimate, sent once, in the same message as its first call (with every point's parts, through count): heading, what the whole list is for in a few words (it stays over the bar the whole time), and minutes for the whole list and for each point, in list order, as long as they will really take you (waits for the person left out). A short list may send its heading alone. The list's total is clock time: points that run side by side count once. Decimals are fine (0.5 is half a minute). PulseWise corrects the estimate by how your past ones turned out, sizes each point on the bar by it until the point is done, shows the list's time left from it, and logs both against the real times; its reply names the figure the bar shows: tell the person that figure, never your own, so your words and the bar agree. Later, for the same list, send it again with the minutes still to go for the whole list and for each open point (0 for points done). After points were added or replaced it is the list's new estimate, corrected and logged like the first; with the points as they were (when Nudge asks, a check on the time left) it is a refresh, shown exactly as you give it. Give the honest time either way.",
   inputSchema: {
     type: 'object',
     properties: {
       heading: { type: 'string', description: 'The request the list is for, in a few words (60 characters or fewer).' },
       minutes: { type: 'number', exclusiveMinimum: 0, description: 'The whole list, in minutes of clock time (decimals are fine).' },
-      points: { type: 'array', items: { type: 'number', minimum: 0 }, description: 'Each point, in minutes, in list order (decimals are fine); in a refresh, the minutes still to go.' },
+      points: { type: 'array', items: { type: 'number', minimum: 0 }, description: 'Each point, in minutes, in list order (decimals are fine); when sent again, the minutes still to go.' },
     },
   },
   isDeferred: false,
@@ -302,8 +302,8 @@ const ESTIMATE_SPEC: ToolSpec = {
 // PulseWise corrects the estimate itself.
 const ESTIMATE_NOTE = `PulseWise: this list has no estimate yet. With your next call, send ${ESTIMATE_TOOL}: its heading (what the list is for, in a few words) and minutes for the whole list (clock time: points that run side by side count once) and for each point, as long as they will really take you (waits for the person left out).`
 
-// Read by Claude when points come into a list it estimated already: the list's time left is renewed (a refresh).
-const REFRESH_NOTE = `PulseWise: points were added to a list you estimated. With your next call, send ${ESTIMATE_TOOL} again as a refresh: the minutes still to go for the whole list and for each open point (0 for points done), in list order.`
+// Read by Claude when points come into a list it estimated already: what it sends next is the list's new estimate.
+const GROWN_NOTE = `PulseWise: points were added to a list you estimated. With your next call, send ${ESTIMATE_TOOL} again: the minutes still to go for the whole list and for each open point (0 for points done), in list order. It counts as the list's new estimate: PulseWise corrects it by your past ones, and its reply names the figure to tell the person.`
 
 // Read by Claude for a new list too short to estimate: its heading alone.
 const HEADING_NOTE = `PulseWise: this list has no heading yet. With your next call, send ${ESTIMATE_TOOL} with its heading (what the list is for, in a few words).`
@@ -1356,10 +1356,11 @@ function pointEtaLeft(p: Point, at: number): number | null {
 /**
  * The whole list's time left, from the time still to go Claude last gave (its corrected estimate, or a refresh since:
  * `list.eta`): less the time worked since (waits for the person left out), and, where every open point has its own,
- * no more than those points' own times still to go (each less its time worked since), so a point finished early
- * takes its share off. Running work's real time left stands in for a point's where it can tell, and the total is never
- * less than any of it; where all the work still to do can tell (mainLeft), that is the time left. 'over' once the
- * estimate is used up and no running work can tell, until Claude renews it. Without an estimate, mainLeft as before.
+ * no more than those points' own times still to go (each less its time worked since, and scaled up where they add up
+ * to less than the list's figure), so a point finished early takes its share off. Running work's real time left stands
+ * in for a point's where it can tell, and the total is never less than any of it; where all the work still to do can
+ * tell (mainLeft), that is the time left. 'over' once the estimate is used up and no running work can tell, until
+ * Claude renews it. Without an estimate, mainLeft as before.
  */
 export function listLeft(m: Model, now: number): number | 'over' | null {
   const work = mainLeft(m, now)
@@ -1385,7 +1386,7 @@ export function listLeft(m: Model, now: number): number | 'over' | null {
       isByPoints = false
       return
     }
-    byPoints += Math.max(0, own)
+    byPoints += Math.max(0, own) * (eta.scale ?? 1)
   })
   for (const t of otherTasks(m).filter(one => one.state === 'running')) known = Math.max(known, taskLeftAt(sourceOf(m, t), now) ?? 0)
   if (isByPoints) left = Math.min(left, byPoints)
@@ -2291,9 +2292,9 @@ let project = ''
 // This chat's title, from the app's own record of this chat.
 let chatTitle = ''
 let lastRecordCheck = 0
-// The app's folder of chat records (the one holding this chat's), found once (findRecordDir), looked for at most
-// once a minute while not found (a terminal session has no record there).
-let recordDir = ''
+// The app's folders of chat records, one for each account and organisation used on this computer (findRecordDirs),
+// looked for again once a minute: signing in to another account adds one while chats run.
+let recordDirs: string[] = []
 let lastRecordSearch = 0
 // When the person last opened this chat, from the app's record of it.
 let focusedAt: number | null = null
@@ -2311,15 +2312,20 @@ let nudgedAt = 0
 let requests = 0
 let countedRequest = 0
 let nudgeWaiting: 'none' | 'reminder' | 'asking' = 'none'
+// When the last press from outside this chat was made (readNudgeNote): each is answered once.
+let outsideNudgeAt = 0
 let answeredFocus: number | null = null
 // Finished other chats the person has seen in the open panel, and when: they leave a little later. Kept in a file
 // every chat shares (seen in one chat is seen), so a restart or a reload does not bring a seen chat back.
 const seenDone = new Map<string, { finished: number; at: number }>()
 let isSeenDirty = false
 let seenFileMtime = 0
-// Every local chat's record in the app (host id -> what it says), read again when it changed (readRecords).
+// Every local chat's record in the app (host id -> what it says): the newest of its records (readRecords).
 type ChatRecord = { title: string; focusedAt: number | null; isArchived: boolean; mtime: number }
 const records = new Map<string, ChatRecord>()
+// Every record file by its full path, read again when it changed. A chat used under several accounts has one in each
+// account's folder.
+const recordFiles = new Map<string, ChatRecord & { id: string }>()
 // How long a finished chat stays after it was seen in the panel; one never seen nor opened leaves after this cap.
 const SEEN_GRACE_MS = 20_000
 const UNSEEN_CAP_MS = 2 * 60 * 60_000
@@ -2357,10 +2363,14 @@ type EtaRecord = {
   model: string
   chat: string
   project: string
+  /** The request the list was for (missing on lines from before 2026-12-23). */
+  heading?: string | null
   complete: boolean
-  /** Claude's estimate as sent, and PulseWise's correction of it by the past ratios (null before there are any). */
+  /** Claude's first estimate as sent, and PulseWise's correction of it by the past ratios (null before there are any). */
   estimate_min: number | null
   corrected_min?: number | null
+  /** The last estimate sent after the list's points changed: minutes still to go, and how long it had run by then. */
+  plan?: { estimate_min: number; corrected_min: number | null; ran_min: number } | null
   actual_min: number
   waited_min: number
   points: {
@@ -2384,45 +2394,82 @@ let etaLines: string[] = []
 // A model's own record counts alone from this many finished lists and points; until then every model's does.
 const OWN_LISTS = 5
 const OWN_POINTS = 10
+// The fewest lists and points a ratio is taken from.
+const LISTS = 3
+const POINTS = 5
+// Newer lines count more: a list's weight halves every this many newer lists (chosen by replaying the time log).
+const HALF_LIFE = 10
+// A logged list whose points' estimates add up to more than this many times its own grew after it was estimated.
+const GROWN_TIMES = 3
 
-/** The middle value of some numbers. */
-const median = (values: number[]) => {
-  const sorted = [...values].sort((a, b) => a - b)
-  const mid = Math.floor(sorted.length / 2)
-  return sorted.length % 2 ? (sorted[mid] as number) : ((sorted[mid - 1] as number) + (sorted[mid] as number)) / 2
+/**
+ * The middle one of some ratios, given oldest first, those of recent lists counting more: a ratio's weight halves every
+ * HALF_LIFE lists newer than its own (`line`: a list's points are all as old as it).
+ */
+const recentMedian = (ratios: { value: number; line: number }[]) => {
+  const lines = [...new Set(ratios.map(one => one.line))]
+  const newer = new Map(lines.map((line, i) => [line, lines.length - 1 - i]))
+  const weighed = ratios.map(one => ({ value: one.value, weight: 0.5 ** ((newer.get(one.line) ?? 0) / HALF_LIFE) })).sort((a, b) => a.value - b.value)
+  const half = weighed.reduce((sum, one) => sum + one.weight, 0) / 2
+  let sum = 0
+  for (const [i, one] of weighed.entries()) {
+    sum += one.weight
+    const next = weighed[i + 1]
+    // The middle falls between two values: halfway.
+    if (next && Math.abs(sum - half) < 1e-9) return (one.value + next.value) / 2
+    if (sum > half) return one.value
+  }
+  return weighed.at(-1)?.value ?? 1
 }
 
 /**
- * What the time log says about Claude's estimates: real time over estimated, the median over finished lists (from
- * three) and over finished points (from five) that had both; null until then. PulseWise applies it to each new
- * estimate itself (applyEstimate) rather than asking Claude to keep it in mind. Models estimate and work at their own
- * pace, so `forModel`'s own lists and points count alone once there are enough of them.
+ * What a logged list says about Claude's estimates of whole lists: real time over estimated. From the plan where one
+ * came after the first estimate: the time the list still took over the plan's minutes. Null when it can't say: not
+ * finished, not estimated, no time left after its plan, or an older line whose points came later (their estimates add
+ * up to several times the list's own, which was made for a shorter one).
  */
-export function ratiosFrom(lines: string[], forModel = ''): EtaRatios {
-  const lists: number[] = []
-  const points: number[] = []
-  const ownLists: number[] = []
-  const ownPoints: number[] = []
-  for (const line of lines) {
+function listRatio(r: Partial<EtaRecord>): number | null {
+  if (!r.complete || !r.estimate_min || !r.actual_min) return null
+  if (r.plan) {
+    // Finished as its plan came: the plan says nothing, and the first estimate was for a shorter list.
+    const left = r.actual_min - r.plan.ran_min
+    return r.plan.estimate_min > 0 && left > 0 ? left / r.plan.estimate_min : null
+  }
+  const byPoints = (r.points ?? []).reduce((sum, p) => sum + (p.estimate_min ?? 0), 0)
+  return byPoints > GROWN_TIMES * r.estimate_min ? null : r.actual_min / r.estimate_min
+}
+
+/**
+ * What the time log (its lines, oldest first) says about Claude's estimates: real time over estimated, for lists and
+ * for points, recent ones counting more; null until there are LISTS / POINTS of them. PulseWise applies it to each
+ * new estimate itself (applyEstimate) rather than asking Claude to keep it in mind. The nearest work counts: first
+ * `forModel`'s own lines, once there are OWN_LISTS / OWN_POINTS of them (models estimate and work at their own pace),
+ * else every model's; of those, this chat's (`near.chat`, its title) once there are enough, else the project's
+ * (`near.project`, its folder's name), else all.
+ */
+export function ratiosFrom(lines: string[], forModel = '', near: { chat?: string; project?: string } = {}): EtaRatios {
+  type Ratio = { value: number; line: number; model?: string; chat?: string; project: string }
+  const lists: Ratio[] = []
+  const points: Ratio[] = []
+  for (const [i, line] of lines.entries()) {
     try {
       const r = JSON.parse(line) as Partial<EtaRecord>
-      const isOwn = !!forModel && r.model === forModel
-      if (r.complete && r.estimate_min && r.actual_min) {
-        lists.push(r.actual_min / r.estimate_min)
-        if (isOwn) ownLists.push(r.actual_min / r.estimate_min)
-      }
-      for (const p of r.points ?? [])
-        if (p.done && p.estimate_min && p.actual_min) {
-          points.push(p.actual_min / p.estimate_min)
-          if (isOwn) ownPoints.push(p.actual_min / p.estimate_min)
-        }
+      const from = { line: i, model: r.model, chat: r.chat, project: folderName(r.project ?? '') }
+      const list = listRatio(r)
+      if (list !== null) lists.push({ ...from, value: list })
+      for (const p of r.points ?? []) if (p.done && p.estimate_min && p.actual_min) points.push({ ...from, value: p.actual_min / p.estimate_min })
     } catch {
       // A line cut short or from a newer format: skipped.
     }
   }
-  const list = ownLists.length >= OWN_LISTS ? ownLists : lists
-  const point = ownPoints.length >= OWN_POINTS ? ownPoints : points
-  return { list: list.length >= 3 ? median(list) : null, point: point.length >= 5 ? median(point) : null }
+  const nearest = (all: Ratio[], enough: number, ownEnough: number) => {
+    const own = all.filter(one => !!forModel && one.model === forModel)
+    const from = own.length >= ownEnough ? own : all
+    const pools = [from.filter(one => !!near.chat && one.chat === near.chat), from.filter(one => !!near.project && one.project === near.project), from]
+    const pool = pools.find(some => some.length >= enough)
+    return pool ? recentMedian(pool) : null
+  }
+  return { list: nearest(lists, LISTS, OWN_LISTS), point: nearest(points, POINTS, OWN_POINTS) }
 }
 
 /** Reads the time log again (its last 400 lines) for the ratios the next estimate is corrected by. */
@@ -2997,10 +3044,12 @@ export function etaRecord(m: Model, now: number): EtaRecord | null {
     machine,
     model: modelName,
     chat: chatTitle,
-    project: project.split('/').filter(Boolean).pop() ?? '',
+    project: folderName(project),
+    heading: list.heading ?? null,
     complete: m.points.every(p => p.state === 'done'),
     estimate_min: list.estimateMin,
     corrected_min: list.correctedMin ?? null,
+    plan: list.plan ? { estimate_min: list.plan.estimateMin, corrected_min: list.plan.correctedMin, ran_min: minutes(list.plan.ranMs) } : null,
     actual_min: minutes(actualMs),
     waited_min: minutes(waitedMs),
     points: m.points.map((p, i) => {
@@ -3105,6 +3154,9 @@ function applyPlan(m: Model, input: Record<string, unknown>, now: number, fx: Ef
       dropTasks(m, t => !isFinal(t))
       m.tasks = m.tasks.map(t => ({ ...t, point: -1 }))
     } else if (!m.list) m.list = newList(now, m.calls ?? 0)
+    // Points came into a list estimated already (new to it or in place of others; not ticked or renamed): the next
+    // estimate is the grown list's own (applyEstimate).
+    else if (m.list.estimateMin != null && named.some((item, i) => item.status !== 'completed' && !carried[i])) m.list.hasGrown = true
     // A point renamed in place (by its place alone) keeps its times and estimate, but starts with no count or parts
     // (Claude lays them out fresh for the work as it now is), and ended work under its old name leaves it.
     const isRenamedAt = (i: number) => !isRelaidHere && !!carried[i] && carried[i]?.name !== names[i]
@@ -3417,36 +3469,46 @@ function applyEstimate(m: Model, input: Record<string, unknown>, now: number): s
   const minutes = Number(input.minutes)
   if (!(minutes > 0)) return given ? named.trim() : 'Give minutes: your estimate for the whole list (and its heading).'
   const round = (x: number) => Math.round(x * 10) / 10
+  // Never corrected down to 0, which would read as used up at once ("over the estimate").
+  const correct = (x: number, ratio: number) => (round(x) > 0 ? Math.max(0.1, round(x * ratio)) : 0)
   const each = Array.isArray(input.points) ? input.points : []
-  // A list estimated already takes a refresh: the time still to go, from now. It moves only the time left (eta), shown
-  // as Claude gives it (the figure it tells the person), never corrected; the time log keeps learning from the first
-  // estimate and the real time, so the list's estimate stays as first sent.
-  const isRefresh = m.list.estimateMin != null
-  const etaRatios = ratiosFrom(etaLines, modelName)
-  const listMin = round(!isRefresh && etaRatios.list !== null ? minutes * etaRatios.list : minutes)
+  // A list estimated already takes the time still to go, from now. With points added or replaced since (hasGrown) that is
+  // its plan's estimate: corrected like a first one, and logged beside it. With the points as they were it is a refresh:
+  // it moves only the time left (eta), shown as Claude gives it (the figure it tells the person), and is not logged.
+  const isLater = m.list.estimateMin != null
+  const isRefresh = isLater && !m.list.hasGrown
+  const etaRatios = ratiosFrom(etaLines, modelName, { chat: chatTitle, project: folderName(project) })
+  const listMin = !isRefresh && etaRatios.list !== null ? correct(minutes, etaRatios.list) : round(minutes)
+  const correctedMin = etaRatios.list !== null ? listMin : null
   m.list.eta = { min: listMin, at: now, held: m.list.heldMs, said: round(minutes) }
-  if (!isRefresh) {
-    // Kept as sent, and corrected by how past estimates turned out (once there are enough on record).
+  // Kept as sent, and corrected by how past estimates turned out (once there are enough on record).
+  if (!isLater) {
     m.list.estimateMin = round(minutes)
-    m.list.correctedMin = etaRatios.list !== null ? listMin : null
-  }
+    m.list.correctedMin = correctedMin
+  } else if (!isRefresh) m.list.plan = { estimateMin: round(minutes), correctedMin, ranMs: listTimes(m, now).actualMs }
+  m.list.hasGrown = false
   each.forEach((v, i) => {
     const p = m.points[i]
     if (!p) return
-    // A refresh's 0 for a point still open: nothing left to go on it (its older time to go is not kept).
-    if (isRefresh && Number(v) === 0 && p.state !== 'done') p.eta = { min: 0, at: now, held: p.heldMs ?? 0 }
+    // 0 for a point still open: nothing left to go on it (its older time to go is not kept).
+    if (isLater && Number(v) === 0 && p.state !== 'done') p.eta = { min: 0, at: now, held: p.heldMs ?? 0 }
     if (!(Number(v) > 0)) return
-    const corrected = etaRatios.point !== null ? round(Number(v) * etaRatios.point) : null
+    const corrected = etaRatios.point !== null ? correct(Number(v), etaRatios.point) : null
     if (p.state !== 'done') p.eta = { min: isRefresh ? round(Number(v)) : (corrected ?? round(Number(v))), at: now, held: p.heldMs ?? 0 }
     // A point's first estimate is its own (one added since the list's first estimate gets it here).
-    if (isRefresh && p.estimateMin != null) return
+    if (isLater && p.estimateMin != null) return
     p.estimateMin = round(Number(v))
     p.correctedMin = corrected
   })
+  // Corrected, the points' figures may add up to less than the list's (each kind has its own ratio): the list's stands,
+  // and each open point counts for its share of it (listLeft). A refresh's are Claude's own, and cap it as given.
+  const byPoints = m.points.reduce((sum, p) => sum + (p.state !== 'done' && p.eta?.at === now ? p.eta.min : 0), 0)
+  if (!isRefresh && byPoints > 0 && byPoints < listMin) m.list.eta.scale = listMin / byPoints
   const told = `tell the person ${listMin} min, the figure the bar shows.`
-  if (isRefresh) return `Noted: ${listMin} min still to go for the list${each.length ? `, ${each.length} points` : ''}, shown as you gave it (the time log keeps your first estimate); ${told}${named}`
-  const corrected = m.list.correctedMin !== null ? `; by your past estimates the bar shows about ${listMin} min` : ''
-  return `Noted: ${round(minutes)} min for the list${each.length ? `, ${each.length} points` : ''}${corrected}: ${told}${named}`
+  const points = each.length ? `, ${each.length} points` : ''
+  if (isRefresh) return `Noted: ${listMin} min still to go for the list${points}, shown as you gave it (its points are the ones you estimated); ${told}${named}`
+  const corrected = correctedMin !== null ? `; by your past estimates the bar shows about ${listMin} min` : ''
+  return `Noted: ${round(minutes)} min ${isLater ? 'still to go ' : ''}for the list${points}${corrected}: ${told}${named}`
 }
 
 /**
@@ -4153,11 +4215,11 @@ const LIST_LOST =
   'PulseWise has no task list for this chat (lost in an app restart or a compaction). Send update_plan with the whole list again: every item, each marked as it stands now (completed, in_progress, pending), then the counts of the points in progress.'
 
 /**
- * The app's own folder of chat records (one small JSON file per local chat): the one holding this chat's. The app has
- * kept it in different places: macOS's Application Support, Windows' %APPDATA%, %LOCALAPPDATA%\\Claude-Data\\<package>
- * for the app from the Microsoft Store, Linux's ~/.config. Empty when none holds it.
+ * The app's own folders of chat records (one small JSON file per local chat): every <account>/<organisation> folder.
+ * The app has kept them in different places: macOS's Application Support, Windows' %APPDATA%,
+ * %LOCALAPPDATA%\\Claude-Data\\<package> for the app from the Microsoft Store, Linux's ~/.config.
  */
-async function findRecordDir($: Api): Promise<string> {
+async function findRecordDirs($: Api): Promise<string[]> {
   const bases = [`${home}/Library/Application Support`, appData, localAppData, `${home}/.config`].filter(Boolean)
   const roots: string[] = []
   for (const base of bases) {
@@ -4165,54 +4227,57 @@ async function findRecordDir($: Api): Promise<string> {
     const packages = await $.fs.list(`${base}/Claude-Data`).catch(() => [])
     for (const entry of packages) if (entry.kind === 'dir') roots.push(`${base}/Claude-Data/${entry.name}/claude-code-sessions`)
   }
+  const dirs: string[] = []
   for (const root of roots) {
     if (!(await $.fs.exists(root).catch(() => false))) continue
     for (const account of await $.fs.list(root).catch(() => [])) {
       if (account.kind !== 'dir') continue
-      for (const org of await $.fs.list(`${root}/${account.name}`).catch(() => [])) {
-        const dir = `${root}/${account.name}/${org.name}`
-        if (org.kind === 'dir' && (await $.fs.exists(`${dir}/${host}.json`).catch(() => false))) return dir
-      }
+      for (const org of await $.fs.list(`${root}/${account.name}`).catch(() => [])) if (org.kind === 'dir') dirs.push(`${root}/${account.name}/${org.name}`)
     }
   }
-  return ''
+  return dirs
 }
 
+/** Whether record `a` of a chat is newer than its record `b`: opened later (never opened counts as 0), else changed later. */
+const isNewerRecord = (a: ChatRecord, b: ChatRecord) => ((a.focusedAt ?? 0) - (b.focusedAt ?? 0) || a.mtime - b.mtime) > 0
+
 /**
- * Every local chat's record in the app (this chat's too), each read again when it changed, every 5 s at most: its
- * title, when the person last opened it, and whether it was archived. This chat's gives its own title and last opening.
+ * Every local chat's record in the app (this chat's too), each file read again when it changed, every 5 s at most: its
+ * title, when the person last opened it, and whether it was archived. Only the signed-in account's record of a chat is
+ * kept up to date, so all three come from the chat's newest one. This chat's gives its own title and last opening.
  */
 async function readRecords($: Api, now: number) {
   if (!host || !home || now - lastRecordCheck < 5000) return
   lastRecordCheck = now
-  if (!recordDir && now - lastRecordSearch >= 60_000) {
+  if (now - lastRecordSearch >= 60_000) {
     lastRecordSearch = now
-    recordDir = await findRecordDir($).catch(() => '')
+    recordDirs = await findRecordDirs($).catch(() => recordDirs)
   }
-  if (!recordDir) return
-  let entries: { name: string; kind: string; mtimeMs: number }[] = []
-  try {
-    entries = await $.fs.list(recordDir)
-  } catch {
-    // The folder moved: found again at the next look.
-    recordDir = ''
-    return
-  }
-  for (const entry of entries) {
-    if (entry.kind !== 'file' || !/^local_.+\.json$/.test(entry.name)) continue
-    const id = entry.name.slice(0, -5)
-    if (records.get(id)?.mtime === entry.mtimeMs) continue
-    try {
-      const record = JSON.parse(await $.fs.read(`${recordDir}/${entry.name}`)) as { title?: string; lastFocusedAt?: number; isArchived?: boolean }
-      records.set(id, {
-        title: record.title ?? '',
-        focusedAt: typeof record.lastFocusedAt === 'number' ? record.lastFocusedAt : null,
-        isArchived: record.isArchived === true,
-        mtime: entry.mtimeMs,
-      })
-    } catch {
-      // Being written: read again next time.
+  for (const dir of recordDirs) {
+    // A folder that can't be read now is skipped: what it said last stands, and the others still count.
+    const entries = await $.fs.list(dir).catch(() => [])
+    for (const entry of entries) {
+      if (entry.kind !== 'file' || !/^local_.+\.json$/.test(entry.name)) continue
+      const path = `${dir}/${entry.name}`
+      if (recordFiles.get(path)?.mtime === entry.mtimeMs) continue
+      try {
+        const record = JSON.parse(await $.fs.read(path)) as { title?: string; lastFocusedAt?: number; isArchived?: boolean }
+        recordFiles.set(path, {
+          id: entry.name.slice(0, -5),
+          title: record.title ?? '',
+          focusedAt: typeof record.lastFocusedAt === 'number' ? record.lastFocusedAt : null,
+          isArchived: record.isArchived === true,
+          mtime: entry.mtimeMs,
+        })
+      } catch {
+        // Being written: read again next time.
+      }
     }
+  }
+  records.clear()
+  for (const file of recordFiles.values()) {
+    const other = records.get(file.id)
+    if (!other || isNewerRecord(file, other)) records.set(file.id, file)
   }
   const own = records.get(host)
   if (own) {
@@ -4260,6 +4325,8 @@ async function publish($: Api, m: Model, now: number) {
     isStopped: !busy && isStoppedByPerson(m),
     finishedAt: busy ? null : m.finishedAt,
     focusedAt,
+    // PulseWise Live presses Nudge only where a chat says it can (readNudgeNote).
+    canNudge: hasNudge(m),
     segs: segs.map(seg => ({ name: seg.name, fill: Math.round(seg.fill * 100) / 100, state: seg.state, weight: Math.round(seg.weight / 5000) * 5000 })),
   }
   const text = JSON.stringify(summary)
@@ -4966,7 +5033,7 @@ async function poll($: Api) {
     // (applyPoll, through mutate), so a hook's change that lands while they run (a task's end, a new agent, a ticked
     // point, the end of a turn) is never written over.
     const seen = await read($, model)
-    await readRecords($, now)
+    await readRecords($, await clockNow($))
     const jobs = await fetchJobs($)
     const chats = await fetchSideChats($)
     let pids: PidCheck | null = null
@@ -4993,6 +5060,7 @@ async function poll($: Api) {
     shortenLong($, current)
     await checkUpdated($, await clockNow($))
     await publish($, current, now)
+    await readNudgeNote($, now)
     await followOpenPoint($, current, now)
     const shouldTick = isVisible(current, now) || (current.finishedAt !== null && now - current.finishedAt < LINGER_MS + 2000)
     if (shouldTick && now - lastTick >= TICK_MS) {
@@ -5225,6 +5293,35 @@ async function pressNudge($: Api, isWorking: boolean) {
   })
 }
 
+/** Whether this chat has a Nudge button: it does while the band has a task list. */
+const hasNudge = (m: Model) => m.points.length > 0
+
+// A press from outside older than this is no longer meant: its note is left alone.
+const NUDGE_NOTE_MS = 60_000
+
+/**
+ * A press on Nudge from outside the chat (PulseWise Live, the pill on the screen): a note in
+ * ~/.claude/progress/nudges/<this session>.json, {v: 1, session, at}. It says only that Nudge was pressed, and does
+ * what the button does; nothing else in it is read. No note is the normal case.
+ */
+async function readNudgeNote($: Api, now: number) {
+  if (!home || !hasNudge(await read($, model))) return
+  const text = await Promise.resolve($.fs.read(`${home}/.claude/progress/nudges/${session}.json`)).catch(() => '')
+  if (!text) return
+  let at = 0
+  try {
+    const note = JSON.parse(String(text)) as { session?: unknown; at?: unknown } | null
+    if (note?.session === session && typeof note.at === 'number') at = note.at
+  } catch {
+    // Not a note.
+  }
+  if (at <= outsideNudgeAt || Math.abs(now - at) >= NUDGE_NOTE_MS) return
+  outsideNudgeAt = at
+  // Not waited for: a quiet question can take a minute, and the checks go on meanwhile.
+  // Whether Claude's turn runs is read now: one that ended since the check began would leave the press waiting.
+  void pressNudge($, (await read($, model)).phase === 'working').catch(() => undefined)
+}
+
 /** The button reads "Nudged ✓" for a moment. */
 function showNudged($: Api) {
   nudgedAt = Date.now()
@@ -5321,7 +5418,7 @@ export const register: Register = (on, options) => {
   project = ''
   chatTitle = ''
   lastRecordCheck = 0
-  recordDir = ''
+  recordDirs = []
   lastRecordSearch = 0
   localAppData = ''
   focusedAt = null
@@ -5329,11 +5426,13 @@ export const register: Register = (on, options) => {
   lastPollAt = 0
   nudgedAt = 0
   nudgeWaiting = 'none'
+  outsideNudgeAt = 0
   answeredFocus = null
   seenDone.clear()
   isSeenDirty = false
   seenFileMtime = 0
   records.clear()
+  recordFiles.clear()
   lastPublished = ''
   lastPublishAt = 0
   lastKept = ''
@@ -5474,11 +5573,11 @@ export const register: Register = (on, options) => {
         // A name longer than the bar shows whole: Claude is asked once to rename it, so no label has to guess at it.
         const long = items ? items.flatMap((item, i) => (item.status !== 'completed' && item.content.length > NAME_LIMIT && !toldLong.has(item.content) ? [{ n: i + 1, name: item.content }] : [])) : []
         for (const one of long) toldLong.add(one.name)
-        // Points added to a list estimated already (new to it, still open; not one renamed in place): its time left is renewed.
+        // Points added to a list estimated already (new to it, still open; not one renamed in place): Claude is asked for its new estimate.
         const isGrown = !isNew && !!items && before.list?.estimateMin != null && newPointNames(before.points, items).length > 0
         // Moving points on a list the bar doesn't have (lost in a restart or compaction): Claude is asked for it whole.
         const isLost = !items && !before.points.length && (input.advance === true || Array.isArray(input.done) || typeof input.start === 'number')
-        note = [isLost ? LIST_LOST : '', parallel, isGrown ? REFRESH_NOTE : '', longNamesNote(long)].filter(Boolean).join('\n\n')
+        note = [isLost ? LIST_LOST : '', parallel, isGrown ? GROWN_NOTE : '', longNamesNote(long)].filter(Boolean).join('\n\n')
         const { after } = await mutate($, (m, now, fx) => {
           // The plan sent back is the list in hand laid out again: its points keep their counts, times and work.
           applyPlan(m, listInput, now, fx, isSentBack)
@@ -6020,7 +6119,7 @@ export const register: Register = (on, options) => {
     const band = toColumns(width)
     // Nudge: always there while the band shows a task list, from the first moment (whatever runs or not; a list can
     // be behind at any time).
-    const showNudge = m.points.length > 0
+    const showNudge = hasNudge(m)
     // The chevron in the band's top-right corner folds the band to one row and brings it back (folded). The top row
     // always shows, with the list's heading, else the chat's title, so the chevron always has its place.
     const isFolded = await read($, folded)

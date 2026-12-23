@@ -9,7 +9,8 @@ import type { ScanStep, ScanStepName, ScanSteps } from '../types'
 import { NAME_NOTE, outlineText, RECALL_TOOL } from './fold'
 import type { BriefLists } from './measure'
 import { briefLines, digestOf } from './brief'
-import { addRule, importLedger, withPointValues } from './ledger'
+import { addRule, endItems, importLedger, withPointValues } from './ledger'
+import { isBeyondTar, UNZIP_WINDOWS, ZIP_SCRIPT } from './zipwin'
 import { BOARD_FOLDER, BOARD_RULE, boardFiles, boardsStep, OLD_PACK_NOTE, zippedByPath } from './boards'
 import { catchUp } from './sync'
 import { parkTasks, tasksFromTopics, withParts } from './tasks'
@@ -18,7 +19,10 @@ import { upgradeView } from './upgrade'
 import { countByKind, redact } from './private'
 import { addActivity, cardName, cardOf, change, EMPTY_VIEW, fromCard, homeDir, indexPart, loadChat, normaliseChunk, privateVault, readJson, readOriginal, readPrefs, savePrivate, sessionEpoch, sessionsDir, writeOriginal, writePrefs } from './store'
 import type { CardFile } from './store'
-import { base, expandHome, relative, slash } from './paths'
+import { filesUnder, placedText, placeFiles } from './place'
+import { computerName, filesIn, foldersOf, folioVersion, hashFiles, isInside, itemsOf, joinGone, joinHistory, knows, lastPack, listPages, packKey, partsOf, readRecord, sinceLast, standing, whatsNewData, whatsNewText, writeRecord } from './record'
+import type { KeptRecord, PackRecord, RecordedFile } from './record'
+import { base, expandHome, isFullPath, relative, slash } from './paths'
 import { isClaudeReplying } from './actions'
 import { errorText, logEvent } from './debug'
 import { currentChat } from './chunks'
@@ -148,12 +152,26 @@ function today(): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 }
 
-export function packName(name: string): string {
-  return `${PACK_PREFIX} - ${name} - ${today()}`
+// `nth`: which pack of its name this is today; the second on carries it.
+export function packName(name: string, nth = 1): string {
+  return `${PACK_PREFIX} - ${name} - ${today()}${nth > 1 ? ` (${nth})` : ''}`
 }
 
-export function filesName(name: string): string {
-  return `${FILES_PREFIX} - ${name} - ${today()}`
+export function filesName(name: string, nth = 1): string {
+  return `${FILES_PREFIX} - ${name} - ${today()}${nth > 1 ? ` (${nth})` : ''}`
+}
+
+// Which pack of this name today's next one is in `folder`: past every zip of
+// today's there, and every pack folder another chat is still zipping, so no two
+// take one name. The folder this chat's last try left is used again.
+export async function nextNumber($: EngineInterface, folder: string, name: string): Promise<number> {
+  const entries = await $.fs.list(folder).catch(() => [])
+  const here = new Set(entries.map(e => e.name.toLowerCase()))
+  const isTaken = (pack: string, files: string) => here.has(`${pack}.zip`.toLowerCase()) || here.has(`${files}.zip`.toLowerCase()) || (pack !== packNames?.pack && here.has(pack.toLowerCase()))
+  let nth = 1
+  while (isTaken(packName(name, nth), filesName(name, nth))) nth += 1
+
+  return nth
 }
 
 // One copy, in categories.ts; the panel takes it from here.
@@ -796,6 +814,9 @@ export async function scanProject(
   const sorted = (await stage($, 'pack-scan', 'categories', () => categorise($, toSort, root, { isStopped, onBatch: counted('sorting') })).catch(() => null))?.categories ?? []
   await end('sorting')
   goOn()
+  const saveTo = await readSaveTo($)
+  const packs = await defaultFolder($, root, home)
+  const last = await lastPack($, { home, root, folder: packFolder(saveTo, home, packs), name: base(root), isWin: await isWindows($, home) }).catch(() => null)
 
   return {
     name: base(root),
@@ -816,8 +837,9 @@ export async function scanProject(
     chats: chats.map((c): PackChat => ({ id: c.id, chunks: c.chunks.length, title: chatTitle(c.chunks), bytes: chatBytes(c.chunks) })),
     rules,
     skills,
-    saveTo: await readSaveTo($),
-    defaultFolder: await defaultFolder($, root, home),
+    saveTo,
+    defaultFolder: packs,
+    ...(last === null ? {} : { lastPacked: last.made }),
   }
 }
 
@@ -962,12 +984,26 @@ function md(v: PickerView, name: string, others: SavedChat[]): { brief: string; 
   return { brief, outline }
 }
 
+// How the pack's files go into the project, on a computer that may have an
+// earlier pack of it: Folio's tool does it (place.ts), and Claude by the same
+// steps where Folio isn't loaded.
+const FILES_STEPS = `This pack holds everything ticked for it, not only what is new, so it works for a first install and as an update. Files changed on this computer are never written over, and nothing is deleted.
+
+1. If a FolioFiles zip came with this pack, unzip it into a new empty folder next to the pack, not into the project (${UNZIP_WINDOWS}).
+2. With Folio: call \`mcp__folio__import_pack\` again with this folder's path, \`files\` (that new folder, or "none" when no FolioFiles zip came) and \`project\` (the project folder). It puts every file in place and says what it added, replaced, kept and left.
+3. Without Folio, do the same by hand, for each file in this folder's \`files/\` and in the unzipped FolioFiles:
+   - not in the project: copy it there (one the person deleted here since the last pack: ask first);
+   - the same SHA-256 as the project's: leave it;
+   - different: look for an earlier pack's \`record/files-*.tsv\` on this computer (each line: SHA-256, size, path). If the project's file still has the SHA-256 in the last pack this computer had, it is untouched here: replace it. Otherwise it was changed here, or nobody can tell: keep it, and put the new one beside it as \`<name> (FolioPack <this pack's date>).<ext>\`.
+4. Files removed from the project are in \`record/record.json\` under \`gone\`. List the ones still on this computer and ask the person; never delete one by yourself.
+5. Tell the person what was added, replaced, kept (with the new one beside it) and left. Then move the unzipped FolioFiles folder to the bin; keep this pack's folder.`
+
 // `boards`: the folders of the MarkRoom boards the pack holds (boards.ts).
-function startHere(name: string, v: PickerView, draft: PackDraft, files: { name: string; bytes: number; groups: string[] } | null, boards: readonly string[]): string {
+function startHere(title: string, name: string, v: PickerView, draft: PackDraft, files: { name: string; bytes: number; groups: string[] } | null, boards: readonly string[], whatsNew: string): string {
   const chunks = v.chunks.filter(c => c.isSummarised).length
   const rules = draft.rules.filter(r => r.isChecked)
 
-  return `# ${packName(name)}
+  return `# ${title}
 
 A FolioPack: the study, rules and decisions of the project "${name}", from a chat of ${chunks} chunks, made ${today()} with Folio. It is for starting the same work in a new chat, on any computer.
 
@@ -975,7 +1011,7 @@ A FolioPack: the study, rules and decisions of the project "${name}", from a cha
 
 First, before reading anything else in this folder:
 
-- If the tool \`mcp__folio__import_pack\` is available, call it with this folder's path, then go on to Files below: Folio puts the brief, the outline and recall into the chat itself, so don't read \`brief.md\` or \`outline.md\`.
+- If the tool \`mcp__folio__import_pack\` is available, call it with this folder's path, then go on to Files below: Folio puts the brief, the outline and recall into the chat itself, so don't read \`brief.md\` or \`outline.md\`. Where this chat has an earlier pack of the project, Folio brings in only what is new and updates what changed.
 - If it isn't, tell the person: "This pack was made with Folio, which keeps these summaries working: Claude can recall any original, and long chats fold by themselves. Folio isn't loaded in this chat. Install Folio?" On a yes, run \`claude plugin install folio --marketplace Zoke-Hub/claude-tools\`; if you can't run it, give the person that line for a terminal, or, for a chat, \`/plugin marketplace add Zoke-Hub/claude-tools\` and then \`/plugin install folio@zoke\`. Then tell them to open a new chat and ask again there: Folio brings this pack in. If they already have Folio, a new chat is all it needs. If they'd rather not, work from the files below.
 
 Without Folio:
@@ -984,11 +1020,16 @@ Without Folio:
 2. Read \`outline.md\`: every chunk of the chat, oldest first. Scan the headings; read a paragraph only when its heading suggests it holds what you need.
 3. \`originals/\` holds every chunk word for word (\`originals/<id>.md\`, the id is in the outline). Search them when you need exact wording, values or paths.
 
-Files, with Folio or without:
+${whatsNew}
+## Files
+
+${FILES_STEPS}
+
+And, with Folio or without:
 
 ${rules.length > 0 ? `- \`rules/\` holds ${rules.length} of the person's own rules this project used often. Follow them for this project.\n` : ''}${draft.skills.length > 0 ? `- The project used these skills: ${draft.skills.join(', ')}. Say so if one is missing here.\n` : ''}${
     files
-      ? `- This pack came with \`${files.name}.zip\` (${bytesText(files.bytes)}: ${files.groups.join(', ')}). If it is in this chat or next to this pack, unzip it into the project folder. If it is in neither, tell the person: "This FolioPack was packed with ${files.name}.zip, but it isn't here. Drop it in to bring those files."\n`
+      ? `- This pack came with \`${files.name}.zip\` (${bytesText(files.bytes)}: ${files.groups.join(', ')}). If it is in this chat or next to this pack, unzip it as the steps above say, never straight over the project. If it is in neither, tell the person: "This FolioPack was packed with ${files.name}.zip, but it isn't here. Drop it in to bring those files."\n`
       : ''
   }- \`files/\` holds the small text files the chat worked on, at their paths inside the project.
 - Paths in the brief and outline are relative to the project folder.
@@ -1049,6 +1090,28 @@ type PackRun =
   | { kind: 'failed'; why: string }
 let packRun: PackRun = { kind: 'idle' }
 let packCount = 0
+// The names of the pack under way, or made last, for the panel; and its
+// record, kept once its zips are there.
+let packNames: { pack: string; files: string } | null = null
+let packedRecord: { home: string; root: string; record: Omit<KeptRecord, 'fileLists'> } | null = null
+// When the last pack of this session was made: the form open since before it doesn't know.
+let packedAt: string | null = null
+
+export function lastMade(): string | null {
+  return packedAt
+}
+
+export function namesNow(): { pack: string; files: string } | null {
+  return packNames
+}
+
+// The zips are there: the pack is the project's last one from now on.
+async function keepRecord($: EngineInterface) {
+  const kept = packedRecord
+  packedRecord = null
+  if (kept !== null) packedAt = kept.record.made
+  if (kept !== null) await writeRecord($, kept.home, kept.root, kept.record).catch(err => logEvent($, 'pack-record-failed', { why: errorText(err) }))
+}
 
 // Pack up's button for the panel, declared here too so the scan sees what this file writes.
 const packed = atom({ plugin: 'folio', key: 'packed' } as const, null)
@@ -1074,6 +1137,9 @@ export async function packOnOpen($: EngineInterface) {
 // A new session packs nothing yet.
 export function resetPack() {
   packRun = { kind: 'idle' }
+  packNames = null
+  packedRecord = null
+  packedAt = null
 }
 
 // The turn running Folio's packing prompt is the one whose end is checked.
@@ -1097,6 +1163,7 @@ export async function packTurnDone($: EngineInterface, turnId: string): Promise<
   if (isZipped) {
     packRun = { kind: 'done' }
     await showPack($)
+    await keepRecord($)
 
     return 'done'
   }
@@ -1120,6 +1187,7 @@ function watchPack($: EngineInterface, id: number) {
       if (packRun !== run) return
       packRun = isZipped ? { kind: 'done' } : { kind: 'failed', why: 'never ran' }
       await showPack($)
+      if (isZipped) await keepRecord($)
       if (!isZipped) $.ui.toast("Claude didn't get to zipping the FolioPack. Press Pack up to try again.")
     })().catch(() => {})
   })
@@ -1151,6 +1219,74 @@ function stopIfEnded(epoch: number) {
   if (sessionEpoch() !== epoch) throw new Error('the session ended before the pack was written')
 }
 
+// The record of the pack being made (record.ts), and what is new in it since
+// the last one; null for the project's first. A file whose size and time are
+// what the last record says keeps its hash, so only new and changed files are
+// read. `kept`: the files as Folio's own record keeps them, with those an
+// earlier pack held that were left unticked this time, so they aren't called
+// new once they are ticked again.
+async function recordOf(
+  $: EngineInterface,
+  o: {
+    v: PickerView
+    chats: SavedChat[]
+    carried: ReadonlyArray<{ path: string; from: string; bytes: number; isOwn: boolean }>
+    clean: (text: string) => string
+    home: string
+    isWin: boolean
+    outDir: string
+    name: string
+    title: string
+    made: string
+    root: string
+  },
+): Promise<{ record: Omit<KeptRecord, 'fileLists'>; whatsNew: ReturnType<typeof sinceLast>['whatsNew'] | null; kept: RecordedFile[] }> {
+  const last = await lastPack($, { home: o.home, root: o.root, folder: o.outDir, name: o.name, isWin: o.isWin })
+  const had = new Map((last?.list ?? []).map(f => [f.path, f]))
+  const nowHere = await standing($, o.root, [...new Set([...o.carried.map(f => f.path), ...had.keys()])])
+  // A file gone since the form was filled in isn't in the pack.
+  const list = o.carried.filter(f => !f.isOwn || nowHere.has(f.path)).map((f): RecordedFile & { from: string } => {
+    const at = f.isOwn ? nowHere.get(f.path) : undefined
+    const bytes = at?.bytes ?? f.bytes
+    const was = had.get(f.path)
+    const isSame = at !== undefined && was !== undefined && was.sha !== '' && was.mtimeMs !== 0 && was.mtimeMs === at.mtimeMs && was.bytes === bytes
+
+    return { path: f.path, from: f.from, bytes, mtimeMs: at?.mtimeMs ?? 0, sha: isSame ? was.sha : '' }
+  })
+  const shas = await hashFiles($, list.filter(f => f.sha === '').map(f => ({ path: f.from, bytes: f.bytes })), o.isWin)
+  const hashed = list.map(({ from, ...f }): RecordedFile => ({ ...f, sha: f.sha || (shas.get(from) ?? '') }))
+  // The chat packing is known by its own id in the record, so the next pack finds it.
+  const self = await $.session.id()
+  const chats = o.chats.map(c => ({ ...c, id: c.id === 'this' ? self : c.id }))
+  const parts = partsOf(chats, o.clean)
+  const items = itemsOf(chats, o.clean)
+  const since = last === null ? null : sinceLast(last, { chats, parts, items, list: hashed, there: new Set(nowHere.keys()) }, o.clean)
+  const paths = hashed.map(f => f.path)
+  const record = {
+    version: 1 as const,
+    zip: o.title,
+    made: o.made,
+    computer: o.clean(await computerName($)),
+    folio: await folioVersion($),
+    chats: parts.length,
+    chunks: parts.reduce((n, p) => n + p.ids.length, 0),
+    files: paths.length,
+    folders: foldersOf(paths),
+    parts,
+    items,
+    ended: since?.ended ?? [],
+    gone: since?.gone ?? [],
+    history: last === null ? [] : joinHistory(last.history, [last]),
+    isMadeHere: true,
+    filesOf: packKey({ zip: o.title, made: o.made }),
+    list: hashed,
+  }
+
+  const isCarried = new Set(paths)
+
+  return { record, whatsNew: since?.whatsNew ?? null, kept: [...hashed, ...(last?.list ?? []).filter(f => !isCarried.has(f.path) && nowHere.has(f.path))] }
+}
+
 async function writePack($: EngineInterface, draft: PackDraft, epoch: number): Promise<void> {
   // Every waiting summary first (C7): the pack carries them.
   await catchUp($).catch(() => {})
@@ -1162,7 +1298,10 @@ async function writePack($: EngineInterface, draft: PackDraft, epoch: number): P
   // A drive that isn't connected stops the pack before anything is written.
   if ((await folderState($, outDir, draft.saveTo === '' ? draft.root : undefined)) === 'missing') throw new Error(`Folio can't reach ${outDir}. Connect the drive, or change Saves to.`)
   const where = shortFolder(outDir, home)
-  const dir = `${outDir}/${packName(name)}`
+  const nth = await nextNumber($, outDir, name)
+  const title = packName(name, nth)
+  packNames = { pack: title, files: filesName(name, nth) }
+  const dir = `${outDir}/${title}`
   const others = draft.scope === 'project' ? await projectChats($, draft.root, await $.session.id()) : []
   // Everything the pack holds goes through the private check once more: a
   // value found private after a chunk was saved is set apart here too.
@@ -1192,6 +1331,8 @@ async function writePack($: EngineInterface, draft: PackDraft, epoch: number): P
   const boards = boardFiles($, draft.root)
   // The boards whose board.json or page the FolioPack holds.
   const boardsInPack = new Set<string>()
+  // The project's files the pack carries: each path, the copy that goes (its own file, or one Folio wrote), and its size.
+  const carried: Array<{ path: string; from: string; bytes: number; isOwn: boolean }> = []
   // The form names each file by its path in the project.
   for (const { path } of tickedFiles(groups, 'pack')) {
     try {
@@ -1200,7 +1341,10 @@ async function writePack($: EngineInterface, draft: PackDraft, epoch: number): P
       // A board's live doc is left out.
       if (copy === 'left-out') continue
       if (copy !== 'as-is') boardsInPack.add(copy.folder)
-      await $.fs.write(`${dir}/files/${path}`, clean(copy === 'as-is' ? text : copy.text))
+      const packedText = clean(copy === 'as-is' ? text : copy.text)
+      await $.fs.write(`${dir}/files/${path}`, packedText)
+      const bytes = new TextEncoder().encode(packedText).length
+      carried.push(packedText === text ? { path, from: `${draft.root}/${path}`, bytes, isOwn: true } : { path, from: `${dir}/files/${path}`, bytes, isOwn: false })
     } catch {
       // Unreadable as text: left out.
     }
@@ -1209,7 +1353,7 @@ async function writePack($: EngineInterface, draft: PackDraft, epoch: number): P
   // beside the list (the project's own files never change), its live docs not at all.
   const zipped = await boards.zipOf(tickedFiles(groups, 'files'))
   const listed = zipped.listed
-  const filesTitle = filesName(name)
+  const filesTitle = filesName(name, nth)
   const isWin = await isWindows($, home)
   // The board copies, at their paths in the project. One too big to write
   // stays behind, out of folio.json's list and size as it is out of the zip.
@@ -1225,28 +1369,47 @@ async function writePack($: EngineInterface, draft: PackDraft, epoch: number): P
     }
   }
   const chosen = zipped.chosen.filter(f => !unwritten.has(f.path))
+  const isCopied = new Set(staged)
+  for (const f of chosen) carried.push(isCopied.has(f.path) ? { path: f.path, from: `${boardsDir}/${f.path}`, bytes: f.bytes, isOwn: false } : { path: f.path, from: `${draft.root}/${f.path}`, bytes: f.bytes, isOwn: true })
   const kinds = groups.filter(g => isPackable(g, 'files') && tickOf(g) !== 'none').map(g => g.label)
   const files = chosen.length > 0 ? { name: filesTitle, bytes: bytesOf(chosen), groups: kinds } : null
   const zipPath = `${outDir}/${filesTitle}.zip`
   const listPath = `${outDir}/${filesTitle}.txt`
   const chats: SavedChat[] = [{ id: 'this', version: v.version, chunks: v.chunks, tasks: v.tasks, ledger: v.ledger, briefDigest: v.briefDigest }, ...others]
+  const made = new Date().toISOString()
+  const { record, whatsNew, kept } = await stage($, 'pack-write', 'record', () => recordOf($, { v, chats, carried, clean, home, isWin, outDir, name, title, made, root: draft.root }), r => ({ files: r.record.list.length, unhashed: r.record.list.filter(f => f.sha === '').length, first: r.whatsNew === null }))
+  stopIfEnded(epoch)
   const exported = {
     folio: VERSION,
     name,
-    made: new Date().toISOString(),
+    made,
     root: base(draft.root),
     scope: draft.scope,
     chats: chats.map((chat, i) => ({ id: chat.id, dir: chatDir(i), parts: chat.chunks.filter(c => c.isSummarised).length })),
     // The brief as the ledger gives it, in the shape any Folio reads.
     brief: digestOf(v.ledger, v.tasks, v.chunks.filter(c => c.isSummarised).map(c => c.id)),
     files: files ? { ...files, paths: chosen.map(f => f.path) } : null,
+    // What the project's packs so far held, and what is new since the last.
+    packs: record.history,
+    whatsNew: whatsNew === null ? null : whatsNewData(whatsNew),
   }
+  // A path with a private value in it stays out of the list; the other computer hashes that file itself.
+  const names = record.list.map(f => f.path).join('\n')
+  const pages = listPages(clean(names) === names ? record.list : record.list.filter(f => clean(f.path) === f.path))
+  const { list: _, isMadeHere: __, filesOf: ___, ...told } = record
+  await $.fs.write(`${dir}/record/record.json`, cleanJson({ ...told, fileLists: pages.length }, clean))
+  for (const [i, text] of pages.entries()) await $.fs.write(`${dir}/record/files-${i + 1}.tsv`, text)
   for (const [path, text] of [['folio.json', cleanJson(exported, clean)] as [string, string], ...chatFiles(chats, draft.root, clean)]) await $.fs.write(`${dir}/${path}`, text)
   // Every board the pack holds, from the FolioPack's files and the zip's.
-  await $.fs.write(`${dir}/START-HERE.md`, clean(startHere(name, v, draft, files, [...new Set([...boardsInPack, ...zipped.folders])].sort())))
+  await $.fs.write(`${dir}/START-HERE.md`, clean(startHere(title, name, v, draft, files, [...new Set([...boardsInPack, ...zipped.folders])].sort(), whatsNewText(whatsNew, record.history))))
   await savePrivate($)
   // Windows' tar reads "-C" on a line of its own in the list as a change of folder.
-  if (files) await $.fs.write(listPath, [...listed, ...(isWin && staged.length > 0 ? ['-C', boardsDir, ...staged] : [])].join('\n'))
+  const listLines = [...listed, ...(isWin && staged.length > 0 ? ['-C', boardsDir, ...staged] : [])]
+  const isListBeyond = isWin && files !== null && isBeyondTar(listLines)
+  const isPackBeyond = isWin && isBeyondTar([title, ...(await filesUnder($, dir).catch(() => [])).map(f => f.path)])
+  const script = isListBeyond || isPackBeyond ? `${outDir}/${filesTitle}.ps1` : null
+  if (files) await $.fs.write(listPath, listLines.join('\n'))
+  if (script !== null) await $.fs.write(script, ZIP_SCRIPT)
   stopIfEnded(epoch)
   await change($, x =>
     addActivity(x, {
@@ -1259,14 +1422,16 @@ async function writePack($: EngineInterface, draft: PackDraft, epoch: number): P
   // Windows has no zip command. Its own tar (Windows 10 and later) writes zips;
   // Git Bash's tar can't, so it is named by its full path.
   const TAR = 'C:/Windows/System32/tar.exe'
-  const zipPack = isWin ? `${TAR} -a -c -f "${packName(name)}.zip" "${packName(name)}"` : `zip -qr "${packName(name)}.zip" "${packName(name)}"`
-  const fromList = isWin ? `${TAR} -a -c -f "${zipPath}" -T "${listPath}"` : `zip -q "${zipPath}" -@ < "${listPath}"`
-  const zipFiles = files ? boardsStep({ zip: zipPath, list: listPath, root: draft.root, boards: staged.length > 0 ? boardsDir : null, isListed: listed.length > 0, isWin, fromList }) : ''
+  const byScript = `powershell.exe -NoProfile -ExecutionPolicy Bypass -File "${script}"`
+  const zipPack = isPackBeyond ? `${byScript} -Zip "${dir}.zip" -Folder "${title}"` : isWin ? `${TAR} -a -c -f "${title}.zip" "${title}"` : `zip -qr "${title}.zip" "${title}"`
+  const fromList = isListBeyond ? `${byScript} -Zip "${zipPath}" -List "${listPath}"` : isWin ? `${TAR} -a -c -f "${zipPath}" -T "${listPath}"` : `zip -q "${zipPath}" -@ < "${listPath}"`
+  const zipFiles = files ? boardsStep({ zip: zipPath, list: listPath, root: draft.root, boards: staged.length > 0 ? boardsDir : null, isListed: listed.length > 0, isWin, fromList, script }) : ''
   packCount += 1
-  packRun = { kind: 'awaiting', zips: [`${dir}.zip`, ...(files ? [zipPath] : [])], folder: packName(name), id: packCount }
+  packRun = { kind: 'awaiting', zips: [`${dir}.zip`, ...(files ? [zipPath] : [])], folder: title, id: packCount }
+  packedRecord = { home, root: draft.root, record: { ...record, list: kept } }
   watchPack($, packCount)
   await $.prompt.submit({
-    text: `${PACK_ASK} \`${dir}\`. Please finish it:\n1. Zip that folder into \`${dir}.zip\` (\`cd "${outDir}" && ${zipPack}\`). Check the zip opens, then move the folder to the ${isWin ? 'Recycle Bin' : 'Trash'}: only the zip is kept.${zipFiles}\n${files ? '3' : '2'}. Tell me each zip's size and where they are. Don't change anything else.`,
+    text: `${PACK_ASK} \`${dir}\`. Please finish it:\n1. Zip that folder into \`${dir}.zip\` (\`cd "${outDir}" && ${zipPack}\`). Check the zip opens, then move the folder${script !== null && !files ? ' and the .ps1 script beside it' : ''} to the ${isWin ? 'Recycle Bin' : 'Trash'}: only the zip is kept.${zipFiles}\n${files ? '3' : '2'}. Tell me each zip's size and where they are. Don't change anything else.`,
   })
 }
 
@@ -1275,6 +1440,8 @@ async function writePack($: EngineInterface, draft: PackDraft, epoch: number): P
 type RawPack = {
   folio?: number
   name: string
+  made?: string
+  files?: { name?: string } | null
   chunks?: ChunkRecord[]
   chats?: Array<{ id?: unknown; dir?: unknown; chunks?: ChunkRecord[] }>
   brief?: BriefDigest | null
@@ -1345,10 +1512,17 @@ async function upgradeChat(chat: SavedChat, isHouseRule: (rule: string) => boole
 // its tasks and ledger items takes a new id here, with its parts' numbers and
 // its task as they are here. A part already here (a pack opened twice) stays
 // as it is, a task with no new part isn't added again, and an item the ledger
-// holds in the same words isn't either. Parts with no task here get one by
-// their topics. What an older Folio's recall pinned stays behind.
-function mergePack(v: PickerView, chats: ReadonlyArray<SavedChat & { tasks: TaskList; ledger: Ledger }>, pack: string): { view: PickerView; added: ChunkRecord[] } {
+// holds in the same words isn't either. With `isUpdate` (the pack is newer
+// than what the chat has) a part an earlier pack brought takes its new card
+// (`updated`), its task's words and status are brought up to date, and items
+// the pack closed or replaced (`ended` too) close here. The chat's own parts
+// never change. Parts with no task here get one by their topics. What an older
+// Folio's recall pinned stays behind.
+function mergePack(v: PickerView, chats: ReadonlyArray<SavedChat & { tasks: TaskList; ledger: Ledger }>, pack: string, isUpdate = false, ended: PackRecord['ended'] = []): { view: PickerView; added: ChunkRecord[]; updated: ChunkRecord[] } {
   const here = new Set(v.chunks.map(c => c.id))
+  // The parts earlier packs brought, changed ones in place.
+  const packed = new Map(v.chunks.filter(c => c.pack !== undefined).map(c => [c.id, c]))
+  const updated = new Map<string, ChunkRecord>()
   let next = v.nextPart
   let tasks = v.tasks
   let ledger = v.ledger
@@ -1358,8 +1532,22 @@ function mergePack(v: PickerView, chats: ReadonlyArray<SavedChat & { tasks: Task
     // Where the pack's places land here: each new part's own, else the newest new part at or before it.
     const places = parts.map((c, i) => [c.order, next + i] as const)
     const placeOf = (order: number | null) => (order === null || places.length === 0 ? null : ([...places].reverse().find(([o]) => o <= order) ?? places[0]!)[1])
+    if (isUpdate) {
+      for (const c of chat.chunks) {
+        const mine = packed.get(c.id)
+        if (mine !== undefined && c.isSummarised && !isSameCard(mine, c)) updated.set(c.id, normaliseChunk({ ...mine, ...fromCard(cardOf(c)), title: c.title, tokens: c.tokens, isSummarised: true }))
+      }
+    }
     const ids = new Map<string, string>()
     for (const t of chat.tasks.tasks) {
+      // A task an earlier pack brought goes on as the one it is here.
+      const mine = chat.chunks.filter(c => c.task === t.id).map(c => packed.get(c.id)?.task).find(x => x !== undefined && tasks.tasks.some(y => y.id === x))
+      if (mine !== undefined) {
+        ids.set(t.id, mine)
+        const isAllPacked = v.chunks.every(c => c.task !== mine || c.pack !== undefined)
+        if (isUpdate && isAllPacked) tasks = { ...tasks, tasks: tasks.tasks.map(y => (y.id === mine ? { ...t, id: mine, parts: y.parts } : y)) }
+        continue
+      }
       if (!parts.some(c => c.task === t.id)) continue
       ids.set(t.id, `T${tasks.next}`)
       tasks = { ...tasks, next: tasks.next + 1, tasks: [...tasks.tasks, { ...t, id: `T${tasks.next}` }] }
@@ -1380,14 +1568,52 @@ function mergePack(v: PickerView, chats: ReadonlyArray<SavedChat & { tasks: Task
         }),
       )
     }
-    ledger = importLedger(ledger, chat.ledger, placeOf, task => (task === undefined ? undefined : ids.get(task))).ledger
+    ledger = importLedger(ledger, chat.ledger, placeOf, task => (task === undefined ? undefined : ids.get(task)), isUpdate).ledger
   }
-  const chunks = [...v.chunks, ...added]
+  if (isUpdate) ledger = endItems(ledger, ended, next - 1)
+  const chunks = [...v.chunks.map(c => updated.get(c.id) ?? c), ...added]
   // Parts with no task here: by their topics, as an older chat's parts are (C8).
   const placed = added.some(c => c.task === undefined) ? tasksFromTopics(chunks, tasks) : { chunks, tasks: parkTasks(withParts(tasks, chunks), chunks) }
   const isNew = new Set(added.map(c => c.id))
 
-  return { view: { ...v, chunks: placed.chunks, nextPart: next, tasks: placed.tasks, ledger }, added: placed.chunks.filter(c => isNew.has(c.id)) }
+  return { view: { ...v, chunks: placed.chunks, nextPart: next, tasks: placed.tasks, ledger }, added: placed.chunks.filter(c => isNew.has(c.id)), updated: [...updated.values()] }
+}
+
+// Whether a pack's part says what this one does: its card and its size.
+function isSameCard(a: ChunkRecord, b: ChunkRecord): boolean {
+  const said = (c: ChunkRecord) => JSON.stringify({ ...cardOf(c), order: 0, task: '', tokens: c.tokens })
+
+  return said(a) === said(b)
+}
+
+// The record a pack carries (record/), or what can be told of one from before
+// records: its name and time, with no files known.
+async function recordIn($: EngineInterface, dir: string, raw: RawPack, chats: readonly SavedChat[]): Promise<PackRecord & { list: RecordedFile[] }> {
+  const r = await readJson<PackRecord & { fileLists?: number }>($, `${dir}/record/record.json`)
+  if (r !== null && r.version === 1 && Array.isArray(r.parts)) {
+    const pages = await Promise.all(Array.from({ length: Math.min(r.fileLists ?? 0, 1000) }, (_, i) => $.fs.read(`${dir}/record/files-${i + 1}.tsv`).catch(() => '')))
+
+    return { ...r, ended: r.ended ?? [], gone: (r.gone ?? []).filter(g => isInside(slash(g.path))), history: r.history ?? [], items: r.items ?? [], list: pages.flatMap(p => filesIn(p)) }
+  }
+  const parts = partsOf(chats)
+
+  return { version: 1, zip: base(dir), made: raw.made ?? '', computer: '', folio: '', chats: parts.length, chunks: parts.reduce((n, p) => n + p.ids.length, 0), files: null, folders: [], parts, items: itemsOf(chats), ended: [], gone: [], history: [], list: [] }
+}
+
+// The project folder a pack opened in this chat belongs to: the one named, or the chat's own.
+async function packProject($: EngineInterface, cwd: string, home: string, named: string): Promise<string> {
+  const asked = expandHome(slash(named.trim()), home).replace(/\/+$/, '')
+
+  return asked !== '' ? asked : projectFolder($, cwd, home, await $.session.id())
+}
+
+// Opening a pack counts as the project's last pack here, its files aside:
+// until they are brought in (place.ts), the record keeps the files it had.
+async function noteOpened($: EngineInterface, home: string, project: string, pack: PackRecord): Promise<void> {
+  const last = await readRecord($, home, project)
+  if (last !== null && knows(last, packKey(pack))) return
+  const { list: _, ...told } = pack as PackRecord & { list?: RecordedFile[] }
+  await writeRecord($, home, project, { ...told, gone: joinGone(last?.gone ?? [], pack.gone), history: joinHistory(pack.history, last?.history ?? [], last === null ? [] : [last]), isMadeHere: false, filesOf: last?.filesOf ?? '', list: last?.list ?? [] })
 }
 
 // Brings a FolioPack into this chat: its parts as summaries, numbered here as
@@ -1396,7 +1622,10 @@ function mergePack(v: PickerView, chats: ReadonlyArray<SavedChat & { tasks: Task
 // old chat does. Opening a pack changes none of Folio's files or settings,
 // only this chat's store. `isOpened` says whether the pack came in, so a
 // rebuild is asked for only then.
-export async function importPack($: EngineInterface, folder: string): Promise<{ text: string; isOpened: boolean }> {
+// With `files` (where its FolioFiles was unzipped, or "none"), the pack's
+// files go into the project instead (place.ts): the second call, once the
+// first has brought the chunks in.
+export async function importPack($: EngineInterface, folder: string, o: { files?: string; project?: string } = {}): Promise<{ text: string; isOpened: boolean }> {
   const dir = slash(folder.trim()).replace(/\/+$/, '')
   // A pack opens into a chat working in a folder: the FolioFiles it came with
   // unzip there.
@@ -1409,13 +1638,17 @@ export async function importPack($: EngineInterface, folder: string): Promise<{ 
   // may hold what this one can't read, so it is left closed.
   const version = typeof raw.folio === 'number' ? raw.folio : raw.chats ? 2 : 1
   if (version > VERSION) return { text: `This FolioPack was made by a newer Folio (version ${version}; this one reads up to ${VERSION}). Update Folio, then bring it in again.`, isOpened: false }
-  const isHouseRule = await houseRules($, await homeDir($), before.cwd)
+  const home = await homeDir($)
+  const project = await packProject($, before.cwd, home, o.project ?? '')
+  const packedAs = await packChats($, dir, raw, version)
+  const record = await recordIn($, dir, raw, packedAs)
+  if (o.files !== undefined) return { text: await bringFiles($, { dir, files: o.files, home, project, record }), isOpened: false }
+  const isHouseRule = await houseRules($, home, before.cwd)
   // Oldest first: the chat that packed it comes last, the newest.
-  const chats = await Promise.all([...(await packChats($, dir, raw, version))].reverse().map(c => upgradeChat(c, isHouseRule)))
+  const chats = await Promise.all([...packedAs].reverse().map(c => upgradeChat(c, isHouseRule)))
   const name = typeof raw.name === 'string' ? raw.name : base(dir)
   // Each new part's original, for recall; a part without one keeps its summary only.
-  for (const c of chats.flatMap(chat => chat.chunks)) {
-    if (before.chunks.some(x => x.id === c.id)) continue
+  const bringOriginal = async (c: ChunkRecord) => {
     try {
       const text = (await $.fs.read(`${dir}/originals/${c.id}.md`)).replace(/^# .*\n\n/, '')
       await writeOriginal($, c.id, { text, messages: [], toolResults: {} })
@@ -1423,13 +1656,21 @@ export async function importPack($: EngineInterface, folder: string): Promise<{ 
       // A part without its original keeps its summary only.
     }
   }
+  for (const c of chats.flatMap(chat => chat.chunks)) {
+    if (!before.chunks.some(x => x.id === c.id)) await bringOriginal(c)
+  }
+  // A pack older than one this project has had here changes nothing it brought.
+  const last = await readRecord($, home, project)
+  const isUpdate = last === null || packKey(last) === packKey(record) || !last.history.some(d => packKey(d) === packKey(record))
   // Parts kept word for word where they were.
   const keptThere = new Set(chats.flatMap(chat => chat.chunks.filter(c => c.decision === 'keep').map(c => c.id)))
   let added: ChunkRecord[] = []
+  let updated: ChunkRecord[] = []
   let wasKept = 0
   await change($, v => {
-    const merged = mergePack(v, chats, name)
+    const merged = mergePack(v, chats, name, isUpdate, record.ended)
     added = merged.added
+    updated = merged.updated
     wasKept = added.filter(c => keptThere.has(c.id)).length
     // The rule for the pack's boards, in the ledger so it stays in the folded brief after compactions.
     const ledger = addRule(merged.view.ledger, BOARD_RULE, merged.view.nextPart)
@@ -1437,27 +1678,53 @@ export async function importPack($: EngineInterface, folder: string): Promise<{ 
     return addActivity({ ...merged.view, ledger }, {
       kind: 'import',
       text: `Opened the FolioPack “${name}”`,
-      detail: `${added.length} chunks as summaries${wasKept > 0 ? `; ${wasKept} kept word for word there, back from Browse` : ''}`,
+      detail: `${added.length} chunks as summaries${updated.length > 0 ? `; ${updated.length} brought up to date` : ''}${wasKept > 0 ? `; ${wasKept} kept word for word there, back from Browse` : ''}`,
       chunkIds: [],
     })
   })
+  // A part that grew since the last pack has more words to recall.
+  for (const c of updated) await bringOriginal(c)
+  await noteOpened($, home, project, record).catch(err => logEvent($, 'pack-record-failed', { why: errorText(err) }))
   const numbers = added.map(c => c.order + 1)
   const parts =
     added.length === 0
       ? 'no new chunks (every one of them is here already)'
       : `${added.length === 1 ? '1 chunk as a summary' : `${added.length} chunks as summaries`}, numbered ${numbers.length === 1 ? numbers[0] : `${numbers[0]} to ${numbers.at(-1)}`} in this chat`
-  const text = `Folio opened the FolioPack "${name}": ${parts}${wasKept > 0 ? ` (${wasKept} were kept word for word in their chat; the person can put them back from Folio's Browse)` : ''}, with their tasks and ledger. They go into your context as one folded history once this reply ends, brief included, so don't read the pack's brief.md or outline.md; recall (${RECALL_TOOL}) reaches them by those numbers and searches every original. ${BOARD_RULE} ${OLD_PACK_NOTE}`
+  const changed = updated.length === 0 ? '' : ` ${updated.length === 1 ? '1 chunk from an earlier pack was' : `${updated.length} chunks from earlier packs were`} brought up to date.`
+  const text = `Folio opened the FolioPack "${name}": ${parts}${wasKept > 0 ? ` (${wasKept} were kept word for word in their chat; the person can put them back from Folio's Browse)` : ''}, with their tasks and ledger. They go into your context as one folded history once this reply ends, brief included, so don't read the pack's brief.md or outline.md; recall (${RECALL_TOOL}) reaches them by those numbers and searches every original. ${BOARD_RULE} ${OLD_PACK_NOTE}${changed} ${FILES_NEXT}`
 
   return { text, isOpened: true }
 }
 
+// What Claude does next, once the chunks are in.
+const FILES_NEXT =
+  "Then the files: unzip the pack's FolioFiles zip, if one came, into a new empty folder outside the project (never over the project; " + UNZIP_WINDOWS + "), and call this tool again with the same `path`, `files` (that folder, or \"none\") and `project` (the project folder). Folio puts each file in place, keeps every file changed on this computer, and says what it did."
+
+// The second call: the pack's files into the project.
+async function bringFiles($: EngineInterface, o: { dir: string; files: string; home: string; project: string; record: PackRecord & { list: RecordedFile[] } }): Promise<string> {
+  const { project, home } = o
+  if (!isFullPath(project) || project === home || home.startsWith(`${project}/`) || /^[A-Za-z]:$/.test(project)) return `Folio puts a pack's files into the project's own folder, not ${project || 'nowhere'}. Give \`project\`: that folder.`
+  const given = expandHome(slash(o.files.trim()), home).replace(/\/+$/, '')
+  const filesDir = given === '' || given.toLowerCase() === 'none' ? null : given
+  if (filesDir !== null && !(await $.fs.exists(filesDir))) return `No folder ${filesDir}: unzip the FolioFiles zip into a new empty folder and give it as \`files\`.`
+  if (filesDir !== null && (filesDir === project || project.startsWith(`${filesDir}/`))) return 'The FolioFiles was unzipped over the project itself. Unzip it into a new empty folder outside the project and give that as `files`.'
+  const placed = await placeFiles($, { home, project, dir: o.dir, filesDir, isWin: await isWindows($, home), record: o.record })
+  if (typeof placed === 'string') return placed
+
+  return `${placedText(placed, project)}\n\n${filesDir === null ? '' : `Then move ${filesDir} to the bin: its files are copied. `}Keep the pack's folder.`
+}
+
 export const IMPORT_DESCRIPTION =
-  'Opens an unzipped FolioPack (a folder holding folio.json and START-HERE.md) in this chat: its summaries and its brief, from the computer it came from. Call it before reading the pack\'s other files. Give `path`: the unzipped folder. ' +
+  'Opens an unzipped FolioPack (a folder holding folio.json and START-HERE.md) in this chat: its summaries and its brief, from the computer it came from. Call it before reading the pack\'s other files. Give `path`: the unzipped folder. Call it again with `files` and `project` to put its files into the project: files changed on this computer are kept. ' +
   NAME_NOTE
 
 export const IMPORT_SCHEMA = {
   type: 'object',
-  properties: { path: { type: 'string', description: 'The unzipped FolioPack folder.' } },
+  properties: {
+    path: { type: 'string', description: 'The unzipped FolioPack folder.' },
+    files: { type: 'string', description: 'Second call only: the new folder its FolioFiles zip was unzipped into (outside the project), or "none" when no FolioFiles zip came.' },
+    project: { type: 'string', description: "The project folder the files go into; this chat's own when left out." },
+  },
   required: ['path'],
 }
 

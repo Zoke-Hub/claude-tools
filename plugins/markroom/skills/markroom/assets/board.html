@@ -491,7 +491,7 @@ textarea::placeholder { color: var(--muted); }
         <button class="tbtn" id="zout" title="Zoom out (−)" aria-label="Zoom out"><svg viewBox="0 0 24 24"><path d="M6 12h12"/></svg></button>
         <span class="zoomval" id="zoomval">100%</span>
         <button class="tbtn" id="zin" title="Zoom in (+)" aria-label="Zoom in"><svg viewBox="0 0 24 24"><path d="M6 12h12M12 6v12"/></svg></button>
-        <button class="tbtn" id="fit" title="Fit the whole image (0)">Fit</button>
+        <button class="tbtn" id="fit" title="Fit the whole image (Shift + /)">Fit</button>
         <button class="tbtn" id="fill" title="Fill the viewer (L)">Fill</button>
         <button class="tbtn" id="actual" title="Actual pixels (1:1)">1:1</button>
         <button class="tbtn" id="fullBtn" title="Full screen (F)" aria-label="Full screen" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
@@ -2711,7 +2711,7 @@ window.MARKROOM_CFG = /*CFG*/{"title":"MarkRoom","key":"markroom","images":[]}/*
     if (k === "f") { setFull(!app.classList.contains("full")); return; }                 // full screen, on image and video tabs alike
     const tools = { v: "move", h: "move", m: "pin", a: "arrow", b: "box", d: "pen", t: "text" };   // M for Marker
     if (tools[k]) { setTool(tools[k]); return; }
-    const zoomKey = { "+": "#zin", "=": "#zin", "-": "#zout", "_": "#zout", "0": "#fit", l: "#fill" }[k];
+    const zoomKey = { "+": "#zin", "=": "#zin", "-": "#zout", "_": "#zout", "?": "#fit", l: "#fill" }[k];   // ? is Shift + /
     if (zoomKey) $(zoomKey).click();
     else if (["1", "2", "3", "4"].includes(k)) pickColor(Object.keys(COLORS)[+k - 1]);
   });

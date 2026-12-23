@@ -13,7 +13,8 @@ import { drawBar, drawProgress, MIN_PART_COLUMNS, PART_PX } from './bars'
 import { elapsedText } from './clock'
 import type { ScanStepName, ScanSteps } from '../types'
 import type { Tick } from './pack'
-import { alwaysLines, bytesText, filesName, filesOf, folderState, groupsOf, isPackBusy, packFolder, packName, packTitle, packUp, privateLine, privateList, scanProject, projectFolderText, tickedBytes, tickOf, toggleGroup, writeSaveTo } from './pack'
+import { whenText } from './record'
+import { alwaysLines, bytesText, filesName, filesOf, folderState, groupsOf, isPackBusy, lastMade, namesNow, nextNumber, packFolder, packName, packTitle, packUp, privateLine, privateList, scanProject, projectFolderText, tickedBytes, tickOf, toggleGroup, writeSaveTo } from './pack'
 import { cappedBrief } from './brief'
 import type { BriefLines } from './brief'
 import { partNo, partNos, runs } from './fold'
@@ -2082,6 +2083,10 @@ async function packSection(
   const rootTicked = (g: PackGroup) => filesOf([g]).filter(f => f.isChecked).reduce((s, f) => s + f.bytes, 0)
   // Everything the FolioPack folder holds: the chat's (and on the whole
   // project, the other chats') summaries and originals, and the ticked files.
+  const nth = await nextNumber($, folder, name)
+  // A pack under way, or just made, keeps the names it was made under.
+  const names = (packedState === null ? null : namesNow()) ?? { pack: packName(name, nth), files: filesName(name, nth) }
+  const lastPacked = lastMade() ?? draft.lastPacked
   const packBytes = always.reduce((s, l) => s + (l.bytes ?? 0), 0) + tickedBytes(draft, 'pack')
 
   return (
@@ -2239,10 +2244,18 @@ async function packSection(
             Folio makes this folder when it packs.
           </Text>
         )}
-        {zip(`${packName(name)}.zip`, `about ${bytesText(Math.round(packBytes * ZIP_SHARE))}`)}
-        {filesSize > 0 && zip(`${filesName(name)}.zip`, bytesText(filesSize))}
+        {zip(`${names.pack}.zip`, `about ${bytesText(Math.round(packBytes * ZIP_SHARE))}`)}
+        {filesSize > 0 && zip(`${names.files}.zip`, bytesText(filesSize))}
       </Box>
-      <Box flexDirection="row" justifyContent="flex-end" gap="xs" marginTop="lg">
+      <Box flexDirection="row" justifyContent="flex-end" alignItems="center" gap="xs" marginTop="lg">
+        {/* In the row's empty left end, so nothing moves for it. */}
+        {lastPacked !== undefined && (
+          <Box flexGrow={1} minWidth={0}>
+            <Text key="pack-last" size="caption" dimColor wrap="truncate-end">
+              {`Last packed ${whenText(lastPacked, false)}`}
+            </Text>
+          </Box>
+        )}
         <Button key="pack-close" label="Close" onPress={closePack} />
         {/* Pressed once, it says so at once and takes no second press: it
             reads Packing… while Folio writes the pack and Claude zips it, and

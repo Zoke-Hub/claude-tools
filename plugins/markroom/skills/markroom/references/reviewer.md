@@ -10,7 +10,7 @@ sideways), and the Version list at the right end. No board name: the artifact's 
   - Scroll moves the view. On a wide strip, a vertical scroll moves sideways.
   - ⌘/Ctrl + scroll or a pinch zooms.
   - Hold Space and drag to pan.
-  - **Fit** (0), **Fill** (L) and **1:1** zoom buttons, and **Full screen** (F).
+  - **Fit** (Shift + /), **Fill** (L) and **1:1** zoom buttons, and **Full screen** (F).
 - A minimap appears under images at least 2.2 times wider than they are tall.
 - The status line shows the pixel under the pointer.
 

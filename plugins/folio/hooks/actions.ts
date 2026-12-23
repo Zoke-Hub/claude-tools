@@ -13,6 +13,7 @@ import type { NoteResult } from './foldnote'
 import { blockOf, mapBudget, nextMap } from './map'
 import type { NextMap } from './map'
 import { errorText, later, logEvent, note } from './debug'
+import { dotAfter, dotBefore, dropDot, noteReplyEnd, resetDot } from './dot'
 import { fixedBlocks } from './folders'
 import { cacheUsedAt, contextAt, hasHistory, IDLE_MS, measureRatio, needsFold, ownCompactPoint, realContext, realOf, refreshContext, setDueTokens, summaryTokens } from './measure'
 import { isQuietChanged, quietServersFor } from './quiet'
@@ -41,6 +42,7 @@ let isReplying = false
 let replySet = 0
 let replyTimer: { cancel: () => void } | null = null
 export function setReplying($: EngineInterface, is: boolean) {
+  if (isReplying && !is) noteReplyEnd($)
   isReplying = is
   replySet += 1
   replyTimer?.cancel()
@@ -160,6 +162,7 @@ export async function resetActions($: EngineInterface) {
   replyTimer = null
   autoAsked = null
   letGoWhy = null
+  resetDot()
   idleTimer?.cancel()
   idleTimer = null
   await showFolding($)
@@ -187,9 +190,10 @@ async function passOn(
 }
 
 // The desktop app (and any SDK session) can't compact from a mod: there a
-// compaction runs only as a /compact prompt. Once seen, Folio asks that way.
+// compaction runs only as a /compact prompt. Once seen, Folio asks that way. ("No
+// implementation" is the test kit's word for a session that has none.)
 let isPromptOnly = false
-const isHeadless = (err: unknown) => /headless|not available/i.test(errorText(err))
+const isHeadless = (err: unknown) => /headless|not available|no implementation/i.test(errorText(err))
 
 // Asks for a fold or a rebuild. Where a mod can't compact directly, it runs
 // "/compact <ask>" as a slash command, once the chat is idle; Folio's own hook
@@ -302,13 +306,26 @@ async function send($: EngineInterface, asks: Ask[], why: FoldWhy | null, isAske
 
 // Runs "/compact <ask>" as the person's slash command would. It is queued for
 // when the chat is idle, and started just after the calling hook returns, since
-// a hook the turn waits on can't run a command. A refusal is said and logged.
+// a hook the turn waits on can't run a command. The chat's unread dot is read
+// first (dot.ts); a reply that starts meanwhile has the asks wait for its end.
+// A refusal is said and logged.
 function byPrompt($: EngineInterface, id: number, ask: Ask): Outcome {
   $.clock.after(0, () => {
-    $.command.run({ command: 'compact', args: ask }).catch((err: unknown) => {
+    void (async () => {
+      await dotBefore($, id).catch(err => note($, `the unread dot could not be read: ${errorText(err)}`))
+      if (request.kind !== 'compacting' || request.id !== id) return
+      if (isReplying) {
+        queue($, union(request.asks, request.after), joinWhy(request.why, request.afterWhy))
+        await showFolding($)
+
+        return
+      }
+      await $.command.run({ command: 'compact', args: ask })
+    })().catch((err: unknown) => {
       const why = `Claude Code didn't run /compact (${errorText(err)}).`
       void note($, `fold by /compact refused: ${why}`)
       $.ui.toast(why)
+      dropDot(id)
       void settle($, id)
     })
   })
@@ -328,6 +345,7 @@ function watch($: EngineInterface, id: number, waited: number) {
     const why = request.asks.includes(FOLD_ASK) ? "Claude Code didn't run Folio's fold. Press Fold now to try again." : "Claude Code didn't run Folio's update of the chat; the next fold brings it in."
     $.ui.toast(why)
     letGoWhy = request.why
+    dropDot(id)
     void settle($, id)
   })
 }
@@ -574,7 +592,11 @@ export async function onCompact(
     // Folio's own ask has folded or said why not, whatever it asked: Fold now
     // is pressable again, and asks that came meanwhile go next. A request let
     // go meanwhile, and a newer one, are left as they are.
-    if (mine !== null) await settle($, mine)
+    if (mine !== null) {
+      await settle($, mine)
+      // The dot that fold's own turn leaves, where it ran as a /compact prompt.
+      void dotAfter($, mine).catch(err => note($, `the unread dot could not be cleared: ${errorText(err)}`))
+    }
   }
 }
 

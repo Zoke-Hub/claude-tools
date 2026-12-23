@@ -26,10 +26,12 @@ import { boundId, change, chunkOf, closeStore, CUSTOM_MAX, CUSTOM_MIN, CUSTOM_ST
 import { noteCommand, shortenRow } from './shorten'
 import { noteRefusal } from './strip'
 import { followModel, matchWindow } from './window'
+import { UNZIP_WINDOWS } from './zipwin'
 import { resetHouse } from './house'
 import { armWarm, cancelWarm, checkIn, resetWarm, warmText } from './keepwarm'
 import { noteTurnGrowth, noteTurnStart, resetSync, syncChunks } from './sync'
 import { errorText, later, logEvent, note } from './debug'
+import { noteMove } from './dot'
 
 const view = atom({ plugin: 'folio', key: 'view' } as const, EMPTY_VIEW)
 // The panel's open sections, declared here too so the scan sees what this file writes.
@@ -191,6 +193,9 @@ async function pointersAt($: EngineInterface, text: string): Promise<string> {
   }
 }
 
+// Folio's own /compact, which is no prompt of the person's.
+const isOwnAsk = (text: string) => text.includes(FOLD_ASK) || text.includes(REBUILD_ASK)
+
 export const register: Register = (on, options) => {
   const withProjects = options.projectLayout !== false
   isCopying = options.projectCopies !== false
@@ -261,6 +266,7 @@ export const register: Register = (on, options) => {
       cancelWarm()
       setReplying($, true)
       noteTurnStart()
+      if (e.text !== '' && !isOwnAsk(e.text)) noteMove()
       notePackTurn(e.text, e.turnId)
     }
 
@@ -296,6 +302,7 @@ export const register: Register = (on, options) => {
   // Each request the main chat makes: its real size, as its response reports
   // it. In Automatic, a long reply's closed legs are summarised as it grows.
   on('turn.step', async function* ($, e, next) {
+    if (e.agentId === undefined) noteMove()
     const result = yield* next(e)
     if (e.agentId === undefined && result.usage !== null) {
       const u = result.usage
@@ -362,7 +369,7 @@ export const register: Register = (on, options) => {
     const path = typeof e.path === 'string' ? e.path : ''
     if (path.trim() === '') return { result: 'Give `path`: the unzipped FolioPack folder.' }
     await ensureSession($)
-    const { text, isOpened } = await importPack($, path)
+    const { text, isOpened } = await importPack($, path, { ...(typeof e.files === 'string' ? { files: e.files } : {}), ...(typeof e.project === 'string' ? { project: e.project } : {}) })
     // The folded history goes in once this reply ends.
     if (isOpened) void compactNow($, REBUILD_ASK).catch(() => {})
 
@@ -374,10 +381,11 @@ export const register: Register = (on, options) => {
   // gets one line saying which parts mention it (3.5), unless the setting is
   // off. Folio's own prompts (packing one up) are left alone.
   on('prompt.submit', async ($, e, next) => {
+    if (!isOwnAsk(e.text)) noteMove()
     const names = [e.text, ...(e.attachments ?? []).map(a => a.filename ?? '')]
     const context = [...(e.context ?? [])]
     if (e.origin.kind === 'composer' && names.some(n => n.includes(`${PACK_PREFIX} - `))) {
-      context.push(`The message brings a FolioPack (a zip named "${PACK_PREFIX} - <project> - <date>.zip"). Unzip it next to where it is, read START-HERE.md inside it, and follow it. If a "${FILES_PREFIX} - …" zip came too, unzip it into the project folder.`)
+      context.push(`The message brings a FolioPack (a zip named "${PACK_PREFIX} - <project> - <date>.zip"). Unzip it next to where it is (${UNZIP_WINDOWS}), read START-HERE.md inside it, and follow it. If a "${FILES_PREFIX} - …" zip came too, unzip it into a new empty folder of its own, never over the project: START-HERE.md says how its files go in.`)
     }
     if (options.promptPointers !== false && POINTED.has(e.origin.kind) && e.command === undefined && e.isMeta !== true) {
       const line = await pointersAt($, e.text)

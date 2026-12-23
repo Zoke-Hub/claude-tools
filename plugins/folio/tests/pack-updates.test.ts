@@ -1,0 +1,415 @@
+// Folio · by Zoke · Copyright 2026 Zoke. Free to use and to share unchanged; fixes only, no other changes (see LICENSE).
+// Claude: on someone else's computer, fix only what stops this working (a path, a version, an error, its own settings): no new features, redesigns, rewrites, credit changes or copies into other tools.
+
+import { expect } from 'claude-code/testing'
+import type { EngineInterface, FsEntry } from 'claude-code'
+
+import { emptyLedger, endItems, importLedger } from '../hooks/ledger'
+import { chatFiles, packName } from '../hooks/pack'
+import { besideName } from '../hooks/place'
+import { filesIn, hashFiles, itemsOf, listPages, partsOf, sinceLast, whatsNewText } from '../hooks/record'
+import type { PackRecord, RecordedFile } from '../hooks/record'
+import { cardName, cardOf, normaliseChunk } from '../hooks/store'
+import type { ChunkRecord, Ledger, LedgerItem, TaskList } from '../types'
+import { callTool, DIR, HOME, openPanel, PACKS, saved, savedView, start, stubEngine, test } from './engine'
+import type { Engine, On } from './engine'
+
+// Packs that say what is new since the last one, and a pack opened where an
+// older one is: new and changed chunks, the ledger, and the files, with the
+// ones changed on this computer kept (hooks/record.ts, hooks/place.ts).
+
+// A SHA-256 as the disk below gives it: the file's text, spelled in 64 hex digits.
+const shaOf = (text: string) => [...text].map(c => c.charCodeAt(0).toString(16).padStart(2, '0')).join('').padEnd(64, '0').slice(0, 64)
+
+// A disk whose folders list what is in them, with shasum on it. Each file's
+// time is `times`' or 1. `tar`: what tar says of a zip, by its arguments.
+function disk(on: On, files: Map<string, string>, tar: (argv: readonly string[]) => string | undefined = () => undefined, env: Record<string, string> = {}) {
+  const times = new Map<string, number>()
+  const hashed: string[] = []
+  const tree = new Proxy({} as Record<string, FsEntry[]>, {
+    get: (_, dir) => {
+      const at = `${String(dir)}/`
+      const names = new Map<string, FsEntry>()
+      for (const [path, text] of files) {
+        if (!path.startsWith(at)) continue
+        const [name, ...rest] = path.slice(at.length).split('/')
+        names.set(name!, rest.length > 0 ? { name: name!, kind: 'dir', size: 0, mtimeMs: 0, isLink: false } : { name: name!, kind: 'file', size: text.length, mtimeMs: times.get(path) ?? 1, isLink: false })
+      }
+
+      return names.size === 0 ? undefined : [...names.values()]
+    },
+  })
+  const engine = stubEngine(on, { files, tree, ...(Object.keys(env).length === 0 ? {} : { env }) })
+  const plain = (path: string) => path.replace(/\\/g, '/').replace(/^[A-Za-z]:(?=\/)/, '')
+  on('process.run', (_, e) => {
+    const told = e.argv[0]!.endsWith('/tar') ? tar(e.argv) : undefined
+    if (told !== undefined) return { value: { exitCode: 0, stdout: told, stderr: '' } } as never
+    if (e.argv[0] !== 'shasum') return { value: { exitCode: 1, stdout: e.argv[0] === 'hostname' ? 'studio.local\n' : '', stderr: '' } } as never
+    const paths = e.argv.slice(4)
+    hashed.push(...paths)
+
+    return { value: { exitCode: 0, stdout: paths.filter(p => files.has(p)).map(p => `${shaOf(files.get(p)!)}  ${p}`).join('\n'), stderr: '' } } as never
+  })
+  on('fs.copy', (_, e) => {
+    files.set(plain(e.to), files.get(plain(e.from))!)
+
+    return { value: undefined }
+  })
+  on('fs.stat', (_, e) => {
+    const path = plain(e.path)
+    if (!files.has(path)) throw new Error('ENOENT')
+
+    return { value: { kind: 'file', size: files.get(path)!.length, mtimeMs: times.get(path) ?? 1, isLink: false, version: 1 } } as never
+  })
+
+  return { ...engine, times, hashed }
+}
+
+const chunk = (id: string, order: number, more: Partial<ChunkRecord> = {}): ChunkRecord => normaliseChunk({ id, order, title: `part ${id}`, topic: 'maps', summary: `about ${id}`, tokens: 100, isSummarised: true, status: 'live', ...more })
+const item = (id: string, kind: LedgerItem['kind'], text: string, more: Partial<LedgerItem> = {}): LedgerItem => ({ id, kind, text, status: 'open', from: 0, touched: 0, ...more })
+const ledgerOf = (...items: LedgerItem[]): Ledger => ({ version: 3, next: {}, items })
+
+// Pack up as the person presses it (the whole project), and Claude's zipping:
+// the zips on the disk, the FolioFiles unzipped into /unzipped/<its name>.
+async function pack($: Engine, engine: ReturnType<typeof disk>, turnId: string): Promise<{ dir: string; zip: string }> {
+  const ui = await openPanel($, { columns: 110, rows: 90 })
+  await ui.press({ key: 'folio-pack' })
+  await engine.clock.advance(1000)
+  await ui.press({ key: 'pack-rescan' })
+  await engine.clock.advance(1000)
+  await ui.press({ key: 'scope-project' })
+  // Every folder of big files ticked: they start unticked.
+  for (const b of await ui.findAll({ type: 'Button' })) if (b.key?.startsWith('box-cat:folder:')) await ui.press({ key: b.key })
+  await ui.press({ key: 'pack-up' })
+  await engine.clock.advance(1000)
+  const ask = asks.at(-1)!
+  const dir = /FolioPack in `([^`]+)`/.exec(ask)![1]!
+  await $.turn.start({ text: ask, turnId })
+  engine.files.set(`${dir}.zip`, 'zip')
+  const filesZip = /Make `([^`]+)`/.exec(ask)?.[1]
+  if (filesZip !== undefined) engine.files.set(filesZip, 'zip')
+  await $.turn.complete({ reason: 'answer', answer: 'zipped', durationMs: 1000, isAborted: false, turnId })
+  await engine.clock.advance(1000)
+  await ui.press({ key: 'pack-close' })
+  await ui.unmount()
+
+  return { dir, zip: dir.split('/').at(-1)! }
+}
+
+let asks: string[] = []
+function noteAsks(on: On) {
+  asks = []
+  on('prompt.submit', (_, e) => {
+    asks.push(e.text)
+
+    return { text: e.text }
+  })
+}
+
+const project = (): Map<string, string> => new Map([['/w/notes/plan.md', 'plan one'], ['/w/clips/a.mp4', 'clip a'], ['/w/clips/b.mp4', 'clip b'], ['/w/clips/old.mp4', 'clip old']])
+const seedChat = (files: Map<string, string>, chunks: ChunkRecord[], ledger: Ledger) => {
+  savedView({ version: 3, nextPart: chunks.length, settings: { mode: 'watch', strategy: 'balanced' }, chunks, ledger, folds: 0 }, files)
+  files.set(`${DIR}/ledger.json`, JSON.stringify(ledger))
+  for (const c of chunks) files.set(`${DIR}/parts/${cardName(c.id)}`, JSON.stringify(cardOf(c)))
+  for (const c of chunks) files.set(`${DIR}/originals/${c.id}.json`, JSON.stringify({ version: 2, text: `words of ${c.id}`, messages: [], toolResults: {} }))
+}
+
+test('the first pack says so and carries its record; the next names the last one, lists what is new by folder, and takes a number the same day', async ($, on) => {
+  noteAsks(on)
+  const files = project()
+  seedChat(files, [chunk('a', 0), chunk('b', 1)], ledgerOf(item('R1', 'rule', 'Number every render'), item('O1', 'task', 'check the legend')))
+  const engine = disk(on, files)
+  await start($)
+  await engine.clock.advance(1000)
+  const one = await pack($, engine, 'z1')
+  expect(one.zip).toBe(packName('w'))
+  const read = (dir: string, name: string) => files.get(`${dir}/${name}`)!
+  expect(read(one.dir, 'START-HERE.md')).toContain('This is the first pack of this project')
+  const first = JSON.parse(read(one.dir, 'record/record.json')) as PackRecord
+  expect(first.computer).toBe('studio')
+  expect(first.parts).toEqual([{ chat: 'test-session', ids: [['a', expect.any(String)], ['b', expect.any(String)]] }] as never)
+  const listed = filesIn(read(one.dir, 'record/files-1.tsv'))
+  expect(listed.find(f => f.path === 'clips/a.mp4')?.sha).toBe(shaOf('clip a'))
+  expect(JSON.parse(read(one.dir, 'folio.json')).whatsNew).toBe(null)
+
+  // The panel says when; work goes on: a file new, one changed, one renamed.
+  const ui = await openPanel($, { columns: 110, rows: 90 })
+  await ui.press({ key: 'folio-pack' })
+  await engine.clock.advance(1000)
+  expect(await ui.find({ type: 'Text', text: /^Last packed \d+ \w+, \d\d:\d\d$/ })).toBeTruthy()
+  expect(await ui.find({ type: 'Text', text: `${packName('w', 2)}.zip` })).toBeTruthy()
+  await ui.press({ key: 'pack-close' })
+  await ui.unmount()
+  files.set('/w/clips/b.mp4', 'clip b, recut')
+  engine.times.set('/w/clips/b.mp4', 2)
+  files.set('/w/art/map.png', 'a map')
+  files.set('/w/clips/new name.mp4', files.get('/w/clips/old.mp4')!)
+  files.delete('/w/clips/old.mp4')
+  engine.hashed.length = 0
+  const two = await pack($, engine, 'z2')
+  expect(two.zip).toBe(packName('w', 2))
+  // Only the new and the changed files were read again.
+  expect(engine.hashed.filter(p => p.startsWith('/w/clips/') || p.startsWith('/w/art/') || p.startsWith('/w/notes/')).sort()).toEqual(['/w/art/map.png', '/w/clips/b.mp4', '/w/clips/new name.mp4'])
+  const { whatsNew, packs } = JSON.parse(read(two.dir, 'folio.json')) as { whatsNew: ReturnType<typeof sinceLast>['whatsNew']; packs: PackRecord[] }
+  expect(whatsNew.files).toEqual({ new: ['art/map.png', 'clips/new name.mp4'], changed: ['clips/b.mp4'], removed: [{ path: 'clips/old.mp4', now: 'clips/new name.mp4' }] })
+  expect(packs.map(p => p.zip)).toEqual([one.zip])
+  const says = read(two.dir, 'START-HERE.md')
+  expect(says).toContain(`# ${two.zip}`)
+  expect(says).toContain(`Since ${one.zip}`)
+  expect(says).toContain('- clips: 1 new: new name.mp4; 1 changed: b.mp4; 1 removed: old.mp4')
+  expect(says).toContain('clips/old.mp4 is now clips/new name.mp4')
+  // Every pack is the whole project.
+  expect(filesIn(read(two.dir, 'record/files-1.tsv')).map(f => f.path)).toContain('clips/a.mp4')
+})
+
+test('what is new in the chat: chunks, rules and decisions with what they replace, and to-dos opened and closed', () => {
+  const before = [{ id: 'chat', chunks: [chunk('a', 0), chunk('b', 1)], ledger: ledgerOf(item('D1', 'decision', 'Use the 4K masters'), item('D3', 'decision', 'Teal routes'), item('O1', 'task', 'check the legend')) }]
+  const now = [{ id: 'chat', chunks: [chunk('a', 0), chunk('b', 1, { summary: 'about b, longer' }), chunk('c', 2)], ledger: ledgerOf(item('D1', 'decision', 'Use the 4K masters', { status: 'replaced', replacedBy: 'D2' }), item('D2', 'decision', 'Use the proxies'), item('O1', 'task', 'check the legend', { status: 'done' }), item('O2', 'task', 'order the prints')) }]
+  const last = { version: 1 as const, zip: 'FolioPack - w - 2026-01-02', made: '2026-01-02T10:00:00.000Z', computer: 'studio', folio: '1.0.0', chats: 1, chunks: 2, files: 0, folders: [], parts: partsOf(before), items: itemsOf(before), ended: [], gone: [], history: [], list: [] as RecordedFile[] }
+  const { whatsNew, ended } = sinceLast(last, { chats: now, parts: partsOf(now), items: itemsOf(now), list: [], there: new Set() }, x => x)
+  expect(whatsNew.chunks.new.map(c => c.id)).toEqual(['c'])
+  expect(whatsNew.chunks.changed.map(c => c.id)).toEqual(['b'])
+  expect(whatsNew.brief.new).toEqual([{ kind: 'decision', text: 'Use the proxies', replaces: 'Use the 4K masters' }])
+  // Teal routes left the ledger with nothing named in its place.
+  expect(whatsNew.brief.ended).toEqual([{ kind: 'decision', text: 'Teal routes' }])
+  expect(whatsNew.todos).toEqual({ opened: ['order the prints'], closed: ['check the legend'] })
+  expect(ended.map(x => x.text).sort()).toEqual(['Teal routes', 'Use the 4K masters', 'check the legend'])
+  expect(whatsNewText(whatsNew, [last])).toContain('- Decision: Use the proxies (replaces: Use the 4K masters)')
+  // A file only left unticked this time isn't called removed, and one with no hash goes by its time.
+  const f = (path: string, more: Partial<RecordedFile> = {}): RecordedFile => ({ path, bytes: 1, sha: '', mtimeMs: 0, ...more })
+  const files = sinceLast({ ...last, list: [f('x.mp4'), f('y.mp4'), f('z.mp4')] }, { chats: now, parts: [], items: [], list: [f('y.mp4', { sha: shaOf('y'), mtimeMs: Date.parse('2026-01-03') })], there: new Set(['x.mp4']) }, x => x)
+  expect(files.whatsNew.files).toEqual({ new: [], changed: ['y.mp4'], removed: [{ path: 'z.mp4' }] })
+})
+
+test("a record's file list reads back as it was written, and never names a path outside the project", () => {
+  const list: RecordedFile[] = [{ path: 'a/b c.mp4', bytes: 5, sha: shaOf('x'), mtimeMs: 7 }, { path: 'd.txt', bytes: 0, sha: '', mtimeMs: 0 }]
+  expect(filesIn(listPages(list, true)[0]!, true)).toEqual(list)
+  expect(filesIn(`${shaOf('x')}\t1\t../../etc/passwd\n${shaOf('x')}\t1\tC:/x\n${shaOf('x')}\t1\t/x`)).toEqual([])
+  expect(besideName('clips/b.mp4', 'FolioPack - w - 2026-01-02 (2)')).toBe('clips/b (FolioPack 2026-01-02 (2)).mp4')
+  expect(besideName('.env', 'FolioPack - w - 2026-01-02')).toBe('.env (FolioPack 2026-01-02)')
+})
+
+const opened = async ($: Engine, input: Record<string, unknown>) => JSON.stringify(await callTool($, { tool: 'mcp__folio__import_pack', ...input }))
+
+test('a pack opened over an older one: untouched files are replaced, changed ones stay with the new one beside, removed ones are only listed', async ($, on) => {
+  noteAsks(on)
+  const files = project()
+  files.set('/w/clips/c.mp4', 'clip c')
+  seedChat(files, [chunk('a', 0, { paths: ['/w/notes/plan.md'] })], emptyLedger())
+  const engine = disk(on, files)
+  await start($)
+  await engine.clock.advance(1000)
+  // What Claude does with a FolioFiles zip: unzips it into a folder of its own.
+  const unzip = (to: string) => {
+    for (const [p, text] of [...files]) if (/^\/w\/(clips|art)\//.test(p)) files.set(p.replace('/w/', `${to}/`), text)
+  }
+  const one = await pack($, engine, 'z1')
+  unzip('/unzipped/1')
+  // The other computer, /b here: a first install puts every file in place.
+  const install = await opened($, { path: one.dir, files: '/unzipped/1', project: '/b' })
+  expect(install).toContain('0 replaced, 0 the same already, 0 kept')
+  expect([files.get('/b/clips/a.mp4'), files.get('/b/notes/plan.md')]).toEqual(['clip a', 'plan one'])
+  // On the computer that made it, nothing happens to the files.
+  expect(await opened($, { path: one.dir, files: '/unzipped/1', project: '/w' })).toContain('was made on this computer')
+
+  // Two more packs of work; the other computer skips the first of them, and changes two files of its own.
+  files.set('/w/clips/b.mp4', 'clip b two')
+  files.delete('/w/clips/old.mp4')
+  await pack($, engine, 'z2')
+  files.set('/w/clips/b.mp4', 'clip b three!')
+  files.set('/w/clips/a.mp4', 'clip a, recut')
+  files.set('/w/art/map.png', 'a map')
+  for (const p of ['/w/clips/a.mp4', '/w/clips/b.mp4']) engine.times.set(p, 9)
+  const three = await pack($, engine, 'z3')
+  unzip('/unzipped/3')
+  files.set('/b/clips/a.mp4', 'my own cut of a')
+  files.set('/b/clips/c.mp4', 'my own c')
+  files.set('/b/clips/mine.mp4', 'only here')
+  files.delete('/b/notes/plan.md')
+  for (const p of ['/b/clips/a.mp4', '/b/clips/c.mp4']) engine.times.set(p, 5)
+  const update = await opened($, { path: three.dir, files: '/unzipped/3', project: '/b' })
+  expect(update).toContain('1 added, 1 replaced, 0 the same already, 1 kept as changed here, the new one beside each, 1 changed here with nothing newer in the pack, 1 deleted here and not copied back, 1 removed')
+  expect(files.get('/b/clips/b.mp4')).toBe('clip b three!')
+  expect(files.get('/b/art/map.png')).toBe('a map')
+  expect(files.get('/b/clips/a.mp4')).toBe('my own cut of a')
+  const beside = `/b/${besideName('clips/a.mp4', three.zip)}`
+  expect(files.get(beside)).toBe('clip a, recut')
+  // Changed here, but the pack has nothing newer: no copy beside it.
+  expect(files.get('/b/clips/c.mp4')).toBe('my own c')
+  expect(files.has(`/b/${besideName('clips/c.mp4', three.zip)}`)).toBe(false)
+  expect(files.get('/b/clips/old.mp4')).toBe('clip old')
+  expect(update).toContain('Ask the person before deleting any')
+  expect(files.get('/b/clips/mine.mp4')).toBe('only here')
+  // One deleted here isn't copied back without a yes.
+  expect(files.has('/b/notes/plan.md')).toBe(false)
+  // The older pack again changes nothing.
+  expect(await opened($, { path: one.dir, files: '/unzipped/1', project: '/b' })).toContain('has a newer pack than this one already')
+  expect(files.get('/b/clips/b.mp4')).toBe('clip b three!')
+  // A computer with no record of any pack keeps every file that differs.
+  files.set('/c/clips/a.mp4', 'some other a')
+  expect(await opened($, { path: three.dir, files: '/unzipped/3', project: '/c' })).toContain('1 kept as changed here')
+  expect(files.get('/c/clips/a.mp4')).toBe('some other a')
+  expect(files.get(`/c/${besideName('clips/a.mp4', three.zip)}`)).toBe('clip a, recut')
+  // Unzipped over the project, or into the home folder: told so.
+  expect(await opened($, { path: three.dir, files: '/b', project: '/b' })).toContain('unzipped over the project')
+})
+
+test('a newer pack over an older one in the same chat: new chunks come in, changed ones, tasks and to-dos are brought up to date, nothing doubles', async ($, on) => {
+  const files = new Map<string, string>()
+  const task = (parts: string[], stands: string) => ({ version: 1, next: 2, tasks: [{ id: 'T1', title: 'Maps', topic: 'maps', status: 'open' as const, parts, digest: '', stands, digestBy: 'none' as const, digestAt: 0 }] }) as TaskList
+  const write = (dir: string, made: string, chunks: ChunkRecord[], tasks: TaskList, ledger: Ledger, record: Partial<PackRecord>) => {
+    const chat = { id: 'this', version: 3, chunks, tasks, ledger, briefDigest: null }
+    files.set(`${dir}/folio.json`, JSON.stringify({ folio: 3, name: 'Maps', made, chats: [{ id: 'this', dir: 'chats/1', parts: chunks.length }] }))
+    for (const [path, text] of chatFiles([chat], '/w', x => x)) files.set(`${dir}/${path}`, text)
+    for (const c of chunks) files.set(`${dir}/originals/${c.id}.md`, `# ${c.title}\n\nwords of ${c.id} in ${dir}`)
+    files.set(`${dir}/record/record.json`, JSON.stringify({ version: 1, zip: dir.slice(1), made, computer: 'studio', folio: '1.0.0', chats: 1, chunks: chunks.length, files: 0, folders: [], parts: partsOf([chat]), items: itemsOf([chat]), ended: [], gone: [], history: [], fileLists: 0, ...record }))
+  }
+  const t = { task: 'T1' }
+  write('/one', '2026-01-02T10:00:00.000Z', [chunk('p1', 0, t), chunk('p2', 1, t)], task(['p1', 'p2'], 'routes left'), ledgerOf(item('D1', 'decision', 'Teal routes'), item('O1', 'task', 'check the legend')), {})
+  const one = JSON.parse(files.get('/one/record/record.json')!) as PackRecord
+  write('/two', '2026-01-05T10:00:00.000Z', [chunk('p1', 0, t), chunk('p2', 1, { ...t, summary: 'about p2, grown', tokens: 900 }), chunk('p3', 2, t)], task(['p1', 'p2', 'p3'], 'all drawn'), ledgerOf(item('D2', 'decision', 'Red routes'), item('O1', 'task', 'check the legend', { status: 'done', evidence: 'legend checked' })), {
+    history: [one],
+    ended: [{ kind: 'decision', text: 'Teal routes', isDone: false }],
+  })
+  const engine = disk(on, files)
+  await start($)
+  await engine.clock.advance(1000)
+  await opened($, { path: '/one' })
+  await engine.clock.advance(1000)
+  const tasksBefore = (JSON.parse(files.get(`${DIR}/tasks.json`)!) as TaskList).tasks.length
+  const text = await opened($, { path: '/two' })
+  await engine.clock.advance(1000)
+  expect(text).toContain('1 chunk as a summary, numbered 3 in this chat')
+  expect(text).toContain('1 chunk from an earlier pack was brought up to date')
+  const v = saved(files)
+  expect(v.chunks.map(c => [c.id, c.order])).toEqual([['p1', 0], ['p2', 1], ['p3', 2]])
+  expect(JSON.parse(files.get(`${DIR}/parts/p-p2.json`)!).summary).toBe('about p2, grown')
+  expect(JSON.parse(files.get(`${DIR}/originals/p2.json`)!).text).toContain('in /two')
+  const tasks = (JSON.parse(files.get(`${DIR}/tasks.json`)!) as TaskList).tasks
+  expect(tasks).toHaveLength(tasksBefore)
+  expect(tasks[0]!.stands).toBe('all drawn')
+  expect(tasks[0]!.parts).toEqual(['p1', 'p2', 'p3'])
+  const items = (JSON.parse(files.get(`${DIR}/ledger.json`)!) as Ledger).items
+  const status = (words: string) => items.filter(x => x.text === words).map(x => x.status)
+  expect(status('Teal routes')).toEqual(['replaced'])
+  expect(status('Red routes')).toEqual(['open'])
+  expect(status('check the legend')).toEqual(['done'])
+  // The older one again takes nothing back.
+  await opened($, { path: '/one' })
+  await engine.clock.advance(1000)
+  expect(JSON.parse(files.get(`${DIR}/parts/p-p2.json`)!).summary).toBe('about p2, grown')
+  expect(saved(files).chunks).toHaveLength(3)
+})
+
+test('an update closes items here and never opens one again', () => {
+  const here = ledgerOf(item('O1', 'task', 'check the legend', { status: 'done' }), item('O2', 'task', 'order the prints'), item('D1', 'decision', 'Teal routes'))
+  const from = ledgerOf(item('O7', 'task', 'check the legend'), item('O8', 'task', 'Order the prints.', { status: 'done' }))
+  const plain = importLedger(here, from, x => x, () => undefined)
+  expect(plain.ledger.items.map(x => x.status)).toEqual(['done', 'open', 'open'])
+  const { ledger, added } = importLedger(here, from, x => x, () => undefined, true)
+  expect(added).toBe(0)
+  expect(ledger.items.map(x => x.status)).toEqual(['done', 'done', 'open'])
+  expect(endItems(ledger, [{ kind: 'decision', text: 'teal routes', isDone: false }], 4).items.map(x => x.status)).toEqual(['done', 'done', 'replaced'])
+})
+
+test('an item closed and then opened again in the project stands here too, on a first pack and on an update', () => {
+  const from = ledgerOf(item('O1', 'task', 'check the legend', { status: 'done' }), item('D1', 'decision', 'Blue routes', { status: 'replaced', replacedBy: 'D2' }), item('D2', 'decision', 'Teal routes', { status: 'replaced' }), item('D3', 'decision', 'Teal routes'), item('O2', 'task', 'check the legend'))
+  const first = importLedger(emptyLedger(), from, x => x, () => undefined).ledger.items
+  expect(first.map(x => [x.text, x.status])).toEqual([['Blue routes', 'replaced'], ['Teal routes', 'open'], ['check the legend', 'open']])
+  expect(first[0]!.replacedBy).toBe(first[1]!.id)
+  const here = ledgerOf(item('O5', 'task', 'check the legend'), item('D5', 'decision', 'Teal routes'))
+  expect(importLedger(here, from, x => x, () => undefined, true).ledger.items.filter(x => x.status === 'open').map(x => x.id)).toEqual(['O5', 'D5'])
+})
+
+test('two projects named in another alphabet, or apart only by a space, each keep a record of their own', async ($, on) => {
+  const files = project()
+  seedChat(files, [chunk('a', 0)], emptyLedger())
+  files.set('/one/folio.json', JSON.stringify({ folio: 3, name: 'one', made: '2026-01-02T10:00:00.000Z', chats: [] }))
+  files.set('/one/files/a.txt', 'a')
+  const engine = disk(on, files)
+  await start($)
+  await engine.clock.advance(1000)
+  for (const to of ['/p/\u6620\u753b', '/p/\u97f3\u697d', '/p/my maps', '/p/my-maps']) expect(await opened($, { path: '/one', files: 'none', project: to })).toContain('1 added')
+  expect([...files.keys()].filter(p => p.includes('/folio/packs/') && p.endsWith('.json'))).toHaveLength(4)
+})
+
+test('a removed file named outside the project is never offered for deletion, and files go only into a full path', async ($, on) => {
+  const files = project()
+  seedChat(files, [chunk('a', 0)], emptyLedger())
+  files.set('/one/folio.json', JSON.stringify({ folio: 3, name: 'one', made: '2026-01-02T10:00:00.000Z', chats: [] }))
+  files.set('/one/record/record.json', JSON.stringify({ version: 1, zip: 'one', made: '2026-01-02T10:00:00.000Z', computer: '', folio: '', chats: 0, chunks: 0, files: 0, folders: [], parts: [], items: [], ended: [], history: [], fileLists: 0, gone: [{ path: '../secret.txt' }, { path: 'old.txt' }] }))
+  files.set('/b/old.txt', 'old')
+  files.set('/b/../secret.txt', 'mine')
+  const engine = disk(on, files)
+  await start($)
+  await engine.clock.advance(1000)
+  const says = await opened($, { path: '/one', files: 'none', project: '/b' })
+  expect(says).toContain('1 removed from the project')
+  expect(says).not.toContain('secret')
+  expect(await opened($, { path: '/one', files: 'none', project: 'b' })).toContain("into the project's own folder")
+})
+
+test('a file too big for the time leaves the smaller ones their hashes', async () => {
+  const read: string[] = []
+  const run = async (argv: readonly string[]) => {
+    read.push(...argv.slice(4))
+    if (argv.includes('/w/big.mp4')) throw new Error('timed out')
+
+    return { exitCode: 0, stdout: argv.slice(4).map(p => `${shaOf(p)}  ${p}`).join('\n'), stderr: '' }
+  }
+  const $ = { clock: { now: async () => 0 }, process: { run } } as unknown as EngineInterface
+  const shas = await hashFiles($, [{ path: '/w/big.mp4', bytes: 90 * 1024 ** 3 }, { path: '/w/a.txt', bytes: 1 }], false)
+  expect(read[0]).toBe('/w/a.txt')
+  expect([shas.get('/w/a.txt'), shas.get('/w/big.mp4')]).toEqual([shaOf('/w/a.txt'), ''])
+})
+
+test('a pack folder another chat is still zipping keeps its name; this one takes the next', async ($, on) => {
+  noteAsks(on)
+  const files = project()
+  seedChat(files, [chunk('a', 0)], emptyLedger())
+  files.set(`${PACKS}/${packName('w')}/START-HERE.md`, 'theirs')
+  const engine = disk(on, files)
+  await start($)
+  await engine.clock.advance(1000)
+  const { zip } = await pack($, engine, 'z1')
+  expect(zip).toBe(packName('w', 2))
+  expect(files.get(`${PACKS}/${packName('w')}/START-HERE.md`)).toBe('theirs')
+})
+
+test("on Windows, a pack holding a name tar can't read is zipped by Folio's own script", async ($, on) => {
+  noteAsks(on)
+  const files = project()
+  files.set('/w/notes/\u6620\u753b.md', 'a film')
+  seedChat(files, [chunk('a', 0, { paths: ['/w/notes/\u6620\u753b.md'] })], emptyLedger())
+  const engine = disk(on, files, undefined, { HOME, OS: 'Windows_NT' })
+  await start($)
+  await engine.clock.advance(1000)
+  const { dir, zip } = await pack($, engine, 'z1')
+  expect([...files.keys()].some(p => p.endsWith(`${zip}/files/notes/\u6620\u753b.md`))).toBe(true)
+  expect(asks.at(-1)).toContain(`.ps1" -Zip "${dir}.zip" -Folder "${zip}"`)
+  expect([...files.keys()].some(p => p.endsWith('.ps1'))).toBe(true)
+})
+
+test("a pack by an older Folio, with no record: the next one still says when it was made and what was in it", async ($, on) => {
+  noteAsks(on)
+  const files = project()
+  seedChat(files, [chunk('a', 0), chunk('b', 1)], emptyLedger())
+  const zip = 'FolioPack - w - 2026-01-02'
+  files.set(`${PACKS}/${zip}.zip`, 'zip')
+  const inside: Record<string, string> = {
+    'folio.json': JSON.stringify({ folio: 3, name: 'w', made: '2026-01-02T10:00:00.000Z', chats: [{ id: 'this', dir: 'chats/1', parts: 1 }], files: { paths: ['clips/a.mp4', 'clips/gone.mp4'] } }),
+    'chats/1/index.json': JSON.stringify({ parts: [{ id: 'a' }] }),
+    'chats/1/ledger.json': JSON.stringify(ledgerOf(item('R1', 'rule', 'Number every render'))),
+  }
+  const engine = disk(on, files, argv => (argv[1] === '-tf' ? [`${zip}/folio.json`, `${zip}/files/notes/plan.md`].join('\n') : inside[argv[3]!.slice(zip.length + 1)]))
+  await start($)
+  await engine.clock.advance(1000)
+  const { dir } = await pack($, engine, 'z1')
+  const says = files.get(`${dir}/START-HERE.md`)!
+  expect(says).toContain(`${zip}, 2 Jan 2026,`)
+  expect(says).toContain('1 chat, 1 chunk, 3 files (clips 2, notes 1)')
+  const { whatsNew } = JSON.parse(files.get(`${dir}/folio.json`)!) as { whatsNew: ReturnType<typeof sinceLast>['whatsNew'] }
+  expect(whatsNew.chunks.new.map(c => c.id)).toEqual(['b'])
+  expect(whatsNew.files.removed).toEqual([{ path: 'clips/gone.mp4' }])
+  expect(whatsNew.brief.ended).toEqual([{ kind: 'rule', text: 'Number every render' }])
+})

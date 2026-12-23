@@ -244,22 +244,34 @@ export function applyChanges(
 // under a new id of this ledger, with its parts' places and its task as they
 // are here (`orderOf`, `taskOf`), and what replaced it by its new id. An item
 // this ledger already holds in the same words isn't added again; a reference
-// to it names the one here. Nothing already here changes.
+// to it names the one here. Nothing already here changes, but with `isUpdate`
+// (a newer pack of the same project) an item still open here closes, or is
+// replaced, as the pack says. None opens again.
 export function importLedger(
   into: Ledger,
   from: Ledger,
   orderOf: (order: number | null) => number | null,
   taskOf: (task: string | undefined) => string | undefined,
+  isUpdate = false,
 ): { ledger: Ledger; added: number } {
   const w = workOn(into)
   const key = (x: Pick<LedgerItem, 'kind' | 'text'>) => `${x.kind}\u0000${same(x.text)}`
   const here = new Map(w.items.map(x => [key(x), x.id]))
   const ids = new Map<string, string>()
   const made: LedgerItem[] = []
+  // An ended item whose words stand again in the pack (a to-do opened anew) is
+  // the standing one: it neither comes in nor closes the one here.
+  const stands = new Set(from.items.filter(isStanding).map(key))
+  const isAgain = (x: LedgerItem) => !isStanding(x) && stands.has(key(x))
   for (const x of from.items) {
+    if (isAgain(x)) continue
     const known = here.get(key(x))
     if (known !== undefined) {
       ids.set(x.id, known)
+      const mine = itemOf(w, known)!
+      if (isUpdate && isStanding(mine) && !isStanding(x)) {
+        made.push({ ...mine, status: x.status, endedIn: orderOf(x.endedIn ?? null) ?? mine.touched, ...(x.evidence === undefined ? {} : { evidence: x.evidence }), ...(x.replacedBy === undefined ? {} : { replacedBy: x.replacedBy }) })
+      }
       continue
     }
     const at = { from: orderOf(x.from), touched: orderOf(x.touched) ?? 0, task: taskOf(x.task), ...(x.isOld ? { isOld: true } : {}) }
@@ -268,13 +280,28 @@ export function importLedger(
     here.set(key(x), item.id)
     made.push({ ...item, status: x.status, ...(x.evidence === undefined ? {} : { evidence: x.evidence }), ...(x.endedIn === undefined ? {} : { endedIn: orderOf(x.endedIn) ?? item.touched }), ...(x.replacedBy === undefined ? {} : { replacedBy: x.replacedBy }) })
   }
+  for (const x of from.items.filter(isAgain)) ids.set(x.id, here.get(key(x))!)
   // What replaced an item, by its id here; one the pack didn't bring is left unnamed.
   for (const { replacedBy, ...item } of made) {
     const by = replacedBy === undefined ? undefined : ids.get(replacedBy)
     put(w, by === undefined ? item : { ...item, replacedBy: by })
   }
 
-  return { ledger: done(w), added: made.length }
+  return { ledger: done(w), added: w.items.length - into.items.length }
+}
+
+const isStanding = (x: Pick<LedgerItem, 'status'>) => x.status === 'open' || x.status === 'parked'
+
+// Closes the items a FolioPack says ended in the project (their chat's ledger
+// may hold them no more): a to-do is done, anything else replaced.
+export function endItems(ledger: Ledger, ended: ReadonlyArray<{ kind: LedgerKind; text: string; isDone: boolean }>, order: number): Ledger {
+  const w = workOn(ledger)
+  for (const x of ended) {
+    const item = repeatOf(w, x.kind, x.text)
+    if (item !== undefined) put(w, { ...item, status: x.isDone ? 'done' : 'replaced', endedIn: order })
+  }
+
+  return done(w)
 }
 
 // A rule Folio itself gives the chat (opening a FolioPack), added as any rule

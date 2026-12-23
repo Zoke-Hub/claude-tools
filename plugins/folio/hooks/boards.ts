@@ -176,8 +176,8 @@ export function boardFiles($: EngineInterface, root: string) {
 // when it holds none), the copies go in too at the same paths (on a Mac a
 // second zip into the same file; on Windows the list's last lines, after "-C",
 // name them). Then the list, and the copies' folder, go to the bin.
-// `fromList` is the zip command that reads the list.
-export function boardsStep(o: { zip: string; list: string; root: string; boards: string | null; isListed: boolean; isWin: boolean; fromList: string }): string {
+// `fromList` is the zip command that reads the list; `script` the file it runs, where it needs one of Folio's own.
+export function boardsStep(o: { zip: string; list: string; root: string; boards: string | null; isListed: boolean; isWin: boolean; fromList: string; script: string | null }): string {
   const fromList = `cd "${o.root}" && ${o.fromList}`
   const boards = o.boards
   const copies = `MarkRoom boards' board.json and page, without the board's link, at their paths in the project`
@@ -190,7 +190,8 @@ export function boardsStep(o: { zip: string; list: string; root: string; boards:
       : o.isWin
         ? `(paths relative to \`${o.root}\`; its last lines, after "-C", name the copies in \`${boards}\`: ${copies})`
         : `(paths relative to \`${o.root}\`), then add the copies in \`${boards}\` (${copies})`
-  const leftovers = boards === null ? 'the .txt list' : `the .txt list and \`${boards}\``
+  const left = ['the .txt list', ...(o.script === null ? [] : ['the .ps1 script beside it']), ...(boards === null ? [] : [`\`${boards}\``])]
+  const leftovers = left.length < 3 ? left.join(' and ') : `${left.slice(0, -1).join(', ')} and ${left[left.length - 1]}`
 
   return `\n2. Make \`${o.zip}\` from the files listed in \`${o.list}\` ${where}: \`${command}\`. Follow links to the real files. Then move ${leftovers} to the ${o.isWin ? 'Recycle Bin' : 'Trash'}.`
 }

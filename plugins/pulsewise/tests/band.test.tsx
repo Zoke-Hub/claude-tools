@@ -2202,9 +2202,9 @@ const ESTIMATE = 'mcp__pulsewise__estimate'
 
 /**
  * A chat with point 1 of two running: the clock and env mocked, a background Bash answered with `bg1`, and files kept
- * in memory (what PulseWise writes it can read back).
+ * in memory (what PulseWise writes it can read back). `beforeRead`: what happens while a file is being read.
  */
-const countedChat = async ($: Engine, on: On, foregroundMs: (command: string) => number = () => 0) => {
+const countedChat = async ($: Engine, on: On, foregroundMs: (command: string) => number = () => 0, beforeRead?: (path: string) => Promise<void>) => {
   const clock = mock.clock(on, { now: Date.now() })
   mock.env(on, { HOME: '/home/me', CLAUDE_CODE_HOST_SESSION_ID: 'local_x', COMPUTERNAME: 'TESTPC' })
   inProject(on)
@@ -2218,9 +2218,10 @@ const countedChat = async ($: Engine, on: On, foregroundMs: (command: string) =>
   const stored = new Map<string, string>()
   on('fs.list', () => ({ value: [] }))
   on('fs.exists', (_, e) => ({ value: stored.has(pathOf(e)) }))
-  on('fs.read', (_, e) => {
+  on('fs.read', async (_, e) => {
     const text = stored.get(pathOf(e))
     if (text === undefined) throw new Error('missing')
+    await beforeRead?.(pathOf(e))
     return { value: text }
   })
   on('fs.write', (_, e) => {
@@ -2526,6 +2527,116 @@ ${past(20, 5)}
   await ui.unmount()
 })
 
+/** Time log lines: lists of one point each, `estimate` minutes said and `actual` taken, with what else a line says. */
+const pastList = (estimate: number, actual: number, more: Record<string, unknown> = {}) =>
+  JSON.stringify({ v: 1, complete: true, estimate_min: estimate, actual_min: actual, points: [{ done: true, estimate_min: estimate, actual_min: actual }], ...more })
+const times = (n: number, line: string) => Array.from({ length: n }, () => line)
+
+/** A list of two points estimated at 2 min, on a log where work takes a quarter of its estimate; then `items` sent. */
+const estimatedShort = async ($: Engine, on: On, items: string[]) => {
+  const chat = await countedChat($, on)
+  chat.stored.set('/home/me/.claude/progress/eta-log.jsonl', times(5, pastList(40, 10)).join('\n'))
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  await chat.clock.advance(50)
+  const plan = (names: string[]) => $.tool.call({ tool: PLAN, scope: 'new_task', items: names.map((content, i) => ({ content, status: i ? 'pending' : 'in_progress' })) })
+  await plan(['Read the notes', 'Look at them'])
+  await $.tool.call({ tool: ESTIMATE, heading: 'Notes', minutes: 2, points: [1, 1] })
+  const told = JSON.stringify(await plan(items))
+  return { ...chat, told }
+}
+const barTime = async ($: Engine) => {
+  const ui = await $.ui.mount({ ...BAND, props: { ...BAND.props, isWorking: false }, surface: 'desktop' })
+  const drawn = await drawnText(ui)
+  await ui.unmount()
+  return / · ([^"]*? left)/.exec(drawn.slice(drawn.indexOf('Progress ')))?.[1]
+}
+
+test("the estimate sent once a list has grown is its plan's: corrected, shown corrected and logged beside the first", async ($, on) => {
+  const { clock, stored, told } = await estimatedShort($, on, ['Read the notes', 'Look at them', 'Move the logo'])
+  expect(told).toContain('points were added to a list you estimated')
+  expect(told).not.toContain('as a refresh')
+  const reply = JSON.stringify(await $.tool.call({ tool: ESTIMATE, minutes: 48, points: [4, 4, 40] }))
+  expect(reply).toContain('Noted: 48 min still to go for the list, 3 points; by your past estimates the bar shows about 12 min: tell the person 12 min')
+  expect(await barTime($)).toBe('12 min left')
+  // Sent again with the points as they are: a refresh, as given.
+  expect(JSON.stringify(await $.tool.call({ tool: ESTIMATE, minutes: 30, points: [4, 4, 22] }))).toContain('Noted: 30 min still to go for the list, 3 points, shown as you gave it')
+  expect(await barTime($)).toBe('30 min left')
+  // Finished: the line keeps the first estimate, and the plan's beside it. The added point has its own, corrected.
+  for (let i = 0; i < 3; i += 1) await $.tool.call({ tool: PLAN, advance: true })
+  await clock.advance(50)
+  const line = etaLines(stored).at(-1)
+  expect(line).toMatchObject({ heading: 'Notes', complete: true, estimate_min: 2, corrected_min: 0.5, plan: { estimate_min: 48, corrected_min: 12, ran_min: 0 } })
+  expect(line?.points[2]).toMatchObject({ name: 'Move the logo', estimate_min: 40, corrected_min: 10 })
+  expect(line?.points[0]).toMatchObject({ estimate_min: 1 })
+})
+
+test('a short estimate corrected to next to nothing still shows time left, not "over the estimate"', async ($, on) => {
+  await estimatedShort($, on, ['Read the notes', 'Look at them', 'Move the logo'])
+  // A quarter of 0.1 min rounds to 0.
+  expect(JSON.stringify(await $.tool.call({ tool: ESTIMATE, minutes: 2, points: [0.1, 0.1, 0.1] }))).toContain('tell the person 0.5 min')
+  expect(await barTime($)).toBe('under 1 min left')
+})
+
+test("the bar shows the list's own figure when its points add up to less, and a point done early takes its share off", async ($, on) => {
+  await estimatedShort($, on, ['Read the notes', 'Look at them'])
+  await $.tool.call({ tool: PLAN, scope: 'new_task', items: ['Sort', 'Write', 'Print'].map((content, i) => ({ content, status: i ? 'pending' : 'in_progress' })) })
+  // 80 min corrected to 20; the points' 40 to 10.
+  expect(JSON.stringify(await $.tool.call({ tool: ESTIMATE, minutes: 80, points: [20, 10, 10] }))).toContain('tell the person 20 min')
+  expect(await barTime($)).toBe('20 min left')
+  await $.tool.call({ tool: PLAN, advance: true })
+  expect(await barTime($)).toBe('10 min left')
+})
+
+test('a list whose points were only ticked or renamed keeps a later estimate as given', async ($, on) => {
+  await estimatedShort($, on, ['Read the notes', 'Look at them closely'])
+  expect(JSON.stringify(await $.tool.call({ tool: ESTIMATE, minutes: 48 }))).toContain('shown as you gave it')
+  expect(await barTime($)).toBe('48 min left')
+})
+
+test('the plan of a grown list is logged with how long the list had run by then, and later estimates learn from it', () => {
+  const t0 = 1_800_000_000_000
+  const min = 60_000
+  const m = {
+    points: [{ name: 'Move the logo', state: 'done', started: t0, ended: t0 + 17 * min, heldMs: 0, estimateMin: 40, count: null }],
+    tasks: [],
+    list: { started: t0, estimateMin: 2, heldMs: 0, logged: false, heading: 'Notes', plan: { estimateMin: 45, correctedMin: 12, ranMs: 2 * min } },
+  }
+  const line = etaRecord(m as never, t0 + 17 * min)
+  expect(line).toMatchObject({ estimate_min: 2, actual_min: 17, plan: { estimate_min: 45, corrected_min: 12, ran_min: 2 } })
+  // 15 minutes left after a plan of 45, not 17 over the first estimate's 2.
+  expect(ratiosFrom(times(3, JSON.stringify(line))).list).toBe(15 / 45)
+  // Finished as its plan came: nothing to learn, least of all from the first estimate.
+  expect(ratiosFrom(times(3, pastList(6, 17, { plan: { estimate_min: 45, corrected_min: 12, ran_min: 17 } }))).list).toBeNull()
+})
+
+test("estimates are corrected by this chat's own lists once there are three, else the project's, else all", () => {
+  const all = times(20, pastList(10, 1, { chat: 'Other', project: 'elsewhere' }))
+  const project = times(3, pastList(10, 4, { chat: 'Next door', project: 'D:\\Work\\demo' }))
+  const own = (n: number) => times(n, pastList(10, 8, { chat: 'Mine', project: 'demo' }))
+  const near = { chat: 'Mine', project: 'demo' }
+  expect(ratiosFrom([...own(3), ...project, ...all], '', near).list).toBe(0.8)
+  expect(ratiosFrom([...own(2), ...project, ...all], '', near).list).toBe(0.4)
+  expect(ratiosFrom([...own(2), ...all], '', near).list).toBe(0.1)
+  // Points have their own count: five.
+  expect(ratiosFrom([...own(4), ...all], '', near)).toEqual({ list: 0.8, point: 0.1 })
+  expect(ratiosFrom([...own(5), ...all], '', near).point).toBe(0.8)
+  // A chat with no title yet is nobody's chat.
+  expect(ratiosFrom([...times(3, pastList(10, 8, { chat: '', project: 'x' })), ...all], '', { chat: '', project: '' }).list).toBe(0.1)
+})
+
+test('recent lists count more than old ones', () => {
+  expect(ratiosFrom([...times(20, pastList(10, 1)), ...times(11, pastList(10, 9))]).list).toBe(0.9)
+  expect(ratiosFrom([...times(11, pastList(10, 9)), ...times(20, pastList(10, 1))]).list).toBe(0.1)
+})
+
+test('old log lines read, and one whose points outgrew its estimate is left out of the list ratio', () => {
+  const grown = JSON.stringify({ v: 1, complete: true, estimate_min: 2, actual_min: 17, points: [{ done: true, estimate_min: 45, actual_min: 15 }] })
+  expect(ratiosFrom([...times(3, pastList(10, 3)), ...times(4, grown)]).list).toBe(0.3)
+  expect(ratiosFrom([...times(2, pastList(10, 3)), ...times(4, grown)]).list).toBeNull()
+  // Points side by side add up to more than their list: up to three times is no sign of growth.
+  expect(ratiosFrom(times(3, JSON.stringify({ v: 1, complete: true, estimate_min: 10, actual_min: 5, points: [10, 10, 10].map(estimate_min => ({ estimate_min })) }))).list).toBe(0.5)
+})
+
 test('a helper job that names its point by number joins that point, whatever its name', async ($, on) => {
   const clock = mock.clock(on, { now: Date.now() })
   mock.env(on, { HOME: '/home/me', CLAUDE_CODE_HOST_SESSION_ID: 'local_x' })
@@ -2658,6 +2769,215 @@ test("Nudge with no quiet answer leaves the bar as it is, and Claude reads the a
   await $.turn.start({ turnId: 't2' } as never)
   expect(await nextCall($)).toContain('the person pressed Nudge')
   expect(written()).toEqual([])
+})
+
+// A press on Nudge from outside the chat (PulseWise Live): a note in progress/nudges, read with the once-a-second check.
+const NUDGE_NOTE = '/home/me/.claude/progress/nudges/chat-1.json'
+const nudgeNote = (at: number, of = 'chat-1') => JSON.stringify({ v: 1, session: of, at })
+const settled = () => new Promise<void>(resolve => setTimeout(resolve, 120))
+
+test('a Nudge note from outside presses Nudge once mid-turn; the same note again does nothing', async ($, on) => {
+  const written = chatWrites(on)
+  const asked = quietAnswers(on, () => '{}')
+  const { clock, stored } = await countedChat($, on)
+  await $.turn.start({ turnId: 't1' } as never)
+  stored.set(NUDGE_NOTE, nudgeNote(Date.now()))
+  await clock.advance(1100)
+  expect((await nextCall($)).split('the person pressed Nudge').length).toBe(2)
+  await clock.advance(3000)
+  expect(await nextCall($)).not.toContain('pressed Nudge')
+  // A later press is a new one.
+  stored.set(NUDGE_NOTE, nudgeNote(Date.now() + 1))
+  await clock.advance(1100)
+  expect(await nextCall($)).toContain('the person pressed Nudge')
+  expect(asked.length).toBe(0)
+  expect(written()).toEqual([])
+})
+
+test('a Nudge note read as the turn ends asks quietly, instead of waiting for a call that never comes', async ($, on) => {
+  const asked = quietAnswers(on, () => '{}')
+  let isEnded = false
+  const { clock, stored } = await countedChat($, on, undefined, async path => {
+    if (path !== NUDGE_NOTE || isEnded) return
+    isEnded = true
+    await $.turn.complete({ answer: 'Saved.', durationMs: 1000, isAborted: false, turnId: 't2', reason: 'answer' } as never)
+  })
+  await oneFile($)
+  await $.turn.start({ turnId: 't2' } as never)
+  stored.set(NUDGE_NOTE, nudgeNote(Date.now()))
+  await clock.advance(1100)
+  await settled()
+  expect(isEnded).toBe(true)
+  expect(asked.length).toBe(1)
+})
+
+test('a Nudge note from outside asks quietly, once, with Claude idle', async ($, on) => {
+  const written = chatWrites(on)
+  const asked = quietAnswers(on, () => '{"points": [{"point": 1, "done": true}]}')
+  const { clock, stored } = await countedChat($, on)
+  await oneFile($)
+  stored.set(NUDGE_NOTE, nudgeNote(Date.now()))
+  await clock.advance(1100)
+  await settled()
+  await clock.advance(3000)
+  await settled()
+  expect(asked.length).toBe(1)
+  const ui = await $.ui.mount({ ...BAND, surface: 'desktop' })
+  expect(await drawnText(ui)).toContain('Done · 1')
+  await ui.unmount()
+  expect(written()).toEqual([])
+})
+
+test("an old Nudge note, another chat's and a broken one do nothing", async ($, on) => {
+  const asked = quietAnswers(on, () => '{}')
+  const { clock, stored } = await countedChat($, on)
+  await $.turn.start({ turnId: 't1' } as never)
+  for (const note of [nudgeNote(Date.now() - 61_000), nudgeNote(Date.now(), 'chat-2'), '{"v":1,"session":"chat-1","at":', '{"session":"chat-1","at":"now"}', 'null']) {
+    stored.set(NUDGE_NOTE, note)
+    await clock.advance(1100)
+    expect(await nextCall($)).not.toContain('pressed Nudge')
+  }
+  expect(asked.length).toBe(0)
+})
+
+test("the chat's own file says Nudge can be pressed while it has a list, as its button shows", async ($, on) => {
+  const { clock, stored } = await countedChat($, on)
+  const own = () => JSON.parse(stored.get('/home/me/.claude/progress/chats/chat-1.json') ?? '{}') as { canNudge?: boolean }
+  await clock.advance(4000)
+  expect(own().canNudge).toBe(true)
+  await $.tool.call({ tool: PLAN, scope: 'new_task', items: [] })
+  // The file is written every 3 s at most, by the system's time (the mocked clock moves only the timers).
+  await new Promise<void>(resolve => setTimeout(resolve, 3100))
+  await clock.advance(1100)
+  expect(own().canNudge).toBe(false)
+  const ui = await $.ui.mount({ ...BAND, surface: 'desktop' })
+  expect(await ui.find({ key: 'nudge' })).toBeUndefined()
+  await ui.unmount()
+})
+
+/**
+ * A chat (local_x) whose app keeps records in several account folders under `root`: files by "<account>/<org>/<name>",
+ * each with its text and changed time; `read` counts how often each was read. A folder named in `broken` can't be listed.
+ */
+const recordedChat = async ($: Engine, on: On, root: string, env: Record<string, string>, files: Map<string, { mtime: number; record: Record<string, unknown> }>, others: Record<string, unknown> = {}, broken = new Set<string>()) => {
+  const clock = mock.clock(on, { now: Date.now() })
+  mock.env(on, { CLAUDE_CODE_HOST_SESSION_ID: 'local_x', ...env })
+  inProject(on)
+  on('tool.call', () => ({ result: {} }))
+  const read = new Map<string, number>()
+  const stored = new Map<string, string>()
+  const entry = (name: string, kind: 'file' | 'dir', mtimeMs = 1) => ({ name, kind, size: 10, mtimeMs, isLink: false })
+  const under = (path: string) => (path.startsWith(`${root}/`) ? path.slice(root.length + 1) : path === root ? '' : null)
+  on('fs.list', (_, e) => {
+    const path = pathOf(e)
+    if (path.endsWith('/progress/chats')) return { value: Object.keys(others).map(name => entry(name, 'file')) }
+    if (root.startsWith(`${path}/`) && path.endsWith('/Claude-Data')) return { value: [entry(root.slice(path.length + 1).split('/')[0] ?? '', 'dir')] }
+    const at = under(path)
+    if (at === null || broken.has(at)) throw new Error('missing')
+    const inside = [...files].filter(([name]) => !at || name.startsWith(`${at}/`)).map(([name, file]) => [name.slice(at ? at.length + 1 : 0).split('/'), file] as const)
+    const names = new Map(inside.map(([parts, file]) => [parts[0] ?? '', parts.length > 1 ? entry(parts[0] ?? '', 'dir') : entry(parts[0] ?? '', 'file', file.mtime)]))
+    return { value: [...names.values()] }
+  })
+  on('fs.exists', (_, e) => ({ value: pathOf(e) === root || stored.has(pathOf(e)) }))
+  on('fs.read', (_, e) => {
+    const path = pathOf(e)
+    const at = under(path)
+    const file = at === null ? undefined : files.get(at)
+    if (file && at !== null) {
+      read.set(at, (read.get(at) ?? 0) + 1)
+      return { value: JSON.stringify(file.record) }
+    }
+    const other = path.includes('/progress/chats/') ? others[path.split('/').pop() ?? ''] : undefined
+    const text = other ? JSON.stringify(other) : stored.get(path)
+    if (text === undefined) throw new Error('missing')
+    return { value: text }
+  })
+  on('fs.write', (_, e) => {
+    stored.set(pathOf(e), String((e as { text?: unknown }).text ?? ''))
+    return { value: undefined }
+  })
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  await $.tool.call({ tool: PLAN, scope: 'first_task', items: [{ content: 'Edit the pages', status: 'in_progress' }, { content: 'Report back', status: 'pending' }] })
+  await clock.advance(1100)
+  const own = () => JSON.parse([...stored].find(([path]) => path.endsWith('/progress/chats/chat-1.json'))?.[1] ?? '{}') as { title?: string; focusedAt?: number }
+  return { clock, read, own }
+}
+const MAC_RECORDS = '/home/me/Library/Application Support/Claude/claude-code-sessions'
+
+for (const newest of [0, 1, 2])
+  test(`a chat with a record in three accounts' folders goes by the newest one (folder ${newest + 1} of 3)`, async ($, on) => {
+    const now = Date.now()
+    const files = new Map<string, { mtime: number; record: Record<string, unknown> }>(
+      ['a/o', 'b/o', 'c/o'].flatMap((dir, i) => [
+        [`${dir}/local_x.json`, { mtime: 1, record: { title: `Title ${i}`, lastFocusedAt: now - (i === newest ? 1000 : 900_000 + i), isArchived: false } }] as const,
+        [`${dir}/local_chat-2.json`, { mtime: 1, record: { title: `Other ${i}`, lastFocusedAt: now - (i === newest ? 1000 : 900_000 + i), isArchived: i !== newest } }] as const,
+      ]),
+    )
+    const busy = { session: 'chat-2', host: 'local_chat-2', project: '/projects/demo', title: 'Old name', busy: true, pct: 40, line: '', updated: now, finishedAt: null, segs: [{ name: 'All', fill: 0.4, state: 'running', weight: 10000 }] }
+    const { clock, own } = await recordedChat($, on, MAC_RECORDS, { HOME: '/home/me' }, files, { 'c2.json': busy })
+    await clock.advance(4000)
+    expect(own()).toMatchObject({ title: `Title ${newest}`, focusedAt: now - 1000 })
+    // The other chat isn't archived in its newest record: listed, under that record's title.
+    const ui = await $.ui.mount({ ...BAND, surface: 'desktop' })
+    await ui.press({ key: 'toggle-side' })
+    expect(await drawnText(ui)).toContain(`Other ${newest}`)
+    await ui.unmount()
+  })
+
+test("a chat's only record is found in a folder without this chat's, a newer one takes over, and no unchanged file is read twice", async ($, on) => {
+  const now = Date.now()
+  const files = new Map<string, { mtime: number; record: Record<string, unknown> }>([
+    ['a/o/local_x.json', { mtime: 1, record: { title: 'First', lastFocusedAt: now - 800_000 } }],
+    ['b/o/local_chat-2.json', { mtime: 1, record: { title: 'Only in the second', lastFocusedAt: now - 900_000 } }],
+    ['c/o/local_x.json', { mtime: 1, record: { title: 'Never opened' } }],
+  ])
+  const busy = { session: 'chat-2', host: 'local_chat-2', project: '/projects/demo', title: '', busy: true, pct: 40, line: '', updated: now + 60_000, finishedAt: null, segs: [{ name: 'All', fill: 0.4, state: 'running', weight: 10000 }] }
+  const broken = new Set<string>()
+  const { clock, read, own } = await recordedChat($, on, MAC_RECORDS, { HOME: '/home/me' }, files, { 'c2.json': busy }, broken)
+  await clock.advance(4000)
+  expect(own().title).toBe('First')
+  const ui = await $.ui.mount({ ...BAND, surface: 'desktop' })
+  await ui.press({ key: 'toggle-side' })
+  expect(await drawnText(ui)).toContain('Only in the second')
+  await ui.unmount()
+  await clock.advance(15_000)
+  expect([...read.values()]).toEqual([1, 1, 1])
+  // A folder that can't be read is skipped; a new account's folder is found within the minute.
+  broken.add('a/o')
+  files.set('d/o/local_x.json', { mtime: 1, record: { title: 'Signed in anew', lastFocusedAt: now - 500 } })
+  await clock.advance(70_000)
+  // The chat's own file is written every 3 s at most, by the system's time.
+  await new Promise<void>(resolve => setTimeout(resolve, 3100))
+  await clock.advance(1100)
+  expect(own()).toMatchObject({ title: 'Signed in anew', focusedAt: now - 500 })
+  expect([...read.values()]).toEqual([1, 1, 1, 1])
+})
+
+test('a chat stopped with points still open, and opened since under the newer account, leaves "Other pulses"', async ($, on) => {
+  const now = Date.now()
+  const root = '/Users/me/AppData/Local/Claude-Data/claude_pkg/claude-code-sessions'
+  const files = new Map<string, { mtime: number; record: Record<string, unknown> }>([
+    ['a/o/local_x.json', { mtime: 1, record: { title: 'This chat', lastFocusedAt: now - 100_000 } }],
+    ['a/o/local_chat-2.json', { mtime: 1, record: { title: 'Opened since', lastFocusedAt: now - 900_000 } }],
+    ['a/o/local_chat-3.json', { mtime: 1, record: { title: 'Not opened since', lastFocusedAt: now - 900_000 } }],
+    ['b/o/local_chat-2.json', { mtime: 1, record: { title: 'Opened since', lastFocusedAt: now - 10_000 } }],
+  ])
+  const stopped = (n: number) => ({ session: `chat-${n}`, host: `local_chat-${n}`, project: '/projects/demo', title: '', busy: false, isStopped: true, pct: 40, line: '', updated: now - 60_000, finishedAt: now - 60_000, segs: [{ name: 'All', fill: 0.4, state: 'running', weight: 10000 }] })
+  await recordedChat($, on, root, { HOME: 'C:/Users/me', USERPROFILE: 'C:/Users/me', APPDATA: 'C:/Users/me/AppData/Roaming', LOCALAPPDATA: 'C:/Users/me/AppData/Local' }, files, { 'c2.json': stopped(2), 'c3.json': stopped(3) })
+  const ui = await $.ui.mount({ ...BAND, surface: 'desktop' })
+  await ui.press({ key: 'toggle-side' })
+  const drawn = await drawnText(ui)
+  expect(drawn).toContain('Not opened since')
+  expect(drawn).not.toContain('"Opened since')
+  await ui.unmount()
+})
+
+test('one account with one folder reads as before, on macOS and Windows paths', async ($, on) => {
+  const now = Date.now()
+  const files = new Map([['a/o/local_x.json', { mtime: 1, record: { title: 'This chat', lastFocusedAt: now - 1000 } }]])
+  const { clock, own } = await recordedChat($, on, '/Users/me/AppData/Roaming/Claude/claude-code-sessions', { HOME: 'C:/Users/me', USERPROFILE: 'C:/Users/me', APPDATA: 'C:\\Users\\me\\AppData\\Roaming' }, files)
+  await clock.advance(4000)
+  expect(own()).toMatchObject({ title: 'This chat', focusedAt: now - 1000 })
 })
 
 test("a command whose script starts its own helper job shows as that job's one bar, not as two parts at once", async ($, on) => {

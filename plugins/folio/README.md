@@ -53,6 +53,8 @@ original stays on your computer word for word, and Claude can bring any of it ba
   not lowered. Past that point Claude Code compacts as before. Claude Code stops a reply when its compaction comes
   within three requests of the one before, three times in a row, so where handing the chat back would make the third,
   Folio skips that compaction (a "not compacted" line shows) and goes on after a few requests.
+  In the desktop app a fold runs as a `/compact` prompt, whose end would mark the chat unread. Folio marks it read again
+  when it was read before the fold and nothing else has happened in it since; a reply's own dot always stays.
   Pressing Automatic also runs `/autocompact 1000000`, so Claude Code's own compaction waits until a million tokens on
   a model that takes that many; pressing Watch puts back what was there before (`auto`, or the window you set). The
   command saves the window for the model, so the last chat switched decides for every chat on it.
@@ -93,6 +95,13 @@ original stays on your computer word for word, and Claude can bring any of it ba
   for a chat with no project folder or in a code repository; earlier packs in that folder are never packed again.
   Looking through a big project can take a minute or two: past 2 seconds, the box shows what it is doing, the time
   since it started, a bar and each step with its own time.
+  Every pack holds what you tick, whole, and says what is new since the last one: `START-HERE.md` lists the packs before
+  it, then the new chunks, rules, decisions and to-dos, and the files new, changed and removed, by folder. The form says
+  when the project was last packed, and a second pack on one day takes a number, `(2)`. Opened where an older pack is, it
+  works as an update: new chunks come in and changed ones are brought up to date, and a file you haven't touched is
+  replaced. A file changed on that computer stays, with the pack's copy beside it, and nothing is ever deleted: Claude
+  lists what was removed and asks. For this Folio keeps a record of each project's packs in `~/.claude/folio/packs`
+  (times, the computer's name, chunk ids, the brief's lines, and each file's size and SHA-256), which goes in the pack too.
   A MarkRoom board travels as its files and notes, never as the board: its `board.json` and page go without the
   board's link and uploaded files, its live round docs stay behind, and Claude on the other computer is told to make a
   board of its own from the files.

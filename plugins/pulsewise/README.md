@@ -137,9 +137,11 @@ A beat fills from what it is told, never from a guess:
 
 Each task list that ran is written, once finished (or when a new list replaces it), as one line of
 `~/.claude/progress/eta-log.jsonl`: Claude's estimate beside the real time, for the list and for each point, with the
-time spent waiting for your replies left out, the point's count, which computer and which model. Once three lists
-are on record, PulseWise corrects each new estimate itself by how past ones turned out (the median of real time over
-estimated) and logs the corrected time beside it. The bar sizes each point not yet done by that point's estimate,
+time spent waiting for your replies left out, the list's heading, the point's count, which computer and which model.
+Once three lists are on record, PulseWise corrects each new estimate itself by how past ones turned out (the median of
+real time over estimated, recent lists counting more) and logs the corrected time beside it. It goes by the nearest
+work it knows: this chat's own past lists once there are three, else the project's, else all of them (only those by the
+same Claude model, once there are enough of them). The bar sizes each point not yet done by that point's estimate,
 corrected (as sent until there are enough on record), so the points ahead show the work they hold; a running point
 grows past its estimate once it takes longer. A point with no estimate takes the chat's typical point length.
 
@@ -148,9 +150,11 @@ the time worked since (waits for your replies left out), and no more than the op
 finished early takes its share off. Running work's own time left stands in wherever it can tell, and the total is never
 less than it. Once the estimate is used up it reads "over the estimate" until Claude sends a fresh one (an opened point
 past its own estimate says the same beside its %); Nudge asks for
-one, and so does adding points to the list (a list never estimated is not asked). A refresh renews only the time left,
-shown exactly as Claude gives it (never corrected), and the time log keeps the first estimate. The estimate tool's
-reply names the figure the bar shows, and Claude tells you that figure, so its words and the bar always agree.
+one, and so does adding points to the list (a list never estimated is not asked). The estimate Claude sends after
+points were added or replaced is the list's real plan: it is corrected like the first one, logged beside it with the
+time the list had already run, and later estimates learn from it. One sent with the points as they were (after a Nudge,
+or a check on the time left) is a refresh: it renews only the time left, shown exactly as Claude gives it. The estimate
+tool's reply names the figure the bar shows, and Claude tells you that figure, so its words and the bar always agree.
 
 To bring in the log from another computer, append its lines to this file: each line names its computer.
 
@@ -184,12 +188,16 @@ steps since, to lay the list out. Your message is kept in memory only, never on 
 - `jobs/`: one small status file per job. Finished ones are removed after a day.
 - `chats/`: each chat's progress, which the other local chats read for "Other pulses". A file nobody has
   touched for two days is removed. `chats/.seen.json` remembers which stopped chats you have already seen.
+- `nudges/`: presses on Nudge from outside a chat. PulseWise Live leaves a small note here for each chat, which that
+  chat answers once, as if its own Nudge button had been pressed. Only notes under a minute old count, and nothing but
+  the press itself is read from them. The folder is missing when nothing outside presses Nudge.
 - `history.json`: how long each step of a job took, used to size the job's next run.
 - `eta-log.jsonl`: each task list's estimates beside its real times (see "The time log").
 
 PulseWise also reads the desktop app's own record of each local chat (its title, when you last opened it, and whether
-it is archived). "Other pulses" lists only chats with a point open or work running: a finished or empty pulse leaves at
-once, and one you stopped leaves once you open it, or if you were on it when it stopped.
+it is archived); a chat used under several Claude accounts has one per account, and the newest counts. "Other pulses"
+lists only chats with a point open or work running: a finished or empty pulse leaves at once, and one you stopped leaves
+once you open it, or if you were on it when it stopped.
 
 ## Settings
 

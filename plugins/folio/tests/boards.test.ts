@@ -5,7 +5,8 @@ import { expect } from 'claude-code/testing'
 
 import type { FsEntry, SessionMessage } from 'claude-code'
 
-import { BOARD_FOLDER, BOARD_RULE, OLD_PACK_NOTE } from '../hooks/boards'
+import { isBeyondTar, ZIP_SCRIPT } from '../hooks/zipwin'
+import { BOARD_FOLDER, BOARD_RULE, boardsStep, OLD_PACK_NOTE } from '../hooks/boards'
 import { briefLines } from '../hooks/brief'
 import { bytesText, chatFiles, filesName, packName } from '../hooks/pack'
 import { normaliseChunk } from '../hooks/store'
@@ -320,4 +321,17 @@ test('opening a pack gives the board rule in its text and keeps it in the ledger
   await callTool($, { tool: 'mcp__folio__import_pack', path: '/pack' })
   await engine.clock.advance(1000)
   expect(rulesIn(JSON.parse(files.get(`${DIR}/ledger.json`)!) as Ledger)).toHaveLength(1)
+})
+
+test("on Windows, a list with a name tar can't read (accents, another alphabet) is zipped by Folio's own script", async () => {
+  const step = (script: string | null, boards: string | null) =>
+    boardsStep({ zip: 'D:/o/F.zip', list: 'D:/o/F.txt', root: 'D:/w', boards, isListed: true, isWin: true, fromList: 'zip it', script })
+  expect(isBeyondTar(['src/plain (1).txt', '-C', 'D:/o/boards'])).toBe(false)
+  expect(isBeyondTar(['src/plain.txt', 'src/caf\u00e9.mp4'])).toBe(true)
+  expect(isBeyondTar(['\u6620\u753b.mp4'])).toBe(true)
+  expect(step(null, null)).toContain('Then move the .txt list to the Recycle Bin.')
+  expect(step('D:/o/F.ps1', null)).toContain('Then move the .txt list and the .ps1 script beside it to the Recycle Bin.')
+  expect(step('D:/o/F.ps1', 'D:/o/b')).toContain('Then move the .txt list, the .ps1 script beside it and `D:/o/b` to the Recycle Bin.')
+  // Windows' PowerShell reads a script without a mark in its old character set, so it holds plain ASCII only.
+  expect(isBeyondTar(ZIP_SCRIPT.split('\n'))).toBe(false)
 })

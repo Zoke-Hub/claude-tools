@@ -524,6 +524,8 @@ export type PackDraft = {
   saveTo: string
   // Where an empty Saves to goes: the project's Work/Folio/Folio packs, or ~/FolioPacks.
   defaultFolder: string
+  // When the project was last packed here or a pack of it opened, for the form's one line.
+  lastPacked?: string
 }
 
 // Where the FolioPack form stands. The form itself (every file of the project,

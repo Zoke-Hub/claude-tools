@@ -44,7 +44,7 @@ export type Point = {
    */
   wrappedAt?: number | null
   /**
-   * The time still to go Claude last gave for this point (the estimate tool: its first estimate, corrected like the
+   * The time still to go Claude last gave for this point (the estimate tool: an estimate, corrected like the
    * list's, or a refresh, as given), with when it came and the point's held time then: the list's total time left counts
    * from it.
    */
@@ -52,10 +52,11 @@ export type Point = {
 }
 
 /**
- * Minutes still to go as Claude gave them (a first estimate corrected by past ones; a refresh as given), when, and the
- * held time (ms) then. The list's also keeps the minutes as sent (`said`), for the time left's hover note.
+ * Minutes still to go as Claude gave them (an estimate corrected by past ones; a refresh as given), when, and the
+ * held time (ms) then. The list's also keeps the minutes as sent (`said`), for the time left's hover note, and by how
+ * much its figure is over its points' added up (`scale`; missing when it isn't).
  */
-export type Eta = { min: number; at: number; held: number; said?: number }
+export type Eta = { min: number; at: number; held: number; said?: number; scale?: number }
 
 /**
  * One sub-task of a point: its pieces done of all it has, and what a piece is ("clips"). `none` when it can't be counted
@@ -296,10 +297,17 @@ export type ListInfo = {
   /** The ask for a missing estimate or heading was checked once for this list (estimateDue). */
   estimateTold?: boolean
   /**
-   * The time still to go for the whole list as Claude last gave it (its first estimate, or a refresh since), for the
-   * total time left at the pulse's right end. A refresh moves only this: the time log keeps the first estimate.
+   * The time still to go for the whole list as Claude last gave it (an estimate, or a refresh since), for the
+   * total time left at the pulse's right end. A refresh moves only this: the time log keeps the estimates.
    */
   eta?: Eta | null
+  /** Points were added or replaced since the last estimate: the next one is the grown list's own, not a refresh. */
+  hasGrown?: boolean
+  /**
+   * The last estimate that came after the points changed: minutes still to go as sent and as corrected, and how long the
+   * list had run by then (waits for the person left out). The time log learns from it rather than from the first.
+   */
+  plan?: { estimateMin: number; correctedMin: number | null; ranMs: number } | null
 }
 
 declare module 'claude-code' {

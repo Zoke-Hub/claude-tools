@@ -3,6 +3,29 @@
 Newest first, each entry dated. A version number can stay the same from one entry to the next, so an update goes by the
 date: the entries after the date a tool's copy was installed on a computer are new there.
 
+## 2026-12-23 · Folio: packs say what is new, no blue dot after a fold; PulseWise: better estimates
+
+- **Folio:** every FolioPack now says what is new since the last one: the packs before it, then new chunks, rules,
+  decisions and to-dos, and files new, changed and removed, by folder. The form shows when the project was last packed,
+  and a second pack on one day takes a number.
+- **Folio:** a pack opened where an older one is works as an update. New chunks come in, changed ones, tasks and to-dos
+  are brought up to date, and untouched files are replaced. A file changed on that computer stays, with the new one
+  beside it; removed files are listed and asked about, never deleted.
+- **Folio:** in the desktop app, a fold no longer leaves the blue unread dot on a chat that was read before it. A
+  reply's own dot stays.
+- **Folio:** on Windows, project files with accents or another alphabet in their names now go into the zips, and Claude is told how to unpack them.
+- **PulseWise:** estimates learn from the plan: one sent after a list's points changed is corrected and logged like the
+  first. Corrections go by this chat's own past lists, then the project's, then all, recent ones counting more, and the
+  bar starts at the figure Claude is given to quote.
+- **PulseWise:** each chat's title, last opening and archived state come from its newest record when several Claude
+  accounts are used on one computer.
+- **PulseWise:** Nudge can be pressed from outside a chat (by PulseWise Live, its optional companion app), through a note
+  in `~/.claude/progress/nudges/`.
+
+## 2026-12-22 (e) · MarkRoom: Fit is Shift + /
+
+- **MarkRoom:** the Fit button's shortcut is now Shift + / instead of 0. Boards already made get it when they are next refreshed.
+
 ## 2026-12-22 (d) · PulseWise: Nudge writes nothing in the chat
 
 - **PulseWise:** a press on Nudge no longer sends a message or makes Claude reply. With Claude idle, it is asked over a

@@ -200,3 +200,15 @@ test("with a file too big beside one that fits, the one that fits is added and t
   assert.match(await b.page.until(`document.getElementById("toast").textContent.includes("added to") && document.getElementById("toast").textContent`), /Video added to #1\. “long\.mp4” is over 20 MB/);
   assert.deepEqual(b.page.errors, []);
 });
+
+test("Shift + / fits the image, and 0 no longer does", { skip }, async () => {
+  const { board } = makeBoard({ One: [40, 30] });
+  await b.page.goto(mockPage(board, seeded([])));
+  assert.ok(await b.page.until(connected));
+  const pressed = (init) => b.page.eval(`(() => { let n = 0; const f = document.getElementById("fit"), on = () => n++;
+    f.addEventListener("click", on); document.body.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, cancelable: true, ...${JSON.stringify(init)} }));
+    f.removeEventListener("click", on); return n; })()`);
+  assert.equal(await pressed({ key: "?", code: "Slash", shiftKey: true }), 1, "Shift + / presses Fit");
+  assert.equal(await pressed({ key: "0", code: "Digit0" }), 0, "0 does nothing");
+  assert.equal(await pressed({ key: "/", code: "Slash" }), 0, "/ alone does nothing");
+});
