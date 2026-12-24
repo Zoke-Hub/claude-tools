@@ -30,8 +30,9 @@ original stays on your computer word for word, and Claude can bring any of it ba
   open turn and, before it, 4% of the model's window, at least 10k and at most 40k, which always stays word for word).
   Light folds at 400k, Balanced at 300k, Lean at 200k; Custom sets where a fold starts, from 450k to 700k, in chats
   whose context is big enough. On a smaller window each comes down to stay under the point where Claude Code would
-  compact, so Folio folds first. Every fold goes as deep as it can: down to the newest work. In Automatic a fold at
-  the ceiling waits until it frees at least a third of what it keeps, and never comes within 30 requests of the last
+  compact, so Folio folds first. Every fold goes as deep as it can: down to the newest work. A fold runs only between
+  replies, and one long reply can add 100k, so in Automatic it comes up to 50k early: at the end of a reply that leaves
+  the chat that close to the ceiling (less on a small one). In Automatic a fold at the ceiling waits until it frees at least a third of what it keeps, and never comes within 30 requests of the last
   one. After an hour or more idle, when the prompt cache has gone, Automatic folds before the next request.
 - **Quiet connectors.** Once a chat has 20 chunks, each fold moves the connectors its newest 20 chunks didn't use behind
   ToolSearch, for that chat alone: their tools' schemas leave the context, their names stay listed, and Claude can

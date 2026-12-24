@@ -116,7 +116,7 @@ test('the meter counts the whole context against the ceiling, and FolioPack open
   expect(await ui.find({ type: 'Text', text: /folds it back to|Folds back to/ })).toBeFalsy()
   // In Automatic the figures' hover note says them.
   await ui.press({ key: 'mode-auto' })
-  expect(await ui.find({ type: 'Text', text: 'Folds back to 40k at 300k' })).toBeTruthy()
+  expect(await ui.find({ type: 'Text', text: 'Folds back to 40k at 300k, up to 50k early' })).toBeTruthy()
   await ui.press({ key: 'mode-watch' })
   await ui.press({ key: 'folio-pack' })
   expect(await ui.find({ type: 'Button', text: 'Pack up' })).toBeTruthy()

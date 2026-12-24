@@ -8,7 +8,7 @@ import type { ClientProps, ElementConstructor, EngineInterface, RenderChildren, 
 import type { Activity, ChunkRecord, FoldDrop, LedgerItem, PackDraft, PackGroup, PackStatus, PickerView, Strategy, TaskStatus } from '../types'
 import { compactNow, decide, FOLD_ASK, isFoldPending, isUndoable, snooze, summariseNow, undo, undoChoice, undoEntry, undoSnooze } from './actions'
 import { countText, shortTokens } from './chunks'
-import { contextAtFold, keptAndFolded, keptParts, realContext, realOf, summaryTokens, tokensOf, workChunks, workTokens } from './measure'
+import { contextAtFold, earlyFoldOf, keptAndFolded, keptParts, realContext, realOf, summaryTokens, tokensOf, workChunks, workTokens } from './measure'
 import { drawBar, drawProgress, MIN_PART_COLUMNS, PART_PX } from './bars'
 import { elapsedText } from './clock'
 import type { ScanStepName, ScanSteps } from '../types'
@@ -640,7 +640,8 @@ async function drawPanelBody($: EngineInterface, e: Parameters<EngineInterface['
 
   // In Watch the line under the strategies already says where Automatic would
   // fold, so the figures have a hover note only in Automatic.
-  const meterTip = v.settings.mode === 'auto' ? `Folds back to ${shortTokens(settings.foldFloor)} at ${shortTokens(settings.foldCeiling)}` : null
+  const early = earlyFoldOf(v)
+  const meterTip = v.settings.mode === 'auto' ? `Folds back to ${shortTokens(settings.foldFloor)} at ${shortTokens(settings.foldCeiling)}${early > 0 ? `, up to ${shortTokens(early)} early` : ''}` : null
   const isKnown = v.context !== null || v.real.tokens !== null || context > 0
   // The figure is the work a fold can take, its ceiling and the whole context
   // stacked beside it; what Folio has saved is its own figure at the right.

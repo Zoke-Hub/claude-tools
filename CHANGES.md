@@ -3,6 +3,12 @@
 Newest first, each entry dated. A version number can stay the same from one entry to the next, so an update goes by the
 date: the entries after the date a tool's copy was installed on a computer are new there.
 
+## 2026-12-24 · Folio: folds a little before the ceiling
+
+- **Folio:** in Automatic, a fold now comes up to 50k early: at the end of a reply that leaves the chat that close to the
+  ceiling. A fold runs only between replies, so a long reply that started just under the ceiling used to run far past it.
+  A small ceiling folds less early, the waits between folds are as before, and Watch still never folds by itself.
+
 ## 2026-12-23 (b) · PulseWise: truer times, shorter notes
 
 - **PulseWise:** a list cut short after it was estimated no longer counts as finished very fast, which had made the next

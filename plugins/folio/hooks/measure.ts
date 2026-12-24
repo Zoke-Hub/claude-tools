@@ -350,9 +350,24 @@ export function workTokens(v: PickerView): number {
   return realOf(v, tokensOf(workChunks(v).all))
 }
 
-// The whole context counts toward the ceiling (the strategy's own, with what never folds on top).
+// A fold can only run between replies, and a long reply grows the chat by
+// 100k and more: one that starts just under the ceiling runs far past it. So
+// a fold at a reply's end comes up to this much early (Zoke, 2026-12-24).
+export const EARLY_FOLD = 50_000
+// Never more of the way from where a fold lands (the floor) up to the ceiling
+// than this, so a small ceiling doesn't fold again soon after a fold.
+const EARLY_SHARE = 1 / 3
+export function earlyFoldOf(v: PickerView): number {
+  const { ceiling, floor } = settingsOf(v)
+
+  return Math.max(0, Math.min(EARLY_FOLD, Math.round((ceiling - floor) * EARLY_SHARE)))
+}
+
+// Whether a fold is due at a reply's end: the whole context is at the ceiling
+// (the strategy's own, with what never folds on top) or within the early
+// margin of it, or the person asked for a part to be summarised.
 export function needsFold(v: PickerView): boolean {
-  return realContext(v) >= settingsOf(v).ceiling || v.foldAsked.length > 0
+  return realContext(v) >= settingsOf(v).ceiling - earlyFoldOf(v) || v.foldAsked.length > 0
 }
 
 // The whole context a fold starts at, as the fold check measures it (the

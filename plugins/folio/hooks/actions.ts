@@ -380,7 +380,8 @@ function takeAsks(ask: Ask): { asks: Ask[]; why: FoldWhy | null } {
 }
 
 // After each reply: the real-token ratio is measured; waiting asks run; and
-// in Automatic the fold itself runs once it is due and pays for itself.
+// in Automatic the fold itself runs once it is due (at the ceiling, or a
+// little under it: measure.ts earlyFoldOf) and pays for itself.
 export async function afterTurn($: EngineInterface, withProjects = true) {
   const messages = currentChat(await $.session.messages())
   await measureRatio($, messages, [...(await fixedBlocks($, withProjects)).map(b => b.text), (await currentHistory($)) ?? ''].join('\n'))
@@ -407,7 +408,7 @@ export async function afterTurn($: EngineInterface, withProjects = true) {
   // A fold that can't pay for itself waits; one the person asked for doesn't.
   const wait = why === 'asked' ? null : waitReason(v, plan, context)
   if (wait !== null) {
-    void logEvent($, 'fold-wait', { why: wait.code, context, ceiling: settings.ceiling, floor: settings.floor, freed: wait.freed, kept: wait.kept, requestsSince: wait.since })
+    void logEvent($, 'fold-wait', { why: wait.code, early: context < settings.ceiling, context, ceiling: settings.ceiling, floor: settings.floor, freed: wait.freed, kept: wait.kept, requestsSince: wait.since })
 
     return
   }
@@ -857,6 +858,8 @@ async function foldOrPass(
       fold,
       why,
       cold: isCold,
+      // A fold at the ceiling that came before it (measure.ts earlyFoldOf).
+      ...(why === 'ceiling' ? { early: context < settings.ceiling } : {}),
       context,
       ceiling: settings.ceiling,
       floor: settings.floor,
