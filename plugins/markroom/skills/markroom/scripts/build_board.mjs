@@ -224,7 +224,7 @@ function keyGap(file, dur) {   // the longest stretch between keyframes, in seco
 const BEST_CRF = 23, MAX_CRF = 32, SAMPLES = 4, SAMPLE_S = 3;
 const crfSteps = (over) => Math.max(1, Math.ceil(6 * Math.log2(over)));
 function fitCrf(src, info) {   // the best quality whose whole copy should fit, from a few seconds of the video; short ones just try
-  if (info.dur < 40) return BEST_CRF;
+  if (!(info.dur >= 40)) return BEST_CRF;
   const tmp = path.join(out, "img", ".sample-" + process.pid + ".mp4");
   let bytes = 0;
   try {
@@ -239,8 +239,9 @@ function fitCrf(src, info) {   // the best quality whose whole copy should fit, 
 }
 function prepVideo(src, id) {
   const dst = path.join(out, "img", id + ".mp4"), info = probeVideo(src);
+  // a keyframe every half second, by frames and by time: a recording's frame rate isn't even
   const enc = (crf) => execFileSync(FFMPEG, ["-v", "error", "-y", "-i", src, "-vf", "scale='min(1920,iw)':-2", "-c:v", "libx264", "-preset", "slow", "-crf", String(crf),
-    "-g", String(Math.max(1, Math.round(info.fps / 2))), "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "128k", "-movflags", "+faststart", dst]);
+    "-g", String(Math.max(1, Math.round(info.fps / 2))), "-force_key_frames", "expr:gte(t,n_forced*0.5)", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "128k", "-movflags", "+faststart", dst]);
   const gap = info.codec === "h264" && info.w <= 1920 && fs.statSync(src).size <= MAX_BYTES ? keyGap(src, info.dur) : Infinity;
   if (gap <= KEY_GAP) {
     execFileSync(FFMPEG, ["-v", "error", "-y", "-i", src, "-c", "copy", "-movflags", "+faststart", dst]);
