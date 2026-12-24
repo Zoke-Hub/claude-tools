@@ -3,13 +3,16 @@
 Newest first, each entry dated. A version number can stay the same from one entry to the next, so an update goes by the
 date: the entries after the date a tool's copy was installed on a computer are new there.
 
+## 2026-12-24 (c) · MarkRoom: long videos go on a board faster
+
+- **MarkRoom:** a long video goes on a board after one encode instead of up to four: a few seconds of it show which quality
+  fits the size limit. The skill gives the exact shape for answering many notes in one call.
+
 ## 2026-12-24 (b) · PulseWise: scrolls after a click; both tools in smaller files
 
 - **PulseWise:** after a click inside the band, it scrolls again instead of snapping back to its top. The desktop app
   empties a clicked band for a moment at every redraw, and each wheel step asks for one; the band now holds an empty frame
   that makes the app change it in place. The earlier try, which held the band still while the wheel moved, is gone.
-- **MarkRoom:** a long video goes on a board after one encode instead of up to four: a few seconds of it show which quality
-  fits the size limit. The skill gives the exact shape for answering many notes in one call.
 - **PulseWise:** the time left goes by what was measured. A list Claude estimated keeps that estimate until a job has
   really timed its own remaining work; one kind of work never times another, and the estimate's reply names the figure
   the bar shows. A job once read 7 h 43 min left and finished 12 minutes later.
