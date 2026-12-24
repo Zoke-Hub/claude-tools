@@ -9,7 +9,9 @@ import type { Elsewhere } from './brief'
 import { FOLD_MARK } from './chunks'
 import { NAME_NOTE, OTHER_CHATS, partNo, RECALL_TOOL, runs, sectionLetter } from './fold'
 import { hasHistory, isInHistory } from './measure'
-import { isShown, isSmallWindow, readOriginal, SMALL_PART_SHARE } from './store'
+import { readOriginal } from './store'
+import { isSmallWindow, SMALL_PART_SHARE } from './settings'
+import { isShown } from './storeshape'
 import { statusWord } from './tasks'
 
 // The map (3.2, section 7): what Claude reads for every folded part, in the
@@ -62,7 +64,7 @@ const TYPICAL_RATIO = 2.3
 
 // The map's budget in characters, on Folio's scale: MAP_TOKENS real tokens
 // through this chat's ratio, or the typical one until it is measured.
-// In small-window mode (store.ts) it is SMALL_PART_SHARE of the window instead
+// In small-window mode (settings.ts) it is SMALL_PART_SHARE of the window instead
 // (10k on 200k), and every brief line and value is cut to one short line:
 // recall keeps every word.
 export function mapTokensOf(window: number | null | undefined): number {

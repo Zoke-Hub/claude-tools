@@ -5,7 +5,7 @@ import { expect } from 'claude-code/testing'
 import type { SessionMessage } from 'claude-code'
 
 import { FOLD_ASK, REBUILD_ASK } from '../hooks/actions'
-import { cardName } from '../hooks/store'
+import { cardName } from '../hooks/storeshape'
 import type { Ledger, TaskList } from '../types'
 import { DIR, HOME, request, saved, savedView, start, stubEngine, test } from './engine'
 import type { Engine } from './engine'

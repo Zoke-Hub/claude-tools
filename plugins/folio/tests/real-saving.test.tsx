@@ -4,10 +4,11 @@
 import { expect, test as kitTest } from 'claude-code/testing'
 import type { EngineInterface } from 'claude-code'
 
-import { breakdownRows, SAVING_TIP, savingText } from '../hooks/panel'
+import { SAVING_TIP } from '../hooks/panelbody'
+import { breakdownRows, savingText } from '../hooks/panelwords'
 import { savingFromHistory } from '../hooks/rereads'
 import { addLightCall, addOwnCall, dollarsOf, EMPTY_SAVING, fromLog, otherWayOf, priceOf, replayChat, savedOf, savingBreakdown, savingFigure, SAVING_VERSION, stepRequest, stepSaving, worthOf } from '../hooks/saving'
-import { EMPTY_VIEW } from '../hooks/store'
+import { EMPTY_VIEW } from '../hooks/storeshape'
 import type { RealSaving } from '../types'
 import type { RequestUsage } from '../hooks/saving'
 import type { PickerView } from '../types'

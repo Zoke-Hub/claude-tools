@@ -4,7 +4,7 @@
 import { expect, test } from 'claude-code/testing'
 
 import { realContext } from '../hooks/measure'
-import { EMPTY_REAL } from '../hooks/store'
+import { EMPTY_REAL } from '../hooks/storeshape'
 import type { PickerView } from '../types'
 
 // The chat's size never reads 0 (Zoke, 2026-12-07): straight after a fold,

@@ -5,7 +5,8 @@ import { expect } from 'claude-code/testing'
 
 import { FOLD_ASK } from '../hooks/actions'
 import { EARLY_FOLD, earlyFoldOf, needsFold } from '../hooks/measure'
-import { EMPTY_VIEW, settingsOf } from '../hooks/store'
+import { settingsOf } from '../hooks/settings'
+import { EMPTY_VIEW } from '../hooks/storeshape'
 import type { PickerView, Strategy } from '../types'
 import { HOME, mountPanel, openChat, request, saved, savedView, seed, talk, test } from './engine'
 

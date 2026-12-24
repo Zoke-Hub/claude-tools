@@ -9,14 +9,15 @@ import { base, relative, safeName } from './paths'
 import { inTurns } from './pool'
 import { redact } from './private'
 import type { Vault } from './private'
-import { folioDir, homeDir, privateVault, readJson } from './store'
+import { privateVault } from './store'
+import { folioDir, homeDir, readJson } from './storefiles'
 import { complete } from './summarize'
 
 // FolioPack's categories (section 7): Haiku reads the project's files (their
 // paths, sizes and kinds, and the start of small text files) and sorts them
 // into categories: each animation's renders under it, segment renders apart
 // from final renders, and working files, sources, notes and deliverables each
-// in their own. The rules in pack.ts place what Haiku leaves out, and every
+// in their own. The rules in packgroups.ts place what Haiku leaves out, and every
 // file when it gives no answer. The answer is kept per project, a batch of the
 // listing at a time, so Look again asks again only where files changed.
 

@@ -5,7 +5,7 @@ import type { EngineInterface } from 'claude-code'
 
 import { errorText, note } from './debug'
 import { serverOfTool } from './quiet'
-import { folioDir } from './store'
+import { folioDir } from './storefiles'
 
 // Which MCP servers the chats on this computer used lately: every tool call a
 // transcript holds (`~/.claude/projects/<folder>/<chat>.jsonl` and its

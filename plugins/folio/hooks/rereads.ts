@@ -10,7 +10,9 @@ import { safeName } from './paths'
 import { linesOf, transcriptOf } from './relink'
 import { addLightCall, addOwnCall, foldCostOf, fromLog, replayChat, SAVING_VERSION, savingFigure, stepRequest, stepSaving, tokensOfChars } from './saving'
 import type { OtherWay, OwnCall, RequestUsage } from './saving'
-import { boundId, change, EMPTY_VIEW, folioDir, homeDir, sessionEpoch } from './store'
+import { boundId, change, sessionEpoch } from './store'
+import { folioDir, homeDir } from './storefiles'
+import { EMPTY_VIEW } from './storeshape'
 
 const view = atom({ plugin: 'folio', key: 'view' } as const, EMPTY_VIEW)
 

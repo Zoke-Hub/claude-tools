@@ -3,7 +3,8 @@
 
 import { expect, test as kitTest } from 'claude-code/testing'
 
-import { boxesShutFor, foldRows } from '../hooks/panel'
+import { boxesShutFor } from '../hooks/panelboxes'
+import { foldRows } from '../hooks/panelwords'
 import { noteRecallRead, noteShortened, paybackOf, resetReplayNotes, takeReplayNotes } from '../hooks/rereads'
 import { addLightCall, dollarsOf, EMPTY_SAVING, foldCostOf, fromLog, otherWayOf, plainBreakdown, replayChat, stepRequest } from '../hooks/saving'
 import type { RequestUsage } from '../hooks/saving'

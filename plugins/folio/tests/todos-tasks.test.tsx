@@ -4,10 +4,10 @@
 import { expect, test as kitTest } from 'claude-code/testing'
 
 import { LEDGER_VERSION } from '../hooks/ledger'
-import { foldState } from '../hooks/panel'
-import { RECALL_DESCRIPTION } from '../hooks/recall'
+import { foldState } from '../hooks/panelwords'
+import { RECALL_DESCRIPTION } from '../hooks/recallask'
 import { addOwnCall, EMPTY_SAVING, fromLog, replayChat } from '../hooks/saving'
-import { isEmptyOriginal } from '../hooks/store'
+import { isEmptyOriginal } from '../hooks/storeshape'
 import type { LedgerItem } from '../types'
 import { callTool, DIR, historyNow, HOME, openPanel, saved, savedView, start, stubEngine, test } from './engine'
 import type { Engine } from './engine'

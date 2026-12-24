@@ -7,7 +7,7 @@ import type { ChunkRecord, Ledger, LedgerKind } from '../types'
 import { BOARD_RULE } from './boards'
 import { base, safeName, slash } from './paths'
 import { inTurns } from './pool'
-import { folioDir, parsed, readJson } from './store'
+import { folioDir, parsed, readJson } from './storefiles'
 
 // The record of a project's FolioPacks: for the last one made or opened here,
 // when, on which computer, by which Folio, each chat's part ids, its brief's

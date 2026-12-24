@@ -6,7 +6,7 @@ import type { EngineInterface } from 'claude-code'
 import { moveToBin } from './bin'
 import { errorText, logEvent } from './debug'
 import { linesOf, relinker, transcriptOf } from './relink'
-import { folioDir, readJson, sessionsDir } from './store'
+import { folioDir, readJson, sessionsDir } from './storefiles'
 
 // The mend's backups (relink.ts) are offered to the person for the bin once
 // nothing in them can be lost: when the chat's live transcript still starts

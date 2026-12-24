@@ -4,7 +4,7 @@
 import type { EngineInterface } from 'claude-code'
 
 import type { PackFile } from '../types'
-import { isRecord, parsed } from './store'
+import { isRecord, parsed } from './storefiles'
 
 // MarkRoom boards in a FolioPack. A pack shares a board's files and notes,
 // never the board itself: the claude.ai artifact it is published as, and the

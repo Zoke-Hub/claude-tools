@@ -7,7 +7,7 @@ import type { SessionMessage } from 'claude-code'
 import { estimateTokens } from '../hooks/chunks'
 import { freedOf, planFold } from '../hooks/fold'
 import { IMAGE_GUESS, pictureTokens, sizeFromHeader } from '../hooks/images'
-import { EMPTY_REAL, EMPTY_VIEW, normaliseChunk } from '../hooks/store'
+import { EMPTY_REAL, EMPTY_VIEW, normaliseChunk } from '../hooks/storeshape'
 import { saved, seed, talk } from './engine'
 
 // Size estimates count pictures: about width × height / 750 tokens each, read

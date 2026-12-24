@@ -12,11 +12,12 @@
 
 import type { EngineInterface } from 'claude-code'
 
-import { RENDER_DIR, ROUND, walk } from './pack'
+import { RENDER_DIR, ROUND } from './packgroups'
+import { walk } from './packscan'
 import { AUDIO_EXT, VIDEO_EXT } from './categories'
-import type { Found } from './pack'
+import type { Found } from './packgroups'
 import { relative, slash } from './paths'
-import { folioDir, homeDir, readJson } from './store'
+import { folioDir, homeDir, readJson } from './storefiles'
 import { errorText, note } from './debug'
 
 // The context block's name.

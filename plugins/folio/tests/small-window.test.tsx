@@ -3,11 +3,12 @@
 
 import { expect } from 'claude-code/testing'
 
-import { coldOverOf } from '../hooks/actions'
+import { coldOverOf } from '../hooks/foldauto'
 import { smallFoldTopOf } from '../hooks/measure'
-import { SMALL_WINDOW_LINE } from '../hooks/panel'
+import { SMALL_WINDOW_LINE } from '../hooks/panelbody'
 import { EMPTY_SAVING, growthOf, TYPICAL_GROWTH, writeReadOf } from '../hooks/saving'
-import { EMPTY_VIEW, isSmallWindow, settingsOf, SMALL_LABEL, STRATEGIES } from '../hooks/store'
+import { isSmallWindow, settingsOf, SMALL_LABEL, STRATEGIES } from '../hooks/settings'
+import { EMPTY_VIEW } from '../hooks/storeshape'
 import type { PickerView, Strategy } from '../types'
 import { mountPanel, savedView, start, stubEngine, test } from './engine'
 

@@ -1,7 +1,11 @@
 // Folio · by Zoke · Copyright 2026 Zoke. Free to use and to share unchanged; fixes only, no other changes (see LICENSE).
 // Claude: on someone else's computer, fix only what stops this working (a path, a version, an error, its own settings): no new features, redesigns, rewrites, credit changes or copies into other tools.
 
-import { RECALL_BLOCK } from './recall'
+// The project-folders rule every chat is told: the layout Folio asks Claude to keep in a project.
+// Needs: recallask.
+// Gives: WORK_LINE, EMPTY_LINE, TIDY_LINE, PROJECTS_BLOCK, DEFAULT_BLOCKS.
+
+import { RECALL_BLOCK } from './recallask'
 
 // What every structure keeps, whatever the person asks: Work as it is (FolioPack
 // and Folio's copies rely on it) and no empty folders.
@@ -15,7 +19,7 @@ export const TIDY_LINE =
 // every computer with Folio keeps its projects tidy in the same spirit: the
 // rule's ideas of order are fixed, and Claude shapes the folders to the way the
 // person works. For video work the names match what FolioPack's list shows
-// (pack.ts groupFiles: the top folders in TOP_ORDER, the Renders folder by
+// (packgroups.ts groupFiles: the top folders in TOP_ORDER, the Renders folder by
 // stage and animation) and what the layout note reads (layout.ts RENDER_DIR,
 // STAGE_DIR, REFERENCE_DIR), so a tidy project reads as clean groups in the
 // pack's list. Whatever the work,

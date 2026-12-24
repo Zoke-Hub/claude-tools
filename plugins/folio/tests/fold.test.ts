@@ -10,7 +10,7 @@ import { blockOf, nextMap } from '../hooks/map'
 import { briefLines } from '../hooks/brief'
 import { hasHistory, keptParts } from '../hooks/measure'
 import { isOneChatPath } from '../hooks/paths'
-import { EMPTY_REAL, EMPTY_VIEW, normaliseChunk, normaliseView } from '../hooks/store'
+import { EMPTY_REAL, EMPTY_VIEW, normaliseChunk, normaliseView } from '../hooks/storeshape'
 import type { ChunkRecord, PickerView } from '../types'
 import { chat, ledgerOf, talk } from './engine'
 

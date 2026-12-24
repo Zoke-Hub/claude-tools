@@ -14,7 +14,7 @@ import { slash } from './paths'
 import { OWN_SERVERS, serverKey } from './quiet'
 import { MIN_CHATS, serverUse, USE_DAYS } from './serveruse'
 import type { ServerUse } from './serveruse'
-import { folioDir, homeDir } from './store'
+import { folioDir, homeDir } from './storefiles'
 
 // Ways to cut what every message reads again: Claude Code's fixed part (the
 // tools loaded in every chat, CLAUDE.md, the memory index, the skills list).

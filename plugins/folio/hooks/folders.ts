@@ -6,8 +6,8 @@ import type { EngineInterface } from 'claude-code'
 import { isProject, layoutKey } from './layout'
 import { slash } from './paths'
 import { DEFAULT_BLOCKS, EMPTY_LINE, PROJECTS_BLOCK, TIDY_LINE, WORK_LINE } from './projects'
-import { RECALL_BLOCK } from './recall'
-import { folioDir, homeDir, readJson } from './store'
+import { RECALL_BLOCK } from './recallask'
+import { folioDir, homeDir, readJson } from './storefiles'
 
 // The person's own folder structure, a setting rather than code: Claude
 // changes it with them through the folder_structure tool (scope first, then

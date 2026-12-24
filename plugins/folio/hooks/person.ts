@@ -4,7 +4,7 @@
 import type { EngineInterface } from 'claude-code'
 
 import { escapeRegExp } from './chunks'
-import { readJson } from './store'
+import { readJson } from './storefiles'
 
 // The person Folio works for, and which open items are follow-ups for them.
 // A follow-up stays open when its task is done (ledger.ts, tidyLedger): the

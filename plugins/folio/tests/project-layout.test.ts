@@ -6,7 +6,7 @@ import { expect } from 'claude-code/testing'
 import type { FsEntry } from 'claude-code'
 
 import { LAYOUT_BLOCK, layoutNote, noteOf } from '../hooks/layout'
-import { walk } from '../hooks/pack'
+import { walk } from '../hooks/packscan'
 import { HOME, start, stubEngine, test } from './engine'
 
 // Where a project keeps each kind of file, as Folio reads it and tells Claude.

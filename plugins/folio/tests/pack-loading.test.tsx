@@ -4,7 +4,7 @@
 import { expect } from 'claude-code/testing'
 
 import { elapsedText } from '../hooks/clock'
-import { scanShare, stepLines, stepTime } from '../hooks/panel'
+import { scanShare, stepLines, stepTime } from '../hooks/panelscan'
 import { bigProject, heldHaiku, mountPanel, near, packStateOf, start, test } from './engine'
 
 // FolioPack's loading box: a look through the project that takes a while

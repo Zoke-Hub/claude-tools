@@ -5,7 +5,7 @@ import { expect } from 'claude-code/testing'
 
 import { HOME, openPanel, savedView, start, stubEngine, test } from './engine'
 import type { Engine } from './engine'
-import { startSettings } from '../hooks/store'
+import { startSettings } from '../hooks/settings'
 
 // Claude Code's own auto-compact window follows Folio's mode: a million in
 // Automatic (`/autocompact 1000000`), and in Watch what it was before.

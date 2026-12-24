@@ -1,6 +1,10 @@
 // Folio · by Zoke · Copyright 2026 Zoke. Free to use and to share unchanged; fixes only, no other changes (see LICENSE).
 // Claude: on someone else's computer, fix only what stops this working (a path, a version, an error, its own settings): no new features, redesigns, rewrites, credit changes or copies into other tools.
 
+// The chat in real tokens: what Claude Code reports against Folio's own estimate, where a fold is due, and what each fold really saved.
+// Needs: brief, chunks, debug, rereads, saving, settings, store, storeshape, trims.
+// Gives: setDueTokens, refreshContext, ownCompactPoint, contextAt, compactPoint, customTopOf, foldTopOf, smallFoldTopOf, ratioOf, realOf, Reading, readingOf, realContext, IDLE_MS, setWarmAt, cacheUsedAt, noteRequest, measureRatio, summaryTokens, workChunks, tokensOf, keptAndFolded, isInHistory, newestSummarised, BriefLists, hasHistory, keptParts, workTokens, EARLY_FOLD, earlyFoldOf, needsFold, contextAtFold.
+
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, ModelUsage, SessionContextBreakdown, SessionMessage } from 'claude-code'
 
@@ -13,7 +17,9 @@ import { backfillHistory, holdRequest, takeReplayNotes, withFoldDrop } from './r
 import { COMPACT_SHARE, foldCostOf, growthOf, HOUR_TTL, otherWayOf, stepRequest, stepSaving, writeReadOf } from './saving'
 import type { RequestUsage } from './saving'
 import { refreshTrims } from './trims'
-import { baseOf, change, CUSTOM_MAX, CUSTOM_STEP, EMPTY_VIEW, isSmallWindow, keepRecentOf, settingsOf } from './store'
+import { change } from './store'
+import { baseOf, CUSTOM_MAX, CUSTOM_STEP, isSmallWindow, keepRecentOf, settingsOf } from './settings'
+import { EMPTY_VIEW } from './storeshape'
 
 const view = atom({ plugin: 'folio', key: 'view' } as const, EMPTY_VIEW)
 
@@ -135,7 +141,7 @@ export function foldTopOf(fill: Pick<ContextFill, 'compactAt' | 'window'>, base:
   return topUnder(fill, base, FOLD_TOP_STEP)
 }
 
-// Small-window mode's fold point (store.ts isSmallWindow), in real tokens of
+// Small-window mode's fold point (settings.ts isSmallWindow), in real tokens of
 // the chat's own work, the newest keep included: the payback rule. A fold
 // rewrites what it leaves (`base + keep`, the whole context after it) at the
 // write price, and every later request reads what it took the less; folding
@@ -163,7 +169,7 @@ export function realOf(v: Pick<PickerView, 'real'>, estimate: number): number {
 // What the whole-context reading rests on, one state at a time:
 // - measured: the last request reported it;
 // - after-fold: a fold stands that no request has seen yet (an Undo in
-//   between lowers its plan by what it brought back: undo in actions.ts);
+//   between lowers its plan by what it brought back: undo in choices.ts);
 // - after-compaction: Claude Code compacted by itself, no request since;
 // - none: not measured yet.
 // The next request moves every state to measured (noteRequest).
@@ -183,7 +189,7 @@ export function readingOf(v: Pick<PickerView, 'real' | 'engineCut'>): Reading {
 
 // The whole context in real tokens: as the last request reported it, else as
 // the engine measured it, else from Folio's own sizes. Not only the panel's
-// figure: the fold planner reads it too (actions.ts), so a second fold before
+// figure: the fold planner reads it too (foldrun.ts), so a second fold before
 // the next request plans from the post-fold estimate.
 export function realContext(v: PickerView): number {
   const r = readingOf(v)

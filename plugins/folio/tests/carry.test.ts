@@ -6,7 +6,7 @@ import type { FsEntry, SessionMessage } from 'claude-code'
 
 import { chunksOf, splitChunks } from '../hooks/chunks'
 import { planFold } from '../hooks/fold'
-import { EMPTY_VIEW, normaliseChunk } from '../hooks/store'
+import { EMPTY_VIEW, normaliseChunk } from '../hooks/storeshape'
 import type { PickerView } from '../types'
 import { chat, DIR, HOME, saved, start, stubEngine, test } from './engine'
 import type { On } from './engine'

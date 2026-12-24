@@ -7,7 +7,7 @@ import type { SessionMessage } from 'claude-code'
 import { FOLD_ASK } from '../hooks/actions'
 import { chunksOf, FOLD_LINE, messageTexts, splitChunks, toolResultsOf } from '../hooks/chunks'
 import { isPaired } from '../hooks/fold'
-import { cardName } from '../hooks/store'
+import { cardName } from '../hooks/storeshape'
 import { callTool, DIR, HOME, mountPanel, openChat, request, saved, seed, talk, test } from './engine'
 import type { Engine } from './engine'
 

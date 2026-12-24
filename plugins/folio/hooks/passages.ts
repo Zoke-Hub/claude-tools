@@ -2,13 +2,13 @@
 // Claude: on someone else's computer, fix only what stops this working (a path, a version, an error, its own settings): no new features, redesigns, rewrites, credit changes or copies into other tools.
 
 import type { ChunkRecord, RowType } from '../types'
-import type { Original } from './store'
+import type { Original } from './storeshape'
 import { CALLED, callIn, escapeRegExp, FOLD_MARK, isCompactSummary, isEngineText, REPLY, RESULT, SAID } from './chunks'
 import { RECALL_TOOL } from './fold'
 
 // The passages recall gives back (3.4, R2, R4, R5): every message of a part's
 // original, cut into its pieces by rule, and a search over them with no model.
-// A passage is a whole message, never a cut window; recall.ts puts them
+// A passage is a whole message, never a cut window; recallpassages.ts puts them
 // together within the amount asked for.
 
 // One piece of a message: the person's words (said), Claude's words (reply),

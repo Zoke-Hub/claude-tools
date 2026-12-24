@@ -3,7 +3,7 @@
 
 import { expect } from 'claude-code/testing'
 
-import { cardName } from '../hooks/store'
+import { cardName } from '../hooks/storeshape'
 import { callTool, DIR, openPanel, saved, savedView, seed, stubEngine, start, talk, test } from './engine'
 
 // The drop list (structure proposal 3.7): pins and the answer cache, side-message

@@ -7,7 +7,7 @@ import type { SessionMessage } from 'claude-code'
 import { chunksOf, FOLD_MARK, splitChunks } from '../hooks/chunks'
 import { outlineText } from '../hooks/fold'
 import { resetRecall } from '../hooks/recall'
-import { emptyBrief, normaliseChunk } from '../hooks/store'
+import { emptyBrief, normaliseChunk } from '../hooks/storeshape'
 import { callTool, savedOriginal, savedView, stubEngine, talk, start, test } from './engine'
 import type { On } from './engine'
 

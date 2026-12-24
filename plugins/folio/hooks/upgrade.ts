@@ -5,7 +5,7 @@ import type { ChunkRecord, Ledger, PickerView, TaskList } from '../types'
 import { hash, isCompactSummary, isInChat, SAID, savedOpening } from './chunks'
 import type { PartPlace } from './chunks'
 import { ledgerFromDigest, withPointValues } from './ledger'
-import type { Original } from './store'
+import type { Original } from './storeshape'
 import { tasksFromTopics } from './tasks'
 
 // What the upgrade of a saved index did, for the log: parts given their place

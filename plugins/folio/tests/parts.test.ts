@@ -3,13 +3,16 @@
 
 import { expect, test } from 'claude-code/testing'
 
-import { alwaysLines, filesOf, projectRoot, tickOf, toggleGroup } from '../hooks/pack'
+import { alwaysLines } from '../hooks/pack'
+import { filesOf, tickOf, toggleGroup } from '../hooks/packgroups'
+import { projectRoot } from '../hooks/packscan'
 import { briefLines } from '../hooks/brief'
 import { customTopOf, foldTopOf } from '../hooks/measure'
 import { contextParts } from '../hooks/pictures'
 import { redact, reveal } from '../hooks/private'
 import type { Vault } from '../hooks/private'
-import { baseOf, EMPTY_VIEW, foldableOf, keepRecentOf, normaliseChunk, settingsOf } from '../hooks/store'
+import { baseOf, foldableOf, keepRecentOf, settingsOf } from '../hooks/settings'
+import { EMPTY_VIEW, normaliseChunk } from '../hooks/storeshape'
 import { ledgerOf } from './engine'
 import { parseJsonObject, partsOf } from '../hooks/summarize'
 import { QUIET_PARTS, quietServersFor, serverOfTool } from '../hooks/quiet'

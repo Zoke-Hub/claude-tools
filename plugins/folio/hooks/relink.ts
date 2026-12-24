@@ -4,7 +4,7 @@
 import type { EngineInterface } from 'claude-code'
 
 import { slash } from './paths'
-import { folioDir, homeDir, parsed, readJson, sessionsDir } from './store'
+import { folioDir, homeDir, parsed, readJson, sessionsDir } from './storefiles'
 import { errorText, logEvent } from './debug'
 import { sweepBackups } from './backups'
 import { bytesOf } from './images'

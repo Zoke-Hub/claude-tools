@@ -8,7 +8,7 @@ import { BOARD_RULE } from '../hooks/boards'
 import { realContext } from '../hooks/measure'
 import { outputId, shorten } from '../hooks/shorten'
 import { chunksOf, messageTexts, splitChunks, TIDY_MARK, toolResultsOf, TRIM_MARK } from '../hooks/chunks'
-import type { Original } from '../hooks/store'
+import type { Original } from '../hooks/storeshape'
 import type { Ledger } from '../types'
 import { callTool, chat, DIR, mountPanel, openChat, PACKS, packUpNow, request, saved, savedOriginal, savedView, seed, start, stubEngine, talk, test } from './engine'
 

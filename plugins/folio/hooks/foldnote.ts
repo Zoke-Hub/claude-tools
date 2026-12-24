@@ -10,7 +10,8 @@ import { applyChanges, newestFirst, noChanges } from './ledger'
 import { noteOwnCall } from './rereads'
 import { ownCallOf } from './saving'
 import type { OwnCall } from './saving'
-import { isShown, sessionEpoch } from './store'
+import { sessionEpoch } from './store'
+import { isShown } from './storeshape'
 import { parseJsonObject } from './summarize'
 
 // The fold note (3.5, N3): before a warm fold in Automatic, Folio asks Claude

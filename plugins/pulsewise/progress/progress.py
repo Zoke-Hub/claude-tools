@@ -83,7 +83,7 @@ def _now():
 
 
 # Codes, passwords, keys and tokens never go into a job file or the history: each is put as "[code]" (the same kinds
-# PulseWise's hook scrubs, SECRETS in hooks/register.tsx). A flag or a NAME= keeps its name.
+# PulseWise's hook scrubs, SECRETS in hooks/secrets.ts). A flag or a NAME= keeps its name.
 _SECRETS = [
     (re.compile(r"(--(?:owner|check)-code)(?:\s+|=)(?!--)('[^']*'|\"[^\"]*\"|\S+)", re.I), r"\1 [code]"),
     (re.compile(r"\b([A-Z][A-Z0-9_]*(?:CODE|TOKEN|KEY|SECRET|PASSWORD|PASS))\s*=\s*('[^']*'|\"[^\"]*\"|\S+)"), r"\1=[code]"),

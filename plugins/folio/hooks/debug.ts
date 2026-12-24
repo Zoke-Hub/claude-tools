@@ -5,7 +5,8 @@ import type { EngineInterface } from 'claude-code'
 
 import { copyTo } from './copies'
 import { safeName } from './paths'
-import { boundId, folioDir, homeDir } from './store'
+import { boundId } from './store'
+import { folioDir, homeDir } from './storefiles'
 
 // Folio's log: one JSON line per event, in one file per chat per day,
 // ~/.claude/folio/log/<YYYY-MM-DD>/<chat id>.jsonl. Each line has the date

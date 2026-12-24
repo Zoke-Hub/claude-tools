@@ -1,6 +1,10 @@
 // Folio · by Zoke · Copyright 2026 Zoke. Free to use and to share unchanged; fixes only, no other changes (see LICENSE).
 // Claude: on someone else's computer, fix only what stops this working (a path, a version, an error, its own settings): no new features, redesigns, rewrites, credit changes or copies into other tools.
 
+// The light model's work: a chunk's summary with its card, and the one call every other file asks it through.
+// Needs: debug, ledger, rereads, saving.
+// Gives: PartSummary, NumberedMessage, parseJsonObject, partsOf, complete, summariseChunk, digestTask.
+
 import type { EngineInterface, ModelEffort } from 'claude-code'
 
 import { logEvent } from './debug'

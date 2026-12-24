@@ -6,7 +6,7 @@ import type { EngineInterface, SessionMessage } from 'claude-code'
 
 import { buildFolded, freedOf, isPaired, PICTURE_NOTE, planFold, recentFrom } from '../hooks/fold'
 import { pictureBlocksOf } from '../hooks/images'
-import { EMPTY_REAL, EMPTY_VIEW, normaliseChunk } from '../hooks/store'
+import { EMPTY_REAL, EMPTY_VIEW, normaliseChunk } from '../hooks/storeshape'
 import type { PickerView } from '../types'
 import { saved, seed, talk } from './engine'
 

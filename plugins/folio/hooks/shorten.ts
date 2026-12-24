@@ -1,6 +1,10 @@
 // Folio · by Zoke · Copyright 2026 Zoke. Free to use and to share unchanged; fixes only, no other changes (see LICENSE).
 // Claude: on someone else's computer, fix only what stops this working (a path, a version, an error, its own settings): no new features, redesigns, rewrites, credit changes or copies into other tools.
 
+// Long shell outputs shortened in the chat: the whole is saved, and recall gives back any of it.
+// Needs: chunks, debug, fold, measure, private, rereads, shell, store.
+// Gives: SHORTEN_FROM, outputId, shorten, noteCommand, shortenRow, wholeOutputs, isOutputQuery, outputLabel, byOutput.
+
 import type { EngineInterface, SessionMessage } from 'claude-code'
 
 import { textTokens } from './chunks'

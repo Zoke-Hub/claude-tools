@@ -26,7 +26,7 @@
 // the request after a warm fold writes the whole context to the cache instead
 // of reading it; after an hour idle the cache is cold anyway, so a fold then
 // costs no rewrite and goes deep (to the newest keep, once the work is 50k
-// past it, as actions.ts coldLook). Summaries cost the log's light-model cost
+// past it, as foldauto.ts coldLook). Summaries cost the log's light-model cost
 // per folded token; recalls the real chat's rate per folded token, each one
 // request on the context then plus its read-back written. Claude Code's own
 // compaction (96.5% of the window) still runs where a setting's context gets
@@ -382,7 +382,7 @@ function simulate(s) {
 }
 
 // ---- the settings ---------------------------------------------------------------
-// Lean, Balanced, Light, Custom 450k: ceiling and half of it (store.ts halved).
+// Lean, Balanced, Light, Custom 450k: ceiling and half of it (settings.ts halved).
 const presets = [
   ['Lean', 200_000],
   ['Balanced', 300_000],
@@ -432,7 +432,7 @@ function settingsFor(window) {
     rows.push(fitted('Fit 8%, fair', fit8, { fair: true, vs: 'fair' }))
     rows.push(row('Custom 450k, fair', 450_000, 225_000, KEEP, { fair: true, vs: 'fair' }))
   }
-  // As built (Zoke, 2026-12-12; store.ts settingsOf, measure.ts foldTopOf): each mode's fold point on the chat's own
+  // As built (Zoke, 2026-12-12; settings.ts settingsOf, measure.ts foldTopOf): each mode's fold point on the chat's own
   // work, capped 50k under Claude Code's point (less fixed and history, to 10k below); every fold, warm or cold, deep
   // to the newest keep, 4% of the window (10k to 40k); Folio's own part as it is, not capped.
   const builtKeep = Math.min(40_000, Math.max(10_000, Math.round(window * 0.04)))
@@ -444,10 +444,10 @@ function settingsFor(window) {
     }
   }
 
-  // Small-window mode (Zoke, 2026-12-12; store.ts isSmallWindow, measure.ts smallFoldTopOf, map.ts mapTokensOf): on a
+  // Small-window mode (Zoke, 2026-12-12; settings.ts isSmallWindow, measure.ts smallFoldTopOf, map.ts mapTokensOf): on a
   // window of 200k or less, one setting for every strategy, Fit 4%'s: the payback step past the newest keep, capped
   // two requests' growth under Claude Code's point; every fold deep to the newest keep; Folio's own part held to 5% of
-  // the window; a cold fold on any return after an hour away with work past the keep (actions.ts coldOverOf).
+  // the window; a cold fold on any return after an hour away with work past the keep (foldauto.ts coldOverOf).
   if (window <= 200_000) {
     const smallHistory = Math.min(history, Math.round(window * 0.05))
     const small = { ceiling: Infinity, floor: builtKeep, keep: builtKeep, window, folio: true, payback: true, stepCap: true, history: smallHistory, coldAny: true }

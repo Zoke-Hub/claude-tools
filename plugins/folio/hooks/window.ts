@@ -4,7 +4,7 @@
 import type { EngineInterface } from 'claude-code'
 
 import { errorText, note } from './debug'
-import { folioDir, homeDir, readJson } from './store'
+import { folioDir, homeDir, readJson } from './storefiles'
 
 // Claude Code's own compaction under Folio's Automatic: Folio folds the chat
 // itself, so Claude Code's auto-compact window goes up to a million tokens

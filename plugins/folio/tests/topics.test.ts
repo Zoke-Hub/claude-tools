@@ -6,7 +6,7 @@ import { expect } from 'claude-code/testing'
 import { RULES_CHARS, topicBrief } from '../hooks/brief'
 import { LEDGER_VERSION } from '../hooks/ledger'
 import { nextMap } from '../hooks/map'
-import { EMPTY_VIEW, normaliseChunk } from '../hooks/store'
+import { EMPTY_VIEW, normaliseChunk } from '../hooks/storeshape'
 import type { ChunkRecord, LedgerItem, LedgerKind, PickerView, Task } from '../types'
 import { callTool, DIR, savedView, start, stubEngine, test } from './engine'
 

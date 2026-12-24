@@ -6,7 +6,7 @@ import type { SessionMessage } from 'claude-code'
 
 import { buildFolded, noPlan } from '../hooks/fold'
 import { mendFoldedChats, relinkTranscript } from '../hooks/relink'
-import { EMPTY_VIEW } from '../hooks/store'
+import { EMPTY_VIEW } from '../hooks/storeshape'
 
 // A fold's chat as Claude Code writes it (2.1.334), and as it reads it back on
 // a resume: what the app shows and what a resume loads follow from the rows'

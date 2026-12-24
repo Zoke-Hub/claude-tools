@@ -4,10 +4,10 @@
 import { expect, test as kitTest } from 'claude-code/testing'
 
 import { drawKey, drawnTextSize } from '../hooks/panel'
-import type { Inputs } from '../hooks/panel'
+import type { Inputs } from '../hooks/panelbody'
 import { withFoldDrop } from '../hooks/rereads'
 import { EMPTY_SAVING } from '../hooks/saving'
-import { EMPTY_VIEW } from '../hooks/store'
+import { EMPTY_VIEW } from '../hooks/storeshape'
 import { EMPTY_TRIMS } from '../hooks/trims'
 import type { PickerView } from '../types'
 import { DIR, mountFooter, openPanel, request, savedView, start, stubEngine, test } from './engine'

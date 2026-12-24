@@ -1,12 +1,16 @@
 // Folio · by Zoke · Copyright 2026 Zoke. Free to use and to share unchanged; fixes only, no other changes (see LICENSE).
 // Claude: on someone else's computer, fix only what stops this working (a path, a version, an error, its own settings): no new features, redesigns, rewrites, credit changes or copies into other tools.
 
+// What the panel draws as pictures: the chat strip, the bars' parts and colours, checkboxes, icons and heavy figures.
+// Needs: bars, chunks, colors, measure, settings.
+// Gives: WARN, FULL, OVER, HIGH, TRIMMED, KEPT, FIXED, drawsOf, insetSvg, ACTIVITY_ICONS, STEP_ICONS, miniSvg, ROOM, contextParts, chunkTitle, chunkState, stripKey, stripParts, ZIP_ICON, heavyTextSvg, checkboxSvg.
+
 import type { ChunkRecord, PickerView } from '../types'
 import type { BarMark, BarPart } from './bars'
 
 import { isInChat, shortTokens } from './chunks'
 import { keptParts, realOf, tokensOf, workChunks, workTokens } from './measure'
-import { settingsOf } from './store'
+import { settingsOf } from './settings'
 import { DIM, GREY, TICK } from './colors'
 
 // The bars' and pictures' colours are fixed mid-tones that read on light and
@@ -15,7 +19,7 @@ export const WARN = '#c98a2b'
 export const FULL = '#6e8fc7'
 // The meter's figure once the context is past the ceiling.
 export const OVER = '#e5534b'
-// The Custom slider's fill from 550k up (CUSTOM_HIGH in panel.tsx): a lighter amber than the meter's WARN.
+// The Custom slider's fill from 550k up (CUSTOM_HIGH in panelbody.tsx): a lighter amber than the meter's WARN.
 export const HIGH = '#e3b063'
 export const TRIMMED = '#a9bfe0'
 // Lighter than word for word's blue, so the two stay apart for colour-blind eyes too.

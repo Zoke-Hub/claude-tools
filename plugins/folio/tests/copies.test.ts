@@ -4,7 +4,7 @@
 import { expect } from 'claude-code/testing'
 import type { FsEntry, SessionMessage } from 'claude-code'
 
-import { walk } from '../hooks/pack'
+import { walk } from '../hooks/packscan'
 import { DIR, HOME, mountPanel, seed, start, stubEngine, talk, test } from './engine'
 import type { Engine, On } from './engine'
 

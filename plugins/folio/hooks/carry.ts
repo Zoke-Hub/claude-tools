@@ -8,8 +8,9 @@ import { escapeRegExp } from './chunks'
 import type { Vault } from './private'
 import { importLedger, emptyLedger } from './ledger'
 import { emptyTasks } from './tasks'
-import { cardName, EMPTY_VIEW, filesOf, folioDir, fromCard, homeDir, normaliseChunk, normaliseView, readJson, sessionsDir } from './store'
-import type { CardFile } from './store'
+import { folioDir, homeDir, readJson, sessionsDir } from './storefiles'
+import { cardName, EMPTY_VIEW, filesOf, fromCard, normaliseChunk, normaliseView } from './storeshape'
+import type { CardFile } from './storeshape'
 import { logEvent } from './debug'
 
 // One chat, one record, whatever session id Claude Code gives it. Claude Code

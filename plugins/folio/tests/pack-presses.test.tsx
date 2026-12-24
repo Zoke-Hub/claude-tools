@@ -5,7 +5,8 @@ import { expect } from 'claude-code/testing'
 
 import type { FsEntry } from 'claude-code'
 
-import { packFolder, projectFolder } from '../hooks/pack'
+import { packFolder } from '../hooks/packnames'
+import { projectFolder } from '../hooks/packscan'
 import { entry, HOME, mountPanel, stubEngine, start, test } from './engine'
 import type { Engine, On } from './engine'
 

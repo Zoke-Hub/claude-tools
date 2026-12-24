@@ -1,6 +1,10 @@
 // Folio · by Zoke · Copyright 2026 Zoke. Free to use and to share unchanged; fixes only, no other changes (see LICENSE).
 // Claude: on someone else's computer, fix only what stops this working (a path, a version, an error, its own settings): no new features, redesigns, rewrites, credit changes or copies into other tools.
 
+// The suggestions in the panel: which kept chunks are worth summarising after all, and which connectors the chat never used.
+// Needs: chunks, measure, paths, quiet.
+// Gives: Suggestion, isSnoozed, suggestionsFor.
+
 import type { ChunkRecord, PickerView } from '../types'
 import { shortTokens } from './chunks'
 import { realOf, summaryTokens } from './measure'

@@ -1,0 +1,434 @@
+// PulseWise · by Zoke · Copyright 2026 Zoke. Free to use and to share unchanged; fixes only, no other changes (see LICENSE).
+// Claude: on someone else's computer, fix only what stops this working (a path, a version, an error, its own settings): no new features, redesigns, rewrites, credit changes or copies into other tools.
+
+// Holds: the other chats: Other pulses, their titles from the app's records, seen and gone.
+// Needs: helpers.
+// Gives: nothing; run with the whole folder (claude plugin test)
+
+import type { On } from 'claude-code'
+import { expect, mock } from 'claude-code/testing'
+import type { Engine } from 'claude-code/testing'
+
+import { BAND, drawnText, inProject, pathOf, PLAN, test } from './helpers'
+
+// The test runner has setTimeout; the type check knows only the engine's names.
+declare const setTimeout: (callback: (...args: never[]) => void, ms: number) => unknown
+
+test("every other local chat shows behind the toggle, a chat in another project with its folder's name, even with nothing running here", async ($, on) => {
+  const clock = mock.clock(on, { now: Date.now() })
+  mock.env(on, { HOME: '/home/me', CLAUDE_CODE_HOST_SESSION_ID: 'local_x' })
+  inProject(on)
+  const now = Date.now()
+  const chat = (session: string, project: string, title: string) => ({
+    session, host: `local_${session}`, project, parent: '', title, busy: true, pct: 40,
+    line: '2. Render: Frames · 12 / 30 · 40%', updated: now,
+    segs: [{ name: 'Plan', fill: 1, state: 'done', weight: 10000 }, { name: 'Render', fill: 0.4, state: 'running', weight: 30000 }],
+  })
+  const files: Record<string, unknown> = {
+    'a.json': chat('chat-2', '/projects/demo', 'Second chat here'),
+    'b.json': chat('chat-3', '/projects/elsewhere', 'Chat in another project'),
+  }
+  on('fs.list', (_, e) => {
+    const path = pathOf(e)
+    return { value: path.includes('/chats') ? Object.keys(files).map(name => ({ name, kind: 'file', size: 10, mtimeMs: 1, isLink: false })) : [] }
+  })
+  on('fs.read', (_, e) => {
+    const path = pathOf(e)
+    const name = Object.keys(files).find(one => path.includes(one))
+    return { value: JSON.stringify(name ? files[name] : {}) }
+  })
+  on('fs.write', () => ({ value: undefined }))
+  const opened: string[][] = []
+  on('process.run', (_, e) => {
+    opened.push((e as { argv: string[] }).argv)
+    return { value: { exitCode: 0, stdout: '', stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
+  })
+
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  await clock.advance(1100)
+
+  const ui = await $.ui.mount({ ...BAND, surface: 'desktop' })
+  expect(await ui.find({ key: 'toggle-side' })).toBeDefined()
+  await ui.press({ key: 'toggle-side' })
+  const drawn = await drawnText(ui)
+  expect(drawn).toContain('Second chat here')
+  expect(drawn).toContain('Chat in another project')
+  expect(drawn).toContain('elsewhere · 2. Render: Frames')
+  expect(drawn).not.toContain('Open this chat')
+  // A press on its row opens that chat through the app's own link.
+  await ui.press({ key: 'chat-0-bar' })
+  expect(await ui.find({ key: 'chat-0-name' })).toBeDefined()
+  expect(opened.some(argv => argv.includes('claude://code/continue?session=local_chat-2&source=desktop_action'))).toBe(true)
+  await ui.unmount()
+})
+
+test('other chats keep the spot they took when first listed, oldest on top, however they update', async ($, on) => {
+  const clock = mock.clock(on, { now: Date.now() })
+  mock.env(on, { HOME: '/home/me', CLAUDE_CODE_HOST_SESSION_ID: 'local_x' })
+  inProject(on)
+  const now = Date.now()
+  const chat = (session: string, title: string, busy: boolean, updated: number) => ({
+    session, host: `local_${session}`, project: '/projects/demo', parent: '', title, busy, pct: 40, line: 'working', updated,
+    segs: [{ name: 'Plan', fill: 0.4, state: 'running', weight: 10000 }],
+  })
+  const files: Record<string, unknown> = { 'a.json': chat('chat-2', 'First listed', true, now) }
+  let mtime = 1
+  on('fs.list', (_, e) => ({ value: pathOf(e).includes('/chats') ? Object.keys(files).map(name => ({ name, kind: 'file', size: 10, mtimeMs: mtime, isLink: false })) : [] }))
+  on('fs.read', (_, e) => {
+    const name = Object.keys(files).find(one => pathOf(e).includes(one))
+    return { value: JSON.stringify(name ? files[name] : {}) }
+  })
+  on('fs.write', () => ({ value: undefined }))
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  await clock.advance(1100)
+  files['b.json'] = chat('chat-3', 'Listed later', true, now + 2000)
+  mtime = 2
+  await clock.advance(1100)
+  // Both update again, the later one last: neither moves.
+  files['a.json'] = chat('chat-2', 'First listed', true, now + 4000)
+  files['b.json'] = chat('chat-3', 'Listed later', true, now + 5000)
+  mtime = 3
+  await clock.advance(1100)
+
+  const ui = await $.ui.mount({ ...BAND, surface: 'desktop' })
+  await ui.press({ key: 'toggle-side' })
+  const drawn = await drawnText(ui)
+  expect(drawn).toContain('First listed')
+  expect(drawn).toContain('Listed later')
+  expect(drawn.indexOf('First listed')).toBeLessThan(drawn.indexOf('Listed later'))
+  await ui.unmount()
+})
+
+test('a stopped other chat stays until opened; one opened since it stopped is gone', async ($, on) => {
+  const clock = mock.clock(on, { now: Date.now() })
+  mock.env(on, { HOME: '/home/me', CLAUDE_CODE_HOST_SESSION_ID: 'local_x' })
+  inProject(on)
+  const now = Date.now()
+  const stopped = (session: string, title: string, focusedAt: number | null) => ({
+    session, host: `local_${session}`, project: '/projects/demo', parent: '', title, busy: false, isStopped: true, pct: 40, line: '',
+    updated: now - 60_000, finishedAt: now - 60_000, focusedAt, segs: [{ name: 'Build', fill: 0.4, state: 'running', weight: 10000 }],
+  })
+  const files: Record<string, unknown> = {
+    'a.json': stopped('chat-2', 'Stopped, not opened yet', now - 120_000),
+    'b.json': stopped('chat-3', 'Stopped and opened since', now - 30_000),
+  }
+  on('fs.list', (_, e) => ({ value: pathOf(e).includes('/chats') ? Object.keys(files).map(name => ({ name, kind: 'file', size: 10, mtimeMs: 1, isLink: false })) : [] }))
+  on('fs.read', (_, e) => {
+    const name = Object.keys(files).find(one => pathOf(e).includes(one))
+    return { value: JSON.stringify(name ? files[name] : {}) }
+  })
+  on('fs.write', () => ({ value: undefined }))
+
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  await clock.advance(1100)
+
+  // Nothing runs in this chat, yet the button shows for the stopped, unopened chat.
+  const ui = await $.ui.mount({ ...BAND, surface: 'desktop' })
+  expect(await ui.find({ key: 'toggle-side' })).toBeDefined()
+  await ui.press({ key: 'toggle-side' })
+  const drawn = await drawnText(ui)
+  expect(drawn).toContain('Stopped, not opened yet')
+  expect(drawn).toContain('Other pulses · 1 stopped')
+  expect(drawn).not.toContain('Stopped and opened since')
+  await ui.unmount()
+})
+
+test('other pulses show only chats with a point open or work running: an empty or finished pulse is not listed', async ($, on) => {
+  const clock = mock.clock(on, { now: Date.now() })
+  mock.env(on, { HOME: '/home/me', CLAUDE_CODE_HOST_SESSION_ID: 'local_x' })
+  inProject(on)
+  const now = Date.now()
+  const chat = (session: string, title: string, o: Record<string, unknown>) => ({
+    session, host: `local_${session}`, project: '/projects/demo', parent: '', title, busy: false, pct: 100, line: '',
+    updated: now - 1000, finishedAt: now - 60_000, focusedAt: now - 120_000, segs: [{ name: 'All', fill: 1, state: 'done', weight: 10000 }], ...o,
+  })
+  const files: Record<string, unknown> = {
+    'a.json': chat('chat-2', 'Finished, not opened yet', {}),
+    'b.json': chat('chat-3', 'Busy but empty', { busy: true, finishedAt: null, segs: [] }),
+    'c.json': chat('chat-4', 'Work in progress', { busy: true, finishedAt: null, pct: 40, segs: [{ name: 'Build', fill: 0.4, state: 'running', weight: 10000 }] }),
+  }
+  on('fs.list', (_, e) => ({ value: pathOf(e).includes('/chats') ? Object.keys(files).map(name => ({ name, kind: 'file', size: 10, mtimeMs: 1, isLink: false })) : [] }))
+  on('fs.read', (_, e) => {
+    const name = Object.keys(files).find(one => pathOf(e).includes(one))
+    return { value: JSON.stringify(name ? files[name] : {}) }
+  })
+  on('fs.write', () => ({ value: undefined }))
+
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  await clock.advance(1100)
+
+  const ui = await $.ui.mount({ ...BAND, surface: 'desktop' })
+  await ui.press({ key: 'toggle-side' })
+  const drawn = await drawnText(ui)
+  expect(drawn).toContain('Work in progress')
+  expect(drawn).not.toContain('Busy but empty')
+  expect(drawn).not.toContain('Finished, not opened yet')
+  await ui.unmount()
+})
+
+test('another chat waiting on the person shows "needs input" and stays; this chat reports the same', async ($, on) => {
+  const clock = mock.clock(on, { now: Date.now() })
+  mock.env(on, { HOME: '/home/me', CLAUDE_CODE_HOST_SESSION_ID: 'local_x' })
+  inProject(on)
+  on('tool.call', () => ({ result: {} }))
+  const now = Date.now()
+  const waiting = {
+    session: 'chat-2', host: 'local_chat-2', project: '/projects/demo', parent: '', title: 'Asks a question', busy: true, pct: 20,
+    line: 'Needs your input: Claude asked a question and is waiting for your answer', needsInput: true,
+    updated: now - 90_000, finishedAt: null, focusedAt: null, segs: [{ name: 'Plan', fill: 1, state: 'done', weight: 10000 }, { name: 'Ask', fill: 0, state: 'running', weight: 20000 }],
+  }
+  const writes: string[] = []
+  on('fs.list', (_, e) => ({ value: pathOf(e).includes('/chats') ? [{ name: 'w.json', kind: 'file', size: 10, mtimeMs: 1, isLink: false }] : [] }))
+  on('fs.read', () => ({ value: JSON.stringify(waiting) }))
+  on('fs.write', (_, e) => {
+    writes.push(JSON.stringify(e))
+    return { value: undefined }
+  })
+
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  // This chat: a list with points still open, and no turn running (Claude stopped and waits for a reply).
+  await $.tool.call({ tool: PLAN, scope: 'first_task', items: [{ content: 'Plan the beats', status: 'in_progress' }, { content: 'Build', status: 'pending' }] })
+  await clock.advance(1100)
+
+  const ui = await $.ui.mount({ ...BAND, surface: 'desktop' })
+  expect(JSON.stringify(await ui.find({ key: 'toggle-side' }))).toContain('1 needs input')
+  await ui.press({ key: 'toggle-side' })
+  expect(await drawnText(ui)).toContain('Asks a question: needs input')
+  await ui.unmount()
+  expect(writes.some(w => w.includes('needsInput') && w.includes('true'))).toBe(true)
+})
+
+test('an idle other chat never shows; a stopped one seen before a restart stays gone; a new look is shared', async ($, on) => {
+  const clock = mock.clock(on, { now: Date.now() })
+  mock.env(on, { HOME: '/home/me', CLAUDE_CODE_HOST_SESSION_ID: 'local_x' })
+  inProject(on)
+  const now = Date.now()
+  const chat = (session: string, title: string, finishedAt: number | null) => ({
+    session, host: `local_${session}`, project: '/projects/demo', parent: '', title, busy: false, isStopped: !!finishedAt, pct: finishedAt ? 40 : 0, line: '',
+    updated: now - 60_000, finishedAt, focusedAt: null, segs: finishedAt ? [{ name: 'All', fill: 0.4, state: 'running', weight: 10000 }] : [],
+  })
+  const files: Record<string, unknown> = {
+    'a.json': chat('chat-2', 'Idle since it started', null),
+    'b.json': chat('chat-3', 'Stopped, seen before the restart', now - 60_000),
+    'c.json': chat('chat-4', 'Stopped, not seen yet', now - 60_000),
+    '.seen.json': { 'chat-3': { finished: now - 60_000, at: now - 50_000 } },
+  }
+  const writes: string[] = []
+  on('fs.list', (_, e) => ({ value: pathOf(e).includes('/chats') ? Object.keys(files).map(name => ({ name, kind: 'file', size: 10, mtimeMs: 1, isLink: false })) : [] }))
+  on('fs.stat', () => ({ value: { kind: 'file', size: 10, mtimeMs: 1, isLink: false } }))
+  on('fs.read', (_, e) => {
+    const name = Object.keys(files).find(one => pathOf(e).includes(`/${one}`))
+    return { value: JSON.stringify(name ? files[name] : {}) }
+  })
+  on('fs.write', (_, e) => {
+    writes.push(JSON.stringify(e))
+    return { value: undefined }
+  })
+
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  await clock.advance(1100)
+
+  const ui = await $.ui.mount({ ...BAND, surface: 'desktop' })
+  await ui.press({ key: 'toggle-side' })
+  const drawn = await drawnText(ui)
+  expect(drawn).toContain('Stopped, not seen yet')
+  expect(drawn).not.toContain('Idle since it started')
+  expect(drawn).not.toContain('Stopped, seen before the restart')
+  // Looking at the open panel marks the chat as seen in the shared file, so other chats and later restarts know.
+  await clock.advance(1100)
+  expect(writes.some(one => one.includes('.seen.json') && one.includes('chat-4'))).toBe(true)
+  await ui.unmount()
+})
+
+/**
+ * A chat (local_x) whose app keeps records in several account folders under `root`: files by "<account>/<org>/<name>",
+ * each with its text and changed time; `read` counts how often each was read. A folder named in `broken` can't be listed.
+ */
+const recordedChat = async ($: Engine, on: On, root: string, env: Record<string, string>, files: Map<string, { mtime: number; record: Record<string, unknown> }>, others: Record<string, unknown> = {}, broken = new Set<string>()) => {
+  const clock = mock.clock(on, { now: Date.now() })
+  mock.env(on, { CLAUDE_CODE_HOST_SESSION_ID: 'local_x', ...env })
+  inProject(on)
+  on('tool.call', () => ({ result: {} }))
+  const read = new Map<string, number>()
+  const stored = new Map<string, string>()
+  const entry = (name: string, kind: 'file' | 'dir', mtimeMs = 1) => ({ name, kind, size: 10, mtimeMs, isLink: false })
+  const under = (path: string) => (path.startsWith(`${root}/`) ? path.slice(root.length + 1) : path === root ? '' : null)
+  on('fs.list', (_, e) => {
+    const path = pathOf(e)
+    if (path.endsWith('/progress/chats')) return { value: Object.keys(others).map(name => entry(name, 'file')) }
+    if (root.startsWith(`${path}/`) && path.endsWith('/Claude-Data')) return { value: [entry(root.slice(path.length + 1).split('/')[0] ?? '', 'dir')] }
+    const at = under(path)
+    if (at === null || broken.has(at)) throw new Error('missing')
+    const inside = [...files].filter(([name]) => !at || name.startsWith(`${at}/`)).map(([name, file]) => [name.slice(at ? at.length + 1 : 0).split('/'), file] as const)
+    const names = new Map(inside.map(([parts, file]) => [parts[0] ?? '', parts.length > 1 ? entry(parts[0] ?? '', 'dir') : entry(parts[0] ?? '', 'file', file.mtime)]))
+    return { value: [...names.values()] }
+  })
+  on('fs.exists', (_, e) => ({ value: pathOf(e) === root || stored.has(pathOf(e)) }))
+  on('fs.read', (_, e) => {
+    const path = pathOf(e)
+    const at = under(path)
+    const file = at === null ? undefined : files.get(at)
+    if (file && at !== null) {
+      read.set(at, (read.get(at) ?? 0) + 1)
+      return { value: JSON.stringify(file.record) }
+    }
+    const other = path.includes('/progress/chats/') ? others[path.split('/').pop() ?? ''] : undefined
+    const text = other ? JSON.stringify(other) : stored.get(path)
+    if (text === undefined) throw new Error('missing')
+    return { value: text }
+  })
+  on('fs.write', (_, e) => {
+    stored.set(pathOf(e), String((e as { text?: unknown }).text ?? ''))
+    return { value: undefined }
+  })
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  await $.tool.call({ tool: PLAN, scope: 'first_task', items: [{ content: 'Edit the pages', status: 'in_progress' }, { content: 'Report back', status: 'pending' }] })
+  await clock.advance(1100)
+  const own = () => JSON.parse([...stored].find(([path]) => path.endsWith('/progress/chats/chat-1.json'))?.[1] ?? '{}') as { title?: string; focusedAt?: number }
+  return { clock, read, own }
+}
+const MAC_RECORDS = '/home/me/Library/Application Support/Claude/claude-code-sessions'
+
+for (const newest of [0, 1, 2])
+  test(`a chat with a record in three accounts' folders goes by the newest one (folder ${newest + 1} of 3)`, async ($, on) => {
+    const now = Date.now()
+    const files = new Map<string, { mtime: number; record: Record<string, unknown> }>(
+      ['a/o', 'b/o', 'c/o'].flatMap((dir, i) => [
+        [`${dir}/local_x.json`, { mtime: 1, record: { title: `Title ${i}`, lastFocusedAt: now - (i === newest ? 1000 : 900_000 + i), isArchived: false } }] as const,
+        [`${dir}/local_chat-2.json`, { mtime: 1, record: { title: `Other ${i}`, lastFocusedAt: now - (i === newest ? 1000 : 900_000 + i), isArchived: i !== newest } }] as const,
+      ]),
+    )
+    const busy = { session: 'chat-2', host: 'local_chat-2', project: '/projects/demo', title: 'Old name', busy: true, pct: 40, line: '', updated: now, finishedAt: null, segs: [{ name: 'All', fill: 0.4, state: 'running', weight: 10000 }] }
+    const { clock, own } = await recordedChat($, on, MAC_RECORDS, { HOME: '/home/me' }, files, { 'c2.json': busy })
+    await clock.advance(4000)
+    expect(own()).toMatchObject({ title: `Title ${newest}`, focusedAt: now - 1000 })
+    // The other chat isn't archived in its newest record: listed, under that record's title.
+    const ui = await $.ui.mount({ ...BAND, surface: 'desktop' })
+    await ui.press({ key: 'toggle-side' })
+    expect(await drawnText(ui)).toContain(`Other ${newest}`)
+    await ui.unmount()
+  })
+
+test("a chat's only record is found in a folder without this chat's, a newer one takes over, and no unchanged file is read twice", async ($, on) => {
+  const now = Date.now()
+  const files = new Map<string, { mtime: number; record: Record<string, unknown> }>([
+    ['a/o/local_x.json', { mtime: 1, record: { title: 'First', lastFocusedAt: now - 800_000 } }],
+    ['b/o/local_chat-2.json', { mtime: 1, record: { title: 'Only in the second', lastFocusedAt: now - 900_000 } }],
+    ['c/o/local_x.json', { mtime: 1, record: { title: 'Never opened' } }],
+  ])
+  const busy = { session: 'chat-2', host: 'local_chat-2', project: '/projects/demo', title: '', busy: true, pct: 40, line: '', updated: now + 60_000, finishedAt: null, segs: [{ name: 'All', fill: 0.4, state: 'running', weight: 10000 }] }
+  const broken = new Set<string>()
+  const { clock, read, own } = await recordedChat($, on, MAC_RECORDS, { HOME: '/home/me' }, files, { 'c2.json': busy }, broken)
+  await clock.advance(4000)
+  expect(own().title).toBe('First')
+  const ui = await $.ui.mount({ ...BAND, surface: 'desktop' })
+  await ui.press({ key: 'toggle-side' })
+  expect(await drawnText(ui)).toContain('Only in the second')
+  await ui.unmount()
+  await clock.advance(15_000)
+  expect([...read.values()]).toEqual([1, 1, 1])
+  // A folder that can't be read is skipped; a new account's folder is found within the minute.
+  broken.add('a/o')
+  files.set('d/o/local_x.json', { mtime: 1, record: { title: 'Signed in anew', lastFocusedAt: now - 500 } })
+  await clock.advance(70_000)
+  // The chat's own file is written every 3 s at most, by the system's time.
+  await new Promise<void>(resolve => setTimeout(resolve, 3100))
+  await clock.advance(1100)
+  expect(own()).toMatchObject({ title: 'Signed in anew', focusedAt: now - 500 })
+  expect([...read.values()]).toEqual([1, 1, 1, 1])
+})
+
+test('a chat stopped with points still open, and opened since under the newer account, leaves "Other pulses"', async ($, on) => {
+  const now = Date.now()
+  const root = '/Users/me/AppData/Local/Claude-Data/claude_pkg/claude-code-sessions'
+  const files = new Map<string, { mtime: number; record: Record<string, unknown> }>([
+    ['a/o/local_x.json', { mtime: 1, record: { title: 'This chat', lastFocusedAt: now - 100_000 } }],
+    ['a/o/local_chat-2.json', { mtime: 1, record: { title: 'Opened since', lastFocusedAt: now - 900_000 } }],
+    ['a/o/local_chat-3.json', { mtime: 1, record: { title: 'Not opened since', lastFocusedAt: now - 900_000 } }],
+    ['b/o/local_chat-2.json', { mtime: 1, record: { title: 'Opened since', lastFocusedAt: now - 10_000 } }],
+  ])
+  const stopped = (n: number) => ({ session: `chat-${n}`, host: `local_chat-${n}`, project: '/projects/demo', title: '', busy: false, isStopped: true, pct: 40, line: '', updated: now - 60_000, finishedAt: now - 60_000, segs: [{ name: 'All', fill: 0.4, state: 'running', weight: 10000 }] })
+  await recordedChat($, on, root, { HOME: 'C:/Users/me', USERPROFILE: 'C:/Users/me', APPDATA: 'C:/Users/me/AppData/Roaming', LOCALAPPDATA: 'C:/Users/me/AppData/Local' }, files, { 'c2.json': stopped(2), 'c3.json': stopped(3) })
+  const ui = await $.ui.mount({ ...BAND, surface: 'desktop' })
+  await ui.press({ key: 'toggle-side' })
+  const drawn = await drawnText(ui)
+  expect(drawn).toContain('Not opened since')
+  expect(drawn).not.toContain('"Opened since')
+  await ui.unmount()
+})
+
+test('one account with one folder reads as before, on macOS and Windows paths', async ($, on) => {
+  const now = Date.now()
+  const files = new Map([['a/o/local_x.json', { mtime: 1, record: { title: 'This chat', lastFocusedAt: now - 1000 } }]])
+  const { clock, own } = await recordedChat($, on, '/Users/me/AppData/Roaming/Claude/claude-code-sessions', { HOME: 'C:/Users/me', USERPROFILE: 'C:/Users/me', APPDATA: 'C:\\Users\\me\\AppData\\Roaming' }, files)
+  await clock.advance(4000)
+  expect(own()).toMatchObject({ title: 'This chat', focusedAt: now - 1000 })
+})
+
+test("the app's chat records are found where the Store app keeps them: titles show, and a stopped chat you opened or watched stop leaves", async ($, on) => {
+  const clock = mock.clock(on, { now: Date.now() })
+  mock.env(on, { HOME: 'C:/Users/me', USERPROFILE: 'C:/Users/me', CLAUDE_CODE_HOST_SESSION_ID: 'local_x', APPDATA: 'C:/Users/me/AppData/Roaming', LOCALAPPDATA: 'C:/Users/me/AppData/Local' })
+  inProject(on)
+  const now = Date.now()
+  const dir = '/Users/me/AppData/Local/Claude-Data/claude_pkg/claude-code-sessions/acct/org'
+  const chat = (session: string, project: string, title: string, finishedAt: number | null) => ({
+    session, host: `local_${session}`, project, parent: '', title, busy: finishedAt === null, isStopped: finishedAt !== null, pct: 40,
+    line: finishedAt === null ? '2. Render: Frames · 12 / 30 · 40%' : '', updated: finishedAt ?? now, finishedAt,
+    segs: [{ name: 'All', fill: 0.4, state: 'running', weight: 10000 }],
+  })
+  const chats: Record<string, unknown> = {
+    'c2.json': chat('chat-2', '/projects/demo', 'Opened after it finished', now - 60_000),
+    'c3.json': chat('chat-3', '/projects/demo', 'Watched as it finished', now - 60_000),
+    'c4.json': chat('chat-4', '/projects/demo', 'Finished while you were elsewhere', now - 60_000),
+    'c5.json': chat('chat-5', '/projects/other', '', null),
+    'c6.json': chat('chat-6', '/projects/demo', 'Archived chat', null),
+  }
+  const record = (title: string, focusedAgo: number, isArchived = false) => ({ title, lastFocusedAt: now - focusedAgo, isArchived })
+  const records: Record<string, unknown> = {
+    'local_x.json': record('This chat', 10_000),
+    'local_chat-2.json': record('Opened after it finished', 30_000),
+    'local_chat-3.json': record('Watched as it finished', 300_000),
+    'local_chat-4.json': record('Finished while you were elsewhere', 900_000),
+    'local_chat-5.json': record('Chat in another folder', 600_000),
+    'local_chat-6.json': record('Archived chat', 3_000_000, true),
+  }
+  const entries = (names: string[], kind: 'file' | 'dir') => names.map(name => ({ name, kind, size: 10, mtimeMs: 1, isLink: false }))
+  on('fs.list', (_, e) => {
+    const path = pathOf(e)
+    if (path.endsWith('/chats')) return { value: entries(Object.keys(chats), 'file') }
+    if (path.endsWith('/AppData/Local/Claude-Data')) return { value: entries(['claude_pkg'], 'dir') }
+    if (path.endsWith('/claude-code-sessions')) return { value: entries(['acct'], 'dir') }
+    if (path.endsWith('/claude-code-sessions/acct')) return { value: entries(['org'], 'dir') }
+    if (path === dir) return { value: entries(Object.keys(records), 'file') }
+    throw new Error('missing')
+  })
+  on('fs.exists', (_, e) => {
+    const path = pathOf(e)
+    return { value: path.endsWith('/Claude-Data/claude_pkg/claude-code-sessions') || path === `${dir}/local_x.json` }
+  })
+  on('fs.read', (_, e) => {
+    const path = pathOf(e)
+    const name = path.split('/').pop() ?? ''
+    if (path.startsWith(`${dir}/`) && records[name]) return { value: JSON.stringify(records[name]) }
+    if (path.includes('/chats/') && chats[name]) return { value: JSON.stringify(chats[name]) }
+    throw new Error('missing')
+  })
+  on('fs.write', () => ({ value: undefined }))
+
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  await clock.advance(1100)
+
+  const ui = await $.ui.mount({ ...BAND, surface: 'desktop' })
+  await ui.press({ key: 'toggle-side' })
+  const drawn = await drawnText(ui)
+  // Opened after it finished, watched as it finished (no other chat opened between), archived: gone.
+  expect(drawn).not.toContain('Opened after it finished')
+  expect(drawn).not.toContain('Watched as it finished')
+  expect(drawn).not.toContain('Archived chat')
+  // Finished while another chat was open (chat-5 was opened after chat-4, before its finish): still shown.
+  expect(drawn).toContain('Finished while you were elsewhere')
+  // A chat in another project, its title from the app's record, its folder named on its row.
+  expect(drawn).toContain('Chat in another folder')
+  expect(drawn).toContain('other · 2. Render: Frames')
+  await ui.unmount()
+})

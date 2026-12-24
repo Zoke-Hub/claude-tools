@@ -5,7 +5,7 @@ import { expect, test as kitTest } from 'claude-code/testing'
 
 import { contextAtFold } from '../hooks/measure'
 import { dropsFromLog, REREADS_VERSION } from '../hooks/rereads'
-import { EMPTY_VIEW } from '../hooks/store'
+import { EMPTY_VIEW } from '../hooks/storeshape'
 import type { FoldDrop, PickerView } from '../types'
 import { entry, HOME, openPanel, request, saved, savedView, start, stubEngine, test } from './engine'
 

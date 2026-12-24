@@ -6,7 +6,7 @@ import { expect, test as kitTest } from 'claude-code/testing'
 import type { FsEntry } from 'claude-code'
 
 import type { PickerView } from '../types'
-import { EMPTY_VIEW } from '../hooks/store'
+import { EMPTY_VIEW } from '../hooks/storeshape'
 import { countCalls, countDone, countUse } from '../hooks/serveruse'
 import { isNamed, longLines, ownServersOf, replaced, sentencesOf, shortLine, trimsFor, withDenied, withoutDenied } from '../hooks/trims'
 import type { TrimInputs } from '../hooks/trims'

@@ -6,7 +6,7 @@ import type { SessionMessage } from 'claude-code'
 
 import { TRIM_MARK } from '../hooks/chunks'
 import { LEDGER_VERSION } from '../hooks/ledger'
-import { RECALL_DESCRIPTION } from '../hooks/recall'
+import { RECALL_DESCRIPTION } from '../hooks/recallask'
 import { resultNote } from '../hooks/strip'
 import type { LedgerItem, Section } from '../types'
 import { callTool, DIR, savedView, start, stubEngine, test } from './engine'

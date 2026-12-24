@@ -15,8 +15,11 @@ import { stillAsked } from './fold'
 import { cardLinks } from './links'
 import { newestSummarised, ratioOf, realContext } from './measure'
 import { redact } from './private'
-import { change, chunkOf, EMPTY_VIEW, homeDir, isEmptyOriginal, markEmpty, normaliseChunk, patchChunk, privateVault, readOriginal, savePrivate, sessionEpoch, setWorking, settingsOf, writeOriginal } from './store'
-import type { Original } from './store'
+import { change, privateVault, readOriginal, savePrivate, sessionEpoch, setWorking, writeOriginal } from './store'
+import { settingsOf } from './settings'
+import { homeDir } from './storefiles'
+import { chunkOf, EMPTY_VIEW, isEmptyOriginal, markEmpty, normaliseChunk, patchChunk } from './storeshape'
+import type { Original } from './storeshape'
 import type { NumberedMessage, PartSummary } from './summarize'
 import { digestTask, summariseChunk } from './summarize'
 import { dueDigests, noteTaskPart, setDigest, settleTask, taskByRule, withParts } from './tasks'
@@ -137,7 +140,7 @@ async function saveChunks($: EngineInterface, messages: readonly SessionMessage[
   const vaultSize = Object.keys(vault).length
   const fresh: ChunkRecord[] = []
   const refs = new Map<string, ReturnType<typeof byRule>>()
-  // Whether each original written now holds any words (store.ts isEmptyOriginal).
+  // Whether each original written now holds any words (storeshape.ts isEmptyOriginal).
   const empties = new Map<string, boolean>()
 
   for (const [i, slice] of slices.entries()) {

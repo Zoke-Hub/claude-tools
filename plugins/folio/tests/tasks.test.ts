@@ -3,7 +3,7 @@
 
 import { expect, test } from 'claude-code/testing'
 
-import { EMPTY_VIEW, normaliseChunk } from '../hooks/store'
+import { EMPTY_VIEW, normaliseChunk } from '../hooks/storeshape'
 import { DIGEST_EVERY, dueDigests, noteTaskPart, parkTasks, settleTask, taskByRule, tasksFromTopics, TASK_PARK_AFTER, withParts } from '../hooks/tasks'
 import type { ChunkRecord, PickerView } from '../types'
 

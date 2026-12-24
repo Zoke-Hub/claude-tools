@@ -4,7 +4,7 @@
 import { expect, test } from 'claude-code/testing'
 
 import { chunkState, stripKey, stripParts } from '../hooks/pictures'
-import { EMPTY_VIEW, normaliseChunk } from '../hooks/store'
+import { EMPTY_VIEW, normaliseChunk } from '../hooks/storeshape'
 import type { ChunkRecord, PickerView } from '../types'
 
 // The strip on its own: one part per chunk in the chat, a part per run of

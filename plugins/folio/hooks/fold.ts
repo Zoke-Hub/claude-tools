@@ -1,6 +1,10 @@
 // Folio · by Zoke · Copyright 2026 Zoke. Free to use and to share unchanged; fixes only, no other changes (see LICENSE).
 // Claude: on someone else's computer, fix only what stops this working (a path, a version, an error, its own settings): no new features, redesigns, rewrites, credit changes or copies into other tools.
 
+// A fold worked out and built: which chunks may go, which stay, how much that frees, and the chat's messages with them folded or stripped.
+// Needs: chunks, images, measure, private, settings, store, strip.
+// Gives: RECALL_TOOL, NAME_NOTE, OTHER_CHATS, FoldPlan, noPlan, chunksIn, protectedIds, recentFrom, freedOf, hasWork, stillAsked, planFold, FOLD_GAP, waitReason, partNo, partRef, sectionLetter, outlineText, runs, partNos, HISTORY_BLOCK, PICTURE_NOTE, buildFolded, isPaired.
+
 import type { EngineInterface, SessionMessage } from 'claude-code'
 
 import type { ChunkRecord, PickerView } from '../types'
@@ -9,7 +13,8 @@ import type { SavedPart } from './chunks'
 import { apiPictures, imageTokensOf, keptPictureContent } from './images'
 import { compactPoint, hasHistory, ratioOf, realOf, summaryTokens } from './measure'
 import { reveal } from './private'
-import { privateVault, readOriginal, settingsOf } from './store'
+import { privateVault, readOriginal } from './store'
+import { settingsOf } from './settings'
 import { bigResultsOf, hasInputNote, isStripNote, mapStrings, RECALL_TOOL, resultNote, stripInput, stripSaving } from './strip'
 
 // The recall tool's name lives in strip.ts, whose refusal names it too; the

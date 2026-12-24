@@ -7,7 +7,7 @@ import { FOLD_ASK } from '../hooks/actions'
 import { estimateTokens, textTokens } from '../hooks/chunks'
 import { summaryTokens } from '../hooks/measure'
 import { DEFAULT_BLOCKS } from '../hooks/projects'
-import { EMPTY_REAL, EMPTY_VIEW, normaliseChunk } from '../hooks/store'
+import { EMPTY_REAL, EMPTY_VIEW, normaliseChunk } from '../hooks/storeshape'
 import { suggestionsFor } from '../hooks/suggest'
 import { HOME, mountPanel, openChat, request, saved, savedView, seed, talk, test } from './engine'
 

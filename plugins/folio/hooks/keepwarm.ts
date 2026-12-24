@@ -4,13 +4,15 @@
 import { atom, read } from 'claude-code'
 import type { EngineInterface } from 'claude-code'
 
-import { armIdle, isAskOut, isClaudeReplying } from './actions'
+import { isAskOut, isClaudeReplying } from './actions'
+import { armIdle } from './foldauto'
 import { errorText, logEvent, note } from './debug'
 import { cacheUsedAt, IDLE_MS, realContext, setWarmAt } from './measure'
 import { noteOwnCall } from './rereads'
 import { addOwnCall, EMPTY_SAVING, ownCallOf, pointTokens, shortTokens, worthOf } from './saving'
 import type { OwnCall } from './saving'
-import { EMPTY_VIEW, sessionEpoch } from './store'
+import { sessionEpoch } from './store'
+import { EMPTY_VIEW } from './storeshape'
 
 const view = atom({ plugin: 'folio', key: 'view' } as const, EMPTY_VIEW)
 

@@ -6,7 +6,8 @@ import { expect } from 'claude-code/testing'
 import type { EngineInterface, FsEntry, On } from 'claude-code'
 
 import { glideAt, overflowOf } from '../hooks/glide'
-import { projectFolderText, walk } from '../hooks/pack'
+import { projectFolderText } from '../hooks/packnames'
+import { walk } from '../hooks/packscan'
 import { bigProject, entry, file, heldHaiku, isSorting, mountPanel, near, packStateOf, start, stubEngine, test } from './engine'
 
 // FolioPack in a big project: the default folder's whole path from the
