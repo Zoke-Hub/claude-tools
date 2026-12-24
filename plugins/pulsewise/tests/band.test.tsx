@@ -2637,6 +2637,16 @@ test('old log lines read, and one whose points outgrew its estimate is left out 
   expect(ratiosFrom(times(3, JSON.stringify({ v: 1, complete: true, estimate_min: 10, actual_min: 5, points: [10, 10, 10].map(estimate_min => ({ estimate_min })) }))).list).toBe(0.5)
 })
 
+test('a list cut short after its estimate is left out of the list ratio', () => {
+  const list = (estimate_min: number, points: (number | null)[]) =>
+    JSON.stringify({ v: 1, complete: true, estimate_min, actual_min: 0.4, points: points.map(one => ({ estimate_min: one })) })
+  // Estimated 8 minutes for three points, two of them taken off: 0.4 minutes says nothing about the 8.
+  expect(ratiosFrom([...times(3, pastList(10, 3)), ...times(4, list(8, [3]))]).list).toBe(0.3)
+  // Points that make up the list's estimate, or one with no estimate of its own: the list counts.
+  expect(ratiosFrom(times(3, list(8, [3, 5]))).list).toBe(0.05)
+  expect(ratiosFrom(times(3, list(8, [3, null]))).list).toBe(0.05)
+})
+
 test('a helper job that names its point by number joins that point, whatever its name', async ($, on) => {
   const clock = mock.clock(on, { now: Date.now() })
   mock.env(on, { HOME: '/home/me', CLAUDE_CODE_HOST_SESSION_ID: 'local_x' })

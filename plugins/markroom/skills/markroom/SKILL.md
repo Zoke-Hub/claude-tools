@@ -103,9 +103,6 @@ working folder (or add `--project <folder>`): that folder is the project the boa
    - A first visit opens on the newest render (the last file added); later, a new round comes forward where it belongs
      (`references/reviewer.md`, "A new round comes forward where it belongs").
    - What the script does with each kind and size of file, the beats lane, `--title` and `--key`: `references/publishing.md`.
-   The board folder must be inside this chat's own folders (the project): both toolsets attach files only from there. A
-   chat whose working folder isn't the project adds the board's folder to the session first, or builds the board in its
-   own folder.
 2. **Publish, check once, save the URL**: read `references/publishing.md` first and follow its steps, with exactly what the
    script prints (the full capability set and `contract: "0.2.96"`, on every publish).
 3. **Watch the board** from the session that will do the work (the publishing session watches automatically; another session

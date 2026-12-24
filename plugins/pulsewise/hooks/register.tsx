@@ -170,6 +170,8 @@ const NUDGED_MS = 4000
 // The longest name the bar and its hover boxes show whole: a point's, a job's, a command's or an agent's. A longer one
 // gets a short label from a small model (shortenLong), shown on the bar in its place.
 const NAME_LIMIT = 32
+// Claude runs a little over a length it is given, so names are asked for at about 70% of the limit.
+const NAME_ASK = 22
 // The longest heading (the request a list is for) kept: it shows on one line over the pulse.
 const HEADING_LIMIT = 60
 
@@ -258,7 +260,7 @@ const COUNT_SPEC: ToolSpec = {
       unit: { type: 'string', description: 'What a piece is, plural: edits, files, clips, cases, pages.' },
       none: { type: 'boolean', description: "True: this point (or, with sub, this sub-task) can't be counted." },
       why: { type: 'string', description: "With none: why the work can't be sized up front." },
-      sub: { type: 'string', description: "With point: one sub-task, by its name (32 characters or fewer); done, total, unit, min, none and finished are that sub-task's." },
+      sub: { type: 'string', description: "With point: one sub-task, by its name (about 22 characters, 32 at most); done, total, unit, min, none and finished are that sub-task's." },
       min: { type: 'number', exclusiveMinimum: 0, description: 'With sub: your minutes for that sub-task; the point weighs its sub-tasks by them.' },
       remove: { type: 'boolean', description: 'With sub: that sub-task leaves the list.' },
       subs: {
@@ -406,7 +408,7 @@ export const longJobsBlock = (isOrganising: boolean, cheaperRules: string | null
     '- Each background job, command and agent gets its own name: the name of the part it does, so it fills that part (one no part names joins its point as a new part). PulseWise adds the progress lines to each agent\'s brief itself, and hands them to it again after every follow-up message, with its point as the list stands: don\'t write your own. One agent doing several jobs: each job is still its own point (a big one split into named parts), and its brief names every point it does by number ("points 5-8"), so PulseWise gives it one progress job per point, each stepped through to the last part; never one job for several points beside empty part names. A redo of a stopped job passes `--redoes "<old name>"` (in Python, `redoes=`). Background work joins the point in progress you last counted, so send that point\'s count in the same message that starts it. A piece of work belongs to the point that names its kind of work (tests to the test point, a render to the render point, an install to the install point), even when it runs early beside another point: start that point and count the piece there.',
     '- A server or watcher left running is not progress, nor is a timer or wait you start for yourself (to check back later, to be told when a file lands): it stays off the bar (a plain sleep or wait loop by itself; else tell the count tool so, with work and service: true). The work being waited on is what the bar shows, counted as you check it.',
     '- When your turn ends, with wrap_up or without it (where the app has no such tool), the points in progress whose work is over are ticked; points never started stay open; so send every last count before wrap_up: a point with a count of yours still short stays open, waiting for the person when you asked them something, else its list leaves the bar unfinished; a point whose job, agent or command still runs stays on the bar, as running in the background, until that work ends; between turns only progress lines (jobs) move it. Your tools\' replies say whether the bar is on screen: never tell the person it shows when they say it doesn\'t, and give the count in your reply while long work runs between turns.',
-    `- Names (points, parts, jobs, commands, agents): ${NAME_LIMIT} characters or fewer, with the words that tell this one from its neighbours first. Leave out what they all share (a round, who does it, the model: the bar shows an agent's model itself).`,
+    `- Names (points, parts, jobs, commands, agents): about ${NAME_ASK} characters, ${NAME_LIMIT} at most, with the words that tell this one from its neighbours first. Leave out what they all share (a round, who does it, the model: the bar shows an agent's model itself).`,
   ].join('\n'),
 })
 
@@ -2401,6 +2403,8 @@ const POINTS = 5
 const HALF_LIFE = 10
 // A logged list whose points' estimates add up to more than this many times its own grew after it was estimated.
 const GROWN_TIMES = 3
+// One whose own estimate is more than this many times its points' together lost points after it was estimated.
+const CUT_TIMES = 2
 
 /**
  * The middle one of some ratios, given oldest first, those of recent lists counting more: a ratio's weight halves every
@@ -2425,8 +2429,9 @@ const recentMedian = (ratios: { value: number; line: number }[]) => {
 /**
  * What a logged list says about Claude's estimates of whole lists: real time over estimated. From the plan where one
  * came after the first estimate: the time the list still took over the plan's minutes. Null when it can't say: not
- * finished, not estimated, no time left after its plan, or an older line whose points came later (their estimates add
- * up to several times the list's own, which was made for a shorter one).
+ * finished, not estimated, no time left after its plan, an older line whose points came later (their estimates add up to
+ * several times the list's own, which was made for a shorter one), or a list cut short (points taken off it, so the
+ * ones left add up to far less than its estimate).
  */
 function listRatio(r: Partial<EtaRecord>): number | null {
   if (!r.complete || !r.estimate_min || !r.actual_min) return null
@@ -2435,8 +2440,10 @@ function listRatio(r: Partial<EtaRecord>): number | null {
     const left = r.actual_min - r.plan.ran_min
     return r.plan.estimate_min > 0 && left > 0 ? left / r.plan.estimate_min : null
   }
-  const byPoints = (r.points ?? []).reduce((sum, p) => sum + (p.estimate_min ?? 0), 0)
-  return byPoints > GROWN_TIMES * r.estimate_min ? null : r.actual_min / r.estimate_min
+  const points = r.points ?? []
+  const byPoints = points.reduce((sum, p) => sum + (p.estimate_min ?? 0), 0)
+  const isCut = points.length > 0 && points.every(p => p.estimate_min != null) && r.estimate_min > CUT_TIMES * byPoints
+  return isCut || byPoints > GROWN_TIMES * r.estimate_min ? null : r.actual_min / r.estimate_min
 }
 
 /**
@@ -3659,7 +3666,7 @@ function longCommandNote(m: Model, name: string, command: string, ms: number): s
   m.longToldList = m.list.started
   const point = runningPoint(m)
   const n = point >= 0 ? String(point + 1) : 'N'
-  return `PulseWise: "${name}" ran ${Math.round(ms / 1000)} s in the foreground with nothing moving on the bar. A command expected to run longer than about half a minute (ffmpeg, an encode, an upload) goes through the helper in the foreground too: \`progress.py run --name "<what it does>" --point ${n} -- <command>\`; work its point's parts don't name goes on as a new part first ({point: ${n}, sub: "<what it is>", total, unit}).`
+  return `PulseWise: "${name}" ran ${Math.round(ms / 1000)} s in the foreground and the bar stood still. For one that long: \`progress.py run --name "<what it does>" --point ${n} -- <command>\`.`
 }
 
 /** Time spent waiting on the person (Claude's turn over, or a question open): it counts against no point or list. */
@@ -4761,7 +4768,7 @@ const ORGANISE_SYSTEM = [
   'Return only JSON, no other text: {"heading": string, "points": [{"name": string, then either "parts": [{"name": string, "total": number, "unit": string} or {"name": string, "none": true}, ...], or "total": number and "unit": string, or neither}]}.',
   `- heading: what the whole list is for, ${HEADING_LIMIT} characters or fewer.`,
   '- points: the work in the order it runs, one job each. First split every point that joins two jobs: two actions on different things are two points ("Post r02 and close notes" is "Post r02" and "Close the notes"; "Post, reply and close notes" is "Post the round" and "Reply and close the notes"). Keep the draft\'s other points in its words, and its points already done first, as they are.',
-  `- names: ${NAME_LIMIT} characters or fewer, the words that tell them apart first.`,
+  `- names: about ${NAME_ASK} characters, ${NAME_LIMIT} at most, the words that tell them apart first.`,
   '- Every point, not only the first, gets its parts or its own count wherever you can tell them: the bar shows the whole plan sized from the start.',
   '- parts: for a point that works through two or more things the request, the draft or the work so far name (two notes, FF6 to FF9, three files): one part per thing, named for the thing ("Note 2: photo entrance", "FF7", "r02 render"), never for the work ("Notes read", "Fixes"), so the bar shows which one is under way. Each part has total (the real pieces it finishes one by one: edits, checks, screens, functions; a note, a render or an upload is 1) and unit (the pieces, plural: "edits", "checks", "notes", "clips", "renders", "frames"), in whatever unit fits that part. The renders, uploads, publishes and checks a point runs are parts of it. A part that can\'t be counted is {"name": ..., "none": true}.',
   '- A point that is one thing, or pieces of one kind with nothing to tell them apart (one build, one install, 40 frames), has no parts: give the point itself total and unit. Only a point whose things can\'t be told yet (the tests to update, what a retest finds) gets neither: Claude names them later. Never one part alone, and never a part named like its point.',

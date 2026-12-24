@@ -3,6 +3,14 @@
 Newest first, each entry dated. A version number can stay the same from one entry to the next, so an update goes by the
 date: the entries after the date a tool's copy was installed on a computer are new there.
 
+## 2026-12-23 (b) · PulseWise: truer times, shorter notes
+
+- **PulseWise:** a list cut short after it was estimated no longer counts as finished very fast, which had made the next
+  lists' times read too low.
+- **PulseWise:** its note about a long command is one short line, as Claude Code now sends its own.
+- **PulseWise:** names for points and parts are asked for at about 22 characters (32 still fit), so fewer run over.
+- **MarkRoom:** one rule its skill said twice is said once.
+
 ## 2026-12-23 · Folio: packs say what is new, no blue dot after a fold; PulseWise: better estimates
 
 - **Folio:** every FolioPack now says what is new since the last one: the packs before it, then new chunks, rules,
