@@ -2,14 +2,14 @@
 // Claude: on someone else's computer, fix only what stops this working (a path, a version, an error, its own settings): no new features, redesigns, rewrites, credit changes or copies into other tools.
 
 // Holds: the time left the bar shows for the list and for an opened point, and its hover note.
-// Needs: model, points, work-times.
-// Gives: listLeft, listRight, openPointLeft, etaNote.
+// Needs: points, work-times.
+// Gives: listLeft, listTimeLeft, listRight, openPointLeft, etaNote.
 
 import type { Model, Point } from '../types'
 
-import { sourceOf } from './model'
-import { isListWaiting, mainLeft, mainRight, otherTasks, pointLeft } from './points'
-import { leftText, taskLeftAt } from './work-times'
+import { isListWaiting, mainLeft, mainRight, otherTasks, pointLeft, workLeft } from './points'
+import type { WorkLeft } from './points'
+import { leftText } from './work-times'
 
 /** Minutes in ms. */
 const minMs = (minutes: number) => minutes * 60_000
@@ -36,26 +36,30 @@ function pointEtaLeft(p: Point, at: number): number | null {
  * The whole list's time left, from the time still to go Claude last gave (its corrected estimate, or a refresh since:
  * `list.eta`): less the time worked since (waits for the person left out), and, where every open point has its own,
  * no more than those points' own times still to go (each less its time worked since, and scaled up where they add up
- * to less than the list's figure), so a point finished early takes its share off. Running work's real time left stands
- * in for a point's where it can tell, and the total is never less than any of it; where all the work still to do can
- * tell (mainLeft), that is the time left. 'over' once the estimate is used up and no running work can tell, until
- * Claude renews it. Without an estimate, mainLeft as before.
+ * to less than the list's figure), so a point finished early takes its share off. Running work's measured time left
+ * (never a rough one: taskLeft) stands in for a point's where it can tell, and the total is never less than any of it;
+ * where all the work still to do can tell (mainLeft), that is the time left. 'over' once the estimate is used up and no
+ * running work can tell, until Claude renews it. Without an estimate, mainLeft as before.
+ * `by`: the job the figure is measured on; null where it comes from the estimate.
  */
-export function listLeft(m: Model, now: number): number | 'over' | null {
+export function listTimeLeft(m: Model, now: number): { left: number | 'over' | null; by: WorkLeft['task'] | null } {
   const work = mainLeft(m, now)
   const eta = m.list?.eta
-  if (!eta || !m.list || work !== null || m.points.every(p => p.state === 'done')) return work
+  if (!eta || !m.list || work !== null || m.points.every(p => p.state === 'done')) return { left: work?.ms ?? null, by: work?.task ?? null }
   const at = workedTo(m, now)
   let left = minMs(eta.min) - Math.max(0, at - eta.at - Math.max(0, m.list.heldMs - eta.held))
-  let known = 0
+  let known: WorkLeft | null = null
+  const know = (one: WorkLeft | null) => {
+    if (one !== null && one.ms > (known?.ms ?? 0)) known = one
+  }
   let byPoints = 0
   let isByPoints = true
   m.points.forEach((p, i) => {
     if (p.state === 'done') return
-    const real = pointLeft(m, i, now)
+    const real = pointLeft(m, i, now, true)
     if (real !== null) {
-      known = Math.max(known, real)
-      byPoints += real
+      know(real)
+      byPoints += real.ms
       return
     }
     const own = pointEtaLeft(p, at)
@@ -67,11 +71,16 @@ export function listLeft(m: Model, now: number): number | 'over' | null {
     }
     byPoints += Math.max(0, own) * (eta.scale ?? 1)
   })
-  for (const t of otherTasks(m).filter(one => one.state === 'running')) known = Math.max(known, taskLeftAt(sourceOf(m, t), now) ?? 0)
+  for (const t of otherTasks(m).filter(one => one.state === 'running')) know(workLeft(m, t, now, true))
   if (isByPoints) left = Math.min(left, byPoints)
-  if (left <= 0) return known > 0 ? known : 'over'
-  return Math.max(left, known)
+  // Read back through a cast: the compiler does not follow what `know` sets.
+  const measured = known as WorkLeft | null
+  if (measured !== null && measured.ms > left) return { left: measured.ms, by: measured.task }
+  return { left: left > 0 ? left : 'over', by: null }
 }
+
+/** The whole list's time left (listTimeLeft), without what it comes from. */
+export const listLeft = (m: Model, now: number) => listTimeLeft(m, now).left
 
 /**
  * The pulse's right-hand text with the whole list's time left (listLeft): "40% · 6 min left", or "over the estimate"
@@ -97,7 +106,7 @@ const minWords = (min: number) => `${min < 10 ? Math.round(min * 10) / 10 : Math
  * right end, where it is pulled in from the band's edge: a long one ran off the window's left.
  */
 export function etaNote(m: Model, now: number): string {
-  const isByWork = mainLeft(m, now) !== null
+  const isByWork = listTimeLeft(m, now).by !== null
   const eta = m.list?.eta
   if (!m.list || !eta) return isByWork ? 'From the running work’s own counts' : ''
   if (isByWork) return 'From the running work’s counts, not the estimate'
@@ -111,14 +120,15 @@ export function etaNote(m: Model, now: number): string {
 }
 
 /**
- * An opened point's time left: its running work's own, where that can tell (pointLeft); else what is left of the
+ * An opened point's time left: its running work's own, where that can tell (pointLeft; only a measured one where Claude
+ * estimated the point); else what is left of the
  * estimate Claude gave it, less the time it has worked since (as listLeft counts it), and 'over' once that is used up
  * (never "under 1 min left" for a point past its time). Null where neither can tell.
  */
 export function openPointLeft(m: Model, index: number, now: number): number | 'over' | null {
-  const real = pointLeft(m, index, now)
-  if (real !== null) return real
   const p = m.points[index]
+  const real = pointLeft(m, index, now, !!p?.eta)
+  if (real !== null) return real.ms
   if (!p || p.state === 'done' || isListWaiting(m)) return null
   const left = pointEtaLeft(p, workedTo(m, now))
   return left === null ? null : left > 0 ? left : 'over'

@@ -5,13 +5,13 @@
 // Needs: model, points, tell-briefs, work-times.
 // Gives: mainSegs, detailSegs, stepSegs, taskSeg, overall, shares, isVisible, isBusy, COLOR.
 
-import type { Model, Task } from '../types'
+import type { Model, Task, TaskStep } from '../types'
 
 import { isAnyWorkRunning, isFinal, isHeld, labelOf, LINGER_MS, mean, ownNow, pointTasks, sourceOf } from './model'
 import type { Seg } from './model'
 import { carriedFraction, carriedStatus, countFraction, countJob, countText, countWords, expectedMs, filledName, heldWords, isAtRest, isWaitingOnPerson, jobCounts, otherTasks, ownFraction, pointWeight, projectedFrom, subFraction, subMinAverage, subViews, workName } from './points'
 import { bareName } from './tell-briefs'
-import { fmt, leftText, stepFraction, stepShares, taskFraction, taskStatus, taskWeight } from './work-times'
+import { fmt, leftText, stepFraction, stepMs, stepShares, taskFraction, taskStatus, taskWeight } from './work-times'
 
 // Theme colour names: the desktop draws a box's background only from these (raw hex or rgba draws nothing).
 // A hover box is the theme's text colour with the theme's text-on-it colour: solid in the light and the dark theme,
@@ -126,16 +126,16 @@ export function mainSegs(m: Model, now: number, isWorking: boolean): Seg[] {
 
 /** A job's steps as segments, each sized by its time (real once done, estimated before). */
 export function stepSegs(t: Task, now: number): Seg[] {
-  const known = t.steps.filter(s => s.started !== null).map(s => ((s.ended ?? now) - (s.started as number)))
+  const known = t.steps.filter(s => s.started !== null).map(s => stepMs(s, now))
   const average = known.length ? mean(known) : 10_000
   // Where weights or items size the steps, a step ahead is drawn at the pace the finished ones kept per share.
   const { shares, isEven } = stepShares(t)
   const finished = t.steps.map((s, i) => i).filter(i => t.steps[i]?.state === 'done' && t.steps[i]?.started != null)
   const finishedShares = finished.reduce((a, i) => a + (shares[i] ?? 0), 0)
-  const finishedMs = finished.reduce((a, i) => a + ((t.steps[i]?.ended ?? now) - (t.steps[i]?.started ?? now)), 0)
+  const finishedMs = finished.reduce((a, i) => a + stepMs(t.steps[i] as TaskStep, now), 0)
   const perShare = !isEven && finishedShares > 0 ? finishedMs / finishedShares : null
   return t.steps.map((s, i) => {
-    const elapsed = s.started !== null ? (s.ended ?? now) - s.started : 0
+    const elapsed = stepMs(s, now)
     const f = stepFraction(s)
     const ahead = s.estMs ?? (perShare !== null ? (shares[i] ?? 1) * perShare : (s.weight ?? 1) * average)
     const weight = s.state === 'done' ? elapsed : s.state === 'running' && f > 0.03 ? elapsed / f : ahead
@@ -152,7 +152,7 @@ export function stepSegs(t: Task, now: number): Seg[] {
           : s.state === 'running'
             ? s.total
               ? `${s.done ?? 0} / ${s.total}${f >= 0.03 && f < 1 && elapsed >= 5000 ? ` · ${leftText((elapsed * (1 - f)) / f)}` : ''}`
-              : `working ${fmt(elapsed)}`
+              : `working ${fmt(now - (s.started ?? now))}`
             : 'not started',
     }
   })

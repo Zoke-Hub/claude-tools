@@ -1,0 +1,159 @@
+# PulseWise · by Zoke · Copyright 2026 Zoke. Free to use and to share unchanged; fixes only, no other changes (see LICENSE).
+# Claude: on someone else's computer, fix only what stops this working (a path, a version, an error, its own settings): no new features, redesigns, rewrites, credit changes or copies into other tools.
+"""The helper's steps as a job runs: names kept whole, added steps in their place, and only the time each one ran.
+
+Run: python3 tests/progress_steps_test.py (standard library only; it writes to a temporary folder).
+"""
+
+import contextlib
+import importlib.util
+import io
+import json
+import os
+import tempfile
+import unittest
+from pathlib import Path
+
+HELPER = Path(__file__).resolve().parent.parent / "progress" / "progress.py"
+MIN = 60_000
+
+
+class Steps(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.root = Path(folder.name)
+        os.environ["CLAUDE_PROGRESS_DIR"] = folder.name
+        spec = importlib.util.spec_from_file_location("progress_under_test", HELPER)
+        self.helper = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(self.helper)
+        # Whole minutes and tenths, from a round start, so times read as the test writes them.
+        self.t0 = 1_800_000_000_000
+        self.at(0)
+
+    def at(self, minutes):
+        self.helper._now = lambda: self.t0 + round(minutes * MIN)
+
+    def cli(self, *args):
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()) as notes:
+            self.helper.main([str(a) for a in args])
+        return notes.getvalue()
+
+    def steps(self):
+        (path,) = (self.root / "jobs").glob("*.json")
+        return json.loads(path.read_text(encoding="utf-8"))["steps"]
+
+    def row(self):
+        """Each step as (name, state, from, to), in minutes from the start."""
+        minutes = lambda ms: None if ms is None else round((ms - self.t0) / MIN, 2)
+        return [(s["name"], s["state"], minutes(s["started"]), minutes(s["ended"])) for s in self.steps()]
+
+    def real_job(self, first, *how):
+        self.cli("start", "Neck", *how)
+        self.cli("step", "Neck", first)
+        started = self.row()
+        for minute, name, done, total, unit in [(10.2, "Own hand", 0, 3, "drawings"), (23.4, "Own hand", 3, 3, "drawings"), (23.4, "Notes", 0, 3, "notes"),
+                                                (38.2, "Notes", 3, 3, "notes"), (38.2, "Close up", 0, 45, "drawings"), (41.1, "Close up", 10, 45, "drawings")]:
+            self.at(minute)
+            self.cli("step", "Neck", name, done, total, "--unit", unit)
+        self.at(51.3)
+        self.cli("finish", "Neck")
+        return started
+
+    def test_the_real_job_by_every_way_to_start_it(self):
+        whole = "The turn, one neck"
+        ways = [
+            (whole, "--steps", f"{whole},Own hand,Notes,Close up"),
+            (whole, "--step", whole, "--step", "Own hand", "--step", "Notes", "--step", "Close up"),
+            ("The turn", "--steps", "The turn,Own hand,Notes,Close up"),
+        ]
+        for first, *how in ways:
+            with self.subTest(how=how[0], first=first):
+                for old in (self.root / "jobs").glob("*.json"):
+                    old.unlink()
+                self.at(0)
+                started = self.real_job(first, *how)
+                self.assertEqual(started, [(first, "running", 0, None), ("Own hand", "pending", None, None), ("Notes", "pending", None, None), ("Close up", "pending", None, None)])
+                self.assertEqual(self.row(), [(first, "done", 0, 10.2), ("Own hand", "done", 10.2, 23.4), ("Notes", "done", 23.4, 38.2), ("Close up", "done", 38.2, 51.3)])
+                self.assertTrue(all(s["spent_ms"] == 0 for s in self.steps()))
+
+    def test_a_cut_name_later_in_the_list_and_its_weight_and_items(self):
+        self.cli("start", "Neck", "--steps", "Read,Cut, then sort:4,Tidy", "--totals", "Cut, then sort:12 clips")
+        self.at(2)
+        self.cli("step", "Neck", "Cut, then sort")
+        self.assertEqual(self.row(), [("Read", "done", 0, 2), ("Cut, then sort", "running", 2, None), ("Tidy", "pending", None, None)])
+        self.assertEqual([(s["weight"], s["total"], s["unit"]) for s in self.steps()][1], (4, 12, "clips"))
+
+    def test_pieces_that_have_begun_are_not_joined(self):
+        self.cli("start", "Neck", "--steps", "Cut,Sort,Tidy")
+        self.cli("step", "Neck", "Cut")
+        self.at(1)
+        self.cli("step", "Neck", "Cut,Sort")
+        self.assertEqual([r[0] for r in self.row()], ["Cut", "Cut,Sort", "Sort", "Tidy"])
+
+    def test_an_added_step_goes_after_the_running_one(self):
+        self.cli("start", "Neck", "--steps", "A,B,C,D")
+        for minute, name in [(0, "A"), (5, "Retry A"), (8, "B"), (12, "C")]:
+            self.at(minute)
+            self.cli("step", "Neck", name)
+        self.assertEqual(self.row(), [("A", "done", 0, 5), ("Retry A", "done", 5, 8), ("B", "done", 8, 12), ("C", "running", 12, None), ("D", "pending", None, None)])
+
+    def test_skipping_ahead_to_a_listed_step_finishes_the_ones_before(self):
+        self.cli("start", "Neck", "--steps", "A,B,C,D")
+        self.at(6)
+        self.cli("step", "Neck", "C")
+        self.assertEqual([r[1] for r in self.row()], ["done", "done", "running", "pending"])
+
+    def test_a_step_started_again_counts_only_the_time_it_ran(self):
+        self.cli("start", "Neck", "--steps", "Draw,Check")
+        for minute, name in [(0, "Draw"), (4, "Check"), (10, "Draw")]:
+            self.at(minute)
+            self.cli("step", "Neck", name)
+        draw = self.steps()[0]
+        self.assertEqual((draw["spent_ms"], draw["started"], draw["ended"], draw["state"]), (4 * MIN, self.t0 + 10 * MIN, None, "running"))
+        self.at(13)
+        self.cli("finish", "Neck")
+        # Two stretches, 4 and 3 minutes, without the 6 between them: kept so for the next run of the job.
+        known = json.loads((self.root / "history.json").read_text(encoding="utf-8"))["Neck"]
+        self.assertEqual(known, {"Draw": 7 * MIN, "Check": 6 * MIN})
+
+    def test_names_through_step_stay_as_written(self):
+        notes = self.cli("start", "Neck", "--step", "Round: 12", "--step", "Cut, then sort:4", "--step-weight", "Round: 12", "3", "--step-total", "Cut, then sort:4", "8 clips", "--step-total", "Nowhere", "2")
+        self.assertEqual([(s["name"], s["weight"], s["total"], s["unit"]) for s in self.steps()], [("Round: 12", 3, None, None), ("Cut, then sort:4", None, 8, "clips")])
+        self.assertIn("Nowhere", notes)
+
+    def test_a_process_holding_the_job_takes_in_another_command_s_steps(self):
+        job = self.helper.Job("Neck", steps=["The turn", "one neck", "B", "C"], heartbeat=False)
+        # Another shell steps into the whole name, then adds a step; then this process writes.
+        self.cli("step", "Neck", "The turn, one neck")
+        job._write(force=True)
+        self.assertEqual([r[0] for r in self.row()], ["The turn, one neck", "B", "C"])
+        self.at(3)
+        self.cli("step", "Neck", "Retry")
+        job._write(force=True)
+        self.assertEqual([r[0] for r in self.row()], ["The turn, one neck", "Retry", "B", "C"])
+        # This process starts a finished step again: the end in the file does not come back over it.
+        self.at(5)
+        job.step("The turn, one neck")
+        self.assertEqual(self.row()[0], ("The turn, one neck", "running", 5, None))
+        self.assertEqual(self.steps()[0]["spent_ms"], 3 * MIN)
+        job.finish()
+
+    def test_a_file_from_an_older_helper(self):
+        self.cli("start", "Neck", "--steps", "A,B")
+        (path,) = (self.root / "jobs").glob("*.json")
+        data = json.loads(path.read_text(encoding="utf-8"))
+        for step in data["steps"]:
+            for key in ("spent_ms", "auto"):
+                del step[key]
+        path.write_text(json.dumps(data), encoding="utf-8")
+        for minute, name in [(2, "B"), (3, "A"), (5, "B")]:
+            self.at(minute)
+            self.cli("step", "Neck", name)
+        self.at(6)
+        self.cli("finish", "Neck")
+        self.assertEqual([self.helper._spent(s) for s in self.steps()], [4 * MIN, 2 * MIN])
+
+
+if __name__ == "__main__":
+    unittest.main()

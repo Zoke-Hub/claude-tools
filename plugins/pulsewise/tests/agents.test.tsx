@@ -316,7 +316,7 @@ test("a working agent's brief gets PulseWise's progress lines, with its own name
   await $.agent.spawn(spawnOf({ prompt: 'find the menu code', description: 'Find the menu code', subagentType: 'Explore' }))
   const brief = briefs['Site layers and menus'] ?? ''
   expect(brief.startsWith('build the menus')).toBe(true)
-  expect(brief).toContain('progress.py start "Site layers and menus" --point 2 --steps')
+  expect(brief).toContain('progress.py start "Site layers and menus" --point 2 --step "<part>"')
   expect(brief).toContain("never the part's own place in the list")
   expect(brief).toContain('progress.py finish "Site layers and menus"')
   expect(briefs['Find the menu code']).toBe('find the menu code')
@@ -565,14 +565,14 @@ test("an agent's brief for a point with listed parts names them, for its job's s
   })
   await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
   await $.tool.call({ tool: PLAN, scope: 'first_task', items: [{ content: 'Build v02', status: 'in_progress' }, { content: 'Post r02', status: 'pending' }, { content: 'Close the notes', status: 'pending' }] })
-  await $.tool.call({ tool: COUNT, point: 1, subs: [{ name: 'Title card', total: 3, unit: 'edits' }, { name: 'Map wipe', total: 2, unit: 'edits' }] })
+  await $.tool.call({ tool: COUNT, point: 1, subs: [{ name: 'Title card, one word', total: 3, unit: 'edits' }, { name: 'Round: 12', total: 2, unit: 'edits' }] })
   await $.agent.spawn(spawnOf({ prompt: 'build it', description: 'Build v02', subagentType: 'general-purpose' }))
   expect(briefs[0]).toContain('point 1\'s parts are listed on the bar already')
-  expect(briefs[0]).toContain('--steps "Title card,Map wipe"')
+  expect(briefs[0]).toContain('--step "Title card, one word" --step "Round: 12"')
   // An agent doing several points gets each point's listed parts; a point with none gets no such line.
   await $.tool.call({ tool: COUNT, point: 3, subs: [{ name: 'Reply', total: 2, unit: 'notes' }, { name: 'Resolve', total: 2, unit: 'notes' }] })
   await $.agent.spawn(spawnOf({ prompt: 'Do points 2-3.', description: 'Post and close', subagentType: 'general-purpose' }))
-  expect(briefs[1]).toContain('--steps "Reply,Resolve"')
+  expect(briefs[1]).toContain('--step "Reply" --step "Resolve"')
   expect(briefs[1]).not.toContain("point 2's parts are listed")
 })
 
@@ -679,7 +679,7 @@ test('a point renamed under a running agent hands it the restart line with its n
   await $.tool.call({ tool: COUNT, point: 1, subs: [{ name: 'Search sources', total: 4, unit: 'sites' }, { name: 'Download files', total: 12, unit: 'files' }] })
   const lines = JSON.stringify(await $.tool.call({ tool: 'Read', file_path: '/a.md', agentId: 'agent-1' } as never))
   expect(lines).toContain('point 1 is now \\"Find public domain photos\\"')
-  expect(lines).toContain('--redoes \\"Find photos\\" --steps \\"Search sources,Download files\\"')
+  expect(lines).toContain('--redoes \\"Find photos\\" --step \\"Search sources\\" --step \\"Download files\\"')
   expect(JSON.stringify(await $.tool.call({ tool: 'Read', file_path: '/a.md', agentId: 'agent-1' } as never))).not.toContain('Progress (PulseWise')
 })
 

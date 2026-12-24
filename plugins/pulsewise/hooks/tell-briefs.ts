@@ -25,13 +25,15 @@ const partLine = (job: string, example: string) =>
  */
 const listedPartsLine = (m: Model, n: number, job: string) => {
   const steps = partsAsSteps(m.points[n - 1])
-  return steps ? `- point ${n}'s parts are listed on the bar already: name ${job}'s steps exactly after them, in order: \`--steps "${steps}"\` (a step named otherwise fills none of them, and the bar shows them stuck at 0);` : ''
+  return steps ? `- point ${n}'s parts are listed on the bar already: name ${job}'s steps exactly after them, in order: \`${steps}\` (a step named otherwise fills none of them, and the bar shows them stuck at 0);` : ''
 }
 /** A name safe inside a command line's double quotes, and the same quoted. */
 const safeName = (s: string) => s.replace(/"/g, "'")
 const quoted = (s: string) => `"${safeName(s)}"`
-/** A point's listed parts as a job's `--steps` ('' for none). */
-const partsAsSteps = (p: Point | undefined) => (p?.subs ?? []).map(s => safeName(s.name)).join(',')
+/** A point's listed parts as `start` takes them, each name whole whatever is in it ('' for none). */
+const partsAsSteps = (p: Point | undefined) => (p?.subs ?? []).map(s => `--step ${quoted(s.name)}`).join(' ')
+/** The same for parts the agent names itself. */
+const OWN_STEPS = '--step "<part>" --step "<part>" ...'
 /** A name without the bar's "Agent:" label (an agent's name as its brief and job have it). */
 export const bareName = (name: string) => name.replace(/^Agent:\s*/, '')
 export const agentName = (t: Task) => bareName(t.name)
@@ -51,7 +53,7 @@ export function agentProgressLines(name: string, point: number | null, m?: Model
   const others = own && m ? m.points.flatMap((p, i) => (i + 1 !== point && p.state !== 'done' ? [`${i + 1} "${p.name}"`] : [])) : []
   return [
     `${LINES_LEAD}report your steps through ${HELPER_AT}, under this exact name:`,
-    `- at the start: \`progress.py start ${job}${point !== null ? ` --point ${point}` : ''} --steps "<part>,<part>,..."\`, your parts in order, each named in one to three plain words;`,
+    `- at the start: \`progress.py start ${job}${point !== null ? ` --point ${point}` : ''} ${OWN_STEPS}\`, your parts in order, each named in one to three plain words;`,
     m && point !== null ? listedPartsLine(m, point, `your job ${job}`) : '',
     partLine(job, job),
     `- step into every part you listed, the last one too, as its work starts; at the end: \`progress.py finish ${job}\`, or \`progress.py fail ${job} "<why>"\` if it stops.`,
@@ -76,7 +78,7 @@ function severalPointLines(points: number[], m: Model): string {
   return [
     `${LINES_LEAD}you do the work of several points, so report each as its own job, under its point's exact name, through ${HELPER_AT}:`,
     `- your points: ${mine};`,
-    `- as each point's work starts: \`progress.py start <its name> --point <its number> --steps "<part>,<part>,..."\` (for point ${first}: \`progress.py start ${jobOf(first)} --point ${first} --steps "..."\`), its parts in order, each named in one to three plain words; a big point gets several parts;`,
+    `- as each point's work starts: \`progress.py start <its name> --point <its number> ${OWN_STEPS}\` (for point ${first}: \`progress.py start ${jobOf(first)} --point ${first} --step "..."\`), its parts in order, each named in one to three plain words; a big point gets several parts;`,
     ...points.map(n => listedPartsLine(m, n, `its job ${jobOf(n)}`)),
     partLine("<its point's name>", jobOf(first)),
     '- step into every part you listed, the last one too, as its work starts; as each point\'s work ends: `progress.py finish <its name>`, or `progress.py fail <its name> "<why>"` if it stops.',
@@ -104,7 +106,7 @@ function redoLines(m: Model, agent: Task, points: number[], isReplanned: boolean
       const old = points.length > 1 ? jobs.find(o => o.point === i) : jobs[0]
       const p = m.points[i]
       if (!old || !p) return []
-      const start = `\`progress.py start ${quoted(points.length > 1 ? p.name : agentName(agent))} --point ${i + 1} --redoes ${quoted(old.name)} --steps "${partsAsSteps(p) ||'<part>,<part>,...'}"\``
+      const start = `\`progress.py start ${quoted(points.length > 1 ? p.name : agentName(agent))} --point ${i + 1} --redoes ${quoted(old.name)} ${partsAsSteps(p) || OWN_STEPS}\``
       const why = isReplanned ? `point ${i + 1} is now "${p.name}" with its parts as listed here, since your job ${quoted(old.name)} started` : 'if this message changes your work (a step dropped, added or renamed)'
       return [`- ${why}: restart that job for the work as it now is, ${start}, so the old one's steps leave the bar; then step through the new one as above.`]
     })

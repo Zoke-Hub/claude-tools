@@ -50,6 +50,7 @@ const stepsOf = (d: JobFile): TaskStep[] =>
     estMs: s.est_ms ?? null,
     weight: s.weight ?? null,
     unit: s.unit ?? null,
+    spentMs: s.spent_ms ?? 0,
   }))
 
 /** What a job file says, as the model keeps it: the same fields for a job first seen and for one read again. */

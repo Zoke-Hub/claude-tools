@@ -2,7 +2,7 @@
 // Claude: on someone else's computer, fix only what stops this working (a path, a version, an error, its own settings): no new features, redesigns, rewrites, credit changes or copies into other tools.
 
 // Holds: Claude's count and estimate tools: a point's count, its sub-tasks, a job's end, minutes and heading.
-// Needs: chat, list, list-timelog, list-turnend, model, points, secrets, work-jobs, work-tasks, writer.
+// Needs: chat, list, list-timeleft, list-timelog, list-turnend, model, points, secrets, work-jobs, work-tasks, work-times, writer.
 // Gives: applyCount, applyEstimate, applyWork.
 
 import type { Model, Point, PointCount, SubTask } from '../types'
@@ -10,6 +10,7 @@ import type { Model, Point, PointCount, SubTask } from '../types'
 import { chatTitle, folderName, project } from './chat'
 import { hasCountedWork } from './list'
 import { etaLines, listTimes, modelName, ratiosFrom } from './list-timelog'
+import { listTimeLeft } from './list-timeleft'
 import { barState } from './list-turnend'
 import { HEADING_LIMIT, isFinal, labelOf, NAME_LIMIT, pointTasks, sourceOf } from './model'
 import type { Effect } from './model'
@@ -17,6 +18,7 @@ import { isReportingAgent, isSubDone, subForm, subUnit } from './points'
 import { scrubSecrets } from './secrets'
 import { carrierText } from './work-jobs'
 import { endTask } from './work-tasks'
+import { leftText } from './work-times'
 import { LIST_LOST } from './writer'
 
 /** Claude's word on background work (the count tool's `work`): it keeps running off the bar, or its work is done. */
@@ -256,7 +258,11 @@ export function applyEstimate(m: Model, input: Record<string, unknown>, now: num
   // and each open point counts for its share of it (listLeft). A refresh's are Claude's own, and cap it as given.
   const byPoints = m.points.reduce((sum, p) => sum + (p.state !== 'done' && p.eta?.at === now ? p.eta.min : 0), 0)
   if (!isRefresh && byPoints > 0 && byPoints < listMin) m.list.eta.scale = listMin / byPoints
-  const told = `tell the person ${listMin} min, the figure the bar shows.`
+  // The bar may show another figure than the estimate: a job that has measured its own time left, or the open points'.
+  const { left, by } = listTimeLeft(m, now)
+  const isAsGiven = typeof left !== 'number' || Math.abs(left - listMin * 60_000) < 30_000
+  const why = by ? `job "${by.name}" goes by its own count` : 'the open points add up to that'
+  const told = isAsGiven ? `tell the person ${listMin} min, the figure the bar shows.` : `the bar shows ${leftText(left)} (${why}): tell the person that figure.`
   const points = each.length ? `, ${each.length} points` : ''
   if (isRefresh) return `Noted: ${listMin} min still to go for the list${points}, shown as you gave it (its points are the ones you estimated); ${told}${named}`
   const corrected = correctedMin !== null ? `; by your past estimates the bar shows about ${listMin} min` : ''

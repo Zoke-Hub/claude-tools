@@ -22,7 +22,7 @@ From a shell or another language, use the command line:
 
     python3 ~/.claude/progress/progress.py run --name "Review render" -- ffmpeg -i in.mov out.mp4
     python3 ~/.claude/progress/progress.py run --name "Transcribe" --count-lines "^saved:" --total 40 --unit clips -- python3 tx.py
-    python3 ~/.claude/progress/progress.py start "Batch" --steps "Fetch,Resize"
+    python3 ~/.claude/progress/progress.py start "Batch" --step "Fetch, then unpack" --step "Resize"
     python3 ~/.claude/progress/progress.py start "Board" --steps "Videos:12,Stills:0.5" --totals "Videos:12 videos"
     python3 ~/.claude/progress/progress.py step "Batch" Resize 3 40 --unit images
     python3 ~/.claude/progress/progress.py finish "Batch"
@@ -32,10 +32,14 @@ starts. Its numbers count the items inside it (images resized, tests passed, pag
 checked), never the step's own place in the list; leave them out when there is
 nothing to count: the bar already knows which step of how many it is on.
 
+`--step "<name>"`, once for each, takes a name exactly as written. `--steps "A,B,C"` splits
+at every comma, so it is only for names with none.
+
 When the steps differ a lot in size, give each its size at `start`: a weight after
 its name (`--steps "Encode:12,Stills:0.5"`, rough relative lengths; a step with none
-takes the others' average) and/or its items (`--totals "Encode:12 videos"`). Without
-them every step counts as an equal share, and the time left goes wrong.
+takes the others' average) and/or its items (`--totals "Encode:12 videos"`); with
+`--step`, `--step-weight "<name>" 12` and `--step-total "<name>" "12 videos"`. Without
+them every step counts as an equal share, and the job may show no time left.
 
 Each job is one JSON file in ~/.claude/progress/jobs/, replaced in one go
 (temp file + rename) so the mod never reads half a file. The file carries the
@@ -43,7 +47,7 @@ chat's id (CLAUDE_CODE_SESSION_ID), so a chat's bar shows only its own jobs.
 """
 
 # Raised with every change, so PulseWise replaces an older copy in ~/.claude/progress.
-HELPER_VERSION = 12
+HELPER_VERSION = 13
 
 import atexit
 import builtins
@@ -64,7 +68,7 @@ HISTORY = ROOT / "history.json"
 HEARTBEAT_S = 5
 MIN_WRITE_S = 0.25
 # A step's fields that another command (a `step` from another shell) can change while this process holds the job.
-_STEP_KEYS = ("done", "total", "unit", "state", "started", "ended")
+_STEP_KEYS = ("done", "total", "unit", "state", "started", "ended", "spent_ms", "auto")
 # A `run` whose command has printed this long with no count in it (no N/M, NN% or time=) is marked, once, so Claude is
 # told to feed it (mark_uncounted).
 NO_COUNT_S = 30
@@ -263,11 +267,13 @@ class Job:
         if self.data["steps"]:
             self.data["steps"][0]["state"] = "running"
             self.data["steps"][0]["started"] = started
+            # Running only because it is the first: no `step` has named it yet (_joined).
+            self.data["steps"][0]["auto"] = True
         self._write(force=True)
         if heartbeat:
             threading.Thread(target=self._beat, daemon=True).start()
 
-    def _add_step(self, name, weight=None, est_ms=None):
+    def _add_step(self, name, weight=None, est_ms=None, at=None):
         step = {
             "name": name,
             "state": "pending",
@@ -278,15 +284,50 @@ class Job:
             "unit": None,
             "started": None,
             "ended": None,
+            # Its time in earlier stretches, when it was finished and then started again (step).
+            "spent_ms": 0,
+            "auto": False,
         }
-        self.data["steps"].append(step)
+        steps = self.data["steps"]
+        steps.insert(len(steps) if at is None else at, step)
         return step
 
     def _find(self, name):
         for step in self.data["steps"]:
             if step["name"] == name:
                 return step
-        return self._add_step(name)
+        joined = self._joined(name)
+        if joined is not None:
+            return joined
+        # Work added along the way (a retry, a check) goes straight after the step running now, else after the last one
+        # begun: at the end, starting it would finish every step still ahead.
+        steps = self.data["steps"]
+        running = [i for i, step in enumerate(steps) if step["state"] == "running"]
+        begun = running or [i for i, step in enumerate(steps) if step["state"] != "pending"]
+        return self._add_step(name, at=begun[-1] + 1 if begun else None)
+
+    def _joined(self, name):
+        """The step `name` when `--steps` cut it at its commas: its pieces stand next to each other in the list, in order,
+        and none has begun. They become the one step again, in their place. None when that is not what happened."""
+        pieces = [_sized(piece)[0] for piece in name.split(",") if piece.strip()]
+        steps = self.data["steps"]
+        if len(pieces) < 2:
+            return None
+        for i in range(len(steps) - len(pieces) + 1):
+            cut = steps[i : i + len(pieces)]
+            if [step["name"] for step in cut] != pieces or any(step["state"] != "pending" and not step.get("auto") for step in cut):
+                continue
+            # A weight or items written after the whole name were read as its last piece's; a number inside the name is none.
+            weight = cut[-1].get("weight") if _sized(name)[1] is None else None
+            del steps[i : i + len(pieces)]
+            history = _read_json(HISTORY, {}).get(self.data["name"], {})
+            step = self._add_step(name, weight, history.get(name), at=i)
+            for key in ("total", "unit"):
+                step[key] = cut[-1].get(key)
+            for key in ("state", "started", "auto"):
+                step[key] = cut[0].get(key)
+            return step
+        return None
 
     def _write(self, force=False, final=False):
         now = time.time()
@@ -318,27 +359,34 @@ class Job:
 
     def _adopt(self):
         """Takes in what another command wrote to this job's file since this process last wrote it, so this write never
-        undoes it: a count, a unit or a state another `step` set, a step it added, its finish or fail. A value this
-        process changed itself since then stays its own; a known count is never written back to null."""
+        undoes it: a count, a unit or a state another `step` set, a step it added (in its place in the list) or joined
+        from its cut pieces, its finish or fail. A value this process changed itself since then stays its own; a known
+        count is never written back to null."""
         disk = _read_json(self.path, None)
         if not isinstance(disk, dict) or disk.get("id") != self.id:
             return
         last = self._written or {"message": None, "steps": {}}
+        listed = [theirs for theirs in disk.get("steps") or [] if isinstance(theirs, dict) and isinstance(theirs.get("name"), str)]
+        names = {theirs["name"] for theirs in listed}
+        # A step this process wrote that the file no longer has: another command joined it into the whole name (_joined).
+        self.data["steps"] = [step for step in self.data["steps"] if step["name"] in names or step["name"] not in last["steps"]]
         mine = {step["name"]: step for step in self.data["steps"]}
-        for theirs in disk.get("steps") or []:
-            if not isinstance(theirs, dict) or not isinstance(theirs.get("name"), str):
-                continue
+        previous = None
+        for theirs in listed:
             step = mine.get(theirs["name"])
             if step is None:
+                if theirs["name"] in last["steps"]:
+                    continue  # this process joined it into another since
                 step = {key: theirs.get(key) for key in ("name",) + _STEP_KEYS + ("weight", "est_ms")}
-                self.data["steps"].append(step)
-                mine[step["name"]] = step
+                self.data["steps"].insert(self.data["steps"].index(previous) + 1 if previous is not None else 0, step)
+                mine[step["name"]] = previous = step
                 continue
+            previous = step
             before = last["steps"].get(step["name"], {})
             for key in _STEP_KEYS:
                 ours, value = step.get(key), theirs.get(key)
                 is_ours_changed = key in before and ours != before.get(key)
-                if (value != before.get(key) and not is_ours_changed and key in before) or (ours is None and value is not None):
+                if not is_ours_changed and ((value != before.get(key) and key in before) or (ours is None and value is not None)):
                     step[key] = value
         if disk.get("message") != last["message"] and self.data.get("message") == last["message"]:
             self.data["message"] = disk.get("message")
@@ -370,7 +418,9 @@ class Job:
         with self._lock:
             if self._closed:
                 return
-            step = self._find(name)
+            # As the file keeps it (_write_json), so a name with a code in it finds its own step again.
+            step = self._find(_scrub(name))
+            step["auto"] = False
             if unit is not None:
                 step["unit"] = unit
             is_new = step["state"] != "running"
@@ -394,8 +444,12 @@ class Job:
                         other["state"] = "done"
                         other["started"] = round(since + n * share)
                         other["ended"] = now if n == len(closing) - 1 else round(since + (n + 1) * share)
+                if step["started"] and step["ended"]:
+                    # Finished, and started again: a new stretch. The time between the two is none of its own.
+                    step["spent_ms"] = _spent(step)
                 step["state"] = "running"
-                step["started"] = step["started"] or _now()
+                step["started"] = _now()
+                step["ended"] = None
             if done is not None:
                 step["done"] = done
             if total is not None:
@@ -455,7 +509,7 @@ class Job:
         known = history.setdefault(self.data["name"], {})
         for step in self.data["steps"]:
             if step["started"] and step["ended"]:
-                known[step["name"]] = step["ended"] - step["started"]
+                known[step["name"]] = _spent(step)
         _write_json(HISTORY, history)
 
     def __enter__(self):
@@ -474,6 +528,11 @@ class Job:
         else:
             self.fail(f"{kind.__name__}: {value}")
         return False
+
+
+def _spent(step):
+    """A finished step's own time: its last stretch and the ones before it (a file from an older helper has none)."""
+    return (step.get("spent_ms") or 0) + step["ended"] - step["started"]
 
 
 def _exit_failure(code):
@@ -839,6 +898,12 @@ def _sized(text):
     return text.strip(), None
 
 
+def _items(text):
+    """A step's items as `start` gives them: "12 videos" is (12, "videos"), "40" is (40, None); None for anything else."""
+    found = re.fullmatch(r"\s*(\d+)\s*(.*?)\s*", text)
+    return (int(found.group(1)), found.group(2) or None) if found and int(found.group(1)) > 0 else None
+
+
 def main(argv=None):
     import argparse
 
@@ -856,8 +921,11 @@ def main(argv=None):
 
     start_parser = commands.add_parser("start", help="start a step-by-step job; later calls name it by its name or id")
     start_parser.add_argument("name")
-    start_parser.add_argument("--steps", default="", help='comma-separated step names, each with an optional weight after its last colon: "Encode:12,Stills:0.5"')
+    start_parser.add_argument("--steps", default="", help='comma-separated step names (a name with a comma in it goes through --step), each with an optional weight after its last colon: "Encode:12,Stills:0.5"')
     start_parser.add_argument("--totals", default="", help='the items of each step, known up front: "Encode:12 videos,Stills:40"')
+    start_parser.add_argument("--step", action="append", default=[], metavar="NAME", help="one step's name, exactly as written, commas and colons kept; give it once for each step, in order")
+    start_parser.add_argument("--step-weight", action="append", default=[], nargs=2, metavar=("NAME", "WEIGHT"), help='a --step\'s rough relative length: --step-weight "Encode" 12')
+    start_parser.add_argument("--step-total", action="append", default=[], nargs=2, metavar=("NAME", "ITEMS"), help='a --step\'s items, known up front: --step-total "Encode" "12 videos"')
     start_parser.add_argument("--point", help="task-list point this belongs to: its number in the list (or its name)")
     start_parser.add_argument("--redoes", help="name or id of a stopped job this one redoes")
 
@@ -887,9 +955,21 @@ def main(argv=None):
         totals = {}
         for part in args.totals.split(","):
             step_name, sep, count = part.rpartition(":")
-            found = re.fullmatch(r"\s*(\d+)\s*(.*?)\s*", count) if sep and step_name.strip() else None
-            if found and int(found.group(1)) > 0:
-                totals[step_name.strip()] = (int(found.group(1)), found.group(2) or None)
+            items = _items(count) if sep and step_name.strip() else None
+            if items:
+                totals[step_name.strip()] = items
+        steps += [step_name for step_name in args.step if step_name.strip()]
+        for step_name, size in args.step_weight:
+            if step_name in steps and re.fullmatch(r"\s*\d+(\.\d+)?\s*", size):
+                weights[step_name] = float(size)
+            else:
+                print(f"progress.py: --step-weight {step_name!r} {size!r} is left out: name a step as listed, and a number", file=sys.stderr)
+        for step_name, count in args.step_total:
+            items = _items(count)
+            if step_name in steps and items:
+                totals[step_name] = items
+            else:
+                print(f"progress.py: --step-total {step_name!r} {count!r} is left out: name a step as listed, and its items (\"12 videos\")", file=sys.stderr)
         # Each call runs in a shell that exits at once, so there is no process to watch: the job stays alive
         # while it keeps reporting (30 minutes after its last step), and ends with finish or fail.
         started = Job(args.name, steps=steps, point=args.point, weights=weights, totals=totals, heartbeat=False, ttl_ms=30 * 60 * 1000, redoes=args.redoes)

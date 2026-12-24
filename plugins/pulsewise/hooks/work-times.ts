@@ -3,7 +3,7 @@
 
 // Holds: a job's own progress in figures: how full it is, how its steps share it, its time left and its status words.
 // Needs: model.
-// Gives: taskFraction, taskWeight, taskLeftAt, stepShares, taskStatus, fmt, leftText.
+// Gives: taskFraction, taskWeight, taskLeft, taskLeftAt, stepMs, stepShares, taskStatus, fmt, leftText.
 
 import type { Task, TaskStep } from '../types'
 
@@ -61,19 +61,65 @@ export function taskWeight(t: Task, now: number): number {
   return elapsed * 1.3 + 5000
 }
 
+/** A step's own time so far: its stretches added up, never the gap between them. */
+export const stepMs = (s: TaskStep, now: number) => (s.spentMs ?? 0) + (s.started !== null ? Math.max(0, (s.ended ?? now) - s.started) : 0)
+
+// No time left is told before this much of the count, or this long in.
+const MIN_FRACTION = 0.03
+const MIN_ELAPSED_MS = 8000
+
 /**
- * About how long a running task has left, in ms: its time so far stretched by how far its count has come (the steps
- * weighed by past runs' times, their weights or their items: stepShares). Where nothing sizes the steps and they ran
- * very unevenly, or the running step overruns the finished ones, see unevenLeft. Null until it can tell: no count yet,
+ * About how long a running task has left, in ms, and whether that is measured. Null until it can tell: no count yet,
  * under 3 % done, or under 8 s in.
+ *
+ * Solid: every step still to do was sized at the start (past runs' times, weights), or the running step goes at its own
+ * pace, its own items over its own time, with nothing after it or only steps so sized. One kind of work never times
+ * another: 3 drawings in 5 minutes say nothing of 45 stills, nor of 3 other drawings.
+ * Rough: the rest, steps taken as equal shares or timed by items counted across them (unevenLeft). It shows on the job
+ * alone and never stands in for Claude's estimate (listLeft). Where the steps count different things, not even that.
  */
-export function taskLeftAt(t: Task, now: number): number | null {
+export function taskLeft(t: Task, now: number): { ms: number; isSolid: boolean } | null {
   if (t.state !== 'running') return null
   const f = taskFraction(t)
   const elapsed = now - t.started
-  if (f === null || f < 0.03 || f >= 1 || elapsed < 8000) return null
+  const canTell = f !== null && f >= MIN_FRACTION && f < 1 && elapsed >= MIN_ELAPSED_MS
+  const ahead = t.steps.filter(s => s.state !== 'done')
+  if (canTell && ahead.length > 0 && ahead.every(isSized)) return { ms: (elapsed * (1 - f)) / f, isSolid: true }
+  const own = ownPaceLeft(t, now)
+  if (own !== null) return { ms: own, isSolid: true }
+  if (!canTell || new Set(t.steps.filter(s => s.total).map(s => s.unit ?? '')).size > 1) return null
   const uneven = unevenLeft(t, now)
-  return uneven !== undefined ? uneven : (elapsed * (1 - f)) / f
+  if (uneven === null) return null
+  return { ms: uneven ?? (elapsed * (1 - f)) / f, isSolid: false }
+}
+
+/** A running task's time left as its own row shows it, measured or rough (taskLeft). */
+export const taskLeftAt = (t: Task, now: number) => taskLeft(t, now)?.ms ?? null
+
+/** A step sized at the start: by a past run's time, or a weight. */
+const isSized = (s: TaskStep) => s.estMs != null || s.weight != null
+
+/**
+ * The running step's items still to do at its own pace, and the sized steps after it: a past run's time as it is, a
+ * weight at the pace the finished weighted steps kept. Null where the step has no pace yet, or a step after it no size.
+ */
+function ownPaceLeft(t: Task, now: number): number | null {
+  const running = t.steps.find(s => s.state === 'running')
+  if (!running) return null
+  const f = stepFraction(running)
+  // Never more than its job's (a file from an older helper may have a step begin too early).
+  const spent = Math.min(stepMs(running, now), now - t.started)
+  if (f < MIN_FRACTION || f >= 1 || spent < MIN_ELAPSED_MS) return null
+  const weighed = t.steps.filter(s => s.state === 'done' && s.weight != null)
+  const weights = weighed.reduce((a, s) => a + (s.weight ?? 0), 0)
+  const msPerWeight = weights > 0 ? weighed.reduce((a, s) => a + stepMs(s, now), 0) / weights : null
+  let after = 0
+  for (const s of t.steps.filter(one => one.state === 'pending')) {
+    const ms = s.estMs ?? (s.weight != null && msPerWeight !== null ? s.weight * msPerWeight : null)
+    if (ms === null) return null
+    after += ms
+  }
+  return (spent * (1 - f)) / f + after
 }
 
 // Finished steps this many times apart in length ran unevenly: their average says nothing of the steps still to come.
@@ -90,7 +136,7 @@ const UNEVEN_RATIO = 3
 function unevenLeft(t: Task, now: number): number | null | undefined {
   if (!stepShares(t).isEven) return undefined
   const finished = t.steps.filter(s => s.state === 'done' && s.started !== null && s.ended !== null)
-  const lengths = finished.map(s => Math.max(1, (s.ended as number) - (s.started as number)))
+  const lengths = finished.map(s => Math.max(1, stepMs(s, now)))
   if (lengths.length < 2 || Math.max(...lengths) < UNEVEN_RATIO * Math.min(...lengths)) return overrun(t, lengths, now)
   const ahead = t.steps.filter(s => s.state !== 'done')
   const running = ahead.find(s => s.state === 'running' && s.started !== null && (s.done ?? 0) > 0 && stepItems(s) !== null)
@@ -102,7 +148,7 @@ function unevenLeft(t: Task, now: number): number | null | undefined {
   })
   if (running) {
     items += running.done as number
-    spent += Math.max(0, now - (running.started as number))
+    spent += stepMs(running, now)
   }
   const toDo = ahead.map(s => (stepItems(s) === null ? null : (stepItems(s) as number) - (s.state === 'running' ? s.done ?? 0 : 0)))
   if (!items || toDo.some(n => n === null)) return null
@@ -117,7 +163,7 @@ function unevenLeft(t: Task, now: number): number | null | undefined {
 function overrun(t: Task, lengths: number[], now: number): null | undefined {
   const running = t.steps.find(s => s.state === 'running' && s.started !== null)
   if (!running || !lengths.length) return undefined
-  return now - (running.started as number) > UNEVEN_RATIO * mean(lengths) ? null : undefined
+  return stepMs(running, now) > UNEVEN_RATIO * mean(lengths) ? null : undefined
 }
 
 /**

@@ -46,6 +46,8 @@ export type JobFile = {
     /** Missing in a file from an older helper. */
     weight?: number | null
     est_ms?: number | null
+    /** Its time in earlier stretches, when it was finished and then started again. */
+    spent_ms?: number
     started: number | null
     ended: number | null
   }[]

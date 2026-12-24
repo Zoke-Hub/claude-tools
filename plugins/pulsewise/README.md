@@ -172,11 +172,19 @@ python3 ~/.claude/progress/progress.py run --name "Render" -- ffmpeg -i in.mov o
 or `done/total` lines. A Python script can `import progress` from that folder and use `progress.job`,
 `progress.step` and `progress.track`. To try it, run `python3 ~/.claude/progress/demo.py`, a 20-second demo.
 
+Step by step from a shell, `start "Board" --step "Cut, then sort" --step "Stills"` names the steps, each exactly as
+written. `--steps "Cut,Stills"` is shorter but splits at every comma. A step added along the way (a retry, a check) goes
+straight after the running one, and a step started again counts only the time it ran.
+
 When a job's steps differ a lot in size, give each step its weight or item count at `start`, or every step counts as
-an equal share and the time left goes wrong: `progress.py start "Board" --steps "Encode:12,Stills:0.5"` (a rough
-length after the step's last colon; a step with none takes the others' average) and `--totals "Encode:12 videos"`
-(its items, known before it runs). Where nothing sizes the steps and the finished ones took very different times,
-the bar times what is left by the time per item, or, where not every step ahead has its count, shows only the %.
+an equal share: `progress.py start "Board" --steps "Encode:12,Stills:0.5"` (a rough length after the step's last colon; a
+step with none takes the others' average) and `--totals "Encode:12 videos"` (its items, known before it runs), or, with
+`--step`, `--step-weight "Encode" 12` and `--step-total "Encode" "12 videos"`.
+
+A job's time left is measured when its remaining steps were sized (by a weight or a past run), or when its last step is
+counting: its own items over its own time. Only a measured time may stand in for Claude's estimate of the list. A rough
+one (equal shares, or items counted across steps) shows on the job alone, and not at all where its steps count
+different things.
 
 ## Where it keeps data
 

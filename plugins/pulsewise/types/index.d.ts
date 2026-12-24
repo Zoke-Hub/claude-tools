@@ -82,6 +82,8 @@ export type TaskStep = {
   weight: number | null
   /** '%' when done/total are a percentage or a time share, not a count of items. */
   unit?: string | null
+  /** Its time in earlier stretches (ms), when it was finished and then started again; `started` is its last stretch's. */
+  spentMs?: number
 }
 
 /**

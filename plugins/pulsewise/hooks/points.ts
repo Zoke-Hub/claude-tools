@@ -3,14 +3,14 @@
 
 // Holds: a point of the list in figures: its share of the bar, its count, its sub-tasks, its background job, how long it should take and has left.
 // Needs: model, points-match, tell-briefs, work-times.
-// Gives: pointWeight, subViews, subFraction, subForm, countJob, carriedFraction, pointLeft, mainLeft, isStoppedByPerson, isWaitingForReply.
+// Gives: pointWeight, subViews, subFraction, subForm, countJob, carriedFraction, pointLeft, mainLeft, workLeft, isStoppedByPerson, isWaitingForReply.
 
 import type { Model, Point, SubTask, Task } from '../types'
 
 import { averageDone, isAnyWorkRunning, isHeld, mean, ownNow, pointTasks, sourceOf } from './model'
 import { nameFit, nameWords, workFit } from './points-match'
 import { bareName } from './tell-briefs'
-import { fmt, leftText, stepFraction, taskFraction, taskLeftAt, taskStatus, taskWeight } from './work-times'
+import { fmt, leftText, stepFraction, taskFraction, taskLeft, taskStatus, taskWeight } from './work-times'
 
 // What a point's first word says about its length, before its real time is known: an answer, a check, a rename or a
 // reply is quick; building, rendering, writing or fixing is long. Anything else takes this chat's typical length.
@@ -332,33 +332,33 @@ export function workName(t: Task, pointName: string): string {
   return nameFit(nameWords(own), nameWords(pointName)) >= 1.75 ? label : `${label}: ${own}`
 }
 
-/** A point's time left: the longest of its running work, when every running part can tell; else null. */
-export function pointLeft(m: Model, index: number, now: number): number | null {
-  const running = pointTasks(m, index).filter(t => t.state === 'running')
-  if (!running.length) return null
-  const lefts = running.map(t => taskLeftAt(sourceOf(m, t), now))
-  return lefts.some(left => left === null) ? null : Math.max(...(lefts as number[]))
+/** Work's time left, and the job or agent it is measured on. */
+export type WorkLeft = { ms: number; task: Task }
+
+/** A running task's time left as a point or the list may use it: only a measured one (taskLeft) where `isSolidOnly`. */
+export function workLeft(m: Model, t: Task, now: number, isSolidOnly: boolean): WorkLeft | null {
+  const left = taskLeft(sourceOf(m, t), now)
+  return left && (left.isSolid || !isSolidOnly) ? { ms: left.ms, task: t } : null
 }
+
+/** The longest of these, when every one can tell; else null. */
+const longest = (lefts: (WorkLeft | null)[]) =>
+  lefts.length && lefts.every(left => left !== null) ? (lefts as WorkLeft[]).reduce((a, b) => (b.ms > a.ms ? b : a)) : null
+
+/** A point's time left: the longest of its running work, when every running part can tell; else null. */
+export const pointLeft = (m: Model, index: number, now: number, isSolidOnly = false): WorkLeft | null =>
+  longest(pointTasks(m, index).filter(t => t.state === 'running').map(t => workLeft(m, t, now, isSolidOnly)))
 
 /**
  * The whole bar's time left, only when all the work still to do can tell: every unfinished point has running work
  * that counts (a point not started, or Claude's own work alone, has no estimate). Without a list, every running task.
+ * A list Claude estimated goes only by measured times: a rough one never replaces the estimate.
  */
-export function mainLeft(m: Model, now: number): number | null {
-  const lefts: (number | null)[] = []
-  if (!m.points.length) {
-    const running = m.tasks.filter(t => t.state === 'running' && !t.coveredBy && !t.owner && !t.waits)
-    if (!running.length) return null
-    for (const t of running) lefts.push(taskLeftAt(sourceOf(m, t), now))
-  } else {
-    m.points.forEach((p, i) => {
-      const isOpen = p.state !== 'done' || pointTasks(m, i).some(t => t.state === 'running')
-      if (isOpen) lefts.push(pointLeft(m, i, now))
-    })
-    for (const t of otherTasks(m).filter(one => one.state === 'running')) lefts.push(taskLeftAt(sourceOf(m, t), now))
-  }
-  if (!lefts.length || lefts.some(left => left === null)) return null
-  return Math.max(...(lefts as number[]))
+export function mainLeft(m: Model, now: number): WorkLeft | null {
+  const isSolidOnly = !!m.list?.eta
+  if (!m.points.length) return longest(m.tasks.filter(t => t.state === 'running' && !t.coveredBy && !t.owner && !t.waits).map(t => workLeft(m, t, now, isSolidOnly)))
+  const points = m.points.flatMap((p, i) => (p.state !== 'done' || pointTasks(m, i).some(t => t.state === 'running') ? [pointLeft(m, i, now, isSolidOnly)] : []))
+  return longest([...points, ...otherTasks(m).filter(one => one.state === 'running').map(t => workLeft(m, t, now, isSolidOnly))])
 }
 
 /** The pulse's right-hand text: its percentage, and its time left when known. */
