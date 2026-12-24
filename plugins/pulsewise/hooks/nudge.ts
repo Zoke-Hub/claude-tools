@@ -2,7 +2,7 @@
 // Claude: on someone else's computer, fix only what stops this working (a path, a version, an error, its own settings): no new features, redesigns, rewrites, credit changes or copies into other tools.
 
 // Holds: Nudge: the button's press, a press from outside the chat, the quiet question to an idle Claude and its answer.
-// Needs: chat, list, list-counts, model, points, secrets, writer.
+// Needs: chat, list, list-counts, list-timeleft, model, points, secrets, work-times, writer.
 // Gives: pressNudge, readNudgeNote, quietNudge, clearNudge, hasNudge, nudgeWaiting, nudgedAt.
 
 import { atom, read } from 'claude-code'
@@ -12,10 +12,12 @@ import type { Model } from '../types'
 import { home, session } from './chat'
 import { endPoint } from './list'
 import { applyCount, applyEstimate, applyWork } from './list-counts'
+import { listLeft } from './list-timeleft'
 import { EMPTY, isAnyWorkRunning, isFinal, isPaused, pointTasks, tell } from './model'
 import type { Api, Effect } from './model'
 import { countText } from './points'
 import { scrubSecrets } from './secrets'
+import { leftText } from './work-times'
 import { mutate, redraw } from './writer'
 
 const model = atom({ plugin: 'pulsewise', key: 'model' } as const, EMPTY)
@@ -23,28 +25,30 @@ const model = atom({ plugin: 'pulsewise', key: 'model' } as const, EMPTY)
 // Mid-turn: read with the answer to Claude's next call (tell), never a message in the chat.
 const NUDGE =
   'the person pressed Nudge, so the bar is behind. With your next calls, before anything else you were doing, and without writing about it in the chat: bring the task list up to the real state (tick each point as it really finishes), send mcp__pulsewise__count for each point in progress (and the parts of any open point that has none), and for background work still on the bar that is done or keeps running (a server), send it with work and finished: true or service: true. Then carry on.'
-/**
- * Nudge's ask, with a refresh of the estimate only for a list Claude estimated: one never estimated would take the
- * minutes still to go as its first estimate, and the time log would learn from it.
- */
-const nudgeText = (m: Model) =>
-  m.list?.estimateMin != null
-    ? `${NUDGE} Send mcp__pulsewise__estimate again too, as a refresh: the minutes still to go for the whole list and for each open point (0 for points done).`
-    : NUDGE
+/** Nudge's ask: the real state, and the time left with it, on every list (a refresh is no first estimate: applyEstimate). */
+const nudgeText = () =>
+  `${NUDGE} Send mcp__pulsewise__estimate again too, with refresh: true: the minutes still to go from now for the whole list and for each point (0 for points done).`
 export const isNudgeNote = (note: string) => note.includes('the person pressed Nudge, so the bar is behind')
 
+/** The time left the bar shows now, in its words. */
+const timeOnBar = (m: Model, now: number) => {
+  const left = listLeft(m, now)
+  return left === null ? 'none' : left === 'over' ? 'over the estimate' : leftText(left)
+}
+
 /** The question Nudge asks Claude over a copy of the conversation while it is idle (quietNudge): nothing of it is in the chat. */
-const quietAsk = (m: Model) =>
+const quietAsk = (m: Model, now: number) =>
   [
     'PulseWise (the progress bar), not the person: they pressed Nudge, so the bar may be behind. This is a side question: nothing you write here is shown and you have no tools. Answer straight away, without thinking it over, with JSON only, from what this conversation shows:',
-    '{"points": [{"point": 1, "done": true}, {"point": 2, "count": {"done": 3, "total": 5, "unit": "files"}}, {"point": 3, "parts": [{"name": "Tests", "done": 2, "total": 4}]}], "work": [{"name": "Render", "finished": true}], "minutes": 4}',
-    'points: only the open points below that are behind, each with its real state. done: true only when its work is really finished; never for work that waits for the person, was left out or still runs. parts: by their names below. work: background work below that has ended (finished: true) or is a server that keeps running (service: true). minutes: still to go for the list, left out when unknown. {} when nothing is behind.',
+    '{"points": [{"point": 1, "done": true}, {"point": 2, "count": {"done": 3, "total": 5, "unit": "files"}}, {"point": 3, "parts": [{"name": "Tests", "done": 2, "total": 4}]}], "work": [{"name": "Render", "finished": true}], "minutes": 9, "left": {"2": 4, "3": 5}}',
+    'points: only the open points below that are behind, each with its real state. done: true only when its work is really finished; never for work that waits for the person, was left out or still runs. parts: by their names below. work: background work below that has ended (finished: true) or is a server that keeps running (service: true). minutes: always, while a point is open: the clock time still to go from now for the whole list (points side by side count once), your honest best guess from how the work really goes, not the bar\'s own figure said again; the wait for the person left out. left: the same for each open point, by its number. Only minutes and left when nothing is behind.',
     `The bar now:\n${m.points
       .map((p, i) => {
         const subs = (p.subs ?? []).map(one => `${one.name} ${one.none ? (one.finished ? 'finished' : 'not counted') : `${one.done}/${one.total}`}`).join('; ')
         return `${i + 1}. ${p.name}: ${p.state === 'done' ? 'done' : p.state === 'running' ? 'in progress' : 'not started'}${countText(p) ? `, ${countText(p)}` : ''}${subs ? ` (parts: ${subs})` : ''}`
       })
       .join('\n')}`,
+    `Time left on the bar: ${timeOnBar(m, now)}`,
     `Background work: ${m.tasks.filter(t => !isFinal(t) && !t.coveredBy && !t.service).map(t => t.name).join('; ') || 'none'}`,
   ].join('\n')
 // How long the Nudge button reads "Nudged ✓" after a press (in place of a toast, which the app labels in lowercase).
@@ -83,7 +87,7 @@ export async function pressNudge($: Api, isWorking: boolean) {
   nudgeWaiting = 'reminder'
   showNudged($)
   await mutate($, m => {
-    tell(m, nudgeText(m))
+    tell(m, nudgeText())
     return true
   })
 }
@@ -127,7 +131,8 @@ function showNudged($: Api) {
 // After a turn's end, before its conversation can be asked.
 export const QUIET_AFTER_MS = 500
 // How long the quiet question may take before it is given up.
-const QUIET_WAIT_MS = 60_000
+// (A long conversation takes longer to read.)
+const QUIET_WAIT_MS = 120_000
 
 /**
  * Nudge while Claude is idle: Claude is asked over a copy of the conversation ($.model.fork) where the list really
@@ -140,13 +145,13 @@ export async function quietNudge($: Api) {
   const asked = await read($, model)
   const stop = new AbortController()
   const wait = $.clock.after(QUIET_WAIT_MS, () => stop.abort())
-  const reply = await $.model.fork({ prompt: quietAsk(asked) }, { signal: stop.signal }).catch(() => null)
+  const reply = await $.model.fork({ prompt: quietAsk(asked, Date.now()) }, { signal: stop.signal }).catch(() => null)
   wait.cancel()
   const state = reply?.isAnswered ? parseState(reply.text) : null
   await mutate($, (m, now, fx) => {
     const isSame = m.turn === asked.turn && m.list?.started === asked.list?.started && m.phase !== 'working'
     if (state && isSame) applyState(m, state, now, fx)
-    else if (m.points.some(p => p.state !== 'done') || isAnyWorkRunning(m)) tell(m, nudgeText(m))
+    else if (m.points.some(p => p.state !== 'done') || isAnyWorkRunning(m)) tell(m, nudgeText())
     return true
   }).catch(() => undefined)
   if (nudgeWaiting === 'asking') nudgeWaiting = 'none'
@@ -190,6 +195,10 @@ function applyState(m: Model, state: Record<string, unknown>, now: number, fx: E
     m.phase = 'finished'
     m.phaseAt = now
     m.waitFrom = null
-  } else if (m.list?.estimateMin != null && Number(state.minutes) > 0) applyEstimate(m, { minutes: Number(state.minutes) }, now)
+  } else if (Number(state.minutes) > 0) {
+    // Its points' minutes in list order; one it left out keeps what it had (NaN is no number of minutes).
+    const left = rows([state.left])[0] ?? {}
+    applyEstimate(m, { minutes: Number(state.minutes), points: m.points.map((p, i) => (p.state === 'done' ? 0 : Number(left[String(i + 1)] ?? NaN))), refresh: true }, now)
+  }
   if (ticked.length) tell(m, `the person pressed Nudge between your turns, and by your own answer point${ticked.length === 1 ? '' : 's'} ${ticked.join(', ')} of the last list ${ticked.length === 1 ? 'was' : 'were'} ticked on the bar. If you send that list again, mark ${ticked.length === 1 ? 'it' : 'them'} completed.`)
 }

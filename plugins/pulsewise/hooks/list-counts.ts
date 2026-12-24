@@ -229,8 +229,9 @@ export function applyEstimate(m: Model, input: Record<string, unknown>, now: num
   // A list estimated already takes the time still to go, from now. With points added or replaced since (hasGrown) that is
   // its plan's estimate: corrected like a first one, and logged beside it. With the points as they were it is a refresh:
   // it moves only the time left (eta), shown as Claude gives it (the figure it tells the person), and is not logged.
-  const isLater = m.list.estimateMin != null
-  const isRefresh = isLater && !m.list.hasGrown
+  // Nudge asks for the time left on any list: on one never estimated it moves only that, and is no first estimate to log.
+  const isLater = m.list.estimateMin != null || input.refresh === true
+  const isRefresh = isLater && (m.list.estimateMin == null || !m.list.hasGrown)
   const etaRatios = ratiosFrom(etaLines, modelName, { chat: chatTitle, project: folderName(project) })
   const listMin = !isRefresh && etaRatios.list !== null ? correct(minutes, etaRatios.list) : round(minutes)
   const correctedMin = etaRatios.list !== null ? listMin : null
@@ -250,7 +251,7 @@ export function applyEstimate(m: Model, input: Record<string, unknown>, now: num
     const corrected = etaRatios.point !== null ? correct(Number(v), etaRatios.point) : null
     if (p.state !== 'done') p.eta = { min: isRefresh ? round(Number(v)) : (corrected ?? round(Number(v))), at: now, held: p.heldMs ?? 0 }
     // A point's first estimate is its own (one added since the list's first estimate gets it here).
-    if (isLater && p.estimateMin != null) return
+    if (isLater && (p.estimateMin != null || m.list?.estimateMin == null)) return
     p.estimateMin = round(Number(v))
     p.correctedMin = corrected
   })

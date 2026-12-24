@@ -74,6 +74,7 @@ const ESTIMATE_SPEC: ToolSpec = {
       heading: { type: 'string', description: 'The request the list is for, in a few words (60 characters or fewer).' },
       minutes: { type: 'number', exclusiveMinimum: 0, description: 'The whole list, in minutes of clock time (decimals are fine).' },
       points: { type: 'array', items: { type: 'number', minimum: 0 }, description: 'Each point, in minutes, in list order (decimals are fine); when sent again, the minutes still to go.' },
+      refresh: { type: 'boolean', description: 'When Nudge asks: only the time left from now, not a first estimate.' },
     },
   },
   isDeferred: false,

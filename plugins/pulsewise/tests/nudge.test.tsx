@@ -109,7 +109,7 @@ test("Nudge mid-turn rides Claude's next call, once a press, with nothing writte
   await $.tool.call({ tool: ESTIMATE, heading: 'Pages', minutes: 10, points: [6, 4] })
   await pressNudge($, true)
   read = await nextCall($)
-  expect(read).toContain('mcp__pulsewise__estimate again too, as a refresh')
+  expect(read).toContain('mcp__pulsewise__estimate again too, with refresh: true')
   expect(written()).toEqual([])
 })
 
@@ -149,6 +149,29 @@ test("Nudge's quiet answer moves a count and leaves work that isn't finished ope
   const drawn = await pressNudge($, false)
   expect(drawn).toContain('3 / 4 files')
   expect(drawn).toContain('waiting · 75%')
+})
+
+test('Nudge renews the time left with the counts: the list and each open point, on a list never estimated too', async ($, on) => {
+  const asked = quietAnswers(on, () => '{"minutes": 9, "left": {"1": 4, "2": 5}}')
+  const { stored } = await countedChat($, on)
+  const plan = [{ content: 'Render the walk', status: 'in_progress' }, { content: 'Post the round', status: 'pending' }]
+  await $.tool.call({ tool: PLAN, scope: 'continuation', items: plan })
+  // Claude gave this list no estimate: Nudge's figure shows, and is no first estimate for the time log to learn from.
+  expect(await pressNudge($, false)).toMatch(/Progress \d+% · 9 min left/)
+  expect(asked[0]).toContain('Time left on the bar: none')
+  await $.tool.call({ tool: PLAN, scope: 'continuation', items: plan.map(one => ({ ...one, status: 'completed' })) })
+  expect([...stored].filter(([name]) => name.includes('eta-log')).map(([, text]) => text).join('')).not.toContain('"estimate_min":9')
+})
+
+test('Nudge renews an estimated list by its own answer, and leaves the time alone when the answer has none', async ($, on) => {
+  const answers = ['{"minutes": 20, "left": {"1": 15}}', '{}']
+  const asked = quietAnswers(on, () => answers.shift() ?? '{}')
+  await countedChat($, on)
+  await $.tool.call({ tool: PLAN, scope: 'continuation', items: [{ content: 'Render the walk', status: 'in_progress' }, { content: 'Post the round', status: 'pending' }] })
+  await $.tool.call({ tool: ESTIMATE, heading: 'Walk', minutes: 6, points: [4, 2] })
+  expect(await pressNudge($, false)).toMatch(/Progress \d+% · 20 min left/)
+  expect(asked[0]).toContain('Time left on the bar: 6 min left')
+  expect(await pressNudge($, false)).toMatch(/Progress \d+% · 20 min left/)
 })
 
 test("Nudge with no quiet answer leaves the bar as it is, and Claude reads the ask with its next call", async ($, on) => {

@@ -3,6 +3,11 @@
 Newest first, each entry dated. A version number can stay the same from one entry to the next, so an update goes by the
 date: the entries after the date a tool's copy was installed on a computer are new there.
 
+## 2026-12-25 · PulseWise: Nudge renews the time left
+
+- **PulseWise:** a press on Nudge renews the time left with the counts, for the whole list and each open point, on a list Claude
+  never estimated too. In a long chat it waits up to two minutes for the answer.
+
 ## 2026-12-24 (c) · MarkRoom: long videos go on a board faster
 
 - **MarkRoom:** a long video goes on a board after one encode instead of up to four: a few seconds of it show which quality
