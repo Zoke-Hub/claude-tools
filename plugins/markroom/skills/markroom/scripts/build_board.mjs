@@ -220,6 +220,23 @@ function keyGap(file, dur) {   // the longest stretch between keyframes, in seco
     { maxBuffer: 256 * 1024 * 1024 }).toString().split(/\r?\n/).filter((l) => /,K/.test(l)).map((l) => +l.split(",")[0]).filter(Number.isFinite).sort((a, b) => a - b);
   return Math.max(0, ...[...keys, dur].map((t, i, a) => (i ? t - a[i - 1] : t)));
 }
+// The quality a review copy starts at, and the lowest it goes to when a video is too large. Six steps halve the size, about.
+const BEST_CRF = 23, MAX_CRF = 32, SAMPLES = 4, SAMPLE_S = 3;
+const crfSteps = (over) => Math.max(1, Math.ceil(6 * Math.log2(over)));
+function fitCrf(src, info) {   // the best quality whose whole copy should fit, from a few seconds of the video; short ones just try
+  if (info.dur < 40) return BEST_CRF;
+  const tmp = path.join(out, "img", ".sample-" + process.pid + ".mp4");
+  let bytes = 0;
+  try {
+    for (let i = 0; i < SAMPLES; i++) {
+      execFileSync(FFMPEG, ["-v", "error", "-y", "-ss", (info.dur * (i + 0.5) / SAMPLES - SAMPLE_S / 2).toFixed(2), "-t", String(SAMPLE_S), "-i", src, "-vf", "scale='min(1920,iw)':-2", "-c:v", "libx264", "-preset", "slow",
+        "-crf", String(BEST_CRF), "-g", String(Math.max(1, Math.round(info.fps / 2))), "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "128k", tmp]);
+      bytes += fs.statSync(tmp).size;
+    }
+  } finally { fs.rmSync(tmp, { force: true }); }
+  const over = bytes / (SAMPLES * SAMPLE_S) * info.dur / MAX_BYTES;
+  return over <= 0.97 ? BEST_CRF : Math.min(MAX_CRF, BEST_CRF + crfSteps(over * 1.03));
+}
 function prepVideo(src, id) {
   const dst = path.join(out, "img", id + ".mp4"), info = probeVideo(src);
   const enc = (crf) => execFileSync(FFMPEG, ["-v", "error", "-y", "-i", src, "-vf", "scale='min(1920,iw)':-2", "-c:v", "libx264", "-preset", "slow", "-crf", String(crf),
@@ -229,7 +246,14 @@ function prepVideo(src, id) {
     execFileSync(FFMPEG, ["-v", "error", "-y", "-i", src, "-c", "copy", "-movflags", "+faststart", dst]);
   } else {
     if (Number.isFinite(gap)) console.log(`  ${path.basename(src)}: keyframes up to ${gap.toFixed(1)} s apart, re-encoding with one every half second so the preview follows the playhead`);
-    for (const crf of [23, 26, 29, 32]) { enc(crf); if (fs.statSync(dst).size <= MAX_BYTES) break; }
+    // Each try encodes the whole video, minutes for a long one: so the first is at the quality short samples say will fit.
+    let crf = fitCrf(src, info);
+    for (;;) {
+      enc(crf);
+      const over = fs.statSync(dst).size / MAX_BYTES;
+      if (over <= 1 || crf >= MAX_CRF) break;
+      crf = Math.min(MAX_CRF, crf + crfSteps(over));
+    }
   }
   const o = probeVideo(dst);
   const poster = path.join(out, "img", id + ".poster.jpg");

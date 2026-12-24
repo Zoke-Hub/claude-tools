@@ -167,6 +167,10 @@ Each note's fields say where it stands, so any chat (a new one, or after a compa
 | Not acted on | open, `reply`, no `awaiting` |
 | Done | `status` done |
 
+One `batch` takes many writes: `ArtifactData` `action: "batch"`, `url`, `writes: [{"op": "update", "collection": "marks" or
+"overall", "doc_id": …, "if_version": …, "data": {…}}, …]`; the server's `db_write` takes `ops: [{"op": "update", "path":
+"marks/<id>", "ifVersion": …, "data": {…}}, …]`.
+
 - **As each note is handled:** once its change is made and checked (a still or a look at that spot; the full render can
   wait), `update` it with `{ "reply": "what changed, and that it shows in the next round", "awaiting": "<next round's
   label>", "edited": "" }`, pinned with the `if_version` from the read. Leave its status open. Notes settled by the same
