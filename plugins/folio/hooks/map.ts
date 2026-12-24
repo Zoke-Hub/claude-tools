@@ -4,7 +4,8 @@
 import type { EngineInterface } from 'claude-code'
 
 import type { ChunkRecord, LedgerItem, MapRebuild, MapState, PickerView, Task } from '../types'
-import { cappedBrief } from './brief'
+import { cappedBrief, topicBrief } from './brief'
+import type { Elsewhere } from './brief'
 import { FOLD_MARK } from './chunks'
 import { NAME_NOTE, OTHER_CHATS, partNo, RECALL_TOOL, runs, sectionLetter } from './fold'
 import { hasHistory, isInHistory } from './measure'
@@ -32,8 +33,9 @@ import { statusWord } from './tasks'
 // version 1 is built again with them. 3: the map says "chunk" where it said
 // "part" (2026-12-07), so an older chat's map is built again in the new words
 // at its next fold. 4: empty chunks (no messages) leave the task lines and
-// headings, and the recall lines name kind "todo" (2026-12-08).
-const MAP_VERSION = 4
+// headings, and the recall lines name kind "todo" (2026-12-08). 5: the brief
+// goes by topic, and the recall lines name kind "term" (2026-12-24).
+const MAP_VERSION = 5
 export const END_MARK = '[folio: end of folded history]'
 
 // About 38k real tokens, of which the values take up to 8,000 characters (brief.ts).
@@ -169,7 +171,7 @@ function headerText(): string {
     FOLD_MARK,
     `Earlier chunks of this chat were folded by Folio to keep the context small. Their originals are kept word for word; the recall tool (${RECALL_TOOL}) reads them at once, with no model unless you ask.`,
     `- By chunk or task: chunks are numbered in chat order (1 is the oldest). chunk "32" gives chunk 32's card (summary, outline, values, what it ran, its files); "31-33", "32.B" and "T9" (a task) likewise. Add depth "full" for the words themselves, or a query for the best passages inside. Each task below lists its chunks' numbers. (Older notes say "part": the same thing, and recall still takes it.)`,
-    `- By kind: kind "command" finds what was run, "said" the person's own words, "reply", "output" or "file" that type alone; "decision", "value" and "todo" list the brief's items, and "task" the tasks with their status and chunks (and the to-dos).`,
+    `- By kind: kind "command" finds what was run, "said" the person's own words, "reply", "output" or "file" that type alone; "decision", "term", "value" and "todo" list the brief's items, and "task" the tasks with their status and chunks (and the to-dos).`,
     `- By words: a query returns the best passages word for word, whole messages; amount "small", "medium" or "large" sets how much; ask: true has a light model answer (slow); asks: [...] takes several at once. Where chunks disagree, the higher number is the current state.`,
     `- ${OTHER_CHATS}`,
     NAME_NOTE,
@@ -246,13 +248,25 @@ function sinceStretch(v: PickerView, parts: readonly ChunkRecord[], fresh: reado
   return { text: `${isFirst ? SINCE_HEAD : ''}\n${lines.join('\n')}`, stated }
 }
 
+// How many of the newest chunks say which topics are at hand.
+const HAND_CHUNKS = 12
+const ELSEWHERE_HEAD = 'Other topics, one line each (recall with the topic as chunk, "T9", and kind "decision", "term", "value" or "file" lists them)'
+
 type Tail = { values: string[][]; brief: Array<{ label: string; items: string[]; more: number }>; parked: number; state: string[]; side: number }
 
 // What changes at every fold, from the ledger, the tasks and the parts.
 function tailOf(v: PickerView, stated: Readonly<Record<string, string>>): Tail {
   // A value whose part is still in the chat word for word is there already.
   const inChat = new Set(v.chunks.filter(c => c.status === 'live').map(c => c.order))
-  const b = cappedBrief(v.ledger, v.tasks, x => x.from !== null && inChat.has(x.from))
+  const isLive = (x: LedgerItem) => x.from !== null && inChat.has(x.from)
+  const work = v.chunks.filter(c => c.copyOf === undefined && c.isSide !== true && isShown(c)).sort((a, b) => b.order - a.order)
+  // The topics at hand: the tasks of the newest chunks, so a short side job
+  // doesn't put the work it came out of away. In small-window mode, and with
+  // no task known, the brief is the whole chat's newest items, as before.
+  const hand = [...new Set(work.slice(0, HAND_CHUNKS).flatMap(c => (c.task === undefined ? [] : [c.task])))]
+  const taskAt = new Map(v.chunks.map(c => [c.order, c.task]))
+  const topics = isSmallWindow(v.context?.window) || work[0]?.task === undefined ? null : topicBrief(v.ledger, v.tasks, hand, isLive, order => taskAt.get(order) ?? (order > work[0]!.order ? work[0]!.task : undefined))
+  const b = topics ?? cappedBrief(v.ledger, v.tasks, isLive)
   const titles = new Map(v.tasks.tasks.map(t => [t.id, t]))
   // Small-window mode: each item and value one short line.
   const isSmall = isSmallWindow(v.context?.window)
@@ -260,7 +274,7 @@ function tailOf(v: PickerView, stated: Readonly<Record<string, string>>): Tail {
   const item = (x: LedgerItem) => `- ${x.id} ${cut(x.text, itemChars)}`
   const value = (x: LedgerItem) => `- ${isSmall ? cut(x.text, SMALL_LINE_CHARS) : x.text}`
   const values = b.values.map(g => [`${g.task === null ? 'No task' : taskName({ key: g.task, task: titles.get(g.task) })}:`, ...g.items.map(value)])
-  const brief = (
+  const brief: Tail['brief'] = (
     [
       ['Rules', b.rules, b.more.rule ?? 0],
       ['Decisions', b.decisions, b.more.decision ?? 0],
@@ -269,8 +283,12 @@ function tailOf(v: PickerView, stated: Readonly<Record<string, string>>): Tail {
       ['To-dos', b.openTasks, b.more.task ?? 0],
     ] as const
   ).map(([label, items, more]) => ({ label, items: items.map(item), more }))
+  if (topics !== null) {
+    const counted = (x: Elsewhere) => (['decision', 'term', 'value', 'file'] as const).flatMap(k => (x[k] === 0 ? [] : [`${x[k]} ${k}${x[k] === 1 ? '' : 's'}`])).join(', ')
+    const line = (x: Elsewhere) => `- ${x.task === null ? 'From before tasks' : taskName({ key: x.task, task: titles.get(x.task) })}: ${counted(x)}`
+    brief.push({ label: ELSEWHERE_HEAD, items: topics.elsewhere.map(line), more: topics.moreElsewhere })
+  }
   // State now: Claude's newest recap (else the newest summary), and the task in hand.
-  const work = v.chunks.filter(c => c.copyOf === undefined && c.isSide !== true && isShown(c)).sort((a, b) => b.order - a.order)
   const recap = work.find(c => c.recap !== undefined && c.recap !== '')
   const summary = work.find(c => c.isSummarised && c.summary !== '')
   const said = recap ? `- Newest recap (chunk ${partNo(recap)}): ${cut(recap.recap!, RECAP_CHARS)}` : summary ? `- Newest summary (chunk ${partNo(summary)}): ${cut(summary.summary, RECAP_CHARS)}` : ''
@@ -311,7 +329,8 @@ function tailText(t: Tail): string {
 }
 
 // The tail within `most` characters: past it, the oldest tasks' values go
-// first, then the brief's oldest items (counted in "+N more"), then state now
+// first, then the brief's oldest items (counted in "+N more"), the rules last
+// of them, then state now
 // is cut by half, a short line going whole. Each step takes something away,
 // so it ends; what is left at the end (the side count and the end mark)
 // always stays.
@@ -319,7 +338,7 @@ function fittedTail(v: PickerView, stated: Readonly<Record<string, string>>, mos
   const t = tailOf(v, stated)
   let text = tailText(t)
   while (text.length > most) {
-    const longest = [...t.brief].sort((a, b) => b.items.length - a.items.length)[0]
+    const longest = [...t.brief].sort((a, b) => Number(a.label === 'Rules') - Number(b.label === 'Rules') || b.items.length - a.items.length).find(l => l.items.length > 0)
     if (t.values.length > 0) t.values.pop()
     else if (longest !== undefined && longest.items.length > 0) {
       longest.items.pop()

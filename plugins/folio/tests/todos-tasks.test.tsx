@@ -114,7 +114,7 @@ test('the history block says To-dos and leaves empty chunks out of its task line
   const history = await historyNow($)
   expect(history).toContain('To-dos:\n- O1 check the legend colours')
   expect(history).not.toContain('Open tasks')
-  expect(history).toContain('"decision", "value" and "todo" list')
+  expect(history).toContain('"decision", "term", "value" and "todo" list')
   expect(history).toContain('T1 Task T1 · chunks 1–3 · open')
   expect(history).toContain('   1. Map routes')
   expect(history).not.toContain('   2. ')

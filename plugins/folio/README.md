@@ -68,11 +68,13 @@ original stays on your computer word for word, and Claude can bring any of it ba
 - **Tasks.** Every chunk belongs to a task. The panel lists the tasks, newest first, each with how much of it is
   folded; a task opens to its chunks (the other tasks step aside until you go back), and a chunk to its card, where you
   can keep it word for word. Empty chunks (a compaction's own marks, with no messages) are left out of the lists.
-- **The brief.** The rules, decisions, terms, files and to-dos from every chunk, kept in the context, newest first.
+- **The brief.** The rules, decisions, terms, files and to-dos from every chunk. In the folded
+  history every rule stays in view; decisions, terms, files and values are those of the topics worked on last, and every
+  other topic is one line that says how much it holds, for recall to open.
 - **Recall.** Claude calls `recall` to look up anything folded, stripped or compacted. With no model, at once, it
   returns the best passages word for word (whole messages), only one kind of content when asked (the commands that
   were run, your own messages, Claude's replies, outputs, files), a chunk's card by its number ("32", "31-33", "32.B")
-  or a task's ("T9"), or the brief's decisions, values and to-dos, and the chat's tasks, with their status. Asked to, Haiku answers from the
+  or a task's ("T9"), or the brief's decisions, terms, values and to-dos, and the chat's tasks, with their status. Asked to, Haiku answers from the
   passages, with checked quotes. Several asks can go in one call, and a passage Claude already has in view is not
   given twice. It works after Claude Code's own compaction too, and in subagents: each brief Claude writes gets a line
   about recall. Each answer ends with the chunks that share its files or terms. Another chat's history stays in that

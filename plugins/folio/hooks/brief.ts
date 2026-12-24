@@ -93,6 +93,45 @@ export function cappedBrief(ledger: Ledger, tasks: TaskList, isShown: (x: Ledger
   }
 }
 
+// The room the map gives the rules, all of them while they fit.
+export const RULES_CHARS = 10_000
+// The topics the map names in one line each; older ones are counted.
+const ELSEWHERE_SHOWN = 12
+
+// What a topic not at hand holds: how many open items of each kind.
+export type Elsewhere = { task: string | null; decision: number; term: number; value: number; file: number }
+export type TopicBrief = CappedBrief & { elsewhere: Elsewhere[]; moreElsewhere: number }
+
+// The brief as the map shows it: every rule, whatever its topic, while they
+// fit RULES_CHARS; decisions, terms, files and values only of the topics at
+// hand (`hand`: the tasks worked on last); every other topic as its counts,
+// newest first, for recall to open. An item with no task of its own goes by its
+// chunk's (`chunkTask`). To-dos are of the whole chat.
+export function topicBrief(ledger: Ledger, tasks: TaskList, hand: readonly string[], isShown: (x: LedgerItem) => boolean = () => false, chunkTask: (order: number) => string | undefined = () => undefined): TopicBrief {
+  const topicOf = (x: LedgerItem) => x.task ?? (x.from === null ? undefined : chunkTask(x.from))
+  const isHere = (x: LedgerItem) => hand.includes(topicOf(x) ?? '')
+  const byTopic = (x: LedgerItem) => x.kind === 'decision' || x.kind === 'term' || x.kind === 'file' || x.kind === 'value'
+  const b = cappedBrief({ ...ledger, items: ledger.items.filter(x => !byTopic(x) || isHere(x)) }, tasks, isShown)
+  let room = RULES_CHARS
+  const all = open(ledger, 'rule')
+  const rules = all.filter(x => (room -= x.text.length + 3) >= 0)
+  const others = new Map<string, Elsewhere & { touched: number }>()
+  for (const x of ledger.items) {
+    if (x.status !== 'open' || !byTopic(x) || isHere(x) || (x.kind === 'file' && isOneChatPath(x.text))) continue
+    const was = others.get(topicOf(x) ?? '') ?? { task: topicOf(x) ?? null, decision: 0, term: 0, value: 0, file: 0, touched: 0 }
+    others.set(topicOf(x) ?? '', { ...was, [x.kind]: was[x.kind as 'decision'] + 1, touched: Math.max(was.touched, x.touched) })
+  }
+  const elsewhere = [...others.values()].sort((p, q) => q.touched - p.touched).map(({ touched: _, ...rest }) => rest)
+
+  return {
+    ...b,
+    rules,
+    more: { ...b.more, rule: all.length - rules.length },
+    elsewhere: elsewhere.slice(0, ELSEWHERE_SHOWN),
+    moreElsewhere: Math.max(0, elsewhere.length - ELSEWHERE_SHOWN),
+  }
+}
+
 // The brief's lists as plain lines, as the folded history, the panel and a
 // FolioPack show them.
 export type BriefLines = { rules: string[]; decisions: string[]; terms: string[]; files: string[]; openTasks: string[] }

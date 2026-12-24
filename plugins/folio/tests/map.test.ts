@@ -58,7 +58,7 @@ function bigView(n: number, folded: number, ratio: number | null = null): Picker
   // A full ledger: more of each kind than the brief shows, and many values.
   const items: LedgerItem[] = []
   const kinds = ['rule', 'decision', 'term', 'file', 'task'] as const
-  for (const kind of kinds) for (let k = 0; k < 60; k++) items.push({ id: `${kind[0]!.toUpperCase()}${k}`, kind, text: `${kind} ${k}: ${'a long line of words that says what it is '.repeat(5)}`, status: 'open', from: k, touched: k })
+  for (const kind of kinds) for (let k = 0; k < 60; k++) items.push({ id: `${kind[0]!.toUpperCase()}${k}`, kind, text: `${kind} ${k}: ${'a long line of words that says what it is '.repeat(5)}`, status: 'open', from: Math.max(0, n - 60 + k), touched: k, task: taskOf(Math.max(0, n - 60 + k)) })
   for (let k = 0; k < Math.min(n, 400); k++) items.push({ id: `V${k}`, kind: 'value', text: `value ${k}: /a/path/to/file-${k}.png`, status: 'open', from: k, touched: k, task: taskOf(k) })
   items.push({ id: 'O999', kind: 'task', text: 'an old task', status: 'parked', from: 0, touched: 0 })
   const ledger: Ledger = { version: LEDGER_VERSION, next: {}, items }
@@ -171,8 +171,8 @@ test('the map runs stable first and changing last, and says how many side turns 
   expect(at('The brief:')).toBeLessThan(at('State now:'))
   expect(at('State now:')).toBeLessThan(at('+2 side turns, not shown.'))
   expect(text.endsWith(`+2 side turns, not shown.\n\n${END_MARK}`)).toBe(true)
-  // The brief counts what is past its caps, and the parked tasks.
-  expect(text).toContain('+35 more')
+  // The brief counts what is past its room (the rules) or its caps, and the parked tasks.
+  expect(text).toContain('+15 more')
   expect(text).toContain('+48 more · +1 paused')
   // State now: Claude's newest recap, and the task in hand with its plan.
   expect(text).toContain('- Newest recap (chunk 30): Rendered r12 and posted it in the MarkRoom.')
@@ -463,7 +463,7 @@ test('a fold builds the map by rule: no model call, and map.txt holds it as Clau
   const text = files.get(`${DIR}/map.txt`)!
   const state = JSON.parse(files.get(`${DIR}/map.json`)!) as Omit<MapState, 'text'>
   expect(text.startsWith('[folio: folded history]')).toBe(true)
-  expect(state).toMatchObject({ version: 4, why: 'first', since: 0 })
+  expect(state).toMatchObject({ version: 5, why: 'first', since: 0 })
   expect(saved(files)).not.toHaveProperty('map')
   // Built and logged at the fold itself, with why it was built whole.
   const logged = [...files.entries()].filter(([path]) => path.includes('/log/')).flatMap(([, t]) => t.split('\n').filter(Boolean).map(l => JSON.parse(l) as Record<string, unknown>))
@@ -533,7 +533,7 @@ async function withSavedMap($: Engine, on: On, top: string, version: number): Pr
 // slowest here, so they get twice the time the others get.
 test('a saved map is read back at the next load and built on, not built again', { timeoutMs: 2 * TEST_MS }, async ($, on) => {
   const top = '[folio: folded history]\nThe top as an earlier fold left it.'
-  expect((await withSavedMap($, on, top, 4)).startsWith(`${top}\n\n`)).toBe(true)
+  expect((await withSavedMap($, on, top, 5)).startsWith(`${top}\n\n`)).toBe(true)
 })
 
 test('a map of version 1 is built again, so its recall lines name the new ways to recall', { timeoutMs: 2 * TEST_MS }, async ($, on) => {
