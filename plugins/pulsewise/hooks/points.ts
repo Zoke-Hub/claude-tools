@@ -3,7 +3,7 @@
 
 // Holds: a point of the list in figures: its share of the bar, its count, its sub-tasks, its background job, how long it should take and has left.
 // Needs: model, points-match, tell-briefs, work-times.
-// Gives: pointWeight, subViews, subFraction, subForm, countJob, carriedFraction, pointLeft, mainLeft, workLeft, isStoppedByPerson, isWaitingForReply.
+// Gives: pointWeight, subViews, subFraction, subForm, countJob, carriedFraction, pointLeft, hasOtherParts, mainLeft, workLeft, isStoppedByPerson, isWaitingForReply.
 
 import type { Model, Point, SubTask, Task } from '../types'
 
@@ -349,15 +349,19 @@ const longest = (lefts: (WorkLeft | null)[]) =>
 export const pointLeft = (m: Model, index: number, now: number, isSolidOnly = false): WorkLeft | null =>
   longest(pointTasks(m, index).filter(t => t.state === 'running').map(t => workLeft(m, t, now, isSolidOnly)))
 
+/** True for a point with listed parts still to do that none of its background work does: a job's time is not the point's. */
+export const hasOtherParts = (m: Model, index: number) => subViews(m, index).some(v => v.s !== null && !isSubDone(v.s) && (!v.task || v.task.state === 'failed'))
+
 /**
  * The whole bar's time left, only when all the work still to do can tell: every unfinished point has running work
  * that counts (a point not started, or Claude's own work alone, has no estimate). Without a list, every running task.
- * A list Claude estimated goes only by measured times: a rough one never replaces the estimate.
+ * A list Claude estimated goes only by measured times: a rough one never replaces the estimate, nor does a job doing one
+ * part of a point whose other parts are still to do (hasOtherParts).
  */
 export function mainLeft(m: Model, now: number): WorkLeft | null {
   const isSolidOnly = !!m.list?.eta
   if (!m.points.length) return longest(m.tasks.filter(t => t.state === 'running' && !t.coveredBy && !t.owner && !t.waits).map(t => workLeft(m, t, now, isSolidOnly)))
-  const points = m.points.flatMap((p, i) => (p.state !== 'done' || pointTasks(m, i).some(t => t.state === 'running') ? [pointLeft(m, i, now, isSolidOnly)] : []))
+  const points = m.points.flatMap((p, i) => (p.state !== 'done' || pointTasks(m, i).some(t => t.state === 'running') ? [isSolidOnly && hasOtherParts(m, i) ? null : pointLeft(m, i, now, isSolidOnly)] : []))
   return longest([...points, ...otherTasks(m).filter(one => one.state === 'running').map(t => workLeft(m, t, now, isSolidOnly))])
 }
 

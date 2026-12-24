@@ -48,6 +48,8 @@ export type JobFile = {
     est_ms?: number | null
     /** Its time in earlier stretches, when it was finished and then started again. */
     spent_ms?: number
+    /** Its count when its running stretch began. */
+    from_done?: number | null
     started: number | null
     ended: number | null
   }[]

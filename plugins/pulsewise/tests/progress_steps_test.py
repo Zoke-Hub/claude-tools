@@ -139,12 +139,41 @@ class Steps(unittest.TestCase):
         self.assertEqual(self.steps()[0]["spent_ms"], 3 * MIN)
         job.finish()
 
+    def test_the_count_a_stretch_began_at(self):
+        self.cli("start", "Neck", "--steps", "Draw,Tests,Fix")
+        for minute, args, want in [(1, ("Tests", 14, 16), 14), (2, ("Tests", 16, 16), 14), (3, ("Fix",), None), (4, ("Tests",), 16), (5, ("Tests", 4, 16), 0)]:
+            self.at(minute)
+            self.cli("step", "Neck", *args)
+            if want is not None:
+                self.assertEqual(self.steps()[1]["from_done"], want, args)
+
+    def test_a_step_from_another_shell_is_closed_by_the_next_one_here(self):
+        job = self.helper.Job("Neck", steps=["A", "B"], heartbeat=False)
+        self.at(1)
+        self.cli("step", "Neck", "X")
+        self.at(2)
+        job.step("B")
+        self.assertEqual(self.row(), [("A", "done", 0, 1), ("X", "done", 1, 2), ("B", "running", 2, None)])
+        job.finish()
+
+    def test_a_run_s_count_leaves_another_shell_s_step_current(self):
+        job = self.helper.Job("Render", steps=["Render"], heartbeat=False)
+        reader = self.helper._OutputReader(job, "Render", None)
+        reader.feed("10/40")
+        self.at(1)
+        self.cli("step", "Render", "Check")
+        job._write(force=True)
+        reader.feed("20/40")
+        job._write(force=True)
+        self.assertEqual([(s["name"], s["state"], s["done"]) for s in self.steps()], [("Render", "done", 20), ("Check", "running", None)])
+        job.finish()
+
     def test_a_file_from_an_older_helper(self):
         self.cli("start", "Neck", "--steps", "A,B")
         (path,) = (self.root / "jobs").glob("*.json")
         data = json.loads(path.read_text(encoding="utf-8"))
         for step in data["steps"]:
-            for key in ("spent_ms", "auto"):
+            for key in ("spent_ms", "from_done", "auto"):
                 del step[key]
         path.write_text(json.dumps(data), encoding="utf-8")
         for minute, name in [(2, "B"), (3, "A"), (5, "B")]:

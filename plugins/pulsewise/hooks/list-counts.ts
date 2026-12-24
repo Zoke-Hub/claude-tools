@@ -262,7 +262,7 @@ export function applyEstimate(m: Model, input: Record<string, unknown>, now: num
   const { left, by } = listTimeLeft(m, now)
   const isAsGiven = typeof left !== 'number' || Math.abs(left - listMin * 60_000) < 30_000
   const why = by ? `job "${by.name}" goes by its own count` : 'the open points add up to that'
-  const told = isAsGiven ? `tell the person ${listMin} min, the figure the bar shows.` : `the bar shows ${leftText(left)} (${why}): tell the person that figure.`
+  const told = left === 'over' ? 'the bar shows "over the estimate", since the open points were given 0 min: send the minutes still to go on each.' : isAsGiven ? `tell the person ${listMin} min, the figure the bar shows.` : `the bar shows ${leftText(left)} (${why}): tell the person that figure.`
   const points = each.length ? `, ${each.length} points` : ''
   if (isRefresh) return `Noted: ${listMin} min still to go for the list${points}, shown as you gave it (its points are the ones you estimated); ${told}${named}`
   const corrected = correctedMin !== null ? `; by your past estimates the bar shows about ${listMin} min` : ''

@@ -84,6 +84,8 @@ export type TaskStep = {
   unit?: string | null
   /** Its time in earlier stretches (ms), when it was finished and then started again; `started` is its last stretch's. */
   spentMs?: number
+  /** Its count when that last stretch began: its pace is what it has done since. */
+  fromDone?: number
 }
 
 /**

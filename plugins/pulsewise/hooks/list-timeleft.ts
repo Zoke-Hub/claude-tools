@@ -7,7 +7,7 @@
 
 import type { Model, Point } from '../types'
 
-import { isListWaiting, mainLeft, mainRight, otherTasks, pointLeft, workLeft } from './points'
+import { hasOtherParts, isListWaiting, mainLeft, mainRight, otherTasks, pointLeft, workLeft } from './points'
 import type { WorkLeft } from './points'
 import { leftText } from './work-times'
 
@@ -57,8 +57,8 @@ export function listTimeLeft(m: Model, now: number): { left: number | 'over' | n
   m.points.forEach((p, i) => {
     if (p.state === 'done') return
     const real = pointLeft(m, i, now, true)
-    if (real !== null) {
-      know(real)
+    know(real)
+    if (real !== null && !hasOtherParts(m, i)) {
       byPoints += real.ms
       return
     }
@@ -69,7 +69,7 @@ export function listTimeLeft(m: Model, now: number): { left: number | 'over' | n
       isByPoints = false
       return
     }
-    byPoints += Math.max(0, own) * (eta.scale ?? 1)
+    byPoints += Math.max(real?.ms ?? 0, Math.max(0, own) * (eta.scale ?? 1))
   })
   for (const t of otherTasks(m).filter(one => one.state === 'running')) know(workLeft(m, t, now, true))
   if (isByPoints) left = Math.min(left, byPoints)
@@ -128,8 +128,10 @@ export function etaNote(m: Model, now: number): string {
 export function openPointLeft(m: Model, index: number, now: number): number | 'over' | null {
   const p = m.points[index]
   const real = pointLeft(m, index, now, !!p?.eta)
-  if (real !== null) return real.ms
+  if (real !== null && !(p?.eta && hasOtherParts(m, index))) return real.ms
   if (!p || p.state === 'done' || isListWaiting(m)) return null
-  const left = pointEtaLeft(p, workedTo(m, now))
+  // A job doing one part of it: never less than that job has left.
+  const own = pointEtaLeft(p, workedTo(m, now))
+  const left = own === null ? null : Math.max(own, real?.ms ?? 0)
   return left === null ? null : left > 0 ? left : 'over'
 }

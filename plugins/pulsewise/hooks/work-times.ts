@@ -72,9 +72,9 @@ const MIN_ELAPSED_MS = 8000
  * About how long a running task has left, in ms, and whether that is measured. Null until it can tell: no count yet,
  * under 3 % done, or under 8 s in.
  *
- * Solid: every step still to do was sized at the start (past runs' times, weights), or the running step goes at its own
- * pace, its own items over its own time, with nothing after it or only steps so sized. One kind of work never times
- * another: 3 drawings in 5 minutes say nothing of 45 stills, nor of 3 other drawings.
+ * Solid: the steps still to do added up (measuredLeft), each by its own pace, or by its size from the start (a past run's
+ * time, a weight). One kind of work never times another: 3 drawings in 5 minutes say nothing of 45 stills, nor of 3
+ * other drawings, and a step with no size says nothing of the sized ones.
  * Rough: the rest, steps taken as equal shares or timed by items counted across them (unevenLeft). It shows on the job
  * alone and never stands in for Claude's estimate (listLeft). Where the steps count different things, not even that.
  */
@@ -83,10 +83,8 @@ export function taskLeft(t: Task, now: number): { ms: number; isSolid: boolean }
   const f = taskFraction(t)
   const elapsed = now - t.started
   const canTell = f !== null && f >= MIN_FRACTION && f < 1 && elapsed >= MIN_ELAPSED_MS
-  const ahead = t.steps.filter(s => s.state !== 'done')
-  if (canTell && ahead.length > 0 && ahead.every(isSized)) return { ms: (elapsed * (1 - f)) / f, isSolid: true }
-  const own = ownPaceLeft(t, now)
-  if (own !== null) return { ms: own, isSolid: true }
+  const measured = measuredLeft(t, now, canTell)
+  if (measured !== null) return { ms: measured, isSolid: true }
   if (!canTell || new Set(t.steps.filter(s => s.total).map(s => s.unit ?? '')).size > 1) return null
   const uneven = unevenLeft(t, now)
   if (uneven === null) return null
@@ -96,30 +94,46 @@ export function taskLeft(t: Task, now: number): { ms: number; isSolid: boolean }
 /** A running task's time left as its own row shows it, measured or rough (taskLeft). */
 export const taskLeftAt = (t: Task, now: number) => taskLeft(t, now)?.ms ?? null
 
-/** A step sized at the start: by a past run's time, or a weight. */
-const isSized = (s: TaskStep) => s.estMs != null || s.weight != null
+/**
+ * The running step's share done in its present stretch and the time that took, where it is enough to go by. Items done
+ * before the stretch, and time spent in an earlier one, are none of its pace: a step first heard of at 30 of 45 has done
+ * nothing yet, and one run again counts from its start.
+ */
+function paceOf(s: TaskStep, t: Task, now: number): { share: number; ms: number } | null {
+  if (s.started === null || !s.total || s.done === null || s.done >= s.total) return null
+  const share = (s.done - (s.fromDone ?? 0)) / s.total
+  // Never more than its job's (a file from an older helper may have a step begin too early).
+  const ms = Math.min(now - s.started, now - t.started)
+  return share < MIN_FRACTION || ms < MIN_ELAPSED_MS ? null : { share, ms }
+}
 
 /**
- * The running step's items still to do at its own pace, and the sized steps after it: a past run's time as it is, a
- * weight at the pace the finished weighted steps kept. Null where the step has no pace yet, or a step after it no size.
+ * The steps still to do, added up: the running one at its own pace (paceOf), else what is left of its size where the job
+ * can tell at all (`canTell`), and the ones after it by their sizes. A size is a past run's time, or a weight at the pace
+ * the weighted steps kept so far. Null where one has neither, or the running one has outrun its size with no count.
  */
-function ownPaceLeft(t: Task, now: number): number | null {
+function measuredLeft(t: Task, now: number, canTell: boolean): number | null {
   const running = t.steps.find(s => s.state === 'running')
   if (!running) return null
-  const f = stepFraction(running)
-  // Never more than its job's (a file from an older helper may have a step begin too early).
-  const spent = Math.min(stepMs(running, now), now - t.started)
-  if (f < MIN_FRACTION || f >= 1 || spent < MIN_ELAPSED_MS) return null
-  const weighed = t.steps.filter(s => s.state === 'done' && s.weight != null)
-  const weights = weighed.reduce((a, s) => a + (s.weight ?? 0), 0)
-  const msPerWeight = weights > 0 ? weighed.reduce((a, s) => a + stepMs(s, now), 0) / weights : null
-  let after = 0
-  for (const s of t.steps.filter(one => one.state === 'pending')) {
-    const ms = s.estMs ?? (s.weight != null && msPerWeight !== null ? s.weight * msPerWeight : null)
-    if (ms === null) return null
-    after += ms
+  const pace = paceOf(running, t, now)
+  let [weights, spent] = [0, 0]
+  for (const s of t.steps) {
+    if (s.weight == null || (s.state !== 'done' && !(s === running && pace))) continue
+    weights += s === running && pace ? s.weight * pace.share : s.weight
+    spent += s === running && pace ? pace.ms : stepMs(s, now)
   }
-  return (spent * (1 - f)) / f + after
+  const sizeOf = (s: TaskStep) => s.estMs ?? (s.weight != null && weights > 0 ? (s.weight * spent) / weights : null)
+  const size = canTell ? sizeOf(running) : null
+  const total = running.total ?? 0
+  let left = pace ? (pace.ms * ((total - (running.done ?? 0)) / total)) / pace.share : size === null ? null : size - stepMs(running, now)
+  if (left === null || left <= 0) return null
+  for (const s of t.steps) {
+    if (s.state !== 'pending') continue
+    const ms = sizeOf(s)
+    if (ms === null) return null
+    left += ms
+  }
+  return left
 }
 
 // Finished steps this many times apart in length ran unevenly: their average says nothing of the steps still to come.

@@ -47,7 +47,7 @@ chat's id (CLAUDE_CODE_SESSION_ID), so a chat's bar shows only its own jobs.
 """
 
 # Raised with every change, so PulseWise replaces an older copy in ~/.claude/progress.
-HELPER_VERSION = 13
+HELPER_VERSION = 14
 
 import atexit
 import builtins
@@ -68,7 +68,7 @@ HISTORY = ROOT / "history.json"
 HEARTBEAT_S = 5
 MIN_WRITE_S = 0.25
 # A step's fields that another command (a `step` from another shell) can change while this process holds the job.
-_STEP_KEYS = ("done", "total", "unit", "state", "started", "ended", "spent_ms", "auto")
+_STEP_KEYS = ("done", "total", "unit", "state", "started", "ended", "spent_ms", "from_done", "auto")
 # A `run` whose command has printed this long with no count in it (no N/M, NN% or time=) is marked, once, so Claude is
 # told to feed it (mark_uncounted).
 NO_COUNT_S = 30
@@ -286,6 +286,8 @@ class Job:
             "ended": None,
             # Its time in earlier stretches, when it was finished and then started again (step).
             "spent_ms": 0,
+            # Its count when this stretch began: what was done before says nothing of the pace now.
+            "from_done": 0,
             "auto": False,
         }
         steps = self.data["steps"]
@@ -411,6 +413,18 @@ class Job:
                 if not self._closed:
                     self._write(force=True)
 
+    def count(self, name, done, total, unit=None):
+        """Sets a step's count without making it the current one again, when another command has moved the job on since
+        (a `run` whose output still counts while someone steps through a check beside it)."""
+        with self._lock:
+            step = next((one for one in self.data["steps"] if one["name"] == _scrub(name)), None)
+            if step is not None and step["state"] == "done" and any(one["state"] == "running" for one in self.data["steps"]):
+                step["done"], step["total"], step["unit"] = done, total, unit if unit is not None else step["unit"]
+                if not self._closed:
+                    self._write()
+                return
+        self.step(name, done, total, unit)
+
     def step(self, name, done=None, total=None, unit=None):
         """Makes `name` the current step; `done` of `total` when it can count.
         `unit="%"` when done/total are a share rather than a count of items.
@@ -418,43 +432,63 @@ class Job:
         with self._lock:
             if self._closed:
                 return
-            # As the file keeps it (_write_json), so a name with a code in it finds its own step again.
-            step = self._find(_scrub(name))
-            step["auto"] = False
-            if unit is not None:
-                step["unit"] = unit
-            is_new = step["state"] != "running"
-            if is_new:
-                # Steps run in order: starting one finishes the one running and any earlier step left behind. They
-                # share the time since the first of them began (else since the last step ended), in list order, so
-                # a step reported late, or skipped over, still counts for its part of the time.
-                position = self.data["steps"].index(step)
-                closing = [
-                    other
-                    for index, other in enumerate(self.data["steps"])
-                    if other is not step and (other["state"] == "running" or (index < position and other["state"] == "pending"))
-                ]
-                if closing:
-                    now = _now()
-                    begun = [other["started"] for other in closing if other["started"]]
-                    ended = [other["ended"] for other in self.data["steps"] if other["ended"] and all(other is not c for c in closing)]
-                    since = min(begun) if begun else max(ended + [self.data["started"]])
-                    share = max(0, now - since) / len(closing)
-                    for n, other in enumerate(closing):
-                        other["state"] = "done"
-                        other["started"] = round(since + n * share)
-                        other["ended"] = now if n == len(closing) - 1 else round(since + (n + 1) * share)
-                if step["started"] and step["ended"]:
-                    # Finished, and started again: a new stretch. The time between the two is none of its own.
-                    step["spent_ms"] = _spent(step)
-                step["state"] = "running"
-                step["started"] = _now()
-                step["ended"] = None
-            if done is not None:
-                step["done"] = done
-            if total is not None:
-                step["total"] = total
-            self._write(force=is_new)
+            running = next((one for one in self.data["steps"] if one["state"] == "running"), None)
+            if not self._shared or (running is not None and running["name"] == _scrub(name)):
+                self._write(force=self._change_step(name, done, total, unit))
+                return
+            # The current step changes: worked out on what the file says now, under its lock, since another command may
+            # have moved the job on since this process last read it.
+            with _file_lock(self.path):
+                self._adopt()
+                if self._closed:
+                    return
+                self._change_step(name, done, total, unit)
+                self._last_write = time.time()
+                self._put(False)
+
+    def _change_step(self, name, done, total, unit):
+        """step()'s change to the job in memory; True when another step became the current one."""
+        # As the file keeps it (_write_json), so a name with a code in it finds its own step again.
+        step = self._find(_scrub(name))
+        step["auto"] = False
+        if unit is not None:
+            step["unit"] = unit
+        is_new = step["state"] != "running"
+        if is_new:
+            # Steps run in order: starting one finishes the one running and any earlier step left behind. They
+            # share the time since the first of them began (else since the last step ended), in list order, so
+            # a step reported late, or skipped over, still counts for its part of the time.
+            position = self.data["steps"].index(step)
+            closing = [
+                other
+                for index, other in enumerate(self.data["steps"])
+                if other is not step and (other["state"] == "running" or (index < position and other["state"] == "pending"))
+            ]
+            if closing:
+                now = _now()
+                begun = [other["started"] for other in closing if other["started"]]
+                ended = [other["ended"] for other in self.data["steps"] if other["ended"] and all(other is not c for c in closing)]
+                since = min(begun) if begun else max(ended + [self.data["started"]])
+                share = max(0, now - since) / len(closing)
+                for n, other in enumerate(closing):
+                    other["state"] = "done"
+                    other["started"] = round(since + n * share)
+                    other["ended"] = now if n == len(closing) - 1 else round(since + (n + 1) * share)
+            if step["started"] and step["ended"]:
+                # Finished, and started again: a new stretch. The time between the two is none of its own.
+                step["spent_ms"] = _spent(step)
+            step["state"] = "running"
+            step["started"] = _now()
+            step["ended"] = None
+            step["from_done"] = (step["done"] or 0) if done is None else done
+        if done is not None:
+            step["done"] = done
+            # Counted from the start again: this stretch began at 0.
+            if done < (step.get("from_done") or 0):
+                step["from_done"] = 0
+        if total is not None:
+            step["total"] = total
+        return is_new
 
     def message(self, text):
         """Shows a short line of text with the job (what it is doing now)."""
@@ -717,7 +751,7 @@ class _OutputReader:
             # One item per matching line ("saved: x.json"): the command's own N/M or % lines are not read then.
             if self.count_lines.search(line):
                 self.matched += 1
-                self.job.step(self.step_name, self.matched, self.total, unit=self.unit)
+                self.job.count(self.step_name, self.matched, self.total, unit=self.unit)
             return
         self._read(line)
 
@@ -734,12 +768,12 @@ class _OutputReader:
                 self.duration = _seconds(match)
         match = FRAME.search(line)
         if match and self.total:
-            self.job.step(self.step_name, min(int(match.group(1)), self.total), self.total)
+            self.job.count(self.step_name, min(int(match.group(1)), self.total), self.total)
             return
         match = TIME.search(line)
         if match and self.duration:
             done = min(_seconds(match), self.duration)
-            self.job.step(self.step_name, round(done * 10), round(self.duration * 10), unit="%")
+            self.job.count(self.step_name, round(done * 10), round(self.duration * 10), unit="%")
             return
         if self.is_ffmpeg:
             return
@@ -747,13 +781,13 @@ class _OutputReader:
         if match:
             value = float(match.group(1))
             if 0 <= value <= 100:
-                self.job.step(self.step_name, round(value * 10), 1000, unit="%")
+                self.job.count(self.step_name, round(value * 10), 1000, unit="%")
                 return
         match = COUNT.search(line)
         if match:
             done, total = int(match.group(1)), int(match.group(2))
             if 2 <= total and done <= total:
-                self.job.step(self.step_name, done, total, unit=self.unit)
+                self.job.count(self.step_name, done, total, unit=self.unit)
 
 
 def _watch_count(reader, job, name):

@@ -287,7 +287,7 @@ function tailOf(v: PickerView, stated: Readonly<Record<string, string>>): Tail {
   ).map(([label, items, more]) => ({ label, items: items.map(item), more }))
   if (topics !== null) {
     const counted = (x: Elsewhere) => (['decision', 'term', 'value', 'file'] as const).flatMap(k => (x[k] === 0 ? [] : [`${x[k]} ${k}${x[k] === 1 ? '' : 's'}`])).join(', ')
-    const line = (x: Elsewhere) => `- ${x.task === null ? 'From before tasks' : taskName({ key: x.task, task: titles.get(x.task) })}: ${counted(x)}`
+    const line = (x: Elsewhere) => `- ${x.task === null ? 'From before tasks (list with the kind alone, no chunk)' : taskName({ key: x.task, task: titles.get(x.task) })}: ${counted(x)}`
     brief.push({ label: ELSEWHERE_HEAD, items: topics.elsewhere.map(line), more: topics.moreElsewhere })
   }
   // State now: Claude's newest recap (else the newest summary), and the task in hand.
