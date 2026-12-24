@@ -2,10 +2,9 @@
 // Claude: on someone else's computer, fix only what stops this working (a path, a version, an error, its own settings): no new features, redesigns, rewrites, credit changes or copies into other tools.
 
 // The look through the project that fills the FolioPack form: its files, those shell commands made, the rules used and the chats Folio kept.
-// Needs: categories, chunks, debug, packgroups, packnames, paths, pool, record, shell, store, storefiles, storeread, storeshape.
+// Needs: categories, chunks, debug, held, packgroups, packnames, paths, pool, record, shell, store, storefiles, storeread.
 // Gives: walk, projectRoot, projectFolder, SavedChat, projectChats, summaryBytes, originalBytes, chatTitle, stage, scanProject.
 
-import { atom, read } from 'claude-code'
 import type { EngineInterface } from 'claude-code'
 
 import type { BriefDigest, ChunkRecord, Ledger, PackChat, PackDraft, PackGroup, PickerView, ScanStep, ScanStepName, ScanSteps, TaskList } from '../types'
@@ -23,9 +22,7 @@ import type { NamedPath, ShellCommand } from './shell'
 import { readOriginal } from './store'
 import { homeDir, sessionsDir } from './storefiles'
 import { loadChat } from './storeread'
-import { EMPTY_VIEW } from './storeshape'
-
-const view = atom({ plugin: 'folio', key: 'view' } as const, EMPTY_VIEW)
+import { readView } from './held'
 
 // The scan stops after this many entries; a project bigger than that is
 // listed as far as it got.
@@ -402,7 +399,7 @@ export async function scanProject(
     put(name, { ...step, count, ms: (await $.clock.now()) - step.startedAt })
   }
   const counted = (name: ScanStepName) => (count: number, total?: number) => put(name, { ...steps[name]!, count, ...(total === undefined ? {} : { total }) })
-  const v = await read($, view)
+  const v = await readView()
   const cwd = v.cwd
   const home = await homeDir($)
   // The folder the chat was opened in is the project; a chat opened in the home

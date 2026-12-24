@@ -2,28 +2,26 @@
 // Claude: on someone else's computer, fix only what stops this working (a path, a version, an error, its own settings): no new features, redesigns, rewrites, credit changes or copies into other tools.
 
 // The chat's saved state, open and saved: which session the store is for, its load, each change's write, and the originals beside it.
-// Needs: copies, house, ledger, private, settings, storefiles, storeread, storeshape, upgrade.
-// Gives: boundId, storeFailure, sessionEpoch, openStore, closeStore, change, setWorking, privateVault, savePrivate, writeOriginal, writeOutput, readOutput, readOriginal, pickSettings.
+// Needs: copies, debug, held, house, ledger, pieces, private, settings, storefiles, storeread, storeshape, upgrade.
+// Gives: boundId, storeFailure, sessionEpoch, openStore, closeStore, savesDone, change, setWorking, privateVault, savePrivate, writeOriginal, writeOutput, readOutput, readOriginal, pickSettings.
 
-import { atom, read, update } from 'claude-code'
 import type { EngineInterface } from 'claude-code'
 
 import type { ChunkRecord, PickerView, Settings } from '../types'
 import { copyTo } from './copies'
+import { errorText, note } from './debug'
+import { claimView, isOwner, noteSave, readView, resetSaves, updateView } from './held'
 import { houseRules } from './house'
 import { withPointValues } from './ledger'
+import { FILE_LIMIT, joinPieces, morePieces } from './pieces'
 import type { Vault } from './private'
 import { readPrefs, startSettings, writePrefs } from './settings'
 import { homeDir, isRecord, readJson, sessionsDir } from './storefiles'
 import { INDEX_COPIES, isDamaged, isIndex, isLedger, isTasks, ledgerPast, partsPast, readFound, readMap, tasksPast, withCards } from './storeread'
-import { cardName, EMPTY_VIEW, filesOf, INDEX_VERSION, isEmptyOriginal, markEmpty, normaliseView } from './storeshape'
+import { cardName, EMPTY_VIEW, filesOf, INDEX_VERSION, isEmptyOriginal, markEmpty, normaliseView, PIECED_VERSION } from './storeshape'
 import type { Original } from './storeshape'
 import { noUpgrade, upgradeView } from './upgrade'
 import type { Upgrade } from './upgrade'
-
-// Each module that reads the view declares it the same way, so the engine's
-// scan can see which value it reads.
-const view = atom({ plugin: 'folio', key: 'view' } as const, EMPTY_VIEW)
 
 // A part's original's version. 2 adds each message's type and time.
 const ORIGINAL_VERSION = 2
@@ -110,6 +108,19 @@ async function loadStore($: EngineInterface, dir: string, home: string): Promise
   let raw = index.text
   let saved = index.value
   let floor = 0
+  // The lists that go on in further files (pieces.ts), read back whole. One of
+  // those files gone or damaged takes only its own items with it, and the rest
+  // is written again at once (`cut`).
+  const cut: string[] = []
+  const whole = <T extends object>(name: string, first: T, key: string): Promise<T> =>
+    joinPieces(`${dir}/${name}.json`, first, key, async path => {
+      const piece = await readFound($, path, (x): x is Record<string, unknown> => isRecord(x) && Array.isArray(x[key]))
+      if (piece.value === null) cut.push(`${dir}/${name}.`)
+      if (isDamaged(piece)) await keepAside(path.slice(dir.length + 1), piece.text!)
+
+      return (piece.value?.[key] as unknown[] | undefined) ?? null
+    })
+  if (saved !== null) saved = await whole('index', saved, 'chunks')
   if (isDamaged(index)) {
     await keepAside('index.json', index.text!)
     floor = await partsPast($, dir, index.text!)
@@ -122,6 +133,7 @@ async function loadStore($: EngineInterface, dir: string, home: string): Promise
         const text = await $.fs.read(`${dir}/${other}`).catch(() => null)
         if (text !== null) await keepAside(other, text)
       }
+      for (const [name, text] of await morePieces($, dir, 'ledger')) await keepAside(name, text)
       break
     }
     // With no copy, the chat goes on from no parts, its ledger and tasks kept.
@@ -132,7 +144,7 @@ async function loadStore($: EngineInterface, dir: string, home: string): Promise
   const found = { vault: (vault.value ?? {}) as Vault, damaged }
   if (saved === null) return { ...found, view: null, written, upgrade: null, isOwed: false }
   let loaded = normaliseView(saved)
-  loaded = { ...loaded, nextPart: Math.max(loaded.nextPart ?? 0, floor) }
+  loaded = { ...loaded, nextPart: Math.max(loaded.nextPart ?? 0, floor), ...(loaded.version === PIECED_VERSION ? { version: INDEX_VERSION } : {}) }
   const from = loaded.version!
   if (from > INDEX_VERSION) throw new Error(`a newer Folio saved this chat (index version ${from}; this one reads up to ${INDEX_VERSION}): update Folio`)
   if (from < INDEX_VERSION) {
@@ -157,10 +169,12 @@ async function loadStore($: EngineInterface, dir: string, home: string): Promise
     readFound($, `${dir}/tasks.json`, isTasks),
     readMap($, dir),
   ])
-  if (isDamaged(ledger)) await keepAside('ledger.json', ledger.text!)
+  // Damaged, a ledger's further files are kept aside with it, and no id they give is given twice.
+  const more = isDamaged(ledger) ? await morePieces($, dir, 'ledger') : []
+  if (isDamaged(ledger)) for (const [name, text] of [['ledger.json', ledger.text!] as const, ...more]) await keepAside(name, text)
   if (isDamaged(tasks)) await keepAside('tasks.json', tasks.text!)
   // A ledger saved without a version is the first one, version 1.
-  const kept = ledger.value === null ? ledgerPast(ledger.text ?? '') : { ...ledger.value, version: ledger.value.version ?? 1 }
+  const kept = ledger.value === null ? ledgerPast([ledger.text ?? '', ...more.map(([, text]) => text)].join('\n')) : { ...(await whole('ledger', ledger.value, 'items')), version: ledger.value.version ?? 1 }
   loaded = { ...loaded, chunks, ledger: kept, tasks: tasks.value ?? tasksPast(chunks, tasks.text ?? ''), map }
   // What is on disk now, as a save would write it, so only a change writes
   // again; a card, the tasks or the ledger that was missing or damaged is
@@ -169,13 +183,13 @@ async function loadStore($: EngineInterface, dir: string, home: string): Promise
   if (ledger.value === null) gone.add(`${dir}/ledger.json`)
   if (tasks.value === null) gone.add(`${dir}/tasks.json`)
   if (isDamaged(index)) gone.add(`${dir}/index.json`)
-  for (const [path, text] of filesOf(dir, { ...EMPTY_VIEW, ...loaded } as PickerView)) if (!gone.has(path)) written.set(path, text)
+  for (const [path, text] of filesOf(dir, { ...EMPTY_VIEW, ...loaded } as PickerView)) if (!gone.has(path) && !cut.some(c => path.startsWith(c))) written.set(path, text)
   // A ledger from before values were kept takes its old parts' values from
   // their points, once; one that took them by the looser rule reads them again.
   const valued = withPointValues(kept, chunks)
   const upgrade = valued.ledger.version === kept.version ? null : { ...noUpgrade(from), values: valued.added, valuesDropped: valued.dropped }
 
-  return { ...found, view: { ...loaded, ledger: valued.ledger }, written, upgrade, isOwed: upgrade !== null || gone.size > 0 }
+  return { ...found, view: { ...loaded, ledger: valued.ledger }, written, upgrade, isOwed: upgrade !== null || gone.size > 0 || cut.length > 0 }
 }
 
 // What opening a store did, for the log: the upgrade, and the files kept aside as damaged.
@@ -188,29 +202,32 @@ type Opened = { upgrade: Upgrade | null; damaged: string[] }
 export async function openStore($: EngineInterface, id: string): Promise<Opened> {
   store = { kind: 'opening', id }
   epoch += 1
+  resetSaves()
+  // From here an older copy of Folio's code still finishing its work writes nothing over these files.
+  await claimView($)
   try {
     const home = await homeDir($)
     const dir = `${sessionsDir(home)}/${id}`
     const loaded = await loadStore($, dir, home)
     const shown = loaded.view
-    if (shown !== null) await update($, view, v => ({ ...v, ...shown, working: null }))
+    if (shown !== null) await updateView($, v => ({ ...v, ...shown, working: null }))
     else {
       // A new chat starts on the settings picked last, in any chat, until another is picked.
       const picked = startSettings((await readPrefs($)).settings)
-      if (Object.keys(picked).length > 0) await update($, view, v => ({ ...v, settings: { ...v.settings, ...picked } }))
+      if (Object.keys(picked).length > 0) await updateView($, v => ({ ...v, settings: { ...v.settings, ...picked } }))
     }
     store = { kind: 'open', id, dir, written: loaded.written, vault: loaded.vault }
     // An upgrade, or a file found missing or damaged, is written before the
     // chat goes on. A write that fails is tried again at the next change.
     if (loaded.isOwed) {
-      saving = saving.then(() => save($)).catch(() => {})
+      queueSave($)
       await saving
     }
 
     return { upgrade: loaded.upgrade, damaged: loaded.damaged }
   } catch (err) {
     store = { kind: 'failed', id, why: err instanceof Error ? err.message : String(err) }
-    await update($, view, v => ({ ...EMPTY_VIEW, cwd: v.cwd })).catch(() => {})
+    await updateView($, v => ({ ...EMPTY_VIEW, cwd: v.cwd })).catch(() => {})
     throw err
   }
 }
@@ -221,33 +238,82 @@ export async function openStore($: EngineInterface, id: string): Promise<Opened>
 // write lands is not written: its session has ended.
 export async function closeStore($: EngineInterface): Promise<void> {
   await saving
+  // What a failed write left undone gets one more try; nothing is written twice.
+  await save($).catch(() => {})
   store = { kind: 'closed' }
   epoch += 1
-  await update($, view, v => ({ ...EMPTY_VIEW, settings: v.settings, cwd: v.cwd }))
+  resetSaves()
+  await updateView($, v => ({ ...EMPTY_VIEW, settings: v.settings, cwd: v.cwd }))
 }
 
 // Writes the files that changed since they were last written (S2); only an
 // open store writes. Each goes to the project's copy as well (copies.ts).
 async function save($: EngineInterface): Promise<void> {
   const open = store
-  if (open.kind !== 'open') return
-  for (const [path, text] of filesOf(open.dir, await read($, view))) {
+  if (open.kind !== 'open' || !isOwner()) return
+  for (const [path, text] of filesOf(open.dir, await readView())) {
     if (open.written.get(path) === text) continue
-    await $.fs.write(path, text)
+    await writeFile($, path, text)
     open.written.set(path, text)
     await copyTo($, open.id, path.slice(open.dir.length + 1), text)
   }
 }
 
-export async function change($: EngineInterface, fn: (v: PickerView) => PickerView): Promise<PickerView> {
-  await update($, view, fn)
-  saving = saving.then(() => save($)).catch(() => {})
+// A file is written whole or not at all: the engine refuses one over 4 MiB.
+// One near that is written as it is, and said in the log once.
+const NEAR_LIMIT = 0.8 * FILE_LIMIT
+const near = new Set<string>()
 
-  return read($, view)
+async function writeFile($: EngineInterface, path: string, text: string): Promise<void> {
+  if (text.length > NEAR_LIMIT && !near.has(path)) {
+    near.add(path)
+    void note($, `${path.slice(path.lastIndexOf('/') + 1)} is ${text.length} characters, near the ${FILE_LIMIT} the app takes in one file`)
+  }
+  await $.fs.write(path, text)
+}
+
+// A save after the ones before it. One that fails is said in the panel until a
+// save lands again (held.ts), and logged; the next change tries again.
+function queueSave($: EngineInterface) {
+  saving = saving
+    .then(() => save($))
+    .then(
+      () => noteSave($, 'record').then(() => {}),
+      err => saveFailed($, 'record', err),
+    )
+    .catch(() => {})
+}
+
+// Resolves once every save asked for so far has ended, landed or failed.
+export function savesDone(): Promise<void> {
+  return saving
+}
+
+async function saveFailed($: EngineInterface, what: 'record' | 'words', err: unknown): Promise<void> {
+  if (await noteSave($, what, err)) void note($, `this chat could not be saved (${what}): ${errorText(err)}`)
+}
+
+// Writes a chunk's own words, or what goes with them; a failure shows in the
+// panel as a save's does, and still stops the caller.
+async function writeWords($: EngineInterface, path: string, text: string): Promise<void> {
+  try {
+    await writeFile($, path, text)
+  } catch (err) {
+    await saveFailed($, 'words', err)
+    throw err
+  }
+  await noteSave($, 'words')
+}
+
+export async function change($: EngineInterface, fn: (v: PickerView) => PickerView): Promise<PickerView> {
+  await updateView($, fn)
+  queueSave($)
+
+  return readView()
 }
 
 export async function setWorking($: EngineInterface, working: string | null): Promise<void> {
-  await update($, view, v => ({ ...v, working }))
+  await updateView($, v => ({ ...v, working }))
 }
 
 // The session's private items; the caller saves it after adding to it. None
@@ -258,14 +324,14 @@ export function privateVault(): Vault {
 
 export async function savePrivate($: EngineInterface): Promise<void> {
   if (store.kind !== 'open') return
-  await $.fs.write(`${store.dir}/private.json`, JSON.stringify(store.vault))
+  await writeWords($, `${store.dir}/private.json`, JSON.stringify(store.vault))
 }
 
 export async function writeOriginal($: EngineInterface, id: string, original: Original) {
   const dir = openDir()
   if (dir === '') return
   const text = JSON.stringify({ ...original, version: ORIGINAL_VERSION })
-  await $.fs.write(`${dir}/originals/${id}.json`, text)
+  await writeWords($, `${dir}/originals/${id}.json`, text)
   await copyTo($, boundId() ?? '', `originals/${id}.json`, text)
 }
 
@@ -273,7 +339,7 @@ export async function writeOriginal($: EngineInterface, id: string, original: Or
 export async function writeOutput($: EngineInterface, id: string, text: string) {
   const dir = openDir()
   if (dir === '') return
-  await $.fs.write(`${dir}/outputs/${id}.txt`, text)
+  await writeWords($, `${dir}/outputs/${id}.txt`, text)
   await copyTo($, boundId() ?? '', `outputs/${id}.txt`, text)
 }
 

@@ -454,6 +454,8 @@ export type PickerView = {
   quietServers?: string[]
   // Background work in progress, for the panel's status line.
   working: string | null
+  // Why this chat can't be saved right now (held.ts); null when saves work.
+  saveTrouble: string | null
   context: ContextFill | null
   // Suggestions put off: their id to the fold count they may come back at.
   snoozed: Record<string, number>
@@ -583,7 +585,9 @@ export type TrimState = { rows: Trim[]; applied: Applied[]; at: number }
 declare module 'claude-code' {
   interface PluginState {
     folio: {
-      view: PickerView
+      // Moves on with every change of the open chat's record (held.ts), which
+      // is itself too big for a state value; `owner`: the copy of Folio's code that holds it.
+      held: { owner: string; rev: number }
       // The panel's opened parts: 'context', 'suggestions', 'brief', 'chunks',
       // 'pack', 'pack-always', a pack group id, an activity id.
       open: string[]

@@ -8,6 +8,7 @@ import { escapeRegExp } from './chunks'
 import type { Vault } from './private'
 import { importLedger, emptyLedger } from './ledger'
 import { emptyTasks } from './tasks'
+import { readWhole } from './pieces'
 import { folioDir, homeDir, readJson, sessionsDir } from './storefiles'
 import { cardName, EMPTY_VIEW, filesOf, fromCard, normaliseChunk, normaliseView } from './storeshape'
 import type { CardFile } from './storeshape'
@@ -87,7 +88,7 @@ async function mark($: EngineInterface, dir: string, fields: Partial<PickerView>
 type Saved = { view: PickerView; vault: Vault }
 
 async function readRecord($: EngineInterface, dir: string): Promise<Saved | null> {
-  const raw = await readJson<Partial<PickerView>>($, `${dir}/index.json`)
+  const raw = await readWhole<Partial<PickerView>>($, `${dir}/index.json`, 'chunks')
   if (raw === null || (raw.version ?? 1) < 3) return null
   const loaded = normaliseView(raw)
   const chunks = await Promise.all(
@@ -97,7 +98,7 @@ async function readRecord($: EngineInterface, dir: string): Promise<Saved | null
       return normaliseChunk({ ...c, ...(card === null ? {} : fromCard(card)) })
     }),
   )
-  const [ledger, tasks, vault] = await Promise.all([readJson<Ledger>($, `${dir}/ledger.json`), readJson<TaskList>($, `${dir}/tasks.json`), readJson<Vault>($, `${dir}/private.json`)])
+  const [ledger, tasks, vault] = await Promise.all([readWhole<Ledger>($, `${dir}/ledger.json`, 'items'),readJson<TaskList>($, `${dir}/tasks.json`), readJson<Vault>($, `${dir}/private.json`)])
 
   return { view: { ...EMPTY_VIEW, ...loaded, chunks, ledger: ledger ?? emptyLedger(), tasks: tasks ?? emptyTasks(), map: null }, vault: vault ?? {} }
 }

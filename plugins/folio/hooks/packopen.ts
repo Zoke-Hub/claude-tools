@@ -2,10 +2,9 @@
 // Claude: on someone else's computer, fix only what stops this working (a path, a version, an error, its own settings): no new features, redesigns, rewrites, credit changes or copies into other tools.
 
 // Opening a FolioPack made elsewhere: its chats, record and files brought into this project and this chat.
-// Needs: boards, debug, fold, house, ledger, pack, packnames, packscan, paths, place, record, store, storefiles, storeshape, tasks, upgrade, zipwin.
+// Needs: boards, debug, fold, held, house, ledger, pack, packnames, packscan, paths, pieces, place, record, store, storefiles, storeshape, tasks, upgrade, zipwin.
 // Gives: importPack, IMPORT_DESCRIPTION, IMPORT_SCHEMA.
 
-import { atom, read } from 'claude-code'
 import type { EngineInterface } from 'claude-code'
 
 import type { BriefDigest, ChunkRecord, Ledger, PickerView, TaskList } from '../types'
@@ -24,13 +23,13 @@ import { filesIn, isInside, itemsOf, joinGone, joinHistory, knows, packKey, part
 import type { PackRecord, RecordedFile } from './record'
 import { change, writeOriginal } from './store'
 import { homeDir, readJson } from './storefiles'
-import { addActivity, cardName, cardOf, EMPTY_VIEW, fromCard, normaliseChunk } from './storeshape'
+import { addActivity, cardName, cardOf, fromCard, normaliseChunk } from './storeshape'
 import type { CardFile } from './storeshape'
 import { parkTasks, tasksFromTopics, withParts } from './tasks'
 import { upgradeView } from './upgrade'
 import { UNZIP_WINDOWS } from './zipwin'
-
-const view = atom({ plugin: 'folio', key: 'view' } as const, EMPTY_VIEW)
+import { readView } from './held'
+import { readWhole } from './pieces'
 
 // A pack's folio.json as any version wrote it: version 1 holds one chat's
 // parts, version 2 several, version 3 names each chat's folder.
@@ -71,11 +70,11 @@ async function packChats($: EngineInterface, dir: string, raw: RawPack, version:
     // Only a folder of the pack's own form is read.
     if (typeof entry.dir !== 'string' || !CHAT_DIR.test(entry.dir)) continue
     const at = `${dir}/${entry.dir}`
-    const index = await readJson<PackIndex>($, `${at}/index.json`)
+    const index = await readWhole<PackIndex>($, `${at}/index.json`, 'parts')
     if (index === null) continue
     const parts = partsIn(index.parts)
     const cards = await Promise.all(parts.map(c => readJson<Partial<CardFile>>($, `${at}/parts/${cardName(c.id)}`)))
-    const [tasks, ledger] = await Promise.all([readJson<TaskList>($, `${at}/tasks.json`), readJson<Ledger>($, `${at}/ledger.json`)])
+    const [tasks, ledger] = await Promise.all([readJson<TaskList>($, `${at}/tasks.json`), readWhole<Ledger>($, `${at}/ledger.json`, 'items')])
     out.push({
       id: String(entry.id ?? entry.dir),
       version: index.version ?? VERSION,
@@ -226,7 +225,7 @@ export async function importPack($: EngineInterface, folder: string, o: { files?
   const dir = slash(folder.trim()).replace(/\/+$/, '')
   // A pack opens into a chat working in a folder: the FolioFiles it came with
   // unzip there.
-  const before = await read($, view)
+  const before = await readView()
   if (before.cwd.trim() === '') return { text: 'This chat has no folder. Open a chat in the project folder, then bring the FolioPack in there.', isOpened: false }
   if (!(await $.fs.exists(`${dir}/folio.json`))) return { text: `No folio.json in ${dir}: unzip the FolioPack first and give its folder.`, isOpened: false }
   const raw = await readJson<RawPack>($, `${dir}/folio.json`)

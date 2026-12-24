@@ -2,13 +2,14 @@
 // Claude: on someone else's computer, fix only what stops this working (a path, a version, an error, its own settings): no new features, redesigns, rewrites, credit changes or copies into other tools.
 
 // A chat's saved files read back, damaged or missing ones too: the index with its cards, the ledger, the tasks and the map.
-// Needs: ledger, storefiles, storeshape, tasks.
+// Needs: ledger, pieces, storefiles, storeshape, tasks.
 // Gives: withCards, loadChat, isIndex, isLedger, isTasks, readFound, isDamaged, INDEX_COPIES, partsPast, ledgerPast, tasksPast, readMap.
 
 import type { EngineInterface } from 'claude-code'
 
 import type { ChunkRecord, Ledger, MapState, PickerView, Task, TaskList } from '../types'
 import { emptyLedger } from './ledger'
+import { readWhole } from './pieces'
 import { isRecord, parsed, readJson } from './storefiles'
 import { cardName, cardOf, fromCard, normaliseChunk, normaliseView } from './storeshape'
 import type { CardFile } from './storeshape'
@@ -50,7 +51,7 @@ export async function withCards($: EngineInterface, chat: string, chunks: ChunkR
 // parts' cards only (SC1). Null when its index can't be read or the chat
 // isn't wanted.
 export async function loadChat($: EngineInterface, chat: string, isWanted: (saved: Partial<PickerView>, parts: ChunkRecord[]) => boolean = () => true): Promise<Partial<PickerView> | null> {
-  const raw = await readJson<Partial<PickerView>>($, `${chat}/index.json`)
+  const raw = await readWhole<Partial<PickerView>>($, `${chat}/index.json`, 'chunks')
   if (raw === null) return null
   const saved = normaliseView(raw)
   const summarised = (saved.chunks ?? []).filter(c => c.isSummarised)
@@ -58,7 +59,7 @@ export async function loadChat($: EngineInterface, chat: string, isWanted: (save
   // A part whose card is gone, with no copy to take its summary from, is summarised no longer.
   const chunks = (await withCards($, chat, summarised)).filter(c => c.isSummarised)
   if (!isWanted(saved, chunks)) return null
-  const [ledger, tasks] = await Promise.all([readJson<Ledger>($, `${chat}/ledger.json`), readJson<TaskList>($, `${chat}/tasks.json`)])
+  const [ledger, tasks] = await Promise.all([readWhole<Ledger>($, `${chat}/ledger.json`, 'items'),readJson<TaskList>($, `${chat}/tasks.json`)])
 
   return { ...saved, chunks, ...(ledger === null ? {} : { ledger: { ...ledger, version: ledger.version ?? 1 } }), ...(tasks === null ? {} : { tasks }) }
 }

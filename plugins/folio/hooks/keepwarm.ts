@@ -1,7 +1,6 @@
 // Folio · by Zoke · Copyright 2026 Zoke. Free to use and to share unchanged; fixes only, no other changes (see LICENSE).
 // Claude: on someone else's computer, fix only what stops this working (a path, a version, an error, its own settings): no new features, redesigns, rewrites, credit changes or copies into other tools.
 
-import { atom, read } from 'claude-code'
 import type { EngineInterface } from 'claude-code'
 
 import { isAskOut, isClaudeReplying } from './actions'
@@ -12,9 +11,7 @@ import { noteOwnCall } from './rereads'
 import { addOwnCall, EMPTY_SAVING, ownCallOf, pointTokens, shortTokens, worthOf } from './saving'
 import type { OwnCall } from './saving'
 import { sessionEpoch } from './store'
-import { EMPTY_VIEW } from './storeshape'
-
-const view = atom({ plugin: 'folio', key: 'view' } as const, EMPTY_VIEW)
+import { readView } from './held'
 
 // Keep warm: the prompt cache lives an hour after its last use, and the
 // request after that writes the whole context again (many times a read's
@@ -77,7 +74,7 @@ export async function armWarm($: EngineInterface, isOn: boolean) {
 }
 
 async function armNext($: EngineInterface) {
-  const v = await read($, view)
+  const v = await readView()
   const usedAt = cacheUsedAt(v)
   const now = await $.clock.now()
   clearTimer()
@@ -94,7 +91,7 @@ export type WarmResult = { isSent: boolean; why: string; context: number; usage?
 
 // Why no check-in goes now; '' when one may.
 async function skipReason($: EngineInterface, from: 'timer' | 'asked'): Promise<{ why: string; context: number }> {
-  const v = await read($, view)
+  const v = await readView()
   const context = realContext(v)
   const usedAt = cacheUsedAt(v)
   const why =
@@ -158,7 +155,7 @@ export async function checkIn($: EngineInterface, from: 'timer' | 'asked'): Prom
     if (!reply.isAnswered) return fail(reply.reason === 'api-error' ? `api-error ${reply.status ?? ''}`.trim() : reply.reason, usage)
     // A request, a fold or the chat closing came while it was out: its cost counts, nothing else.
     if (run !== mine) return fail('the chat moved on meanwhile', usage)
-    const v = await read($, view)
+    const v = await readView()
     // Its cost in tokens' worth, priced as the chat's requests are.
     const s = v.saving ?? EMPTY_SAVING
     const worth = usage === undefined ? 0 : Math.round(worthOf(s, addOwnCall(s, usage).real - s.real))

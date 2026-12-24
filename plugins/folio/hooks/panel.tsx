@@ -2,7 +2,7 @@
 // Claude: on someone else's computer, fix only what stops this working (a path, a version, an error, its own settings): no new features, redesigns, rewrites, credit changes or copies into other tools.
 
 // The panel as the app asks for it: what it is drawn from, the drawing made last, one too big made shorter, and a way back from an error.
-// Needs: actions, debug, panelbody, panelboxes, panelscan, panelwords, storeshape, trims.
+// Needs: actions, debug, held, panelbody, panelboxes, panelscan, panelwords, trims.
 // Gives: layoutOf, drawnTextSize, drawKey, drawPanel, resetPanel.
 
 import { atom, read, update } from 'claude-code'
@@ -15,10 +15,10 @@ import type { Inputs, PanelLayout } from './panelbody'
 import { SAVING_BOX, SAVING_TOKENS } from './panelboxes'
 import { clearForm, isScanRunning } from './panelscan'
 import { breakdownRows, savingText } from './panelwords'
-import { EMPTY_VIEW } from './storeshape'
+import { HELD, readView } from './held'
 import { EMPTY_TRIMS } from './trims'
 
-const view = atom({ plugin: 'folio', key: 'view' } as const, EMPTY_VIEW)
+const held = atom({ plugin: 'folio', key: 'held' } as const, HELD)
 const open = atom({ plugin: 'folio', key: 'open' } as const, [])
 const openChunk = atom({ plugin: 'folio', key: 'openChunk' } as const, null)
 const pack = atom({ plugin: 'folio', key: 'pack' } as const, null)
@@ -91,7 +91,9 @@ export async function drawPanel($: EngineInterface, e: Parameters<EngineInterfac
   try {
     // Every value the drawing reads is read here, on every draw, so the panel
     // is drawn again when any of them is written, the drawing made last too.
-    const inputs: Inputs = { v: await read($, view), openList: await read($, open), openId: await read($, openChunk), status: await read($, pack), packedState: await read($, packed), isFolding: await read($, folding), trims: await read($, trimsAtom) }
+    // The chat's record is held in memory (held.ts): its mark is what is read here.
+    await read($, held)
+    const inputs: Inputs = { v: await readView(),openList: await read($, open), openId: await read($, openChunk), status: await read($, pack), packedState: await read($, packed), isFolding: await read($, folding), trims: await read($, trimsAtom) }
     const key = drawKey(inputs, e.surface, columns, rows, layout)
     const last = lastDrawn.get(e.surface)
     if (key !== null && last?.key === key) return last.tree as Awaited<ReturnType<typeof drawPanelBody>>

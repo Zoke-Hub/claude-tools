@@ -2,18 +2,17 @@
 // Claude: on someone else's computer, fix only what stops this working (a path, a version, an error, its own settings): no new features, redesigns, rewrites, credit changes or copies into other tools.
 
 // Folio's fold or rebuild from the ask to Claude Code's answer: whether Claude is replying, the ask that waits or runs, and how it is sent.
-// Needs: debug, dot, storeshape.
+// Needs: debug, dot, held.
 // Gives: FOLD_ASK, REBUILD_ASK, Ask, setReplying, isClaudeReplying, isFoldPending, isAskOut, isAskQueued, sendQueued, askUnderWay, showFolding, resetAsks, compactNow, settle, takeAsks.
 
-import { atom, read, update } from 'claude-code'
+import { atom, update } from 'claude-code'
 import type { EngineInterface } from 'claude-code'
 
 import type { FoldWhy } from '../types'
 import { errorText, logEvent, note } from './debug'
 import { dotBefore, dropDot, noteReplyEnd } from './dot'
-import { EMPTY_VIEW } from './storeshape'
+import { readView } from './held'
 
-const view = atom({ plugin: 'folio', key: 'view' } as const, EMPTY_VIEW)
 // Fold now's state for the panel: whether its fold waits or runs. Only a
 // drawing hangs on it, so one that can't be set (the mod unloading) changes
 // nothing.
@@ -51,7 +50,7 @@ export function isClaudeReplying(): boolean {
 function lookAtReply($: EngineInterface, set: number, after: number) {
   return $.clock.after(after, () => {
     void (async () => {
-      const lastAt = (await read($, view)).real.lastAt
+      const lastAt = (await readView()).real.lastAt
       const quiet = (await $.clock.now()) - (lastAt ?? -Infinity)
       if (set !== replySet || !isReplying) return
       if (quiet < REPLY_QUIET_MS) {

@@ -1,7 +1,6 @@
 // Folio · by Zoke · Copyright 2026 Zoke. Free to use and to share unchanged; fixes only, no other changes (see LICENSE).
 // Claude: on someone else's computer, fix only what stops this working (a path, a version, an error, its own settings): no new features, redesigns, rewrites, credit changes or copies into other tools.
 
-import { atom, read } from 'claude-code'
 import type { EngineInterface, SessionMessage } from 'claude-code'
 
 import type { ChunkRecord, PickerView } from '../types'
@@ -18,7 +17,7 @@ import { redact } from './private'
 import { change, privateVault, readOriginal, savePrivate, sessionEpoch, setWorking, writeOriginal } from './store'
 import { settingsOf } from './settings'
 import { homeDir } from './storefiles'
-import { chunkOf, EMPTY_VIEW, isEmptyOriginal, markEmpty, normaliseChunk, patchChunk } from './storeshape'
+import { chunkOf, isEmptyOriginal, markEmpty, normaliseChunk, patchChunk } from './storeshape'
 import type { Original } from './storeshape'
 import type { NumberedMessage, PartSummary } from './summarize'
 import { digestTask, summariseChunk } from './summarize'
@@ -26,14 +25,13 @@ import { dueDigests, noteTaskPart, setDigest, settleTask, taskByRule, withParts 
 import { wholeOutputs } from './shorten'
 import { STRIP_MARK } from './strip'
 import { later, logEvent, note } from './debug'
-
-const view = atom({ plugin: 'folio', key: 'view' } as const, EMPTY_VIEW)
+import { readView } from './held'
 
 // A sync saves, then summarises. Saving runs on every sync, one save after
 // another, so each chunk has its original and its record from its first sync,
 // whatever else runs. Summarising runs one at a time (it waits on Haiku, a
 // minute a chunk at worst); a sync that comes meanwhile saves, notes that it
-// came, and the running one looks again once it is done. One running past
+// came, and the running one looks again once it is done. One with no answer for
 // SUMMARY_LOCK_MS is taken as stuck: the next sync takes over, and the stuck
 // one stops at its next chunk.
 const SUMMARY_LOCK_MS = 20 * 60_000
@@ -130,7 +128,7 @@ export function freeNumbers(v: Pick<PickerView, 'chunks' | 'nextPart'>, found: C
 // its task by rule (C8). A session that ended meanwhile (`epoch` moved on)
 // gets none of it.
 async function saveChunks($: EngineInterface, messages: readonly SessionMessage[], epoch: number) {
-  const v = await read($, view)
+  const v = await readView()
   const records = v.chunks
   const known = new Map(records.map(c => [c.id, c]))
   const slices = chunksOf(splitChunks(messages, records, ratioOf(v)))
@@ -301,7 +299,7 @@ export function noteTurnStart() {
 }
 
 export async function noteTurnGrowth($: EngineInterface, tokens: number): Promise<void> {
-  if ((await read($, view)).settings.mode !== 'auto') return
+  if ((await readView()).settings.mode !== 'auto') return
   if (grownFrom === null || tokens < grownFrom) {
     grownFrom = tokens
 
@@ -318,7 +316,7 @@ async function summarisePending($: EngineInterface, messages: readonly SessionMe
   const vault = privateVault()
 
   const newest = slices.at(-1)?.id
-  const first = await read($, view)
+  const first = await readView()
   if (!isEvery() && isLazy(first)) return
   // Closed parts in the chat, and parts out of it with no summary yet: taken
   // out by a compaction, or given back to the folded history by the upgrade
@@ -349,7 +347,7 @@ async function summarisePending($: EngineInterface, messages: readonly SessionMe
       numbered = texts.map((t, i) => ({ n: i, text: t, tokens: textTokens(t) }))
       if (chunk.did === undefined) facts = callFacts(callsInText(original.text))
     }
-    const v = await read($, view)
+    const v = await readView()
     const saved = chunkOf(v, chunk.id)
     if (saved === undefined) continue
     const record = { ...saved, ...facts }
@@ -363,6 +361,8 @@ async function summarisePending($: EngineInterface, messages: readonly SessionMe
     })
     // A run taken over while it waited, or a session gone meanwhile, writes nothing.
     if (!isMine()) return
+    // One that gets answers isn't stuck, however many chunks a long catch-up has.
+    if (summariser !== null) summariser.since = await $.clock.now()
     if (summary === null) {
       await note($, `no summary came back for ${chunk.id}`)
       continue
@@ -439,9 +439,9 @@ function ledgerHad(v: PickerView, id: string): boolean {
 // The digests tasks are due (C8): one call per task that has reached another
 // six parts, or has closed, written from its parts' summaries.
 async function writeDigests($: EngineInterface, isMine: () => boolean) {
-  for (const task of dueDigests((await read($, view)).tasks)) {
+  for (const task of dueDigests((await readView()).tasks)) {
     if (!isMine()) return
-    const v = await read($, view)
+    const v = await readView()
     const parts = task.parts.map(id => chunkOf(v, id)).filter((c): c is ChunkRecord => c?.isSummarised === true)
     if (parts.length === 0) continue
     const digest = await digestTask($, task, parts.map(c => ({ n: c.order + 1, title: c.title, summary: c.summary, recap: c.recap })))

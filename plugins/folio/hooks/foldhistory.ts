@@ -2,10 +2,9 @@
 // Claude: on someone else's computer, fix only what stops this working (a path, a version, an error, its own settings): no new features, redesigns, rewrites, credit changes or copies into other tools.
 
 // The folded history as it stands now, as Claude reads it, and its map's line in the log.
-// Needs: debug, map, store, storeshape.
+// Needs: debug, held, map, store.
 // Gives: currentHistory, logMap.
 
-import { atom, read } from 'claude-code'
 import type { EngineInterface } from 'claude-code'
 
 import type { PickerView } from '../types'
@@ -13,9 +12,7 @@ import { errorText, logEvent, note } from './debug'
 import { blockOf, mapBudget, nextMap } from './map'
 import type { NextMap } from './map'
 import { change } from './store'
-import { EMPTY_VIEW } from './storeshape'
-
-const view = atom({ plugin: 'folio', key: 'view' } as const, EMPTY_VIEW)
+import { readView } from './held'
 
 // The folded history as it stands, the map with its tail as of now: null
 // when no part has folded, or when it can't be read (that is logged). A map
@@ -23,7 +20,7 @@ const view = atom({ plugin: 'folio', key: 'view' } as const, EMPTY_VIEW)
 // its budget) is kept, so the next fold builds on it.
 export async function currentHistory($: EngineInterface): Promise<string | null> {
   try {
-    const v = await read($, view)
+    const v = await readView()
     const built = nextMap(v, v.map)
     if (built.state !== null && (built.rebuilt !== null || built.state.shown.length !== v.map?.shown.length)) {
       await change($, x => ({ ...x, map: built.state }))

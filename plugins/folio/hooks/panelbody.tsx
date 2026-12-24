@@ -563,6 +563,13 @@ export async function drawPanelBody($: EngineInterface, e: Parameters<EngineInte
         </Box>
       </Box>
       <Box flexDirection="column-reverse">
+        {/* A save that failed (held.ts): said until one lands. */}
+        {v.saveTrouble !== null &&
+          edge(
+            <Text key="folio-save-trouble" size="caption" color={WARN}>
+              Folio can't save this chat right now, and tries again after each reply. Why: {v.saveTrouble}
+            </Text>,
+          )}
         {v.working !== null &&
           edge(
             <Text size="caption" dimColor wrap="truncate-end">

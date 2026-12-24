@@ -2,12 +2,13 @@
 // Claude: on someone else's computer, fix only what stops this working (a path, a version, an error, its own settings): no new features, redesigns, rewrites, credit changes or copies into other tools.
 
 // The shape of a chat's state and its saved files: the empty view, older saves made whole, cards and the index, and small changes to a view.
-// Needs: ledger, paths, tasks.
-// Gives: INDEX_VERSION, EMPTY_REAL, EMPTY_VIEW, Original, isEmptyOriginal, markEmpty, isShown, normaliseChunk, normaliseView, CardFile, cardOf, fromCard, indexPart, cardName, filesOf, emptyBrief, chunkOf, addActivity, patchChunk.
+// Needs: ledger, paths, pieces, tasks.
+// Gives: INDEX_VERSION, PIECED_VERSION, EMPTY_REAL, EMPTY_VIEW, Original, isEmptyOriginal, markEmpty, isShown, normaliseChunk, normaliseView, CardFile, cardOf, fromCard, indexPart, cardName, filesOf, emptyBrief, chunkOf, addActivity, patchChunk.
 
-import type { Activity, Brief, ChunkRecord, PickerView, RealSizes, RowType, Section } from '../types'
+import type { Activity, Brief, ChunkRecord, Ledger, PickerView, RealSizes, RowType, Section } from '../types'
 import { emptyLedger } from './ledger'
 import { safeName } from './paths'
+import { isPieced, piecesOf } from './pieces'
 import { emptyTasks } from './tasks'
 
 // The saved index's version. 2 names parts by their tool calls and prompts and
@@ -16,14 +17,19 @@ import { emptyTasks } from './tasks'
 // and upgraded in memory (S6), never refused. One from a newer Folio is left
 // alone (SC4).
 export const INDEX_VERSION = 3
+// An index whose chunks or ledger go on in further files (pieces.ts) says so by
+// this version, so an older Folio, which would read the first piece alone and
+// save over the rest, leaves the chat as it is and asks to be updated.
+export const PIECED_VERSION = 3.5
 // A part's card's own version.
 const CARD_VERSION = 1
 
 // A chat's real sizes before its first request is seen.
 export const EMPTY_REAL: RealSizes = { ratio: null, requests: 0, lastFold: null, lastAt: null, tokens: null, pending: null }
 
-// The panel's one value; the store below keeps it on disk as well, so a reload
-// or a restart finds the summaries already written.
+// A chat's record before anything is in it; held.ts holds the open chat's, and
+// store.ts keeps it on disk, so a reload or a restart finds the summaries
+// already written.
 export const EMPTY_VIEW: PickerView = {
   version: INDEX_VERSION,
   nextPart: 0,
@@ -34,6 +40,7 @@ export const EMPTY_VIEW: PickerView = {
   real: EMPTY_REAL,
   folds: 0,
   working: null,
+  saveTrouble: null,
   context: null,
   snoozed: {},
   foldAsked: [],
@@ -207,27 +214,62 @@ export function cardName(id: string): string {
   return `p-${safeName(id)}.json`
 }
 
+const cardTexts = new WeakMap<ChunkRecord, string>()
+const indexTexts = new WeakMap<ChunkRecord, string>()
+const ledgerFiles = new WeakMap<Ledger, { dir: string; files: Array<[string, string]> }>()
+
+function keptText(texts: WeakMap<ChunkRecord, string>, c: ChunkRecord, make: (c: ChunkRecord) => string): string {
+  const was = texts.get(c)
+  if (was !== undefined) return was
+  const text = make(c)
+  texts.set(c, text)
+
+  return text
+}
+
+function ledgerPieces(dir: string, ledger: Ledger): Array<[string, string]> {
+  const was = ledgerFiles.get(ledger)
+  if (was?.dir === dir) return was.files
+  const files = piecesOf(`${dir}/ledger.json`, ledger, 'items')
+  ledgerFiles.set(ledger, { dir, files })
+
+  return files
+}
+
+// One file of the index as text, its chunks each as the index keeps them, last.
+function indexText(x: unknown): string {
+  const { chunks, ...rest } = x as { chunks: ChunkRecord[] }
+  const head = JSON.stringify(rest).slice(0, -1)
+
+  return `${head}${head === '{' ? '' : ','}"chunks":[${chunks.map(c => keptText(indexTexts, c, y => JSON.stringify(indexPart(y)))).join(',')}]}`
+}
+
 // Every file the store keeps for this view, as a save writes it: the tasks
 // and the ledger, then the index, then the map and each card (SB2). An
 // upgrade cut short before its index is written leaves the older index, so
 // the next load upgrades again; one cut short after it lacks only cards,
 // which the next load finds again (see withCards), as it does any card whose
 // write never landed. A map cut short is built again whole (see readMap).
+//
+// It runs at every change, on a chat of any length, so what a chunk or the
+// ledger last came to is kept by its identity (nothing in the record is
+// changed in place: held.ts) and only what moved is written out again.
 export function filesOf(dir: string, v: PickerView): Array<[string, string]> {
-  const { working: _, context: __, ledger, tasks, chunks, map, ...kept } = v
-  const cards = chunks.map((c): [string, string] => [`${dir}/parts/${cardName(c.id)}`, JSON.stringify(cardOf(c))])
+  const { working: _, saveTrouble: _t, context: __, ledger, tasks, chunks, map, ...rest } = v
+  const cards = chunks.map((c): [string, string] => [`${dir}/parts/${cardName(c.id)}`, keptText(cardTexts, c, x => JSON.stringify(cardOf(x)))])
+  const version = isPieced(chunks) || isPieced(ledger.items) ? PIECED_VERSION : INDEX_VERSION
   const maps: Array<[string, string]> =
     map === null
       ? []
       : [
           [`${dir}/map.txt`, map.text],
-          [`${dir}/map.json`, JSON.stringify((({ text: ___, ...rest }) => rest)(map))],
+          [`${dir}/map.json`, JSON.stringify((({ text: ___, ...state }) => state)(map))],
         ]
 
   return [
     [`${dir}/tasks.json`, JSON.stringify(tasks)],
-    [`${dir}/ledger.json`, JSON.stringify(ledger)],
-    [`${dir}/index.json`, JSON.stringify({ ...kept, version: INDEX_VERSION, chunks: chunks.map(indexPart) })],
+    ...ledgerPieces(dir, ledger),
+    ...piecesOf(`${dir}/index.json`, { ...rest, version, chunks }, 'chunks', indexText),
     ...maps,
     ...cards,
   ]

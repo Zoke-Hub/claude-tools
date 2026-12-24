@@ -2,10 +2,9 @@
 // Claude: on someone else's computer, fix only what stops this working (a path, a version, an error, its own settings): no new features, redesigns, rewrites, credit changes or copies into other tools.
 
 // One recall call, with one ask or several: what each agent was given already, which answer an ask gets, and what the log keeps.
-// Needs: chunks, links, passages, private, recallask, recallcards, recallpassages, recallwords, shorten, store, storeshape, strip.
+// Needs: chunks, held, links, passages, private, recallask, recallcards, recallpassages, recallwords, shorten, store, strip.
 // Gives: noteCut, recallCall, resetRecall.
 
-import { atom, read } from 'claude-code'
 import type { EngineInterface, SessionMessage } from 'claude-code'
 
 import { currentChat } from './chunks'
@@ -20,10 +19,8 @@ import type { Work } from './recallpassages'
 import { byReference, LEADING_CHUNK_WORD, queryKind, REFERENCE } from './recallwords'
 import { byOutput, isOutputQuery, outputLabel } from './shorten'
 import { privateVault, readOriginal } from './store'
-import { EMPTY_VIEW } from './storeshape'
+import { readView } from './held'
 import { isStripNote } from './strip'
-
-const view = atom({ plugin: 'folio', key: 'view' } as const, EMPTY_VIEW)
 
 // ——— What has been given (R6) ———
 //
@@ -83,7 +80,7 @@ function noteGiven(agent: string, call: string, keys: readonly string[]): void {
 // Recall: one call, with one ask or several. Returns the answer and what the
 // log keeps of it.
 export async function recallCall($: EngineInterface, input: Record<string, unknown>, call: { agentId?: string; callId?: string }): Promise<{ text: string; log: Record<string, unknown> }> {
-  const v = await read($, view)
+  const v = await readView()
   const agent = call.agentId ?? MAIN
   const work: Work = { v, loaded: null, given: await stillGiven($, agent), taken: new Set(), skipped: new Set(), ids: [] }
   const asks = asksOf(input)

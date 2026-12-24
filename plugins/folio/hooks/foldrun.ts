@@ -2,10 +2,9 @@
 // Claude: on someone else's computer, fix only what stops this working (a path, a version, an error, its own settings): no new features, redesigns, rewrites, credit changes or copies into other tools.
 
 // The fold itself, in Claude Code's compaction hook: fold by the plan, rebuild, or leave the compaction to Claude Code.
-// Needs: actions, chunks, debug, dot, fold, foldauto, foldhistory, foldnote, map, measure, private, quiet, rereads, settings, store, storeshape, strip, sync.
+// Needs: actions, chunks, debug, dot, fold, foldauto, foldhistory, foldnote, held, map, measure, private, quiet, rereads, settings, store, storeshape, strip, sync.
 // Gives: resetActions, onCompact, isSameChat.
 
-import { atom, read, update } from 'claude-code'
 import type { EngineInterface, SessionCompactInput, SessionCompactResult, SessionMessage } from 'claude-code'
 
 import type { ActivityItem, FoldWhy, PickerView } from '../types'
@@ -26,12 +25,11 @@ import { redact } from './private'
 import { isQuietChanged, quietServersFor } from './quiet'
 import { noteOwnCall } from './rereads'
 import { baseOf, settingsOf } from './settings'
-import { change, privateVault, readOriginal, savePrivate, writeOriginal } from './store'
-import { addActivity, chunkOf, EMPTY_VIEW, patchChunk } from './storeshape'
+import { change, privateVault, readOriginal, savePrivate, savesDone, writeOriginal } from './store'
+import { readView, updateView } from './held'
+import { addActivity, chunkOf, patchChunk } from './storeshape'
 import { mapStrings } from './strip'
 import { catchUp, saveChat } from './sync'
-
-const view = atom({ plugin: 'folio', key: 'view' } as const, EMPTY_VIEW)
 
 // Claude Code stops a reply ("Autocompact is thrashing") when its own
 // compaction comes within RAPID_REQUESTS requests of the one before it, three
@@ -74,9 +72,9 @@ async function passOn(
   await saveChat($).catch(err => note($, `save before compaction failed: ${errorText(err)}`))
   const done = await next(e)
   if (done.skip === undefined && e.agentId === undefined && e.trigger !== 'precompute') {
-    if (e.trigger === 'auto') noteStood((await read($, view)).real.requests)
+    if (e.trigger === 'auto') noteStood((await readView()).real.requests)
     void logEvent($, 'engine-compaction', { trigger: e.trigger, before: done.tokensBefore ?? null, after: done.tokensAfter ?? null })
-    await update($, view, v => ({ ...v, engineCut: true, real: { ...v.real, tokens: null } }))
+    await updateView($, v => ({ ...v, engineCut: true, real: { ...v.real, tokens: null } }))
   }
   later($, () => refreshContext($))
 
@@ -118,6 +116,8 @@ export async function onCompact(
   const mine = e.agentId === undefined && e.trigger !== 'precompute' && oursOf(e) !== null ? askUnderWay() : null
   try {
     const done = await foldOrPass($, e, next, o)
+    // What the fold took out of the chat is on disk before the chat goes on without it.
+    await savesDone()
     // Folio's or Claude Code's, a compaction that stands leaves the chat
     // without its copy of the history block until the next request; the same
     // messages handed back leave the chat as it was.
@@ -172,11 +172,11 @@ export function isSameChat(e: SessionCompactInput, done: SessionCompactResult): 
 // when no turn's end has yet: a compaction can come in the middle of a
 // session's first reply.
 async function measured($: EngineInterface): Promise<PickerView> {
-  const v = await read($, view)
+  const v = await readView()
   if (v.context !== null) return v
   await refreshContext($).catch(err => note($, `the context could not be measured at a compaction: ${errorText(err)}`))
 
-  return read($, view)
+  return readView()
 }
 
 // Whether Claude Code's own compaction comes only from a window the person
@@ -217,7 +217,7 @@ async function keepOrPass(
 // would take, for the note to hold back from.
 async function noteFor($: EngineInterface, messages: readonly SessionMessage[], why: FoldWhy): Promise<{ result: NoteResult; ids: string[] } | null> {
   if (why !== 'ceiling' && why !== 'asked') return null
-  const v = await read($, view)
+  const v = await readView()
   const now = await $.clock.now()
   const usedAt = cacheUsedAt(v)
   if (v.settings.mode !== 'auto' || usedAt === null || now - usedAt >= IDLE_MS) return null
@@ -254,7 +254,7 @@ async function foldOrPass(
     return isUnderOwnPoint(v, e) ? { skip: "Folio keeps this chat as it is till the model's own compaction point" } : passOn($, e, next)
   }
   // Watch leaves Claude Code's own compactions to it (section 7), past a lowered window's line.
-  if (!isOurs && (await read($, view)).settings.mode !== 'auto') return keepOrPass($, e, next, 'watch')
+  if (!isOurs && (await readView()).settings.mode !== 'auto') return keepOrPass($, e, next, 'watch')
   // Every ask made so far, read once: what Folio folds or rebuilds now, and why.
   const taken = ask === null ? { asks: [FOLD_ASK], why: null } : takeAsks(ask)
   const asks = taken.asks
@@ -272,7 +272,7 @@ async function foldOrPass(
   const messages = currentChat(e.messages)
   const noted = asks.includes(FOLD_ASK) && o.foldNote === true ? await noteFor($, messages, why) : null
   const answer = noted?.result.answer ?? null
-  const v = await read($, view)
+  const v = await readView()
   const settings = settingsOf(v)
 
   // Claude Code's own compaction finds the chat as it is now, which may have

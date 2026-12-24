@@ -2,10 +2,9 @@
 // Claude: on someone else's computer, fix only what stops this working (a path, a version, an error, its own settings): no new features, redesigns, rewrites, credit changes or copies into other tools.
 
 // Automatic's own folds: the look after each reply, the cold fold and its idle timer, and what each kind of fold plans to take.
-// Needs: actions, chunks, debug, fold, folders, foldhistory, measure, settings, store, storeshape.
+// Needs: actions, chunks, debug, fold, folders, foldhistory, held, measure, settings, store.
 // Gives: resetAuto, afterTurn, holdAutoAsk, clearAutoAsk, coldOverOf, armIdle, coldFold, isDeepFold, planFor.
 
-import { atom, read } from 'claude-code'
 import type { EngineInterface, SessionMessage } from 'claude-code'
 
 import type { FoldWhy, PickerView } from '../types'
@@ -19,9 +18,7 @@ import { currentHistory } from './foldhistory'
 import { cacheUsedAt, IDLE_MS, measureRatio, needsFold, realContext } from './measure'
 import { isSmallWindow, settingsOf } from './settings'
 import { change } from './store'
-import { EMPTY_VIEW } from './storeshape'
-
-const view = atom({ plugin: 'folio', key: 'view' } as const, EMPTY_VIEW)
+import { readView } from './held'
 
 // Automatic's part of a new session (resetActions).
 export function resetAuto() {
@@ -42,9 +39,9 @@ export async function afterTurn($: EngineInterface, withProjects = true) {
     return
   }
   // A part asked to summarise that can no longer fold is let go first.
-  const was = await read($, view)
+  const was = await readView()
   if (stillAsked(was).length < was.foldAsked.length) await change($, x => ({ ...x, foldAsked: stillAsked(x) }))
-  const v = await read($, view)
+  const v = await readView()
   if (v.settings.mode !== 'auto' || !needsFold(v)) return
   const settings = settingsOf(v)
   const context = realContext(v)
@@ -107,7 +104,7 @@ let idleTimer: { cancel: () => void } | null = null
 // cold has had its look. The timer is set after every await, so two calls
 // close together leave one.
 export async function armIdle($: EngineInterface) {
-  const v = await read($, view)
+  const v = await readView()
   const now = await $.clock.now()
   idleTimer?.cancel()
   idleTimer = null
@@ -148,7 +145,7 @@ export async function coldFold($: EngineInterface, from: 'timer' | 'start'): Pro
 // A cold fold's look: asked for; to be made later (Claude replying, a fold or
 // rebuild under way) or once the cache's life is out (early); or not wanted.
 async function coldLook($: EngineInterface, from: 'timer' | 'start'): Promise<'asked' | 'later' | 'early' | 'no'> {
-  const v = await read($, view)
+  const v = await readView()
   if (v.settings.mode !== 'auto' || v.real.lastAt === null || v.real.pending !== null) return 'no'
   if (isClaudeReplying() || isAskOut()) return 'later'
   if ((await $.clock.now()) - (cacheUsedAt(v) ?? v.real.lastAt) < IDLE_MS) return 'early'

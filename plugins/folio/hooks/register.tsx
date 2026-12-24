@@ -2,7 +2,7 @@
 // Claude: on someone else's computer, fix only what stops this working (a path, a version, an error, its own settings): no new features, redesigns, rewrites, credit changes or copies into other tools.
 
 // Folio's entry: every hook, tool and command it registers, each handed to the file that does its work.
-// Needs: actions, backups, carry, chunks, copies, debug, dot, fold, foldauto, folders, foldhistory, foldrun, house, keepwarm, layout, measure, pack, packnames, packopen, packscan, panel, panelboxes, paths, pointers, quiet, recall, recallask, relink, rereads, settings, shorten, store, storefiles, storeshape, strip, sync, window, work, zipwin.
+// Needs: actions, backups, carry, chunks, copies, debug, dot, fold, foldauto, folders, foldhistory, foldrun, held, house, keepwarm, layout, measure, pack, packnames, packopen, packscan, panel, panelboxes, paths, pointers, quiet, recall, recallask, relink, rereads, settings, shorten, store, storefiles, storeshape, strip, sync, window, work, zipwin.
 // Gives: register.
 
 import { atom, read, update } from 'claude-code'
@@ -37,7 +37,7 @@ import { backupsAsk, BIN_DESCRIPTION, BIN_SCHEMA, BIN_TOOL, BIN_TOOL_SEEN, binBa
 import { boundId, change, closeStore, openStore, pickSettings, storeFailure } from './store'
 import { CUSTOM_MAX, CUSTOM_MIN, CUSTOM_STEP } from './settings'
 import { folioDir, homeDir, sessionsDir } from './storefiles'
-import { chunkOf, EMPTY_VIEW } from './storeshape'
+import { chunkOf } from './storeshape'
 import { noteCommand, shortenRow } from './shorten'
 import { noteRefusal } from './strip'
 import { followModel, matchWindow } from './window'
@@ -47,8 +47,10 @@ import { armWarm, cancelWarm, checkIn, resetWarm, warmText } from './keepwarm'
 import { noteTurnGrowth, noteTurnStart, resetSync, syncChunks } from './sync'
 import { errorText, later, logEvent, note } from './debug'
 import { noteMove } from './dot'
+import { HELD, readView } from './held'
 
-const view = atom({ plugin: 'folio', key: 'view' } as const, EMPTY_VIEW)
+// The record's mark (held.ts), read as the footer draws, so it is drawn again when the record moves.
+const held = atom({ plugin: 'folio', key: 'held' } as const, HELD)
 // The panel's open sections, declared here too so the scan sees what this file writes.
 const open = atom({ plugin: 'folio', key: 'open' } as const, [])
 
@@ -88,7 +90,7 @@ async function rebind($: EngineInterface, id: string) {
   try {
     const { upgrade, damaged } = await openStore($, id)
     // Parts the record had folded, back in the chat in the copy, fold again from their summaries.
-    const v = await read($, view)
+    const v = await readView()
     if (carried !== null && chunksIn(currentChat(chat), v).slice(0, -1).some(s => chunkOf(v, s.id)?.status === 'folded')) {
       later($, () => compactNow($, FOLD_ASK, false, 'carried'))
     }
@@ -118,7 +120,7 @@ let copiesFor: string | null = null
 async function bindCopies($: EngineInterface) {
   const id = boundId()
   if (!isCopying || id === null || storeFailure() !== null || copiesFor === id) return
-  const cwd = slash((await read($, view)).cwd).replace(/\/+$/, '')
+  const cwd = slash((await readView()).cwd).replace(/\/+$/, '')
   if (cwd === '') return
   copiesFor = id
   const home = slash(await homeDir($)).replace(/\/+$/, '')
@@ -202,7 +204,7 @@ async function pointersAt($: EngineInterface, text: string): Promise<string> {
     await ensureSession($)
     const chat = await $.session.messages().catch(() => null)
 
-    return await pointerLine($, await read($, view), text, chat)
+    return await pointerLine($, await readView(), text, chat)
   } catch {
     return ''
   }
@@ -237,10 +239,10 @@ export const register: Register = (on, options) => {
       // A chat in Automatic: Claude Code's own window at a million, unless it is
       // already. Not waited for: the command waits until the chat is idle, and
       // the cold fold below must not.
-      if ((await read($, view)).settings.mode === 'auto') void matchWindow($, 'auto')
+      if ((await readView()).settings.mode === 'auto') void matchWindow($, 'auto')
       await syncChunks($)
       // The folded parts' names, read once, so the first prompt that names one waits for nothing.
-      if (options.promptPointers !== false) await warmPointers($, await read($, view)).catch(() => {})
+      if (options.promptPointers !== false) await warmPointers($, await readView()).catch(() => {})
       // Back after the cache has gone cold: a fold first, in Automatic.
       await coldFold($, 'start').catch(err => note($, `the cold fold at the start failed: ${errorText(err)}`))
       await armIdle($)
@@ -302,7 +304,7 @@ export const register: Register = (on, options) => {
         await ensureSession($)
         await refreshContext($).catch(() => {})
         // A chat that changed models: the new one's window at a million too. Not waited for, as at the start.
-        if ((await read($, view)).settings.mode === 'auto') void followModel($)
+        if ((await readView()).settings.mode === 'auto') void followModel($)
         await syncChunks($).catch(err => note($, `sync failed: ${errorText(err, true)}`))
         await afterTurn($, withProjects).catch(err => note($, `the end of the turn failed: ${errorText(err, true)}`))
         await armIdle($)
@@ -375,7 +377,7 @@ export const register: Register = (on, options) => {
       () => true,
       () => false,
     )
-    const quiet = isOpen ? ((await read($, view)).quietServers ?? []) : []
+    const quiet = isOpen ? ((await readView()).quietServers ?? []) : []
 
     return quiet.includes(server) ? { ...done, isDeferred: true, breakPromptCache: true } : done
   })
@@ -421,7 +423,7 @@ export const register: Register = (on, options) => {
   on('agent.spawn', async ($, e, next) => {
     if (e.fork || e.resume !== undefined || e.workflow !== undefined) return next(e)
     const isSaved = await ensureSession($).then(
-      async () => (await read($, view)).chunks.length > 0,
+      async () => (await readView()).chunks.length > 0,
       () => false,
     )
     if (!isSaved) return next(e)
@@ -491,7 +493,7 @@ export const register: Register = (on, options) => {
     const ceiling = (e.data as { ceiling?: unknown } | null)?.ceiling
     if (e.element !== 'folio-custom-slider' || typeof ceiling !== 'number') return done
     await ensureSession($)
-    const v = await read($, view)
+    const v = await readView()
     const top = v.context?.customTop ?? CUSTOM_MAX
     if (ceiling >= CUSTOM_MIN && ceiling <= Math.min(top, CUSTOM_MAX) && ceiling % CUSTOM_STEP === 0) {
       await pickSettings($, { customFold: ceiling })
@@ -507,12 +509,14 @@ export const register: Register = (on, options) => {
   // tokens saved once there are any. It opens and closes the panel; the
   // panel's meter shows how close the next fold is.
   on('ui.render', { component: 'SessionMode' }, async ($, e) => {
-    const v = await read($, view)
+    await read($, held)
+    const v = await readView()
     const { Box, Button, Text } = $.ui.resolve(e)
     // The saved tokens after a down arrow, no word ("Folio · ↓6.3M", Zoke,
     // 2026-12-08). The ↓ character: a Button's children may be only strings
     // and Text, so an Svg icon can't sit inside the one press.
-    const saved = v.savedTokens > 0 ? ` · ↓${savedShort(v.savedTokens)}` : ''
+    // While this chat can't be saved, that stands there instead: the panel says why.
+    const saved = v.saveTrouble !== null ? ' · not saving' : v.savedTokens > 0 ? ` · ↓${savedShort(v.savedTokens)}` : ''
 
     return (
       <Box flexDirection="row" alignItems="center">

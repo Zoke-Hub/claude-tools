@@ -2,10 +2,10 @@
 // Claude: on someone else's computer, fix only what stops this working (a path, a version, an error, its own settings): no new features, redesigns, rewrites, credit changes or copies into other tools.
 
 // Pack up, from the press to the zips: where the pack stands, the FolioPack folder it writes, and the prompt that has Claude zip it.
-// Needs: actions, boards, brief, categories, debug, fold, measure, packgroups, packnames, packscan, paths, place, private, record, store, storefiles, storeshape, sync, zipwin.
+// Needs: actions, boards, brief, categories, debug, fold, held, measure, packgroups, packnames, packscan, paths, pieces, place, private, record, store, storefiles, storeshape, sync, zipwin.
 // Gives: VERSION, bytesText, alwaysLines, privateList, privateLine, CHAT_DIR, chatFiles, lastMade, isPackBusy, packOnOpen, resetPack, notePackTurn, packTurnDone, packUp.
 
-import { atom, read, update } from 'claude-code'
+import { atom, update } from 'claude-code'
 import type { EngineInterface } from 'claude-code'
 
 import type { ChunkRecord, PackDraft, PickerView } from '../types'
@@ -27,11 +27,12 @@ import { computerName, foldersOf, folioVersion, hashFiles, itemsOf, joinHistory,
 import type { KeptRecord, RecordedFile } from './record'
 import { change, privateVault, readOriginal, savePrivate, sessionEpoch } from './store'
 import { homeDir, sessionsDir } from './storefiles'
-import { addActivity, cardName, cardOf, EMPTY_VIEW, indexPart } from './storeshape'
+import { readView } from './held'
+import { piecesOf } from './pieces'
+import { addActivity, cardName, cardOf, indexPart } from './storeshape'
 import { catchUp } from './sync'
 import { isBeyondTar, UNZIP_WINDOWS, ZIP_SCRIPT } from './zipwin'
 
-const view = atom({ plugin: 'folio', key: 'view' } as const, EMPTY_VIEW)
 // Pack up's button for the panel, declared here too so the scan sees what this file writes.
 const packed = atom({ plugin: 'folio', key: 'packed' } as const, null)
 
@@ -211,9 +212,9 @@ export function chatFiles(chats: readonly SavedChat[], root: string, clean: (tex
     const parts = chat.chunks.filter(c => c.isSummarised).map(c => ({ ...c, paths: c.paths.map(p => relative(p, root)) }))
 
     return [
-      [`${dir}/index.json`, cleanJson({ version: chat.version, parts: parts.map(indexPart), briefDigest: chat.briefDigest }, clean)],
+      ...piecesOf(`${dir}/index.json`, { version: chat.version, parts: parts.map(indexPart), briefDigest: chat.briefDigest }, 'parts', x => cleanJson(x, clean)),
       ...(chat.tasks === null ? [] : [[`${dir}/tasks.json`, cleanJson(chat.tasks, clean)] as [string, string]]),
-      ...(chat.ledger === null ? [] : [[`${dir}/ledger.json`, cleanJson(chat.ledger, clean)] as [string, string]]),
+      ...(chat.ledger === null ? [] : piecesOf(`${dir}/ledger.json`, chat.ledger, 'items', x => cleanJson(x, clean))),
       ...parts.map((c): [string, string] => [`${dir}/parts/${cardName(c.id)}`, cleanJson(cardOf(c), clean)]),
     ]
   })
@@ -433,7 +434,7 @@ async function writePack($: EngineInterface, draft: PackDraft, epoch: number): P
   // Every waiting summary first (C7): the pack carries them.
   await catchUp($).catch(() => {})
   stopIfEnded(epoch)
-  const v = await read($, view)
+  const v = await readView()
   const home = await homeDir($)
   const name = packTitle(draft)
   const outDir = packFolder(draft.saveTo, home, draft.defaultFolder)

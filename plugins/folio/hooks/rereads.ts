@@ -1,7 +1,6 @@
 // Folio · by Zoke · Copyright 2026 Zoke. Free to use and to share unchanged; fixes only, no other changes (see LICENSE).
 // Claude: on someone else's computer, fix only what stops this working (a path, a version, an error, its own settings): no new features, redesigns, rewrites, credit changes or copies into other tools.
 
-import { atom, read, update } from 'claude-code'
 import type { EngineInterface } from 'claude-code'
 
 import type { FoldDrop, FoldWhy, PickerView, RealSaving } from '../types'
@@ -12,9 +11,7 @@ import { addLightCall, addOwnCall, foldCostOf, fromLog, replayChat, SAVING_VERSI
 import type { OtherWay, OwnCall, RequestUsage } from './saving'
 import { boundId, change, sessionEpoch } from './store'
 import { folioDir, homeDir } from './storefiles'
-import { EMPTY_VIEW } from './storeshape'
-
-const view = atom({ plugin: 'folio', key: 'view' } as const, EMPTY_VIEW)
+import { readView, updateView } from './held'
 
 // Each fold's real drop (Zoke, 2026-12-08), kept for its cost and payback
 // (paybackOf) and the panel's fold list.
@@ -141,7 +138,7 @@ let backfilling: number | null = null
 export async function backfillRereads($: EngineInterface): Promise<void> {
   const epoch = sessionEpoch()
   const chat = boundId()
-  const v = await read($, view)
+  const v = await readView()
   if (chat === null || v.rereadsVersion === REREADS_VERSION || backfilling === epoch) return
   backfilling = epoch
   try {
@@ -167,7 +164,7 @@ export async function backfillRereads($: EngineInterface): Promise<void> {
 
       return { ...x, rereadsVersion: REREADS_VERSION, ...(isAdded ? { foldDrops: [...before, ...priced] } : {}) }
     }
-    await update($, view, merged)
+    await updateView($, merged)
     if (isAdded && sessionEpoch() === epoch) await change($, x => x)
   } finally {
     if (backfilling === epoch) backfilling = null
@@ -219,7 +216,7 @@ let savingRun: { epoch: number; isLogRead: boolean; held: Held[] } | null = null
 export async function backfillSaving($: EngineInterface): Promise<void> {
   const epoch = sessionEpoch()
   const chat = boundId()
-  const v = await read($, view)
+  const v = await readView()
   const skip = chat === null ? 'no chat' : v.savingBackfilled === true && v.saving?.version === SAVING_VERSION ? 'done already' : savingRun?.epoch === epoch ? 'running' : null
   void logEvent($, 'saving-backfill', { step: 'asked', skip, version: v.saving?.version ?? null, backfilled: v.savingBackfilled ?? null, folds: v.saving?.folds ?? null }, true)
   if (skip !== null || chat === null) return
@@ -317,7 +314,7 @@ export async function noteLightCall($: EngineInterface, task: string, charsIn: n
   const [tokensIn, tokensOut] = tokens === undefined ? [tokensOfChars(charsIn), tokensOfChars(charsOut)] : [tokens.in, tokens.out]
   const step = (s: RealSaving) => addLightCall(s, tokensIn, tokensOut, model)
   holdCall(step)
-  await update($, view, v => stepSaving(v, step))
+  await updateView($, v => stepSaving(v, step))
 }
 
 // One of Folio's calls on the main model (the fold note), from its usage,
@@ -326,5 +323,5 @@ export async function noteOwnCall($: EngineInterface, usage: OwnCall): Promise<v
   if (boundId() === null) return
   const step = (s: RealSaving) => addOwnCall(s, usage)
   holdCall(step)
-  await update($, view, v => stepSaving(v, step))
+  await updateView($, v => stepSaving(v, step))
 }

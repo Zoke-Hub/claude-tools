@@ -2,19 +2,17 @@
 // Claude: on someone else's computer, fix only what stops this working (a path, a version, an error, its own settings): no new features, redesigns, rewrites, credit changes or copies into other tools.
 
 // The person's choices from the panel: keep or fold a chunk, undo, summarise now, put a suggestion off.
-// Needs: actions, measure, store, storeshape.
+// Needs: actions, held, measure, store, storeshape.
 // Gives: decide, undoChoice, isUndoable, undo, undoEntry, summariseNow, snooze, undoSnooze.
 
-import { atom, read } from 'claude-code'
 import type { EngineInterface } from 'claude-code'
 
 import type { ChunkRecord } from '../types'
 import { compactNow, FOLD_ASK, REBUILD_ASK } from './actions'
 import { realOf, summaryTokens } from './measure'
+import { readView } from './held'
 import { change } from './store'
-import { addActivity, chunkOf, EMPTY_VIEW, patchChunk } from './storeshape'
-
-const view = atom({ plugin: 'folio', key: 'view' } as const, EMPTY_VIEW)
+import { addActivity, chunkOf, patchChunk } from './storeshape'
 
 // The person's choices from the panel, logged in the activity so a mistaken
 // click can be taken back. A stripped part kept word for word gets its words
@@ -97,7 +95,7 @@ export async function undo($: EngineInterface, chunkIds: string[]): Promise<bool
 // Undoes a whole activity entry: its chunks restored; what an earlier Restore
 // already brought back is left alone.
 export async function undoEntry($: EngineInterface, activityId: string) {
-  const entry = (await read($, view)).activity.find(a => a.id === activityId)
+  const entry = (await readView()).activity.find(a => a.id === activityId)
   if (entry === undefined) return
   await undo($, (entry.items ?? []).filter(i => i.kind === 'chunk').map(i => i.chunkId))
 }
@@ -106,7 +104,7 @@ export async function undoEntry($: EngineInterface, activityId: string) {
 // chunk's card: a folded one shows its summary again, and saves again what
 // restoring it gave back; one still in the chat folds now.
 export async function summariseNow($: EngineInterface, chunkId: string) {
-  const c = chunkOf(await read($, view), chunkId)
+  const c = chunkOf(await readView(), chunkId)
   if (c === undefined) return
   await decide($, chunkId, 'fold')
   if (c.status === 'folded') {

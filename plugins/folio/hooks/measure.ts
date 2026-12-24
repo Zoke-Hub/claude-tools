@@ -2,10 +2,9 @@
 // Claude: on someone else's computer, fix only what stops this working (a path, a version, an error, its own settings): no new features, redesigns, rewrites, credit changes or copies into other tools.
 
 // The chat in real tokens: what Claude Code reports against Folio's own estimate, where a fold is due, and what each fold really saved.
-// Needs: brief, chunks, debug, rereads, saving, settings, store, storeshape, trims.
+// Needs: brief, chunks, debug, held, rereads, saving, settings, store, trims.
 // Gives: setDueTokens, refreshContext, ownCompactPoint, contextAt, compactPoint, customTopOf, foldTopOf, smallFoldTopOf, ratioOf, realOf, Reading, readingOf, realContext, IDLE_MS, setWarmAt, cacheUsedAt, noteRequest, measureRatio, summaryTokens, workChunks, tokensOf, keptAndFolded, isInHistory, newestSummarised, BriefLists, hasHistory, keptParts, workTokens, EARLY_FOLD, earlyFoldOf, needsFold, contextAtFold.
 
-import { atom, read, update } from 'claude-code'
 import type { EngineInterface, ModelUsage, SessionContextBreakdown, SessionMessage } from 'claude-code'
 
 import type { ChunkRecord, ContextFill, PickerView } from '../types'
@@ -19,9 +18,7 @@ import type { RequestUsage } from './saving'
 import { refreshTrims } from './trims'
 import { change } from './store'
 import { baseOf, CUSTOM_MAX, CUSTOM_STEP, isSmallWindow, keepRecentOf, settingsOf } from './settings'
-import { EMPTY_VIEW } from './storeshape'
-
-const view = atom({ plugin: 'folio', key: 'view' } as const, EMPTY_VIEW)
+import { readView, updateView } from './held'
 
 // The breakdown rows that are the chat itself or empty room, not Claude Code's
 // own fixed part.
@@ -67,7 +64,7 @@ export async function refreshContext($: EngineInterface) {
           mcpServers: [...servers].map(([name, t]) => ({ name, tokens: t })).sort((a, b) => b.tokens - a.tokens),
         }
   // Kept in memory only: the saved file leaves the context out, so writing it would change nothing.
-  await update($, view, v => {
+  await updateView($, v => {
     if (fill === null) return { ...v, context: null }
     const keepRecent = keepRecentOf(fill.window)
     const neverFolds = fill.fixed + realOf(v, keptParts(v).total) + keepRecent
@@ -78,7 +75,7 @@ export async function refreshContext($: EngineInterface) {
     return { ...v, context: { ...fill, neverFolds, customTop: customTopOf(fill, base), foldTop } }
   })
   // The ways to cut the fixed part are looked for again with it (at most every two minutes); never in the way.
-  await refreshTrims($, await read($, view)).catch(() => {})
+  await refreshTrims($, await readView()).catch(() => {})
 }
 
 // Whether the person lowered Claude Code's compaction window below the
@@ -229,7 +226,7 @@ export function cacheUsedAt(v: PickerView): number | null {
 export async function noteRequest($: EngineInterface, usage: ModelUsage & { model?: string; ephemeral_1h_input_tokens?: number; ephemeral_5m_input_tokens?: number }): Promise<void> {
   const tokens = usage.input_tokens + usage.cache_read_input_tokens + usage.cache_creation_input_tokens
   const now = await $.clock.now()
-  const v = await read($, view)
+  const v = await readView()
   const cache = { cacheRead: usage.cache_read_input_tokens, cacheWrite: usage.cache_creation_input_tokens, uncached: usage.input_tokens }
   const pending = v.real.pending
   // The real saving moves too (saving.ts): this request on both sides, at
@@ -260,7 +257,7 @@ export async function noteRequest($: EngineInterface, usage: ModelUsage & { mode
     void logEvent($, 'idle-return', { minutes: Math.round((now - v.real.lastAt) / 60_000), context: tokens, ...cache })
   }
   // Kept in memory; the next change of the chat saves it.
-  await update($, view, seen)
+  await updateView($, seen)
   // The folds' drops and the real saving from the chat's whole history, once per chat (rereads.ts).
   backfillHistory($)
 }
@@ -275,7 +272,7 @@ const RATIO_RANGE = [0.5, 5] as const
 // Claude Code's own part, against Folio's estimate of what it carried (the
 // chat up to the last reply, and the context blocks Folio adds).
 export async function measureRatio($: EngineInterface, messages: readonly SessionMessage[], blocks: string): Promise<void> {
-  const v = await read($, view)
+  const v = await readView()
   const real = v.real.tokens
   const fixed = v.context?.fixed ?? 0
   if (real === null || fixed <= 0) return
