@@ -240,9 +240,13 @@ test("the estimate tool's runs marks the points, corrects the list by them and g
   await $.tool.call({ tool: PLAN, scope: 'new_task', items: [{ content: 'Render the walk', status: 'in_progress' }, { content: 'Post the round', status: 'pending' }] })
   // Half of it a render: (0.25 + 0.9) / 2 of 40 minutes, not a quarter.
   expect(JSON.stringify(await $.tool.call({ tool: ESTIMATE, heading: 'Walk', minutes: 40, points: [20, 20], runs: [1] }))).toContain('tell the person 23 min')
+  // Sent again for a grown list, it names the open points: the render, done by then, stays a render in the log.
+  const grown = (states: string[]) => ['Render the walk', 'Post the round', 'Upload the film'].map((content, i) => ({ content, status: states[i] }))
+  await $.tool.call({ tool: PLAN, scope: 'continuation', items: grown(['completed', 'in_progress', 'pending']) })
+  await $.tool.call({ tool: ESTIMATE, minutes: 10, points: [0, 5, 5], runs: [3] })
   for (let i = 0; i < 2; i += 1) await $.tool.call({ tool: PLAN, advance: true })
   await clock.advance(50)
-  expect(etaLines(stored).at(-1)?.points.map(p => (p as { runs?: boolean }).runs)).toEqual([true, false])
+  expect(etaLines(stored).at(-1)?.points.map(p => (p as { runs?: boolean }).runs)).toEqual([true, false, true])
 })
 
 test('recent lists count more than old ones', () => {

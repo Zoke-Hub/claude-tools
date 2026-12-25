@@ -2,11 +2,12 @@
 // Claude: on someone else's computer, fix only what stops this working (a path, a version, an error, its own settings): no new features, redesigns, rewrites, credit changes or copies into other tools.
 
 // Holds: the time left the bar shows for the list and for an opened point, and its hover note.
-// Needs: points, work-times.
+// Needs: model, points, work-times.
 // Gives: listLeft, listTimeLeft, listRight, openPointLeft, etaNote.
 
 import type { Model, Point } from '../types'
 
+import { mean } from './model'
 import { hasOtherParts, isListWaiting, mainLeft, mainRight, otherTasks, ownFraction, pointLeft, workLeft } from './points'
 import type { WorkLeft } from './points'
 import { leftText } from './work-times'
@@ -33,20 +34,23 @@ function workedOn(p: Point, since: number, held: number, at: number): number {
 const PACE_HOLD = 1
 const LEAST_LEFT = 0.4
 
-/** What is left of a point given `given` ms that has worked `worked`, at a list's pace; less the more of it is counted. */
+/**
+ * What is left of a point given `given` ms that has worked `worked`, at a list's pace; less the more of it is counted.
+ * 0 only for one given nothing: one counted to its end but still open has next to nothing left ("under 1 min").
+ */
 function leftOf(m: Model, index: number, given: number, worked: number, pace: number): number {
   if (given <= 0) return 0
   const whole = given * pace
-  const isUnderWay = worked > 0
-  return isUnderWay ? Math.max(whole - worked, LEAST_LEFT * Math.max(whole, worked) * (1 - Math.min(1, ownFraction(m, index) ?? 0))) : whole
+  if (worked <= 0) return whole
+  return Math.max(1, whole - worked, LEAST_LEFT * Math.max(whole, worked) * (1 - Math.min(1, ownFraction(m, index) ?? 0)))
 }
 
-type ListPace = { pace: number; lefts: (number | null)[]; total: number }
+type ListPace = { pace: number; lefts: (number | null)[] }
 
 /**
  * A list's pace since Claude last gave its time still to go (`list.eta`), and what each open point has left at that pace.
  * Each point holds its share of the list's figure by its own minutes given then, the points done since included; one with
- * none counts as the others' average. Points that add up to less than the list's figure hold it down to their sum, unless
+ * none counts as the average of the others given any. Points that add up to less than the list's figure hold it down to their sum, unless
  * the correction made them so (`scale`). Points side by side add up to more: each holds its share of the clock time.
  */
 function listPace(m: Model, now: number): ListPace | null {
@@ -55,27 +59,33 @@ function listPace(m: Model, now: number): ListPace | null {
   const at = workedTo(m, now)
   const inIt = m.points.map(p => p.state !== 'done' || (p.eta?.at === eta.at && (p.ended ?? 0) >= eta.at))
   const given = m.points.map((p, i) => (inIt[i] && p.eta && p.eta.at === eta.at ? p.eta.min : null))
-  const known = given.filter(min => min !== null)
-  const average = known.length ? known.reduce((sum, min) => sum + min, 0) / known.length : 1
+  const some = given.filter((min): min is number => min !== null && min > 0)
+  const average = some.length ? mean(some) : 1
   const minutes = given.map((min, i) => (inIt[i] ? (min ?? average) : 0))
   const sum = minutes.reduce((all, min) => all + min, 0)
-  const isAllGiven = known.length === inIt.filter(Boolean).length
+  const isAllGiven = given.every((min, i) => min !== null || !inIt[i])
   const whole = minMs(isAllGiven ? Math.min(eta.min, sum * (eta.scale ?? 1)) : eta.min)
   const share = sum > 0 ? whole / minMs(sum) : 0
   const shares = minutes.map(min => minMs(min) * share)
-  // The time each open point has worked since, in the same clock time as its share.
-  const worked = m.points.map((p, i) => (inIt[i] && p.state !== 'done' ? workedOn(p, eta.at, p.eta?.at === eta.at ? p.eta.held : 0, at) : 0))
-  const elapsed = Math.max(0, at - eta.at - Math.max(0, m.list.heldMs - eta.held))
-  const done = m.points.reduce((all, p, i) => all + (p.state === 'done' ? (shares[i] ?? 0) : 0), 0)
   const hold = PACE_HOLD * whole
-  if (hold <= 0) return { pace: 1, lefts: m.points.map(p => (p.state === 'done' ? null : 0)), total: 0 }
-  let pace = (Math.max(0, elapsed - Math.max(0, ...worked)) + hold) / (done + hold)
-  // One past its time already says so too.
-  const side = Math.min(1, share)
-  const over = shares.reduce((all, one, i) => all + ((worked[i] ?? 0) * side > one * pace && (worked[i] ?? 0) > 0 ? one : 0), 0)
-  if (over > 0) pace = (elapsed + hold) / (done + over + hold)
-  const lefts = m.points.map((p, i) => (p.state === 'done' ? null : leftOf(m, i, shares[i] ?? 0, (worked[i] ?? 0) * side, pace)))
-  return { pace, lefts, total: lefts.reduce<number>((all, left) => all + (left ?? 0), 0) }
+  if (hold <= 0) return { pace: 1, lefts: m.points.map(p => (p.state === 'done' ? null : 0)) }
+  // The time each open point has worked since, on the clock and (side by side) in the same measure as its share.
+  const worked = m.points.map((p, i) => (inIt[i] && p.state !== 'done' ? workedOn(p, eta.at, p.eta?.at === eta.at ? p.eta.held : 0, at) : 0))
+  const counted = worked.map(ms => ms * Math.min(1, share))
+  const elapsed = Math.max(0, at - eta.at - Math.max(0, m.list.heldMs - eta.held))
+  // The points done took the time gone, less what the ones under way have worked.
+  let took = Math.max(0, elapsed - Math.max(0, ...worked)) + hold
+  let held = m.points.reduce((all, p, i) => all + (p.state === 'done' ? (shares[i] ?? 0) : 0), 0) + hold
+  // One past its time already says so too. The furthest past joins first, each only while it is slower than the pace so
+  // far: one joins at the very pace it has then, so the time left never jumps as it does.
+  const past = shares.map((share, i) => ({ share, ms: counted[i] ?? 0 })).filter(one => one.share > 0 && one.ms > 0)
+  for (const one of past.sort((a, b) => b.ms / b.share - a.ms / a.share)) {
+    if (one.ms / one.share <= took / held) break
+    took += one.ms
+    held += one.share
+  }
+  const pace = took / held
+  return { pace, lefts: m.points.map((p, i) => (p.state === 'done' ? null : leftOf(m, i, shares[i] ?? 0, counted[i] ?? 0, pace))) }
 }
 
 /**

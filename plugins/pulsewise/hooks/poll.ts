@@ -12,7 +12,7 @@ import type { Model, SideChat } from '../types'
 import { followOpenPoint } from './band-opened'
 import { isVisible } from './band-segments'
 import { clockNow, focusedAt, session } from './chat'
-import { applySideChats, fetchSideChats, isSeenDirty, publish, readRecords, writeSeen } from './chats'
+import { applySideChats, fetchSideChats, isSeenDirty, publish, readRecords, resetChats, writeSeen } from './chats'
 import { checkUpdated } from './helper'
 import { EMPTY, isFinal, LINGER_MS, TICK_MS } from './model'
 import type { AgentInfo, Api, Effect, JobFile } from './model'
@@ -20,7 +20,7 @@ import { shortenLong } from './names'
 import { readNudgeNote } from './nudge'
 import { applyAgents, applyPids, checkPids, noteWake, reapStale, settleOverdue } from './work-alive'
 import type { PidCheck } from './work-alive'
-import { applyJobFile, fetchJobs, followJobs } from './work-jobs'
+import { applyJobFile, fetchJobs, followJobs, resetJobs } from './work-jobs'
 import { dropTasks, isServiceWork } from './work-tasks'
 import { lastInvalidate, mutate, redraw } from './writer'
 
@@ -95,6 +95,7 @@ function applyPoll(m: Model, found: PollRead, now: number, fx: Effect[]): boolea
 export async function poll($: Api) {
   if (isPolling || !session) return
   isPolling = true
+  const asked = session
   const before = lastPollAt
   lastPollAt = Date.now()
   // No check for a while: the computer slept, or the app held this chat back. Work gets its time to report again.
@@ -119,7 +120,14 @@ export async function poll($: Api) {
       // An unanswered list must not stop the rest of the update, nor end any agent.
       agents = await $.agent.list().catch(() => null)
     }
-    const { before, after: current, changed } = await mutate($, (m, at, fx) => applyPoll(m, { jobs, chats, pids, agents }, at, fx))
+    const { before, after: current, changed } = await mutate($, (m, at, fx) => session === asked && applyPoll(m, { jobs, chats, pids, agents }, at, fx))
+    if (session !== asked) {
+      // The chat went on under a new session id meanwhile (followSession): what was read is the old conversation's, and
+      // files read since then count as seen. The next check reads them all again.
+      resetJobs()
+      resetChats()
+      return
+    }
     if (isSeenDirty) await writeSeen($, now)
     // While the band draws nothing (no work here), the app does not draw it again on a change by itself: ask, when
     // the band should appear or go, or the other chats it lists change (one working, one done, one waiting).

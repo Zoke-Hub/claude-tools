@@ -13,7 +13,7 @@ import { applyPlan } from '../hooks/list'
 import { base, copy, EMPTY } from '../hooks/model'
 import { applyPids, noteWake, settleOverdue } from '../hooks/work-alive'
 import { jobToTask } from '../hooks/work-jobs'
-import { BAND, countedChat, drawnText, ESTIMATE, etaLines, inProject, jobBody, jobChat, jobFolder, MIN, PLAN, test } from './helpers'
+import { BAND, countedChat, drawnText, ESTIMATE, etaLines, inProject, jobBody, jobChat, jobFolder, MAC_PLAN, MIN, PLAN, ran, test } from './helpers'
 
 const T0 = 1_800_000_000_000
 const LOG = '/home/me/.claude/progress/eta-log.jsonl'
@@ -46,7 +46,8 @@ test('two chats that finish a list at once both get their line in the time log, 
   expect(etaLines(stored).map(line => line.chat || line.heading)).toEqual(['An old one', 'The other chat', 'Pages'])
 })
 
-test("after /clear the chat goes on under a new id: the old list goes, and the new conversation's jobs show", async ($, on) => {
+/** A chat with an old list, laid out by the small model, that goes on under a new session id (`clear`), as after /clear. */
+const clearedChat = async ($: Engine, on: On) => {
   const clock = mock.clock(on, { now: Date.now() })
   mock.env(on, { HOME: '/home/me', CLAUDE_CODE_HOST_SESSION_ID: 'local_x' })
   let id = 'chat-1'
@@ -54,20 +55,66 @@ test("after /clear the chat goes on under a new id: the old list goes, and the n
   on('session.id', () => ({ value: id }))
   on('session.root', () => ({ value: '/projects/demo' }))
   on('tool.call', () => ({ result: {} }))
+  on('prompt.submit', (_, e) => ({ text: (e as { text: string }).text }) as never)
   on('turn.start', (_, e) => ({ turnId: (e as { turnId?: string }).turnId ?? 't' }) as never)
+  const asked: string[] = []
+  on('model.complete', (_, e) => {
+    asked.push(String((e as { prompt?: unknown }).prompt))
+    return { value: { isAnswered: true, text: MAC_PLAN } } as never
+  })
   const { files } = jobFolder(on)
   await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  await $.prompt.submit({ text: 'The old request' } as never)
   await $.tool.call({ tool: PLAN, scope: 'first_task', items: [{ content: 'Old work', status: 'in_progress' }, { content: 'Old report', status: 'pending' }] })
+  await $.tool.call({ tool: ESTIMATE, heading: 'Old heading', minutes: 4, points: [2, 2] })
+  const clear = async () => {
+    id = 'chat-2'
+    await $.prompt.submit({ text: 'Draw the new page' } as never)
+    await $.turn.start({ turnId: 't2' } as never)
+  }
+  return { clock, files, asked, clear }
+}
+
+test("after /clear the chat goes on under a new id: the old list goes with its heading and notes, and the new conversation's jobs show", async ($, on) => {
+  const { clock, files, asked, clear } = await clearedChat($, on)
   files.set('j-new', { mtime: 1, body: () => jobBody({ id: 'j-new', name: 'New render', session: 'chat-2' }) })
   await clock.advance(1100)
-  id = 'chat-2'
-  await $.turn.start({ turnId: 't2' } as never)
+  await clear()
   await clock.advance(1100)
-  const ui = await $.ui.mount({ ...BAND, surface: 'desktop' })
-  const drawn = await drawnText(ui)
-  await ui.unmount()
+  const drawn = await bandOf($)
   expect(drawn).toContain('New render')
-  expect(drawn).not.toContain('Old work')
+  for (const old of ['Old work', 'Old heading']) expect(drawn).not.toContain(old)
+  // The small model's plan for the old list, not told yet, is never told here; the new list is laid out by the new request.
+  expect(asked.length).toBe(1)
+  expect(JSON.stringify(await $.tool.call({ tool: 'Read', file_path: '/projects/demo/a.md' }))).not.toContain('A7 notes into r03')
+  await $.tool.call({ tool: PLAN, scope: 'first_task', items: [{ content: 'New sketch', status: 'in_progress' }, { content: 'New page', status: 'pending' }] })
+  await clock.advance(20)
+  expect(asked.at(-1)).toContain('Draw the new page')
+})
+
+test("a check still waiting on the process list when the chat goes on under a new id puts none of the old jobs there", async ($, on) => {
+  let isHeld = false
+  let release = () => {}
+  const held = new Promise<void>(done => (release = done))
+  on('process.run', async (_, e) => {
+    if ((e as { argv: string[] }).argv[0] !== 'ps') return ran()
+    isHeld = true
+    await held
+    return ran(' 41\n')
+  })
+  const { clock, files, clear } = await clearedChat($, on)
+  files.set('j-old', { mtime: 1, body: () => jobBody({ id: 'j-old', name: 'Old render', pid: 41, heartbeat: false, ttl_ms: null }) })
+  files.set('j-new', { mtime: 1, body: () => jobBody({ id: 'j-new', name: 'New render', session: 'chat-2' }) })
+  for (let i = 0; i < 8 && !isHeld; i += 1) await clock.advance(1100)
+  expect(isHeld).toBe(true)
+  await clear()
+  release()
+  await clock.advance(20)
+  expect(await bandOf($)).not.toContain('Old render')
+  await clock.advance(1100)
+  const drawn = await bandOf($)
+  expect(drawn).toContain('New render')
+  expect(drawn).not.toContain('Old render')
 })
 
 /** A chat whose every tool call is answered with `result`. */

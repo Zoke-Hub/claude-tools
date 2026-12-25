@@ -51,6 +51,9 @@ async function followSession($: Api) {
   await learnChat($)
   await learnProject($)
   await mutate($, m => {
+    // Everything of the old conversation goes, the fields an empty model leaves out too. The person's latest message
+    // (prompt.submit, before this turn's start) is the new one's already.
+    for (const key of Object.keys(m)) if (key !== 'request' && key !== 'recent') Reflect.deleteProperty(m, key)
     Object.assign(m, copy(EMPTY))
     return true
   })

@@ -50,6 +50,39 @@ test('the time left comes from the estimate, less the time worked and the points
   expect(listRight({ ...m, list: { ...m.list, eta: null } } as never, 30, t0 + 3 * MIN)).toBe('30%')
 })
 
+/** A list estimated at t0, with these points: their minutes (null: none given), and whether they work since t0. */
+const listOf = (t0: number, min: number, points: { min: number | null; isOn?: boolean; done?: number }[]) =>
+  ({
+    points: points.map((p, i) => ({
+      name: `Point ${i + 1}`, state: p.isOn ? 'running' : 'pending', started: p.isOn ? t0 : null, ended: null, heldMs: 0,
+      count: p.done === undefined ? null : { done: p.done, total: 10, unit: 'pages' }, eta: p.min === null ? null : { min: p.min, at: t0, held: 0 },
+    })),
+    tasks: [], actions: [], waitFrom: null, list: { started: t0, estimateMin: min, heldMs: 0, logged: false, eta: { min, at: t0, held: 0 } },
+  }) as never
+
+test('"over the estimate" only when every open point was given nothing', () => {
+  const t0 = 1_800_000_000_000
+  // The last point counted to its end, past its time and still open: next to nothing left, but not over.
+  const counted = listOf(t0, 5, [{ min: 5, isOn: true, done: 10 }])
+  expect(listRight(counted, 95, t0 + 12 * MIN)).toBe('95% · under 1 min left')
+  expect(openPointLeft(counted, 0, t0 + 12 * MIN)).toBeGreaterThan(0)
+  // One given 0 and one given no minutes of its own: that one holds the list's time.
+  expect(listLeft(listOf(t0, 12, [{ min: 0, isOn: true }, { min: null }]), t0)).toBe(12 * MIN)
+  expect(listLeft(listOf(t0, 12, [{ min: 0, isOn: true }, { min: 0 }]), t0)).toBe('over')
+})
+
+test('with points side by side the time left never jumps as one of them runs past its time', () => {
+  const t0 = 1_800_000_000_000
+  const m = listOf(t0, 12, [{ min: 10, isOn: true }, { min: 4, isOn: true }, { min: 6 }])
+  const step = MIN / 60
+  let before = listLeft(m, t0) as number
+  for (let at = step; at <= 30 * MIN; at += step) {
+    const left = listLeft(m, t0 + at) as number
+    expect(Math.abs(left - before)).toBeLessThan(3 * step)
+    before = left
+  }
+})
+
 test('the time left shows beside the % from the estimate, and moves as points finish', async ($, on) => {
   await countedChat($, on)
   await $.tool.call({ tool: ESTIMATE, heading: 'Pages', minutes: 10, points: [6, 4] })

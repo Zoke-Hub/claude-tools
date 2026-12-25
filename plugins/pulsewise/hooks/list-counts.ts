@@ -235,7 +235,11 @@ export function applyEstimate(m: Model, input: Record<string, unknown>, now: num
   const etaRatios = ratiosFrom(etaLines, modelName, { chat: chatTitle, project: folderName(project) })
   // The points marked as a machine's, an agent's or another chat's work, and how much of the open points' minutes they are.
   const runs = Array.isArray(input.runs) ? input.runs.map(Number) : null
-  if (runs) m.points.forEach((p, i) => (p.isRun = runs.includes(i + 1)))
+  // Sent again, it names the open ones: a point done keeps the mark it ran under, for the time log.
+  if (runs)
+    m.points.forEach((p, i) => {
+      if (p.state !== 'done') p.isRun = runs.includes(i + 1)
+    })
   const open = m.points.map((p, i) => ({ isRun: !!p.isRun, min: p.state !== 'done' ? Math.max(0, Number(each[i]) || (each.length ? 0 : 1)) : 0 }))
   const openMin = open.reduce((sum, p) => sum + p.min, 0)
   const runShare = openMin > 0 ? open.reduce((sum, p) => sum + (p.isRun ? p.min : 0), 0) / openMin : 0
