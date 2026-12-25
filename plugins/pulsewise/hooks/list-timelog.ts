@@ -3,7 +3,7 @@
 
 // Holds: the time log of finished lists, and what it says about how Claude's estimates turn out.
 // Needs: chat, model.
-// Gives: logList, etaRecord, ratiosFrom, readEtaLog, appendEtaLog, learnMachine, listTimes.
+// Gives: logList, etaRecord, ratiosFrom, correctedList, correctedPoint, appendEtaLog, learnMachine, listTimes.
 
 import type { Model } from '../types'
 
@@ -26,7 +26,12 @@ export async function learnMachine($: Api) {
 const etaLog = () => `${home}/.claude/progress/eta-log.jsonl`
 export let machine = ''
 export let modelName = ''
-type EtaRatios = { list: number | null; point: number | null }
+/**
+ * Real time over estimated: for whole lists, for every point (`point`), and for the points whose time was Claude's own
+ * (`own`) apart from those with background work (`run`): Claude's guesses for its own calls run far longer than its
+ * guesses for builds, renders, tests and agents. `longest`: the most minutes an estimate on record had.
+ */
+export type EtaRatios = { list: number | null; point: number | null; own: number | null; run: number | null; longest: number }
 // The log's last lines, kept so the ratios follow a change of model in the chat.
 export let etaLines: string[] = []
 
@@ -103,7 +108,8 @@ function listRatio(r: Partial<EtaRecord>): number | null {
  * (`near.project`, its folder's name), else all.
  */
 export function ratiosFrom(lines: string[], forModel = '', near: { chat?: string; project?: string } = {}): EtaRatios {
-  type Ratio = { value: number; line: number; model?: string; chat?: string; project: string }
+  type Ratio = { value: number; line: number; model?: string; chat?: string; project: string; isRun?: boolean }
+  let longest = 0
   const lists: Ratio[] = []
   const points: Ratio[] = []
   for (const [i, line] of lines.entries()) {
@@ -111,8 +117,11 @@ export function ratiosFrom(lines: string[], forModel = '', near: { chat?: string
       const r = JSON.parse(line) as Partial<EtaRecord>
       const from = { line: i, model: r.model, chat: r.chat, project: folderName(r.project ?? '') }
       const list = listRatio(r)
-      if (list !== null) lists.push({ ...from, value: list })
-      for (const p of r.points ?? []) if (p.done && p.estimate_min && p.actual_min) points.push({ ...from, value: p.actual_min / p.estimate_min })
+      if (list !== null) {
+        lists.push({ ...from, value: list })
+        longest = Math.max(longest, r.plan ? r.plan.estimate_min : (r.estimate_min ?? 0))
+      }
+      for (const p of r.points ?? []) if (p.done && p.estimate_min && p.actual_min) points.push({ ...from, value: p.actual_min / p.estimate_min, isRun: p.runs ?? p.jobs > 0 })
     } catch {
       // A line cut short or from a newer format: skipped.
     }
@@ -124,7 +133,27 @@ export function ratiosFrom(lines: string[], forModel = '', near: { chat?: string
     const pool = pools.find(some => some.length >= enough)
     return pool ? recentMedian(pool) : null
   }
-  return { list: nearest(lists, LISTS, OWN_LISTS), point: nearest(points, POINTS, OWN_POINTS) }
+  const ofPoints = (some: Ratio[]) => nearest(some, POINTS, OWN_POINTS)
+  return { list: nearest(lists, LISTS, OWN_LISTS), point: ofPoints(points), own: ofPoints(points.filter(p => !p.isRun)), run: ofPoints(points.filter(p => p.isRun)), longest }
+}
+
+/**
+ * Claude's minutes for a whole list, corrected by its past ones; null with too few on record. `runShare`: how much of it
+ * (0 to 1) is points that a machine, an agent or another chat works through, corrected by how those turned out, never
+ * more than the rest is. Minutes beyond the longest estimate on record are kept as said: nothing is known of such lists.
+ */
+export function correctedList(minutes: number, runShare: number, ratios: EtaRatios): number | null {
+  if (ratios.list === null) return null
+  const run = Math.max(ratios.list, ratios.run ?? 0, ratios.run === null ? 0 : (ratios.own ?? 0))
+  const ratio = ratios.list * (1 - runShare) + run * runShare
+  const known = ratio < 1 ? Math.min(minutes, ratios.longest) : minutes
+  return known * ratio + (minutes - known)
+}
+
+/** The same for one point; `isRun`: whether Claude marked it as such work (undefined when it marked none on the list). */
+export function correctedPoint(minutes: number, isRun: boolean | undefined, ratios: EtaRatios): number | null {
+  const ratio = (isRun === undefined ? null : isRun ? ratios.run : ratios.own) ?? ratios.point
+  return ratio === null ? null : minutes * ratio
 }
 
 /** Reads the time log again (its last 400 lines) for the ratios the next estimate is corrected by. */
@@ -138,16 +167,28 @@ async function readEtaLog($: Api) {
   }
 }
 
-/** Adds a line to the time log (the file read and written whole: one short line per list). */
+/**
+ * Adds a line to the time log (the file read and written whole: one short line per list). Chats finish lists at the same
+ * moment, so it is written only while the file stands as it was read, else read again; a file caught empty or half
+ * written (shorter than it is said to be) is never written back.
+ */
 export async function appendEtaLog($: Api, record: EtaRecord) {
   if (!home) return
-  try {
-    const before = (await $.fs.exists(etaLog())) ? String(await $.fs.read(etaLog())) : ''
-    await $.fs.write(etaLog(), `${before}${before && !before.endsWith('\n') ? '\n' : ''}${JSON.stringify(record)}\n`)
-    await readEtaLog($)
-  } catch {
-    // Not written this time: the list's times are lost, nothing else.
+  for (let attempt = 0; attempt < 8; attempt += 1) {
+    try {
+      const stat = (await $.fs.exists(etaLog())) ? await $.fs.stat(etaLog()) : null
+      const before = stat ? String(await $.fs.read(etaLog())) : ''
+      if (stat === null || new TextEncoder().encode(before).length >= stat.size) {
+        const text = `${before}${before && !before.endsWith('\n') ? '\n' : ''}${JSON.stringify(record)}\n`
+        const wrote = await $.fs.write(etaLog(), text, { ifVersion: stat?.version ?? 0 })
+        if (wrote.isSet) return await readEtaLog($)
+      }
+    } catch {
+      // Kept waiting, or refused: tried again.
+    }
+    await new Promise<void>(resolve => $.clock.after(60 * (attempt + 1), resolve))
   }
+  // Not written this time: the list's times are lost, nothing else.
 }
 
 /** A list's whole real time: from its first start to its last end (or now), less its waits for the person. */
@@ -193,6 +234,7 @@ export function etaRecord(m: Model, now: number): EtaRecord | null {
         actual_min: ran === null ? null : minutes(ran),
         count,
         jobs: m.tasks.filter(t => t.point === i && !t.coveredBy).length,
+        ...(p.isRun === undefined ? {} : { runs: p.isRun }),
       }
     }),
   }

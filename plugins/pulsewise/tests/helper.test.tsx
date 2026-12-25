@@ -22,7 +22,7 @@ test('the bundled helper is put in ~/.claude/progress when the copy there is old
   on('fs.read', (_, e) => {
     const path = pathOf(e)
     if (path.endsWith('/progress/progress.py') && !path.startsWith('/home/me/')) return { value: '#!/usr/bin/env python3\nHELPER_VERSION = 2\n' }
-    if (path.endsWith('/progress/demo.py') && !path.startsWith('/home/me/')) return { value: 'demo' }
+    if (/\/progress\/(demo|progress_files|progress_cli)\.py$/.test(path) && !path.startsWith('/home/me/')) return { value: 'part' }
     const known = files.get(path)
     if (known === undefined) throw new Error('missing')
     return { value: known }
@@ -37,8 +37,8 @@ test('the bundled helper is put in ~/.claude/progress when the copy there is old
   })
   await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
   await new Promise(resolve => setTimeout(resolve, 50))
-  expect(writes).toContain('/home/me/.claude/progress/progress.py')
-  expect(writes).toContain('/home/me/.claude/progress/demo.py')
+  // The files progress.py needs are there before it is.
+  expect(writes.filter(path => path.endsWith('.py'))).toEqual(['progress_files', 'progress_cli', 'demo', 'progress'].map(name => `/home/me/.claude/progress/${name}.py`))
   expect(files.get('/home/me/.claude/progress/progress.py')).toContain('HELPER_VERSION = 2')
 })
 

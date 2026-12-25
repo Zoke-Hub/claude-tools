@@ -121,7 +121,7 @@ export const NAME_ASK = 22
 // The longest heading (the request a list is for) kept: it shows on one line over the pulse.
 export const HEADING_LIMIT = 60
 
-export const base = (path: string) => path.split('/').filter(Boolean).pop() ?? path
+export const base = (path: string) => path.split(/[\\/]/).filter(Boolean).pop() ?? path
 
 export const clip = (text: string, room: number) =>
   text.length <= room ? text : `${text.slice(0, Math.max(1, room - 1))}…`
@@ -219,6 +219,8 @@ export type EtaRecord = {
     actual_min: number | null
     count: { done: number; total: number; unit: string | null } | null
     jobs: number
+    /** Claude said its time is mostly a machine's, an agent's or another chat's (missing where it marked no point). */
+    runs?: boolean
   }[]
 }
 

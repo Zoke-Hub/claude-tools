@@ -3,7 +3,7 @@
 
 // Holds: the task list put on the bar: a new one, a renamed or regrown one, points starting and ending, ticks refused.
 // Needs: list-timelog, model, points, points-match, tell-tools, work-jobs, work-tasks, work-times.
-// Gives: applyPlan, startPoint, endPoint, skippedTicks, addedPoints, isSameList, shortTicked.
+// Gives: applyPlan, endPoint, skippedTicks, addedPoints, isSameList, shortTicked.
 
 import type { ListInfo, Model, Point } from '../types'
 
@@ -56,7 +56,9 @@ export function isSameList(old: Point[], items: { content?: unknown }[]): boolea
  */
 function carriedPoint(old: Point[], names: string[], i: number): Point | undefined {
   const name = names[i] ?? ''
-  const same = old.find(p => p.name === name)
+  // Of several points with one name, each carries on its own: the first by that name the first, the second the second.
+  const nth = names.slice(0, i).filter(one => one === name).length
+  const same = old.filter(p => p.name === name)[nth]
   if (same) return same
   const there = old[i]
   if (names.length !== old.length || !there || names.includes(there.name) || old.some(p => p.name === name)) return undefined
@@ -177,6 +179,8 @@ export function applyPlan(m: Model, input: Record<string, unknown>, now: number,
     const old = m.points
     const named = items.map(item => item as { content?: unknown; status?: unknown })
     const names = named.map(item => String(item.content ?? ''))
+    // The finished list sent once more as it stands: nothing new, and no new list.
+    if (old.length && old.length === names.length && old.every((p, i) => p.state === 'done' && p.name === names[i]) && named.every(item => item.status === 'completed')) return
     const { isRelaidHere, isSame, carried } = carriedPoints(old, named, isRelaid)
     if (!isSame) {
       // A new list: the one it replaces goes to the time log if it ran; finished work and its log go; work not ended
@@ -209,6 +213,7 @@ export function applyPlan(m: Model, input: Record<string, unknown>, now: number,
         estimateMin: prev?.estimateMin ?? null,
         correctedMin: prev?.correctedMin ?? null,
         eta: prev?.eta ?? null,
+        ...(prev?.isRun === undefined ? {} : { isRun: prev.isRun }),
         heldMs: prev?.heldMs ?? 0,
         // A point of a list laid out again is asked for its count as the new layout has it, from now (its count, times
         // and work carried on all the same).

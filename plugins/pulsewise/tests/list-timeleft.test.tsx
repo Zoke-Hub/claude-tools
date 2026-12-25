@@ -24,20 +24,25 @@ const estimatedList = (t0: number) => ({
   waitFrom: null as number | null,
 })
 
-test('the time left comes from the estimate, less the time worked and the points done, and reads over the estimate once used up', () => {
+test('the time left comes from the estimate, less the time worked and the points done, at the pace the list really goes', () => {
   const t0 = 1_800_000_000_000
   const m = estimatedList(t0)
   // 3 minutes in: 7 left by the list's estimate, and 3 + 4 by its points.
   expect(listLeft(m as never, t0 + 3 * MIN)).toBe(7 * MIN)
   expect(listRight(m as never, 30, t0 + 3 * MIN)).toBe('30% · 7 min left')
-  // Point 1 finished early, at 2 minutes: only point 2's 4 minutes are left.
+  // Point 1 finished early, at 2 of its 6 minutes: only point 2 is left, and its 4 minutes shrink to 3 at that pace.
   const early = { ...m, points: [{ ...m.points[0], state: 'done', ended: t0 + 2 * MIN }, m.points[1]] }
-  expect(listLeft(early as never, t0 + 2 * MIN)).toBe(4 * MIN)
+  expect(listLeft(early as never, t0 + 2 * MIN)).toBe(3 * MIN)
+  // Finished late, at 14 minutes: point 2 is expected to take longer than its 4 too.
+  const late = { ...m, points: [{ ...m.points[0], state: 'done', ended: t0 + 14 * MIN }, { ...m.points[1], state: 'running', started: t0 + 14 * MIN }] }
+  expect(listLeft(late as never, t0 + 14 * MIN)).toBe(6 * MIN)
   // While Claude's turn waits on the person, the time left stands still.
   expect(listLeft({ ...m, waitFrom: t0 + 3 * MIN } as never, t0 + 20 * MIN)).toBe(7 * MIN)
-  // Past the estimate: "over the estimate", until Claude renews it.
-  expect(listLeft(m as never, t0 + 11 * MIN)).toBe('over')
-  expect(listRight(m as never, 80, t0 + 11 * MIN)).toBe('80% · over the estimate')
+  // Point 1 alone has run past the whole 10 minutes: never "over the estimate" with a point still to do. Its own rest is
+  // two fifths of its 20 minutes so far, and point 2 waits at the list's pace (20 + 10 minutes over 6 + 10: 7.5).
+  expect(listLeft(m as never, t0 + 20 * MIN)).toBe(15.5 * MIN)
+  expect(listRight(m as never, 80, t0 + 20 * MIN)).toBe('80% · 16 min left')
+  expect(etaNote(m as never, t0 + 20 * MIN)).toBe('Claude said 10 min; it is going slower')
   const renewed = { ...m, list: { ...m.list, eta: { min: 2, at: t0 + 11 * MIN, held: 0 } }, points: [{ ...m.points[0], eta: { min: 1, at: t0 + 11 * MIN, held: 0 } }, { ...m.points[1], eta: { min: 1, at: t0 + 11 * MIN, held: 0 } }] }
   expect(listRight(renewed as never, 80, t0 + 11 * MIN)).toBe('80% · 2 min left')
   // Done, or with no estimate: no time from the estimate.
@@ -56,7 +61,8 @@ test('the time left shows beside the % from the estimate, and moves as points fi
   }
   expect(await right()).toMatch(/^\d+% · 10 min left$/)
   await $.tool.call({ tool: PLAN, scope: 'continuation', items: [{ content: 'Edit the pages', status: 'completed' }, { content: 'Report back', status: 'in_progress' }] })
-  expect(await right()).toMatch(/^\d+% · 4 min left$/)
+  // Point 1 took no time at all: the 4 minutes of point 2 shrink with it.
+  expect(await right()).toMatch(/^\d+% · 3 min left$/)
 })
 
 test("a refresh renews the time left only: the time log keeps the first estimate, and the list is not logged anew", async ($, on) => {
@@ -143,8 +149,8 @@ test("running work's real time left takes over where it can tell, and the estima
 
 test('the time left fits beside the % in a narrow band, in the theme colours, "over the estimate" too', async ($, on) => {
   await countedChat($, on)
-  for (const [minutes, words] of [[40, /^ · \d+ min left$/], [0.01, /^ · over the estimate$/]] as const) {
-    await $.tool.call({ tool: ESTIMATE, heading: 'Labels', minutes, points: [minutes, minutes] })
+  for (const [each, words] of [[20, /^ · \d+ min left$/], [0, /^ · over the estimate$/]] as const) {
+    await $.tool.call({ tool: ESTIMATE, heading: 'Labels', minutes: 40, points: [each, each] })
     const ui = await $.ui.mount({ ...BAND, props: { ...BAND.props, bodyColumns: 60 }, surface: 'desktop' })
     const drawn = await drawnText(ui)
     await ui.unmount()
@@ -182,18 +188,19 @@ test("the time left's hover note says where it comes from, and by how much past 
   expect(etaNote(list(120, 45) as never, 1000).length).toBeLessThanOrEqual(50)
 })
 
-test('an opened point past its own estimate reads "over the estimate", never "under 1 min left"', async ($, on) => {
+test('an opened point past its own estimate still says how long it may go on, and "over the estimate" only when given nothing', async ($, on) => {
   const { t0, m } = subsModel([], { min: 1, at: 1_800_000_000_000, held: 0 })
   expect(openPointLeft(m, 0, t0 + 30_000)).toBe(30_000)
-  expect(openPointLeft(m, 0, t0 + 2 * 60_000)).toBe('over')
+  // Two minutes into its one: two fifths of what it has run.
+  expect(openPointLeft(m, 0, t0 + 2 * 60_000)).toBe(48_000)
   // A point with no estimate of its own still tells nothing.
   expect(openPointLeft(subsModel([]).m, 0, t0 + 2 * 60_000)).toBeNull()
 
-  // In the band (it reads the real time): the opened point's readout, its own 0.002 min used up while the list's
-  // 10 min still run.
+  // In the band: the opened point's readout, given no time to go while the list's 10 min still run.
   await countedChat($, on)
   await $.tool.call({ tool: COUNT, point: 1, subs: [{ name: 'Test the path', total: 4, unit: 'checks' }, { name: 'Apply the fix', total: 1, unit: 'edits' }] })
-  await $.tool.call({ tool: ESTIMATE, heading: 'Effort fix', minutes: 10, points: [0.002, 9.998] })
+  await $.tool.call({ tool: ESTIMATE, heading: 'Effort fix', minutes: 10, points: [1, 9] })
+  await $.tool.call({ tool: ESTIMATE, minutes: 10, points: [0, 10] })
   await realWait(300)
   const drawn = await openedBeat($)
   expect(drawn).toMatch(/\d+% · over the estimate/)

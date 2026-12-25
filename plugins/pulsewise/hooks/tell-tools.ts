@@ -67,26 +67,26 @@ const COUNT_SPEC: ToolSpec = {
 const ESTIMATE_SPEC: ToolSpec = {
   name: 'estimate',
   description:
-    "A new task list's heading and estimate, sent once, in the same message as its first call (with every point's parts, through count): heading, what the whole list is for in a few words (it stays over the bar the whole time), and minutes for the whole list and for each point, in list order, as long as they will really take you (waits for the person left out). A short list may send its heading alone. The list's total is clock time: points that run side by side count once. Decimals are fine (0.5 is half a minute). PulseWise corrects the estimate by how your past ones turned out, sizes each point on the bar by it until the point is done, shows the list's time left from it, and logs both against the real times; its reply names the figure the bar shows: tell the person that figure, never your own, so your words and the bar agree. Later, for the same list, send it again with the minutes still to go for the whole list and for each open point (0 for points done). After points were added or replaced it is the list's new estimate, corrected and logged like the first; with the points as they were (when Nudge asks, a check on the time left) it is a refresh, shown exactly as you give it. Give the honest time either way.",
+    "A new task list's heading and estimate, sent once, in the same message as its first call (with every point's parts, through count): heading, what the whole list is for in a few words (it stays over the bar the whole time), and minutes for the whole list and for each point, in list order, as long as they will really take you (waits for the person left out). A short list may send its heading alone. The list's total is clock time: points that run side by side count once. Decimals are fine (0.5 is half a minute). With them, runs: the numbers of the points whose time is mostly not your own calls but a machine's, an agent's or another chat's (builds, renders, downloads, long test runs, agents, work done in other chats): their minutes turn out closer to your guess, so they are corrected less. PulseWise corrects the estimate by how your past ones turned out, sizes each point on the bar by it until the point is done, shows the list's time left from it (moved on by how fast the list really goes), and logs both against the real times; its reply names the figure the bar shows: tell the person that figure, never your own, so your words and the bar agree. Later, for the same list, send it again with the minutes still to go for the whole list and for each open point (0 for points done). After points were added or replaced it is the list's new estimate, corrected and logged like the first; with the points as they were (when Nudge asks, a check on the time left) it is a refresh, shown exactly as you give it. Give the honest time either way.",
   inputSchema: {
     type: 'object',
     properties: {
       heading: { type: 'string', description: 'The request the list is for, in a few words (60 characters or fewer).' },
       minutes: { type: 'number', exclusiveMinimum: 0, description: 'The whole list, in minutes of clock time (decimals are fine).' },
       points: { type: 'array', items: { type: 'number', minimum: 0 }, description: 'Each point, in minutes, in list order (decimals are fine); when sent again, the minutes still to go.' },
+      runs: { type: 'array', items: { type: 'integer', minimum: 1 }, description: "The numbers of the points whose time is mostly a machine's, an agent's or another chat's, not your own calls." },
       refresh: { type: 'boolean', description: 'When Nudge asks: only the time left from now, not a first estimate.' },
     },
   },
   isDeferred: false,
 }
 
-// Read by Claude with a new list that a small model is laying out (organiseList): its plan comes later, by itself.
 // Read by Claude when a new list worth estimating (isWorthEstimating) has gone PARTS_ASK_CALLS calls with no estimate:
 // PulseWise corrects the estimate itself.
-export const ESTIMATE_NOTE = `PulseWise: this list has no estimate yet. With your next call, send ${ESTIMATE_TOOL}: its heading (what the list is for, in a few words) and minutes for the whole list (clock time: points that run side by side count once) and for each point, as long as they will really take you (waits for the person left out).`
+export const ESTIMATE_NOTE = `PulseWise: this list has no estimate yet. With your next call, send ${ESTIMATE_TOOL}: its heading (what the list is for, in a few words) and minutes for the whole list (clock time: points that run side by side count once) and for each point, as long as they will really take you (waits for the person left out), and runs, the numbers of the points that are mostly background work (builds, renders, test runs, agents, other chats).`
 
 // Read by Claude when points come into a list it estimated already: what it sends next is the list's new estimate.
-export const GROWN_NOTE = `PulseWise: points were added to a list you estimated. With your next call, send ${ESTIMATE_TOOL} again: the minutes still to go for the whole list and for each open point (0 for points done), in list order. It counts as the list's new estimate: PulseWise corrects it by your past ones, and its reply names the figure to tell the person.`
+export const GROWN_NOTE = `PulseWise: points were added to a list you estimated. With your next call, send ${ESTIMATE_TOOL} again: the minutes still to go for the whole list and for each open point (0 for points done), in list order, and runs, the points that are mostly background work. It counts as the list's new estimate: PulseWise corrects it by your past ones, and its reply names the figure to tell the person.`
 
 // Read by Claude for a new list too short to estimate: its heading alone.
 export const HEADING_NOTE = `PulseWise: this list has no heading yet. With your next call, send ${ESTIMATE_TOOL} with its heading (what the list is for, in a few words).`
@@ -131,7 +131,7 @@ export const FIRST_REMIND_CALLS = 2
 export const NONE_REMIND_CALLS = 16
 
 // Read by Claude (never shown to the person) when points are added to the current list: the new ones get the same check.
-// Sent only while the "sideBySide" setting is on; `rules` is the path of the bundled cheaper-agents.md.
+// Sent only while the "sideBySide" setting is on.
 export const addedNote = (names: string[]) =>
   `PulseWise (the progress bar): ${names.length === 1 ? 'a point was' : 'points were'} added to this task list (${names.map(name => `"${name}"`).join(', ')}). Start side by side now ${names.length === 1 ? 'it if it needs' : 'any that need'} nothing from the work running or the other open points, and say in one line which.`
 
@@ -151,7 +151,7 @@ export const longJobsBlock = (isOrganising: boolean, cheaperRules: string | null
     AIMS,
     'How to tell it:',
     `- The task list holds the points, in the order they run; your reply itself, and waiting for the person, are not points.${isOrganising ? ' A new list goes to a small model that lays it out against these aims, and its plan comes back with one of your next calls: send it, keeping whatever you know better.' : ''} Mark each point in progress as its own work starts and tick it as it really finishes, one at a time, never in a batch (points running side by side each the moment their work starts); a tick for a point that was never in progress is refused.`,
-    '- At every reply, before anything else: read the bar\'s jobs (`~/.claude/progress/jobs`) and your agents\' state, tick every point whose work is really finished (an agent or job that did all of a point\'s parts finishes it: nothing else tells you), and send fresh counts for the points still running. PulseWise never ticks a point itself; between replies, its Nudge asks for the same.',
+    '- At every reply, before anything else: read the bar\'s jobs (`~/.claude/progress/jobs`) and your agents\' state, tick every point whose work is really finished (an agent or job that did all of a point\'s parts finishes it: nothing else tells you), and send fresh counts for the points still running. PulseWise ticks a point itself only as your turn ends; between replies, its Nudge asks for the same.',
     `- Counts go through ${COUNT_TOOL}, with another call: every point's parts with the list ({point, subs: [{name, total, unit, min}]} for two or more things, or {point, done: 0, total, unit} for one thing or one kind of piece; each part in the pieces it will finish one by one, with min, your minutes for it), then each as it moves; a point's beat stays still until it is in progress. A search for a cause gets parts too (the code it reads, the cause by name, the fix, its tests); none: true (with why) only for work that can't be split or sized up front. A new list's heading (what it is for) and estimate go through ${ESTIMATE_TOOL}; any time left you tell the person is the figure its reply says the bar shows.`,
     ...(cheaperRules === null ? [] : [sideBySideRule(cheaperRules)]),
     '- Any script or command you expect to run longer than about half a minute (builds, renders, batch file or image jobs, quick inline scripts too) reports through `~/.claude/progress/progress.py` (`python3`; on Windows `python`, or `py` where only the launcher is installed), with `--point <its point\'s number>`:',

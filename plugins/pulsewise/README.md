@@ -6,7 +6,7 @@ PulseWise draws a progress bar under the chat's task list. Each point of the lis
 the time it takes. Every background agent, command or counted script gets its own track. The other chats open on this
 computer (local ones, from any project) show their own bars behind an "Other pulses" button, and clicking one takes you to that chat. The bars fill
 from real work (the task list, Claude's tool calls, background jobs and scripts' own counts), not from Claude
-remembering to update anything. It spends no Claude tokens while it runs.
+remembering to update anything. Drawing it costs no Claude tokens; the short notes it gives Claude do (see "What it tells Claude").
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/pulsewise-dark.png">
@@ -139,18 +139,22 @@ Each task list that ran is written, once finished (or when a new list replaces i
 `~/.claude/progress/eta-log.jsonl`: Claude's estimate beside the real time, for the list and for each point, with the
 time spent waiting for your replies left out, the list's heading, the point's count, which computer and which model.
 Once three lists are on record, PulseWise corrects each new estimate itself by how past ones turned out (the median of
-real time over estimated, recent lists counting more) and logs the corrected time beside it. It goes by the nearest
+real time over estimated, recent lists counting more) and logs the corrected time beside it. Points that are mostly a
+machine's, an agent's or another chat's work (Claude marks them: `runs`) are corrected by how such points turned out,
+which is far less than Claude's own calls; and minutes beyond the longest estimate on record are kept as Claude gave
+them, since nothing is known of lists that long. It goes by the nearest
 work it knows: this chat's own past lists once there are three, else the project's, else all of them (only those by the
 same Claude model, once there are enough of them). The bar sizes each point not yet done by that point's estimate,
 corrected (as sent until there are enough on record), so the points ahead show the work they hold; a running point
 grows past its estimate once it takes longer. A point with no estimate takes the chat's typical point length.
 
-From the estimate, the pulse shows the whole list's time left beside its % ("6 min left"): the corrected estimate less
-the time worked since (waits for your replies left out), and no more than the open points' own estimates, so a point
-finished early takes its share off. Running work's own time left stands in wherever it can tell, and the total is never
-less than it. Once the estimate is used up it reads "over the estimate" until Claude sends a fresh one (an opened point
-past its own estimate says the same beside its %); Nudge asks for
-one, and so does adding points to the list (a list never estimated is not asked). The estimate Claude sends after
+From the estimate, the pulse shows the whole list's time left beside its % ("6 min left"): what the open points still
+hold of the corrected estimate, at the pace the list has really gone (waits for your replies left out). A list whose first
+points took longer than given shows more time for the rest, and one that goes faster shows less; a point running past
+its time still has a part of its length to go, so the time left never runs out with work still to do. Running work's own
+time left stands in wherever it can tell, and the total is never less than it. It reads "over the estimate" only when
+Claude gave the open points no time at all. Nudge asks for a fresh estimate, and so does adding points to the list (a list
+never estimated is not asked). The estimate Claude sends after
 points were added or replaced is the list's real plan: it is corrected like the first one, logged beside it with the
 time the list had already run, and later estimates learn from it. One sent with the points as they were (after a Nudge,
 or a check on the time left) is a refresh: it renews only the time left, shown exactly as Claude gives it. The estimate
@@ -160,8 +164,8 @@ To bring in the log from another computer, append its lines to this file: each l
 
 ## The helper
 
-The plugin carries its helper, `progress.py`. When PulseWise starts, it copies the helper to
-`~/.claude/progress/progress.py` if it is missing there or older, so scripts and agent briefs have one fixed path to
+The plugin carries its helper, `progress.py`, with the two files it needs beside it (`progress_files.py`,
+`progress_cli.py`). When PulseWise starts, it copies the helper to `~/.claude/progress/progress.py` if it is missing there or older, so scripts and agent briefs have one fixed path to
 call:
 
 ```bash
@@ -188,10 +192,11 @@ different things.
 
 ## Where it keeps data
 
-Everything stays in `~/.claude/progress/` on your computer. PulseWise sends two things anywhere, both to Haiku through
-Claude Code's own connection: a name longer than 32 characters, for its short label on the bar; and, for each new task
-list (setting `organiseLists`), your latest message (up to 2,000 characters), the draft list and the names of Claude's
-steps since, to lay the list out. Your message is kept in memory only, never on disk.
+Everything stays in `~/.claude/progress/` on your computer. PulseWise sends three things anywhere, all through Claude
+Code's own connection. Two go to Haiku: a name longer than 32 characters, for its short label on the bar; and, for each
+new task list (setting `organiseLists`), your latest message (up to 2,000 characters), the draft list and the names of
+Claude's steps since, to lay the list out. Your message is kept in memory only, never on disk. The third is a press on
+Nudge while Claude is idle: the chat's own model reads a copy of the conversation (see "What it tells Claude").
 
 - `jobs/`: one small status file per job. Finished ones are removed after a day.
 - `chats/`: each chat's progress, which the other local chats read for "Other pulses". A file nobody has
@@ -199,7 +204,7 @@ steps since, to lay the list out. Your message is kept in memory only, never on 
 - `nudges/`: presses on Nudge from outside a chat. PulseWise Live leaves a small note here for each chat, which that
   chat answers once, as if its own Nudge button had been pressed. Only notes under a minute old count, and nothing but
   the press itself is read from them. The folder is missing when nothing outside presses Nudge.
-- `history.json`: how long each step of a job took, used to size the job's next run.
+- `history.json`: how long each step of a job took, used to size the job's next run (the 400 job names used last).
 - `eta-log.jsonl`: each task list's estimates beside its real times (see "The time log").
 
 PulseWise also reads the desktop app's own record of each local chat (its title, when you last opened it, and whether

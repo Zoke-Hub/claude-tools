@@ -3,7 +3,7 @@
 
 // Holds: what PulseWise does at each tool call of Claude and its agents (one long hook, kept whole), and at a background task's end.
 // Needs: band-opened, chat, list, list-layout, list-turnend, model, names, nudge, points-match, secrets, tell-briefs, tell-reminders, tell-tools, work-tasks, writer.
-// Gives: onToolCall, endFromNotification, describeTool, countRequest.
+// Gives: onToolCall, endFromNotification, countRequest.
 
 import { atom, read, update } from 'claude-code'
 import type { Hook } from 'claude-code'
@@ -68,6 +68,9 @@ export function endFromNotification($: Api, text: string) {
   })
 }
 
+/** The two tools that run a command. */
+const isShell = (tool: string) => tool === 'Bash' || tool === 'PowerShell'
+
 function describeTool(tool: string, text: (key: string) => string): string | null {
   switch (tool) {
     case 'AskUserQuestion':
@@ -75,6 +78,7 @@ function describeTool(tool: string, text: (key: string) => string): string | nul
     case 'ExitPlanMode':
       return 'waiting for you to approve the plan'
     case 'Bash':
+    case 'PowerShell':
       return text('description') || clip(text('command'), 50)
     case 'Read':
       return `Reading ${base(text('file_path'))}`
@@ -223,13 +227,13 @@ export async function onToolCall($: Api, e: Parameters<Hook<'tool.call'>>[1], ne
         delete t.followUp
       }
       t.actions += 1
-      if (tool === 'Bash' && text('command')) t.commands = [...(t.commands ?? []), scrubSecrets(text('command')).slice(0, 400)].slice(-12)
+      if (isShell(tool) && text('command')) t.commands = [...(t.commands ?? []), scrubSecrets(text('command')).slice(0, 400)].slice(-12)
       return true
     })
     const ran = await next(e)
     const result = ('result' in ran ? ran.result : undefined) as Record<string, unknown> | undefined
     const taskId = result && typeof result === 'object' ? (result.backgroundTaskId as string | undefined) : undefined
-    if (taskId && tool === 'Bash')
+    if (taskId && isShell(tool))
       await mutate($, (m, now) => {
         const agent = m.tasks.find(one => one.id === agentId)
         const name = text('description') || clip(text('command'), 48)
@@ -311,10 +315,8 @@ export async function onToolCall($: Api, e: Parameters<Hook<'tool.call'>>[1], ne
       m.actions = (m.actions ?? []).filter(a => a.toolUseId !== toolUseId)
     }
     const result = ('result' in ran ? ran.result : undefined) as Record<string, unknown> | undefined
-    const taskId =
-      result && typeof result === 'object'
-        ? ((result.backgroundTaskId ?? result.taskId ?? result.task_id) as string | undefined)
-        : undefined
+    // A workflow's run comes back as a task id. Other tools name tasks they only look at or stop (TaskStop, TaskUpdate).
+    const taskId = result && typeof result === 'object' ? ((result.backgroundTaskId ?? (tool === 'Workflow' ? (result.taskId ?? result.task_id) : undefined)) as string | undefined) : undefined
     // A background task Claude stops sends no end notification: TaskStop (KillShell before it) is its end. A
     // command a helper job reports (covered) takes its job with it, and an agent its own work (endTask).
     if (tool === 'TaskStop' || tool === 'KillShell') {
@@ -326,17 +328,17 @@ export async function onToolCall($: Api, e: Parameters<Hook<'tool.call'>>[1], ne
       }
     }
     if (taskId && tool !== 'Monitor' && tool !== 'Agent') {
-      const name = tool === 'Bash' ? text('description') || clip(text('command'), 48) : `${tool}: ${text('description') || text('name') || taskId}`
-      addTask(m, { id: taskId, kind: tool === 'Bash' ? 'shell' : 'task', name, started: now, command: text('command') || null }, now)
+      const name = isShell(tool) ? text('description') || clip(text('command'), 48) : `${tool}: ${text('description') || text('name') || taskId}`
+      addTask(m, { id: taskId, kind: isShell(tool) ? 'shell' : 'task', name, started: now, command: text('command') || null }, now)
       const command = text('command')
-      if (tool === 'Bash' && TO_A_FILE.test(command) && !REPORTS_ITSELF.test(command) && !SERVICE_WORDS.test(`${name} ${command}`)) {
+      if (isShell(tool) && TO_A_FILE.test(command) && !REPORTS_ITSELF.test(command) && !SERVICE_WORDS.test(`${name} ${command}`)) {
         const note = `"${name}" sends its output to a file, so the bar can't count it. If it takes more than half a minute, report it: \`progress.py start\` / \`step "<name>" done total\` as its parts finish, or run it through \`progress.py run\` with its done/total lines still printed (not only written to the file).`
         said.reminder = [said.reminder, `PulseWise: ${note}`].filter(Boolean).join('\n')
       }
       changed = true
     }
     // A long command in the foreground, not through the helper: the bar sat still while it ran. Said once per list.
-    if (!taskId && (tool === 'Bash' || tool === 'PowerShell') && tookMs > LONG_FOREGROUND_MS) {
+    if (!taskId && isShell(tool) && tookMs > LONG_FOREGROUND_MS) {
       const long = longCommandNote(m, scrubSecrets(text('description') || clip(text('command'), 48)), text('command'), tookMs)
       if (long) {
         said.reminder = [said.reminder, long].filter(Boolean).join('\n')

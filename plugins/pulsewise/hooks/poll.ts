@@ -3,7 +3,7 @@
 
 // Holds: the check that runs once a second: jobs, agents, processes and other chats read, then applied in one change.
 // Needs: band-opened, band-segments, chat, chats, helper, model, names, nudge, work-alive, work-jobs, work-tasks, writer.
-// Gives: poll, applyPoll, lastPollAt.
+// Gives: poll, lastPollAt.
 
 import { atom, read, update } from 'claude-code'
 
@@ -18,7 +18,7 @@ import { EMPTY, isFinal, LINGER_MS, TICK_MS } from './model'
 import type { AgentInfo, Api, Effect, JobFile } from './model'
 import { shortenLong } from './names'
 import { readNudgeNote } from './nudge'
-import { applyAgents, applyPids, checkPids, reapStale, settleOverdue } from './work-alive'
+import { applyAgents, applyPids, checkPids, noteWake, reapStale, settleOverdue } from './work-alive'
 import type { PidCheck } from './work-alive'
 import { applyJobFile, fetchJobs, followJobs } from './work-jobs'
 import { dropTasks, isServiceWork } from './work-tasks'
@@ -26,6 +26,9 @@ import { lastInvalidate, mutate, redraw } from './writer'
 
 const model = atom({ plugin: 'pulsewise', key: 'model' } as const, EMPTY)
 const tick = atom({ plugin: 'pulsewise', key: 'tick' } as const, 0)
+
+// A gap between two checks (one a second) longer than this is no slow second.
+const WAKE_GAP_MS = 60_000
 
 let isPolling = false
 let lastPidCheck = 0
@@ -56,7 +59,13 @@ type PollRead = { jobs: JobFile[]; chats: SideChat[] | null; pids: PidCheck | nu
 /** A poll's reads, applied to the newest model (inside mutate, after every hook change that landed meanwhile). */
 function applyPoll(m: Model, found: PollRead, now: number, fx: Effect[]): boolean {
   let changed = false
-  for (const d of found.jobs) changed = applyJobFile(m, d, now, fx) || changed
+  for (const d of found.jobs) {
+    try {
+      changed = applyJobFile(m, d, now, fx) || changed
+    } catch {
+      // One file that isn't as the helper writes it: the others, and the rest of the check, still count.
+    }
+  }
   changed = followJobs(m) || changed
   changed = applySideChats(m, found.chats, now) || changed
   changed = settleOverdue(m, now) || changed
@@ -86,7 +95,10 @@ function applyPoll(m: Model, found: PollRead, now: number, fx: Effect[]): boolea
 export async function poll($: Api) {
   if (isPolling || !session) return
   isPolling = true
+  const before = lastPollAt
   lastPollAt = Date.now()
+  // No check for a while: the computer slept, or the app held this chat back. Work gets its time to report again.
+  if (before && lastPollAt - before > WAKE_GAP_MS) noteWake(lastPollAt)
   try {
     const now = Date.now()
     // The model as the poll begins says only what to look at. What the looks find is applied to the newest model

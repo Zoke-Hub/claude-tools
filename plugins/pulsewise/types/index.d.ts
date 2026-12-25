@@ -49,6 +49,8 @@ export type Point = {
    * from it.
    */
   eta?: Eta | null
+  /** Its time is mostly a machine's, an agent's or another chat's (the estimate tool's `runs`); missing where none was marked. */
+  isRun?: boolean
 }
 
 /**
@@ -266,7 +268,10 @@ export type Model = {
 }
 
 /** The part of the model kept with the conversation (keptPart): the list, its counts, times and estimate. */
-export type KeptList = Pick<Model, 'points' | 'list' | 'plan' | 'labels' | 'turn' | 'listTurn' | 'calls' | 'waitFrom' | 'phase' | 'phaseAt' | 'finishedAt' | 'closedJobs' | 'wrapTurn' | 'isLeft' | 'longToldList'>
+export type KeptList = Pick<Model, 'points' | 'list' | 'plan' | 'labels' | 'turn' | 'listTurn' | 'calls' | 'waitFrom' | 'phase' | 'phaseAt' | 'finishedAt' | 'closedJobs' | 'wrapTurn' | 'isLeft' | 'longToldList'> & {
+  /** The conversation that kept it (its session id). */
+  session?: string
+}
 
 /** One part of a point in an organised plan: its pieces and what they are, or none for one that can't be counted. */
 export type PlanPart = { name: string; total?: number; unit?: string; none?: boolean }

@@ -3,6 +3,19 @@
 Newest first, each entry dated. A version number can stay the same from one entry to the next, so an update goes by the
 date: the entries after the date a tool's copy was installed on a computer are new there.
 
+## 2026-12-26 (c) · PulseWise: a truer time left, odd moments put right
+
+- **PulseWise:** the time left follows the pace the list really goes at. Checked all through
+  lists it wasn't tuned on, it was within half to double of the real time in 62% of the looks, up from 39%, and it no longer says
+  "over the estimate" with work still to do.
+- **PulseWise:** points that are mostly a machine's, an agent's or another chat's work are corrected by how such work turned out, and
+  minutes beyond the longest list on record are not corrected at all.
+- **PulseWise:** jobs and lists in odd moments: after `/clear` the bar follows the new conversation; jobs that finish together no longer
+  wipe each other's kept times; two chats finishing at once both reach the time log; after a sleep, running jobs aren't marked stopped;
+  a stopped timer leaves no ghost work; two points with one name keep their own counts.
+- **PulseWise on Windows:** a background PowerShell command shows once, `progress.py run -- npx …` starts, and files read by their name.
+- **PulseWise:** its helper is three files now (`progress.py` still the one to call).
+
 ## 2026-12-26 (b) · MarkRoom: small windows, odd frame rates, whole saved copies; the page in smaller files
 
 - **MarkRoom:** in a short window (a laptop's) a video tab's notes panel no longer runs past the bottom: it scrolls by itself, with Send

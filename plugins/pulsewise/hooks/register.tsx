@@ -13,14 +13,15 @@ import type { ChatPhase } from '../types'
 import { drawBand } from './band'
 import { resetOpened } from './band-opened'
 import { LOCKUP_SCALE_MAC, LOCKUP_SCALE_WINDOWS, readMark, setLockupScale } from './band-parts'
-import { appData, learnChat, learnProject, resetChat } from './chat'
+import { appData, learnChat, learnProject, resetChat, session } from './chat'
 import { resetChats } from './chats'
 import { installHelper, noteLoaded } from './helper'
 import { applyCount, applyEstimate } from './list-counts'
 import { REQUEST_KEPT } from './list-layout'
 import { learnMachine, machine, modelName, resetTimeLog, setModelName } from './list-timelog'
 import { tickCounted, tickRefused, wrapUp } from './list-turnend'
-import { blockText, EMPTY, isAnyWorkRunning, LINGER_MS } from './model'
+import { blockText, copy, EMPTY, isAnyWorkRunning, LINGER_MS } from './model'
+import type { Api } from './model'
 import { resetNames } from './names'
 import { clearNudge, isNudgeNote, nudgeWaiting, QUIET_AFTER_MS, quietNudge, resetNudge } from './nudge'
 import { modelTag, resetDrawing } from './points'
@@ -33,9 +34,28 @@ import { countRequest, endFromNotification, onToolCall, resetCalls } from './too
 import { agentStateOf, moveAgent } from './work-alive'
 import { resetJobs } from './work-jobs'
 import { addHeld, addTask } from './work-tasks'
-import { mutate, redraw, resetWriter, restoreList } from './writer'
+import { mutate, redraw, resetWriter, restoreList, takeOwnKept } from './writer'
 
 const model = atom({ plugin: 'pulsewise', key: 'model' } as const, EMPTY)
+
+/**
+ * The chat goes on under another session id (after /clear, or another conversation resumed in the same process), which
+ * starts no session anew: PulseWise follows it. Its jobs are read by the new id, the old conversation's list goes, and
+ * the one kept with this conversation, if any, comes back.
+ */
+async function followSession($: Api) {
+  if (!session || (await $.session.id()) === session) return
+  resetChats()
+  resetJobs()
+  resetWriter()
+  await learnChat($)
+  await learnProject($)
+  await mutate($, m => {
+    Object.assign(m, copy(EMPTY))
+    return true
+  })
+  await takeOwnKept($)
+}
 
 export const register: Register = (on, options) => {
   // On unless the person turns it off: Claude starts independent points side by side, unasked.
@@ -152,6 +172,7 @@ export const register: Register = (on, options) => {
 
   on('turn.start', async ($, e, next) => {
     if (!e.agentId) {
+      await followSession($).catch(() => undefined)
       // Claude's turn runs (after a reply, a Stop or a background task's end): its own part moves again. The time it
       // waited on the person counts against no point. (Its tools, if a reload came since they were declared.)
       await mutate($, (m, now) => {

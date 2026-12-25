@@ -10,6 +10,8 @@ import importlib.util
 import io
 import json
 import os
+import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -26,6 +28,10 @@ class Steps(unittest.TestCase):
         os.environ["CLAUDE_PROGRESS_DIR"] = folder.name
         spec = importlib.util.spec_from_file_location("progress_under_test", HELPER)
         self.helper = importlib.util.module_from_spec(spec)
+        # Its files afresh, for this test's folder.
+        for name in ("progress", "progress_files", "progress_cli"):
+            sys.modules.pop(name, None)
+        sys.modules["progress"] = sys.modules["progress_under_test"] = self.helper
         spec.loader.exec_module(self.helper)
         # Whole minutes and tenths, from a round start, so times read as the test writes them.
         self.t0 = 1_800_000_000_000
@@ -158,7 +164,9 @@ class Steps(unittest.TestCase):
 
     def test_a_run_s_count_leaves_another_shell_s_step_current(self):
         job = self.helper.Job("Render", steps=["Render"], heartbeat=False)
-        reader = self.helper._OutputReader(job, "Render", None)
+        import progress_cli
+
+        reader = progress_cli._OutputReader(job, "Render", None)
         reader.feed("10/40")
         self.at(1)
         self.cli("step", "Render", "Check")
@@ -182,6 +190,60 @@ class Steps(unittest.TestCase):
         self.at(6)
         self.cli("finish", "Neck")
         self.assertEqual([self.helper._spent(s) for s in self.steps()], [4 * MIN, 2 * MIN])
+
+
+class SideBySide(unittest.TestCase):
+    """What several processes do at the same moment, each a real one."""
+
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.root = Path(folder.name)
+        self.env = {**os.environ, "CLAUDE_PROGRESS_DIR": folder.name, "PYTHONPATH": str(HELPER.parent)}
+
+    def python(self, *lines):
+        return subprocess.Popen([sys.executable, "-c", "\n".join(lines)], env=self.env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+
+    def test_jobs_that_finish_together_keep_the_whole_history(self):
+        kept = {f"Old {i}": {"Read": 1000} for i in range(300)}
+        (self.root / "history.json").write_text(json.dumps(kept))
+        runs = [self.python("import progress", *(f"progress.Job('New {n}-{i}', steps=['Read']).finish()" for i in range(5))) for n in range(4)]
+        for run in runs:
+            self.assertEqual((run.wait(60), run.stdout.read()), (0, ""))
+            run.stdout.close()
+        history = json.loads((self.root / "history.json").read_text())
+        self.assertEqual(len(history), 320)
+        # The names used longest ago drop off past KEEP_NAMES.
+        more = self.python("import progress_files as f", "for i in range(100): f._remember(f'More {i}', {'Read': 1})")
+        self.assertEqual(more.wait(60), 0)
+        more.stdout.close()
+        history = json.loads((self.root / "history.json").read_text())
+        self.assertEqual((len(history), "Old 0" in history, "More 99" in history), (400, False, True))
+
+    def test_no_change_is_lost_under_the_lock(self):
+        path = self.root / "count.json"
+        path.write_text("0")
+        code = ("import json, pathlib, progress_files as f", f"p = pathlib.Path({str(path)!r})", "for _ in range(150):", "    with f._file_lock(p, 30): p.write_text(str(int(p.read_text()) + 1))")
+        runs = [self.python(*code) for _ in range(4)]
+        for run in runs:
+            self.assertEqual((run.wait(60), run.stdout.read()), (0, ""))
+            run.stdout.close()
+        self.assertEqual(path.read_text(), "600")
+
+    def test_a_point_given_as_a_number_is_written_as_text_and_a_step_takes_a_unit(self):
+        run = self.python("import progress", "progress.start('Clips', steps=['Cut'], point=3)", "progress.step('Cut', 1, 4, unit='clips')")
+        self.assertEqual((run.wait(60), run.stdout.read()), (0, ""))
+        run.stdout.close()
+        (job,) = (self.root / "jobs").glob("*.json")
+        data = json.loads(job.read_text())
+        self.assertEqual((data["point"], data["steps"][0]["unit"]), ("3", "clips"))
+
+    @unittest.skipUnless(os.name == "nt", "a .cmd file is Windows' own")
+    def test_run_finds_a_cmd_file_by_name(self):
+        (self.root / "hello.cmd").write_text("@echo hello %1\n")
+        env = {**self.env, "PATH": f"{self.root}{os.pathsep}{os.environ['PATH']}"}
+        ran = subprocess.run([sys.executable, str(HELPER), "run", "--name", "Hello", "--", "hello", "there"], env=env, capture_output=True, text=True)
+        self.assertEqual((ran.returncode, ran.stdout.strip()), (0, "hello there"))
 
 
 if __name__ == "__main__":

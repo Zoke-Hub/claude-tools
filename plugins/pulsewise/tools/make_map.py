@@ -29,7 +29,7 @@ CHANGE = [
     ("Nudge", "nudge.ts"),
     ("Other pulses", "chats.ts (which show), band-pictures.ts (how they look)"),
     ("what happens at a tool call", "toolcalls.ts; at any other event, register.tsx"),
-    ("a kind of code or password to take out", "secrets.ts, and the same kinds in progress/progress.py"),
+    ("a kind of code or password to take out", "secrets.ts, and the same kinds in progress/progress_files.py"),
 ]
 TESTS = {
     "band-opened.ts": "band", "band-parts.tsx": "band", "band-pictures.ts": "band, band-segments",

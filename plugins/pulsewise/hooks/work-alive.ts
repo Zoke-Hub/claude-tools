@@ -3,7 +3,7 @@
 
 // Holds: whether running work is still alive: process checks, overdue and stale jobs, the app's word on each agent.
 // Needs: chat, model, work-jobs, work-tasks, work-times.
-// Gives: checkPids, applyPids, settleOverdue, reapStale, applyAgents, moveAgent, agentStateOf.
+// Gives: checkPids, applyPids, noteWake, settleOverdue, reapStale, applyAgents, moveAgent, agentStateOf.
 
 import type { Model, Task, TaskState } from '../types'
 
@@ -72,6 +72,21 @@ export async function checkPids($: Api, seen: Model, read: JobFile[], now: numbe
   return { pids: doubtful, alive, ends }
 }
 
+// When the checks came back after a gap (noteWake): silence before that says nothing, as nothing could report or be read.
+let wokeAt = 0
+
+/** The computer woke, or the app let this chat run again: how long work has been silent counts from now. */
+export function noteWake(now: number) {
+  wokeAt = now
+}
+
+/** How long a task has been silent, a gap in the checks left out. */
+const silentFor = (t: Task, now: number) => now - Math.max(t.updated, wokeAt)
+
+// A job whose process number still lives but that has missed this much of its heartbeats is another program by now: the
+// number was given out again.
+const REUSED_PID_MS = 10 * 60_000
+
 // A heartbeat job unheard this long while the process list can't be read has stopped: its helper writes every 5 s.
 const HEARTBEAT_GONE_MS = 2 * 60_000
 
@@ -87,7 +102,7 @@ export function applyPids(m: Model, check: PidCheck, now: number, fx: Effect[]):
     const pid = check.pids.get(t.id)
     if (pid === undefined || pid !== t.pid || !isDoubtful(t, now)) continue
     if (check.alive === null) {
-      if (t.heartbeat && now - t.updated > HEARTBEAT_GONE_MS) {
+      if (t.heartbeat && silentFor(t, now) > HEARTBEAT_GONE_MS) {
         endTask(m, t, false, now, fx, `stopped (no heartbeat for ${fmt(now - t.updated)})`)
         changed = true
       } else if (t.heartbeat && t.state === 'running') {
@@ -95,7 +110,12 @@ export function applyPids(m: Model, check: PidCheck, now: number, fx: Effect[]):
         changed = true
       }
     } else if (check.alive.has(pid)) {
-      if (t.state === 'silent') {
+      if (t.heartbeat && silentFor(t, now) > REUSED_PID_MS) {
+        if (t.state === 'running') {
+          pause(t, now)
+          changed = true
+        }
+      } else if (t.state === 'silent') {
         resume(t)
         changed = true
       }
@@ -115,10 +135,10 @@ export function applyPids(m: Model, check: PidCheck, now: number, fx: Effect[]):
 export function settleOverdue(m: Model, now: number): boolean {
   let changed = false
   for (const t of m.tasks) {
-    if (t.state === 'running' && isOverdue(t, now)) {
+    if (t.state === 'running' && isOverdue(t, now) && silentFor(t, now) > (t.ttl ?? 30 * 60_000)) {
       pause(t, now)
       changed = true
-    } else if (t.kind === 'job' && t.pid === null && t.state === 'silent' && now - t.updated > SILENT_CAP_MS) {
+    } else if (t.kind === 'job' && t.pid === null && t.state === 'silent' && silentFor(t, now) > SILENT_CAP_MS) {
       // No closeFile effect (a throwaway list): the file stays open for a late report.
       endTask(m, t, false, now, [], `no report for ${fmt(SILENT_CAP_MS)}`)
       changed = true

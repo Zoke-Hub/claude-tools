@@ -3,7 +3,7 @@
 
 // Holds: the other chats on this computer: their files read, this chat's own written, the app's chat records, which were seen.
 // Needs: band-segments, band-tracks, chat, list-timeleft, model, nudge, points, work-jobs.
-// Gives: readRecords, publish, fetchSideChats, applySideChats, readSeen, writeSeen, markSeenDirty, openChat, chatsDir.
+// Gives: readRecords, publish, fetchSideChats, applySideChats, writeSeen, markSeenDirty, openChat.
 
 import type { Model, SideChat } from '../types'
 

@@ -9,7 +9,7 @@ import type { Model, Point, PointCount, SubTask } from '../types'
 
 import { chatTitle, folderName, project } from './chat'
 import { hasCountedWork } from './list'
-import { etaLines, listTimes, modelName, ratiosFrom } from './list-timelog'
+import { correctedList, correctedPoint, etaLines, listTimes, modelName, ratiosFrom } from './list-timelog'
 import { listTimeLeft } from './list-timeleft'
 import { barState } from './list-turnend'
 import { HEADING_LIMIT, isFinal, labelOf, NAME_LIMIT, pointTasks, sourceOf } from './model'
@@ -223,8 +223,8 @@ export function applyEstimate(m: Model, input: Record<string, unknown>, now: num
   const minutes = Number(input.minutes)
   if (!(minutes > 0)) return given ? named.trim() : 'Give minutes: your estimate for the whole list (and its heading).'
   const round = (x: number) => Math.round(x * 10) / 10
-  // Never corrected down to 0, which would read as used up at once ("over the estimate").
-  const correct = (x: number, ratio: number) => (round(x) > 0 ? Math.max(0.1, round(x * ratio)) : 0)
+  // Never corrected down to 0, which would read as nothing left ("over the estimate").
+  const rounded = (x: number, corrected: number) => (round(x) > 0 ? Math.max(0.1, round(corrected)) : 0)
   const each = Array.isArray(input.points) ? input.points : []
   // A list estimated already takes the time still to go, from now. With points added or replaced since (hasGrown) that is
   // its plan's estimate: corrected like a first one, and logged beside it. With the points as they were it is a refresh:
@@ -233,8 +233,15 @@ export function applyEstimate(m: Model, input: Record<string, unknown>, now: num
   const isLater = m.list.estimateMin != null || input.refresh === true
   const isRefresh = isLater && (m.list.estimateMin == null || !m.list.hasGrown)
   const etaRatios = ratiosFrom(etaLines, modelName, { chat: chatTitle, project: folderName(project) })
-  const listMin = !isRefresh && etaRatios.list !== null ? correct(minutes, etaRatios.list) : round(minutes)
-  const correctedMin = etaRatios.list !== null ? listMin : null
+  // The points marked as a machine's, an agent's or another chat's work, and how much of the open points' minutes they are.
+  const runs = Array.isArray(input.runs) ? input.runs.map(Number) : null
+  if (runs) m.points.forEach((p, i) => (p.isRun = runs.includes(i + 1)))
+  const open = m.points.map((p, i) => ({ isRun: !!p.isRun, min: p.state !== 'done' ? Math.max(0, Number(each[i]) || (each.length ? 0 : 1)) : 0 }))
+  const openMin = open.reduce((sum, p) => sum + p.min, 0)
+  const runShare = openMin > 0 ? open.reduce((sum, p) => sum + (p.isRun ? p.min : 0), 0) / openMin : 0
+  const fixed = correctedList(minutes, runShare, etaRatios)
+  const listMin = !isRefresh && fixed !== null ? rounded(minutes, fixed) : round(minutes)
+  const correctedMin = fixed !== null ? listMin : null
   m.list.eta = { min: listMin, at: now, held: m.list.heldMs, said: round(minutes) }
   // Kept as sent, and corrected by how past estimates turned out (once there are enough on record).
   if (!isLater) {
@@ -248,7 +255,8 @@ export function applyEstimate(m: Model, input: Record<string, unknown>, now: num
     // 0 for a point still open: nothing left to go on it (its older time to go is not kept).
     if (isLater && Number(v) === 0 && p.state !== 'done') p.eta = { min: 0, at: now, held: p.heldMs ?? 0 }
     if (!(Number(v) > 0)) return
-    const corrected = etaRatios.point !== null ? correct(Number(v), etaRatios.point) : null
+    const own = correctedPoint(Number(v), p.isRun, etaRatios)
+    const corrected = own !== null ? rounded(Number(v), own) : null
     if (p.state !== 'done') p.eta = { min: isRefresh ? round(Number(v)) : (corrected ?? round(Number(v))), at: now, held: p.heldMs ?? 0 }
     // A point's first estimate is its own (one added since the list's first estimate gets it here).
     if (isLater && (p.estimateMin != null || m.list?.estimateMin == null)) return

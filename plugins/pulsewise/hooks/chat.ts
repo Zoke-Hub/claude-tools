@@ -39,9 +39,10 @@ export function resetChat() {
 export async function learnChat($: Api) {
   session = await $.session.id()
   host = (await $.env.get('CLAUDE_CODE_HOST_SESSION_ID')) ?? ''
-  // Windows sets USERPROFILE, not HOME, and writes paths with backslashes.
-  home = ((await $.env.get('HOME')) ?? (await $.env.get('USERPROFILE')) ?? '').replace(/\\/g, '/')
   appData = ((await $.env.get('APPDATA')) ?? '').replace(/\\/g, '/')
+  // On Windows the person's folder is USERPROFILE, whatever HOME says: the helper (Python) goes by it too.
+  const [profile, unixHome] = [await $.env.get('USERPROFILE'), await $.env.get('HOME')]
+  home = ((appData ? (profile ?? unixHome) : (unixHome ?? profile)) ?? '').replace(/\\/g, '/')
 }
 
 /** The rest of where this chat runs: its project and the jobs folder. */

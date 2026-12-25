@@ -56,7 +56,8 @@ test("the real job at 41.1 minutes: about 10 minutes by its last step's own pace
   expect(Math.abs((taskLeftAt(alone.job, at(41.1)) as number) / MIN - 10.15)).toBeLessThan(0.1)
   expect(Math.abs((minutesOf(listLeft(alone.m, at(41.1))) as number) - 10.15)).toBeLessThan(0.1)
   const more = listWith(real(10), { open: 2, estimate: 25, given: 39 })
-  expect(Math.abs((minutesOf(listLeft(more.m, at(41.1))) as number) - 22.9)).toBeLessThan(0.1)
+  // The job's 10 minutes, and the other point's half of the 25.
+  expect(Math.abs((minutesOf(listLeft(more.m, at(41.1))) as number) - 22.65)).toBeLessThan(0.1)
 })
 
 test('drawings, then notes, then stills with a count each: one never times another, and the estimate stands', () => {
@@ -84,7 +85,8 @@ test('a render that has measured 3 hours left still beats a shorter estimate, wi
   for (const open of [1, 2]) {
     const { m, job } = listWith(render, { open, estimate: 25, given: 19 })
     expect(taskLeft(job, at(20))).toEqual({ ms: 180 * MIN, isSolid: true })
-    expect(minutesOf(listLeft(m, at(20)))).toBe(180)
+    // A point not started beside it adds its own half of the 25.
+    expect(minutesOf(listLeft(m, at(20)))).toBe(open === 1 ? 180 : 192.5)
     expect(etaNote(m, at(20))).toContain('not the estimate')
   }
 })
@@ -166,6 +168,6 @@ test("the estimate's reply names the figure the bar shows: a job that measures l
   expect(JSON.stringify(await $.tool.call({ tool: ESTIMATE, heading: 'Walk', minutes: 25 }))).toContain('tell the person 25 min, the figure the bar shows')
   await clock.advance(1100)
   const reply = JSON.stringify(await $.tool.call({ tool: ESTIMATE, minutes: 25 }))
-  expect(reply).toMatch(/the bar shows 3 h 0[01] min left \(job \\"Walk render\\" goes by its own count\): tell the person that figure/)
+  expect(reply).toMatch(/the bar shows 3 h 1[34] min left \(job \\"Walk render\\" goes by its own count\): tell the person that figure/)
   expect(reply).not.toContain('tell the person 25 min')
 })

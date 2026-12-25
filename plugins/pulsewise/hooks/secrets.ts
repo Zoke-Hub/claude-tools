@@ -8,7 +8,7 @@
 /*
  * Secrets never leave Claude's own context through PulseWise: not to the small model (organiseList, shortenLong), not
  * into a name, heading or label on the bar, not into a file. Each kind below is put as "[code]"; a flag or a NAME= keeps
- * its name. The same kinds are scrubbed by progress.py (_scrub) before a job file is written.
+ * its name. The same kinds are scrubbed by progress_files.py (_scrub) before a job file is written.
  */
 const SECRETS: [RegExp, string][] = [
   // The value after an owner-code or check-code flag, quoted or bare.

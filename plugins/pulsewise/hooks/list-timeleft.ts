@@ -7,7 +7,7 @@
 
 import type { Model, Point } from '../types'
 
-import { hasOtherParts, isListWaiting, mainLeft, mainRight, otherTasks, pointLeft, workLeft } from './points'
+import { hasOtherParts, isListWaiting, mainLeft, mainRight, otherTasks, ownFraction, pointLeft, workLeft } from './points'
 import type { WorkLeft } from './points'
 import { leftText } from './work-times'
 
@@ -20,62 +20,92 @@ const minMs = (minutes: number) => minutes * 60_000
  */
 const workedTo = (m: Model, now: number) => (m.waitFrom != null ? Math.min(now, m.waitFrom) : now)
 
-/**
- * What is left of the time still to go Claude last gave a point (its eta), less the time it has worked since (waits for
- * the person left out, as of `at`); may be 0 or less once used up. Null for a point with no estimate.
- */
-function pointEtaLeft(p: Point, at: number): number | null {
-  if (!p.eta) return null
-  // A point not started and not yet matched (no seenAt) has worked no time.
+/** The time a point has worked since `since` (as of `at`, waits for the person left out); 0 for one not begun. */
+function workedOn(p: Point, since: number, held: number, at: number): number {
   const begun = p.started ?? p.seenAt ?? null
-  const worked = begun === null ? 0 : Math.max(0, at - Math.max(p.eta.at, begun) - Math.max(0, (p.heldMs ?? 0) - p.eta.held))
-  return minMs(p.eta.min) - worked
+  return begun === null ? 0 : Math.max(0, at - Math.max(since, begun) - Math.max(0, (p.heldMs ?? 0) - held))
+}
+
+// How a list's own pace is read, chosen by replaying the time log (the newest two fifths of its lists kept back for the check). The pace is
+// the time its points took over the time they were given, held to 1 by the weight of the list's whole figure (PACE_HOLD
+// times); and a point under way has at least LEAST_LEFT of its length to go, however long it has run: work that has gone
+// on for long goes on for a good while more.
+const PACE_HOLD = 1
+const LEAST_LEFT = 0.4
+
+/** What is left of a point given `given` ms that has worked `worked`, at a list's pace; less the more of it is counted. */
+function leftOf(m: Model, index: number, given: number, worked: number, pace: number): number {
+  if (given <= 0) return 0
+  const whole = given * pace
+  const isUnderWay = worked > 0
+  return isUnderWay ? Math.max(whole - worked, LEAST_LEFT * Math.max(whole, worked) * (1 - Math.min(1, ownFraction(m, index) ?? 0))) : whole
+}
+
+type ListPace = { pace: number; lefts: (number | null)[]; total: number }
+
+/**
+ * A list's pace since Claude last gave its time still to go (`list.eta`), and what each open point has left at that pace.
+ * Each point holds its share of the list's figure by its own minutes given then, the points done since included; one with
+ * none counts as the others' average. Points that add up to less than the list's figure hold it down to their sum, unless
+ * the correction made them so (`scale`). Points side by side add up to more: each holds its share of the clock time.
+ */
+function listPace(m: Model, now: number): ListPace | null {
+  const eta = m.list?.eta
+  if (!eta || !m.list) return null
+  const at = workedTo(m, now)
+  const inIt = m.points.map(p => p.state !== 'done' || (p.eta?.at === eta.at && (p.ended ?? 0) >= eta.at))
+  const given = m.points.map((p, i) => (inIt[i] && p.eta && p.eta.at === eta.at ? p.eta.min : null))
+  const known = given.filter(min => min !== null)
+  const average = known.length ? known.reduce((sum, min) => sum + min, 0) / known.length : 1
+  const minutes = given.map((min, i) => (inIt[i] ? (min ?? average) : 0))
+  const sum = minutes.reduce((all, min) => all + min, 0)
+  const isAllGiven = known.length === inIt.filter(Boolean).length
+  const whole = minMs(isAllGiven ? Math.min(eta.min, sum * (eta.scale ?? 1)) : eta.min)
+  const share = sum > 0 ? whole / minMs(sum) : 0
+  const shares = minutes.map(min => minMs(min) * share)
+  // The time each open point has worked since, in the same clock time as its share.
+  const worked = m.points.map((p, i) => (inIt[i] && p.state !== 'done' ? workedOn(p, eta.at, p.eta?.at === eta.at ? p.eta.held : 0, at) : 0))
+  const elapsed = Math.max(0, at - eta.at - Math.max(0, m.list.heldMs - eta.held))
+  const done = m.points.reduce((all, p, i) => all + (p.state === 'done' ? (shares[i] ?? 0) : 0), 0)
+  const hold = PACE_HOLD * whole
+  if (hold <= 0) return { pace: 1, lefts: m.points.map(p => (p.state === 'done' ? null : 0)), total: 0 }
+  let pace = (Math.max(0, elapsed - Math.max(0, ...worked)) + hold) / (done + hold)
+  // One past its time already says so too.
+  const side = Math.min(1, share)
+  const over = shares.reduce((all, one, i) => all + ((worked[i] ?? 0) * side > one * pace && (worked[i] ?? 0) > 0 ? one : 0), 0)
+  if (over > 0) pace = (elapsed + hold) / (done + over + hold)
+  const lefts = m.points.map((p, i) => (p.state === 'done' ? null : leftOf(m, i, shares[i] ?? 0, (worked[i] ?? 0) * side, pace)))
+  return { pace, lefts, total: lefts.reduce<number>((all, left) => all + (left ?? 0), 0) }
 }
 
 /**
  * The whole list's time left, from the time still to go Claude last gave (its corrected estimate, or a refresh since:
- * `list.eta`): less the time worked since (waits for the person left out), and, where every open point has its own,
- * no more than those points' own times still to go (each less its time worked since, and scaled up where they add up
- * to less than the list's figure), so a point finished early takes its share off. Running work's measured time left
- * (never a rough one: taskLeft) stands in for a point's where it can tell, and the total is never less than any of it;
- * where all the work still to do can tell (mainLeft), that is the time left. 'over' once the estimate is used up and no
- * running work can tell, until Claude renews it. Without an estimate, mainLeft as before.
- * `by`: the job the figure is measured on; null where it comes from the estimate.
+ * `list.eta`): what its open points still hold of it, at the pace the list has really gone since (listPace), so a list
+ * that runs slower than its estimate says so and never reads as used up with work still to do. Running work's measured time
+ * left (never a rough one: taskLeft) stands in for a point's where it can tell, and the total is never less than any of it;
+ * where all the work still to do can tell (mainLeft), that is the time left. 'over' only when Claude gave the open points
+ * nothing. Without an estimate, mainLeft as before.
+ * `by`: the job most of the figure is measured on; null where it comes from the estimate.
  */
 export function listTimeLeft(m: Model, now: number): { left: number | 'over' | null; by: WorkLeft['task'] | null } {
   const work = mainLeft(m, now)
-  const eta = m.list?.eta
-  if (!eta || !m.list || work !== null || m.points.every(p => p.state === 'done')) return { left: work?.ms ?? null, by: work?.task ?? null }
-  const at = workedTo(m, now)
-  let left = minMs(eta.min) - Math.max(0, at - eta.at - Math.max(0, m.list.heldMs - eta.held))
+  const paced = work === null && !m.points.every(p => p.state === 'done') ? listPace(m, now) : null
+  if (!paced) return { left: work?.ms ?? null, by: work?.task ?? null }
   let known: WorkLeft | null = null
   const know = (one: WorkLeft | null) => {
     if (one !== null && one.ms > (known?.ms ?? 0)) known = one
   }
-  let byPoints = 0
-  let isByPoints = true
+  let left = 0
   m.points.forEach((p, i) => {
     if (p.state === 'done') return
     const real = pointLeft(m, i, now, true)
     know(real)
-    if (real !== null && !hasOtherParts(m, i)) {
-      byPoints += real.ms
-      return
-    }
-    const own = pointEtaLeft(p, at)
-    // Only points given with the list's latest figure cap it: an older one (corrected, or from before a refresh)
-    // would pull the time left under what Claude last said.
-    if (own === null || (p.eta?.at ?? 0) < eta.at) {
-      isByPoints = false
-      return
-    }
-    byPoints += Math.max(real?.ms ?? 0, Math.max(0, own) * (eta.scale ?? 1))
+    left += real !== null && !hasOtherParts(m, i) ? real.ms : Math.max(real?.ms ?? 0, paced.lefts[i] ?? 0)
   })
   for (const t of otherTasks(m).filter(one => one.state === 'running')) know(workLeft(m, t, now, true))
-  if (isByPoints) left = Math.min(left, byPoints)
   // Read back through a cast: the compiler does not follow what `know` sets.
   const measured = known as WorkLeft | null
-  if (measured !== null && measured.ms > left) return { left: measured.ms, by: measured.task }
+  if (measured !== null && measured.ms * 2 > left) return { left: Math.max(left, measured.ms), by: measured.task }
   return { left: left > 0 ? left : 'over', by: null }
 }
 
@@ -84,7 +114,7 @@ export const listLeft = (m: Model, now: number) => listTimeLeft(m, now).left
 
 /**
  * The pulse's right-hand text with the whole list's time left (listLeft): "40% · 6 min left", or "over the estimate"
- * once it is used up. A list with no estimate keeps its running work's time left alone, when that can tell (mainRight).
+ * when Claude gave the open points nothing. A list with no estimate keeps its running work's time left alone, when that can tell (mainRight).
  * While the list waits on the person (isListWaiting) it says so, with no time left.
  */
 export function listRight(m: Model, pct: number, now: number): string {
@@ -115,15 +145,17 @@ export function etaNote(m: Model, now: number): string {
   const said = eta.said ?? m.list.estimateMin
   const fixed = eta.said != null ? eta.min : m.list.correctedMin
   if (said == null) return 'From Claude’s estimate'
+  // A list going clearly slower or faster than given: that is what the figure now goes by.
+  const pace = listPace(m, now)?.pace ?? 1
+  if (pace > 1.25 || pace < 0.8) return `Claude said ${minWords(said)}; it is going ${pace > 1 ? 'slower' : 'faster'}`
   if (fixed == null || Math.abs(fixed - said) < 0.5) return `From Claude’s estimate: ${minWords(said)}`
   return `Claude said ${minWords(said)}; estimates run ${fixed < said ? 'long' : 'short'}: ${minWords(fixed)}`
 }
 
 /**
  * An opened point's time left: its running work's own, where that can tell (pointLeft; only a measured one where Claude
- * estimated the point); else what is left of the
- * estimate Claude gave it, less the time it has worked since (as listLeft counts it), and 'over' once that is used up
- * (never "under 1 min left" for a point past its time). Null where neither can tell.
+ * estimated the point); else what is left of the estimate Claude gave it, at the list's own pace (listPace), and 'over'
+ * only for one given nothing. Null where neither can tell.
  */
 export function openPointLeft(m: Model, index: number, now: number): number | 'over' | null {
   const p = m.points[index]
@@ -131,7 +163,8 @@ export function openPointLeft(m: Model, index: number, now: number): number | 'o
   if (real !== null && !(p?.eta && hasOtherParts(m, index))) return real.ms
   if (!p || p.state === 'done' || isListWaiting(m)) return null
   // A job doing one part of it: never less than that job has left.
-  const own = pointEtaLeft(p, workedTo(m, now))
+  const pace = p.eta && p.eta.at === m.list?.eta?.at ? (listPace(m, now)?.pace ?? 1) : 1
+  const own = p.eta ? leftOf(m, index, minMs(p.eta.min), workedOn(p, p.eta.at, p.eta.held, workedTo(m, now)), pace) : null
   const left = own === null ? null : Math.max(own, real?.ms ?? 0)
   return left === null ? null : left > 0 ? left : 'over'
 }

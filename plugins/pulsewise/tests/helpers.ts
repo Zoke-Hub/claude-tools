@@ -232,9 +232,19 @@ export const countedChat = async ($: Engine, on: On, foregroundMs: (command: str
     await beforeRead?.(pathOf(e))
     return { value: text }
   })
+  // A file's version goes by its text, and a write meant for another version writes nothing.
+  const versionOf = (path: string) => [...(stored.get(path) ?? '')].reduce((sum, c) => (sum * 31 + c.charCodeAt(0)) % 1_000_000_007, stored.has(path) ? 7 : 0)
+  on('fs.stat', (_, e) => {
+    const path = pathOf(e)
+    return { value: { kind: 'file', size: new TextEncoder().encode(stored.get(path) ?? '').length, mtimeMs: 1, isLink: false, version: versionOf(path) } } as never
+  })
   on('fs.write', (_, e) => {
-    stored.set(pathOf(e), String((e as { text?: unknown }).text ?? ''))
-    return { value: undefined }
+    const { text, ifVersion } = e as { text?: unknown; ifVersion?: number }
+    const path = pathOf(e)
+    const version = versionOf(path)
+    if (ifVersion !== undefined && ifVersion !== version) return { value: { isSet: false, version } } as never
+    stored.set(path, String(text ?? ''))
+    return { value: ifVersion === undefined ? undefined : { isSet: true, version: versionOf(path) } } as never
   })
   on('turn.start', (_, e) => ({ turnId: (e as { turnId?: string }).turnId ?? 't' }) as never)
   on('turn.complete', () => ({ text: '' }))

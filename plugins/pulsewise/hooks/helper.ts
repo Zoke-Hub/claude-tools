@@ -11,8 +11,9 @@ import type { Api } from './model'
 import { mutate } from './writer'
 
 // The helper ships inside the plugin; its stable home is ~/.claude/progress, where scripts and briefs name it.
-// Put there when missing or older than the bundled copy (its HELPER_VERSION line).
-const HELPER_FILES = ['progress.py', 'demo.py']
+// Put there when missing or older than the bundled copy (progress.py's HELPER_VERSION line). progress.py goes last: a
+// script that starts meanwhile never finds the new one without the files it needs.
+const HELPER_FILES = ['progress_files.py', 'progress_cli.py', 'demo.py', 'progress.py']
 const helperVersion = (text: string) => Number(/^HELPER_VERSION\s*=\s*(\d+)/m.exec(text)?.[1] ?? 0)
 
 export async function installHelper($: Api) {
@@ -23,10 +24,9 @@ export async function installHelper($: Api) {
   if (!bundled) return
   const installed = (await $.fs.exists(`${to}/progress.py`)) ? await $.fs.read(`${to}/progress.py`).catch(() => '') : ''
   if (installed && helperVersion(String(installed)) >= helperVersion(String(bundled))) return
-  for (const file of HELPER_FILES) {
-    const text = await $.fs.read(`${from}/${file}`).catch(() => '')
-    if (text) await $.fs.write(`${to}/${file}`, String(text))
-  }
+  const texts = await Promise.all(HELPER_FILES.map(file => $.fs.read(`${from}/${file}`).then(String).catch(() => '')))
+  if (!texts.every(Boolean)) return
+  for (const [i, file] of HELPER_FILES.entries()) await $.fs.write(`${to}/${file}`, texts[i] ?? '')
 }
 
 /*

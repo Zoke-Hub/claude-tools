@@ -3,7 +3,7 @@
 
 // Holds: the progress helper's job files: read, turned into tasks, linked to the agent, command or redo they belong to.
 // Needs: chat, model, points, points-match, secrets, work-tasks.
-// Gives: fetchJobs, readChanged, applyJobFile, jobToTask, followJobs, joinedNote.
+// Gives: fetchJobs, readChanged, applyJobFile, jobToTask, followJobs.
 
 import type { Model, Task, TaskStep } from '../types'
 
@@ -322,5 +322,7 @@ export async function readChanged<T>($: Api, dir: string, seen: Map<string, numb
  * same session id started under another chat of the app is that chat's). Applied later, by applyJobFile.
  */
 export async function fetchJobs($: Api): Promise<JobFile[]> {
-  return ((await readChanged<JobFile>($, jobsDir, seenMtime)) ?? []).filter(d => d.session === session && (!host || !d.host_session || d.host_session === host))
+  const files = (await readChanged<JobFile>($, jobsDir, seenMtime)) ?? []
+  // (An older helper writes a point given as a number as it is.)
+  return files.filter(d => d.session === session && (!host || !d.host_session || d.host_session === host)).map(d => ({ ...d, point: d.point == null ? null : String(d.point) }))
 }

@@ -3,12 +3,12 @@
 
 // Holds: the one writer of the model: a change worked out, written, its effects run (toasts, the taskbar flash, files), the list kept with the conversation, a redraw asked for.
 // Needs: band-segments, chat, list-timelog, list-turnend, model, points.
-// Gives: mutate, redraw, restoreList, drawAttention, LIST_LOST.
+// Gives: mutate, redraw, restoreList, takeOwnKept, LIST_LOST.
 
 import type { KeptList, Model } from '../types'
 
 import { isBusy } from './band-segments'
-import { appData, jobsDir } from './chat'
+import { appData, jobsDir, session } from './chat'
 import { appendEtaLog, logList } from './list-timelog'
 import { settleWrapped } from './list-turnend'
 import { copy, EMPTY, TOAST_AFTER_MS } from './model'
@@ -18,7 +18,7 @@ import { isAtRest } from './points'
 // At most one taskbar flash in this long, however much finishes at once.
 const ATTENTION_GAP_MS = 10_000
 
-// The last time PulseWise asked the app to draw the band again, and the opening of this chat it last answered.
+// The last time PulseWise asked the app to draw the band again.
 export let lastInvalidate = 0
 
 // The list as last kept with the conversation (keepList).
@@ -153,7 +153,7 @@ function drawAttention($: Api, now: number) {
 /** The part of the model kept with the conversation: the list and its counts, times and estimate (the work is read again). */
 function keptPart(m: Model): KeptList {
   const { points, list, plan, labels, turn, listTurn, calls, waitFrom, phase, phaseAt, finishedAt, closedJobs, wrapTurn, isLeft, longToldList } = m
-  return { points, list, plan, labels, turn, listTurn, calls, waitFrom, phase, phaseAt, finishedAt, closedJobs, wrapTurn, isLeft, longToldList }
+  return { points, list, plan, labels, turn, listTurn, calls, waitFrom, phase, phaseAt, finishedAt, closedJobs, wrapTurn, isLeft, longToldList, session }
 }
 
 /**
@@ -182,9 +182,10 @@ const KEPT_MAX = 90_000
  * is left as it is. The turn that was running when the process ended is over: the list waits on the person from now.
  */
 export async function restoreList($: Api) {
-  const kept = (await $.state.get({ plugin: 'pulsewise', key: 'kept' })).value
+  const held = (await $.state.get({ plugin: 'pulsewise', key: 'kept' })).value
   // None kept (a new chat): Claude is asked for the list when it acts on one (LIST_LOST).
-  if (!kept || !Array.isArray(kept.points) || !kept.points.length) return
+  if (!held || !Array.isArray(held.points) || !held.points.length) return
+  const { session: _, ...kept } = held
   await mutate($, (m, now) => {
     if (m.points.length) return false
     Object.assign(m, kept, { closedJobs: { ...m.closedJobs, ...kept.closedJobs } })
@@ -195,6 +196,13 @@ export async function restoreList($: Api) {
     }
     return true
   })
+}
+
+/** The chat went on under a new session id with no start of its own: only a list kept by that very conversation comes back. */
+export async function takeOwnKept($: Api) {
+  const kept = (await $.state.get({ plugin: 'pulsewise', key: 'kept' })).value
+  if (kept?.session === session) return restoreList($)
+  await $.state.set({ plugin: 'pulsewise', key: 'kept' }, keptPart(copy(EMPTY)), { lasts: 'transcript' }).catch(() => undefined)
 }
 
 /** The answer when Claude acts on a list the bar doesn't have (lost in a restart or compaction it couldn't follow). */

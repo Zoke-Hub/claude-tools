@@ -9,7 +9,7 @@ import type { On } from 'claude-code'
 import { expect } from 'claude-code/testing'
 import type { Engine } from 'claude-code/testing'
 
-import { etaRecord, ratiosFrom } from '../hooks/list-timelog'
+import { correctedList, correctedPoint, etaRecord, ratiosFrom } from '../hooks/list-timelog'
 import { BAND, COUNT, countedChat, drawnText, ESTIMATE, etaLines, PLAN, test } from './helpers'
 
 test('a new list asks for an estimate; the finished list goes to the time log once, its estimates beside its real times', async ($, on) => {
@@ -82,11 +82,11 @@ test("a model's own past lists correct its estimates once there are enough; unti
   const line = (model: string, ratio: number) => JSON.stringify({ v: 1, model, complete: true, estimate_min: 10, actual_min: 10 * ratio, points: [1, 2].map(() => ({ done: true, estimate_min: 10, actual_min: 10 * ratio })) })
   const old = Array.from({ length: 20 }, () => line('model-a', 0.25))
   const own = (n: number) => Array.from({ length: n }, () => line('model-b', 0.8))
-  expect(ratiosFrom([...old, ...own(4)], 'model-b')).toEqual({ list: 0.25, point: 0.25 })
-  expect(ratiosFrom([...old, ...own(5)], 'model-b')).toEqual({ list: 0.8, point: 0.8 })
-  expect(ratiosFrom([...old, ...own(5)], 'model-a')).toEqual({ list: 0.25, point: 0.25 })
+  expect(ratiosFrom([...old, ...own(4)], 'model-b')).toMatchObject({ list: 0.25, point: 0.25 })
+  expect(ratiosFrom([...old, ...own(5)], 'model-b')).toMatchObject({ list: 0.8, point: 0.8 })
+  expect(ratiosFrom([...old, ...own(5)], 'model-a')).toMatchObject({ list: 0.25, point: 0.25 })
   // No model known: every list counts, as before.
-  expect(ratiosFrom([...old, ...own(5)])).toEqual({ list: 0.25, point: 0.25 })
+  expect(ratiosFrom([...old, ...own(5)])).toMatchObject({ list: 0.25, point: 0.25 })
 })
 
 test('a refresh shows on the bar exactly as Claude gives it, never corrected, and its reply names that figure', async ($, on) => {
@@ -117,7 +117,7 @@ const times = (n: number, line: string) => Array.from({ length: n }, () => line)
 /** A list of two points estimated at 2 min, on a log where work takes a quarter of its estimate; then `items` sent. */
 const estimatedShort = async ($: Engine, on: On, items: string[]) => {
   const chat = await countedChat($, on)
-  chat.stored.set('/home/me/.claude/progress/eta-log.jsonl', times(5, pastList(40, 10)).join('\n'))
+  chat.stored.set('/home/me/.claude/progress/eta-log.jsonl', times(5, pastList(100, 25)).join('\n'))
   await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
   await chat.clock.advance(50)
   const plan = (names: string[]) => $.tool.call({ tool: PLAN, scope: 'new_task', items: names.map((content, i) => ({ content, status: i ? 'pending' : 'in_progress' })) })
@@ -166,7 +166,8 @@ test("the bar shows the list's own figure when its points add up to less, and a 
   expect(JSON.stringify(await $.tool.call({ tool: ESTIMATE, minutes: 80, points: [20, 10, 10] }))).toContain('tell the person 20 min')
   expect(await barTime($)).toBe('20 min left')
   await $.tool.call({ tool: PLAN, advance: true })
-  expect(await barTime($)).toBe('10 min left')
+  // Its half goes, and as it took no time at all the rest shrinks too.
+  expect(await barTime($)).toBe('7 min left')
 })
 
 test('a list whose points were only ticked or renamed keeps a later estimate as given', async ($, on) => {
@@ -200,10 +201,48 @@ test("estimates are corrected by this chat's own lists once there are three, els
   expect(ratiosFrom([...own(2), ...project, ...all], '', near).list).toBe(0.4)
   expect(ratiosFrom([...own(2), ...all], '', near).list).toBe(0.1)
   // Points have their own count: five.
-  expect(ratiosFrom([...own(4), ...all], '', near)).toEqual({ list: 0.8, point: 0.1 })
+  expect(ratiosFrom([...own(4), ...all], '', near)).toMatchObject({ list: 0.8, point: 0.1 })
   expect(ratiosFrom([...own(5), ...all], '', near).point).toBe(0.8)
   // A chat with no title yet is nobody's chat.
   expect(ratiosFrom([...times(3, pastList(10, 8, { chat: '', project: 'x' })), ...all], '', { chat: '', project: '' }).list).toBe(0.1)
+})
+
+test('points that a machine, an agent or another chat works through are corrected by how such points turned out', () => {
+  const line = JSON.stringify({ v: 1, complete: true, estimate_min: 60, actual_min: 15, points: [{ done: true, estimate_min: 40, actual_min: 8, jobs: 0 }, { done: true, estimate_min: 10, actual_min: 8, jobs: 2 }] })
+  const ratios = ratiosFrom(times(5, line))
+  expect(ratios).toMatchObject({ list: 0.25, own: 0.2, run: 0.8, longest: 60 })
+  expect(correctedList(40, 0, ratios)).toBe(10)
+  expect(correctedList(40, 1, ratios)).toBe(32)
+  expect(correctedPoint(10, true, ratios)).toBe(8)
+  expect(correctedPoint(10, false, ratios)).toBe(2)
+  // None marked on the list: every point's own ratio, as before.
+  expect(correctedPoint(10, undefined, ratios)).toBe(10 * (ratios.point as number))
+  // Claude's word on a point counts before whether a job ran in it.
+  const marked = JSON.stringify({ v: 1, complete: true, estimate_min: 60, actual_min: 15, points: [{ done: true, estimate_min: 40, actual_min: 36, jobs: 0, runs: true }] })
+  expect(ratiosFrom(times(5, marked))).toMatchObject({ run: 0.9, own: null })
+})
+
+test('minutes beyond the longest estimate on record are not corrected: ten jobs in other chats, 720 min, never read as 216', () => {
+  const ratios = ratiosFrom(times(5, pastList(100, 30)))
+  expect(correctedList(100, 0, ratios)).toBe(30)
+  expect(correctedList(720, 0, ratios)).toBe(650)
+  // Estimates that run short are stretched whole.
+  expect(correctedList(200, 0, { ...ratios, list: 1.5 })).toBe(300)
+  expect(correctedList(200, 0, { ...ratios, list: null })).toBeNull()
+})
+
+test("the estimate tool's runs marks the points, corrects the list by them and goes to the time log", async ($, on) => {
+  const { clock, stored } = await countedChat($, on)
+  const line = JSON.stringify({ v: 1, complete: true, estimate_min: 100, actual_min: 25, points: [{ done: true, estimate_min: 50, actual_min: 10, jobs: 0 }, { done: true, estimate_min: 50, actual_min: 45, jobs: 1 }] })
+  stored.set('/home/me/.claude/progress/eta-log.jsonl', times(5, line).join('\n'))
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  await clock.advance(50)
+  await $.tool.call({ tool: PLAN, scope: 'new_task', items: [{ content: 'Render the walk', status: 'in_progress' }, { content: 'Post the round', status: 'pending' }] })
+  // Half of it a render: (0.25 + 0.9) / 2 of 40 minutes, not a quarter.
+  expect(JSON.stringify(await $.tool.call({ tool: ESTIMATE, heading: 'Walk', minutes: 40, points: [20, 20], runs: [1] }))).toContain('tell the person 23 min')
+  for (let i = 0; i < 2; i += 1) await $.tool.call({ tool: PLAN, advance: true })
+  await clock.advance(50)
+  expect(etaLines(stored).at(-1)?.points.map(p => (p as { runs?: boolean }).runs)).toEqual([true, false])
 })
 
 test('recent lists count more than old ones', () => {
