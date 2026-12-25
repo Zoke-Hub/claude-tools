@@ -3,11 +3,11 @@
 Newest first, each entry dated. A version number can stay the same from one entry to the next, so an update goes by the
 date: the entries after the date a tool's copy was installed on a computer are new there.
 
-## 2026-12-25 · Folio folds however long a chat gets; PulseWise's Nudge renews the time left
+## 2026-12-26 · Folio folds however long a chat gets; PulseWise's Nudge renews the time left
 
 - **Folio:** a very long chat (about 400 chunks and more) could stop being saved and folded without a word: its record outgrew what the app
   takes as one value. The record now stays in Folio's own files and memory, so its length no longer matters; a chat that had stopped
-  catches up by itself. When a save does fail, the panel says so.
+  catches up by itself. When a save does fail, the panel says so. The panel also draws much faster in a long chat.
 - **PulseWise:** a press on Nudge renews the time left with the counts, for the whole list and each open point, on a list Claude
   never estimated too. In a long chat it waits up to two minutes for the answer.
 

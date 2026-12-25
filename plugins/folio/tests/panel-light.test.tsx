@@ -146,6 +146,16 @@ kitTest('the panel is drawn afresh only when something it shows moved', () => {
   expect(key(base, { openId: 'c1' })).not.toBe(first)
   // The re-reads figure isn't shown: more requests never move the drawing.
   expect(key({ ...base, real: { ...base.real, requests: 25 } })).toBe(first)
+  // One chunk, ledger item or task of a long list that moves: it shows, and a
+  // new list holding the same items doesn't.
+  const [one, two] = ['one', 'two'].map((title, i) => ({ id: title, order: i, title, recalls: 0 })) as unknown as PickerView['chunks']
+  const listed = { ...base, chunks: [one!, two!], ledger: { version: 2, next: {}, items: [{ id: 'R1', kind: 'rule', text: 'a', status: 'open', from: 0, touched: 0 }] }, tasks: { version: 1, next: 2, tasks: [{ id: 'T1', title: 'x', topic: 'x', status: 'open', parts: [], digest: '', stands: '', digestBy: 'none', digestAt: 0 }] } } as PickerView
+  const lists = key(listed)
+  expect(key({ ...listed, chunks: [...listed.chunks] })).toBe(lists)
+  expect(key({ ...listed, chunks: [one!, { ...two!, recalls: 1 }] })).not.toBe(lists)
+  expect(key({ ...listed, chunks: [two!, one!] })).not.toBe(lists)
+  expect(key({ ...listed, ledger: { ...listed.ledger, items: [{ ...listed.ledger.items[0]!, status: 'closed' }] } } as unknown as PickerView)).not.toBe(lists)
+  expect(key({ ...listed, tasks: { ...listed.tasks, tasks: [{ ...listed.tasks.tasks[0]!, status: 'done' }] } } as unknown as PickerView)).not.toBe(lists)
   // FolioPack open draws from its form and the disk too: always drawn afresh.
   expect(key(base, { openList: ['pack'] })).toBeNull()
   // The real saving's box: opening it moves the drawing, and while it is

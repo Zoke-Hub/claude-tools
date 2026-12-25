@@ -3,7 +3,7 @@
 
 // The shape of a chat's state and its saved files: the empty view, older saves made whole, cards and the index, and small changes to a view.
 // Needs: ledger, paths, pieces, tasks.
-// Gives: INDEX_VERSION, PIECED_VERSION, EMPTY_REAL, EMPTY_VIEW, Original, isEmptyOriginal, markEmpty, isShown, normaliseChunk, normaliseView, CardFile, cardOf, fromCard, indexPart, cardName, filesOf, emptyBrief, chunkOf, addActivity, patchChunk.
+// Gives: INDEX_VERSION, PIECED_VERSION, EMPTY_REAL, EMPTY_VIEW, ACTIVITY_KEPT, Original, isEmptyOriginal, markEmpty, isShown, normaliseChunk, normaliseView, CardFile, cardOf, fromCard, indexPart, cardName, filesOf, emptyBrief, chunkOf, addActivity, patchChunk.
 
 import type { Activity, Brief, ChunkRecord, Ledger, PickerView, RealSizes, RowType, Section } from '../types'
 import { emptyLedger } from './ledger'
@@ -54,7 +54,7 @@ export const EMPTY_VIEW: PickerView = {
   cwd: '',
 }
 
-const ACTIVITY_KEPT = 50
+export const ACTIVITY_KEPT = 50
 
 // A part's original: the whole transcript, each message on its own (for an
 // outline section's stretch), each tool result by call id (for undoing a strip

@@ -66,7 +66,23 @@ function valuesOf(ledger: Ledger, tasks: TaskList, isShown: (x: LedgerItem) => b
   return kept.map(g => ({ task: g.task, items: g.items }))
 }
 
-export function cappedBrief(ledger: Ledger, tasks: TaskList, isShown: (x: LedgerItem) => boolean = () => false): CappedBrief {
+// The brief of everything, worked out last for each ledger: one draw of the
+// panel asks for it several times, and a long chat's ledger holds thousands of
+// items. A ledger and a list of tasks are never changed in place (held.ts), so
+// the same two give the same brief.
+const wholeBriefs = new WeakMap<Ledger, { tasks: TaskList; brief: CappedBrief }>()
+
+export function cappedBrief(ledger: Ledger, tasks: TaskList, isShown?: (x: LedgerItem) => boolean): CappedBrief {
+  if (isShown !== undefined) return makeBrief(ledger, tasks, isShown)
+  const was = wholeBriefs.get(ledger)
+  if (was?.tasks === tasks) return was.brief
+  const brief = makeBrief(ledger, tasks, () => false)
+  wholeBriefs.set(ledger, { tasks, brief })
+
+  return brief
+}
+
+function makeBrief(ledger: Ledger, tasks: TaskList, isShown: (x: LedgerItem) => boolean): CappedBrief {
   const capped = (kind: Exclude<LedgerKind, 'value'>) => {
     const all = open(ledger, kind)
 

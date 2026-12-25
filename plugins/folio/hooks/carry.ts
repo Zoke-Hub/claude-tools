@@ -10,7 +10,7 @@ import { importLedger, emptyLedger } from './ledger'
 import { emptyTasks } from './tasks'
 import { readWhole } from './pieces'
 import { folioDir, homeDir, readJson, sessionsDir } from './storefiles'
-import { cardName, EMPTY_VIEW, filesOf, fromCard, normaliseChunk, normaliseView } from './storeshape'
+import { ACTIVITY_KEPT, cardName, EMPTY_VIEW, filesOf, fromCard, normaliseChunk, normaliseView } from './storeshape'
 import type { CardFile } from './storeshape'
 import { logEvent } from './debug'
 
@@ -98,7 +98,7 @@ async function readRecord($: EngineInterface, dir: string): Promise<Saved | null
       return normaliseChunk({ ...c, ...(card === null ? {} : fromCard(card)) })
     }),
   )
-  const [ledger, tasks, vault] = await Promise.all([readWhole<Ledger>($, `${dir}/ledger.json`, 'items'),readJson<TaskList>($, `${dir}/tasks.json`), readJson<Vault>($, `${dir}/private.json`)])
+  const [ledger, tasks, vault] = await Promise.all([readWhole<Ledger>($, `${dir}/ledger.json`, 'items'), readJson<TaskList>($, `${dir}/tasks.json`), readJson<Vault>($, `${dir}/private.json`)])
 
   return { view: { ...EMPTY_VIEW, ...loaded, chunks, ledger: ledger ?? emptyLedger(), tasks: tasks ?? emptyTasks(), map: null }, vault: vault ?? {} }
 }
@@ -168,7 +168,7 @@ export function joinRecords(older: PickerView, newer: PickerView): PickerView {
     ...newer,
     nextPart: older.nextPart + added.length,
     chunks,
-    activity: [...newer.activity, ...older.activity],
+    activity: [...newer.activity, ...older.activity].slice(0, ACTIVITY_KEPT),
     savedTokens: older.savedTokens + newer.savedTokens,
     folds: older.folds + newer.folds,
     ledger,

@@ -98,6 +98,17 @@ test('the brief keeps each kind to its cap, newest first', () => {
   expect(b.more).toEqual({ rule: 5, decision: 10, term: 5, file: 5, task: 8 })
 })
 
+test('the whole brief is worked out once for a ledger, again when it or the tasks move', () => {
+  const l = ledgerOf([{ rules: [{ text: 'a rule', isBeyondTask: true }] }])
+  const tasks = emptyTasks()
+  const first = cappedBrief(l, tasks)
+  expect(cappedBrief(l, tasks) === first).toBe(true)
+  expect(cappedBrief(l, { ...tasks }) === first).toBe(false)
+  expect(cappedBrief({ ...l, items: [] }, tasks).rules).toEqual([])
+  // The map leaves out what Claude still has: never the kept one.
+  expect(cappedBrief(l, tasks, () => false) === first).toBe(false)
+})
+
 test('values stay within their room; the oldest closed task\'s go first', () => {
   const tasks = { ...emptyTasks(), tasks: ['T1', 'T2', 'T3'].map((id, i) => ({ id, title: id, topic: id, status: i === 1 ? ('open' as const) : ('done' as const), parts: [], digest: '', stands: '', digestBy: 'none' as const, digestAt: 0 })) }
   const big = (task: string, order: number, n: number) => ({ order, task, values: Array.from({ length: n }, (_, i) => ({ name: `${task} value ${i}`, value: 'x'.repeat(100) })) })

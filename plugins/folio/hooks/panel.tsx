@@ -68,6 +68,29 @@ const isTooBig = (size: { text: number; tree: number }) => size.text > DRAWING_L
 // drawing it made last, and draws afresh only when something it shows moved.
 const lastDrawn = new Map<string, { key: string; tree: unknown }>()
 
+// A list that grows with the chat, as a short string that says whether what it
+// holds moved. Each item's own is kept by its identity (nothing in the record
+// is changed in place: held.ts), so a long list costs only what is new in it.
+const listKeys = new WeakMap<object, string>()
+function listKey(x: unknown): string {
+  if (typeof x !== 'object' || x === null) return String(x)
+  const was = listKeys.get(x)
+  if (was !== undefined) return was
+  const text = Array.isArray(x) ? x.map(listKey).join() : JSON.stringify(x)
+  // 64 bits in two halves: two different texts never meet in practice.
+  let [a, b] = [0x811c9dc5, 0x1b873593]
+  for (let i = 0; i < text.length; i++) {
+    const c = text.charCodeAt(i)
+    a = Math.imul(a ^ c, 0x01000193)
+    b = Math.imul(b ^ c, 0x85ebca6b)
+    b ^= b >>> 13
+  }
+  const key = `${text.length}.${(a >>> 0).toString(36)}.${(b >>> 0).toString(36)}`
+  listKeys.set(x, key)
+
+  return key
+}
+
 // What the panel shows, as one string: everything it draws from, less what
 // it never shows. Null while FolioPack is open or looking through the project,
 // which draw from more than this (the form, the clock, the disk): those are
@@ -76,7 +99,7 @@ export function drawKey(i: Inputs, surface: string, columns: number, rows: numbe
   if (i.openList.includes('pack') || isScanRunning() || i.status?.phase === 'scanning') return null
   const { v } = i
   // The map's words count only by their size; the request count and time not at all.
-  const shown = { ...v, map: v.map === null ? null : v.map.text.length, foldNote: null, real: { ...v.real, requests: null, lastAt: null }, saving: savingText(v), breakdown: i.openList.includes(SAVING_BOX) ? breakdownRows(v, i.openList.includes(SAVING_TOKENS)) : null }
+  const shown = { ...v, chunks: listKey(v.chunks), ledger: { ...v.ledger, items: listKey(v.ledger.items) }, tasks: { ...v.tasks, tasks: listKey(v.tasks.tasks) }, map: v.map === null ? null : v.map.text.length, foldNote: null, real: { ...v.real, requests: null, lastAt: null }, saving: savingText(v), breakdown: i.openList.includes(SAVING_BOX) ? breakdownRows(v, i.openList.includes(SAVING_TOKENS)) : null }
   // "3 min ago": the minute moves the drawing too.
   const minute = Math.floor(Date.now() / 60_000)
 
@@ -93,7 +116,7 @@ export async function drawPanel($: EngineInterface, e: Parameters<EngineInterfac
     // is drawn again when any of them is written, the drawing made last too.
     // The chat's record is held in memory (held.ts): its mark is what is read here.
     await read($, held)
-    const inputs: Inputs = { v: await readView(),openList: await read($, open), openId: await read($, openChunk), status: await read($, pack), packedState: await read($, packed), isFolding: await read($, folding), trims: await read($, trimsAtom) }
+    const inputs: Inputs = { v: await readView(), openList: await read($, open), openId: await read($, openChunk), status: await read($, pack), packedState: await read($, packed), isFolding: await read($, folding), trims: await read($, trimsAtom) }
     const key = drawKey(inputs, e.surface, columns, rows, layout)
     const last = lastDrawn.get(e.surface)
     if (key !== null && last?.key === key) return last.tree as Awaited<ReturnType<typeof drawPanelBody>>

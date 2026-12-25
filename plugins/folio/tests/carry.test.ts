@@ -4,9 +4,10 @@
 import { expect } from 'claude-code/testing'
 import type { FsEntry, SessionMessage } from 'claude-code'
 
+import { joinRecords } from '../hooks/carry'
 import { chunksOf, splitChunks } from '../hooks/chunks'
 import { planFold } from '../hooks/fold'
-import { EMPTY_VIEW, normaliseChunk } from '../hooks/storeshape'
+import { ACTIVITY_KEPT, EMPTY_VIEW, normaliseChunk } from '../hooks/storeshape'
 import type { PickerView } from '../types'
 import { chat, DIR, HOME, saved, start, stubEngine, test } from './engine'
 import type { On } from './engine'
@@ -134,6 +135,12 @@ test('two records already split are joined once on load: totals add, both are ke
   // Loaded again (a resume of the same chat): nothing more is joined.
   expect(saved(files).savedTokens).toBe(5_372_789 + 802_623)
   expect(JSON.parse(files.get(`${DIR}/index.json`)!).chunks.length).toBe(JSON.parse(once!).chunks.length)
+})
+
+test('two records joined keep the newest activity only, as one record does', () => {
+  const lines = (from: string) => Array.from({ length: ACTIVITY_KEPT }, (_, i) => ({ id: `${from}${i}`, kind: 'fold' as const, at: 0, text: from, detail: '', chunkIds: [] }))
+  const joined = joinRecords({ ...EMPTY_VIEW, activity: lines('older') }, { ...EMPTY_VIEW, activity: lines('newer').slice(0, 20) })
+  expect(joined.activity.map(a => a.text)).toEqual([...Array(20).fill('newer'), ...Array(ACTIVITY_KEPT - 20).fill('older')])
 })
 
 test('a third session carried on from the second joins the same chat', async ($, on) => {
