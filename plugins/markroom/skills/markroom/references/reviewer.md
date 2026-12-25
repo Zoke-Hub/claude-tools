@@ -78,7 +78,8 @@ sideways), and the Version list at the right end. No board name: the artifact's 
   Notes marked Done, and a video note still being drafted, are never sent. A confirm opens inside the page first. The send is
   ONE comment on the artifact (comments capability, `sendToClaude`), anchored on the button, that names the board (title and
   url), the file(s) and each note's number, position or timecode and comment, so the Claude session watching the board starts
-  on exactly those notes. Only editors of the artifact can send, only on a board published with `comments`, and only while a
+  on exactly those notes. A line under the button then stays, saying when the last Send went and with how many notes, or that
+  it wasn't sent. Only editors of the artifact can send, only on a board published with `comments`, and only while a
   Claude session watches the board. Otherwise
   (no session watching, a viewer who isn't an editor, a local copy, a board published without `comments`) the button copies the
   same text instead and says why, for the reviewer to paste into their Claude chat. The comment holds 4 KB: a very long list

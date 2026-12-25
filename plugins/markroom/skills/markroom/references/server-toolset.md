@@ -1,5 +1,6 @@
 # The `claude-artifacts` server: its step for each Artifact-tool step
 
+Read the server's `guide` (topic `pages`) once per session before this chat's first publish, also when it only joins a board.
 Where this skill names an Artifact-tool step, the server's step is:
 
 | Artifact tool | claude-artifacts server |

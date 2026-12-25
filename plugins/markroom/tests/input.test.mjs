@@ -3,7 +3,7 @@
 //   node --test tests/input.test.mjs
 import test from "node:test";
 import assert from "node:assert/strict";
-import { BROWSER, HAS_FFMPEG, makeMixedBoard, mockPage, openBrowser } from "./helpers.mjs";
+import { BROWSER, CONNECTED, HAS_FFMPEG, makeMixedBoard, mockPage, openBrowser } from "./helpers.mjs";
 
 const skip = !BROWSER ? "no Edge or Chrome found" : !HAS_FFMPEG ? "no ffmpeg found" : false;
 let b = null, p = null, url = null;
@@ -14,21 +14,19 @@ test.before(async () => {
 });
 test.after(async () => { if (b) await b.close(); });
 
-const connected = `["idle", "saved"].includes(document.getElementById("save").dataset.state)`;
 const notes = () => p.eval(`[...window.__docs].filter(([k]) => k.startsWith("marks/")).map(([k, d]) => ({ id: k.slice(6), ...d }))`);
 const visible = (sel) => p.eval(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); return !!e && !e.hidden && e.getClientRects().length > 0; })()`);
-const rect = (sel) => p.eval(`(() => { const r = document.querySelector(${JSON.stringify(sel)}).getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height }; })()`);
-const press = async (sel) => { const r = await rect(sel); await p.click(r.x + r.w / 2, r.y + r.h / 2); };
 // opens the board fresh on one of its tabs; at(fx, fy) is a point on the picture, as a share of its width and height
 let at = null;
 async function open(tab) {
   await p.goto("about:blank"); await p.goto(url);
   await p.eval(`localStorage.clear(); true`);
-  assert.ok(await p.until(connected), "connects");
+  assert.ok(await p.until(CONNECTED), "connects");
   await p.eval(`document.querySelector('.imgtab[data-group="${tab}"]').click(); true`);
   assert.ok(await p.until(tab === "clip" ? `document.getElementById("vid").readyState >= 2` : `document.getElementById("img").naturalWidth > 0`), "the file loads");
+  await p.eval(`new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r(true))))`);   // the page places a file it opens in its next frame
   await p.sleep(150);
-  const r = await rect(tab === "clip" ? "#vid" : "#img");
+  const r = await p.rect(tab === "clip" ? "#vid" : "#img");
   at = (fx, fy) => [r.x + r.w * fx, r.y + r.h * fy];
 }
 const near = (a, z, by, what) => assert.ok(Math.abs(a - z) <= by, `${what}: ${a}, expected about ${z}`);
@@ -50,7 +48,7 @@ test("five kinds of mark made one after another gather into one note, with its c
   assert.ok(n.items[2].x < n.items[2].x2 && n.items[2].y < n.items[2].y2);
   assert.equal(n.items[4].label, "words here");
   assert.ok(await visible("#doneBtn"), "Done beside the marks");
-  await press("#doneBtn");
+  await p.press("#doneBtn");
   assert.ok(await p.until(`document.activeElement === document.getElementById("popText")`), "the comment box is ready to type");
   await p.type("move this up"); await p.key("Enter");
   assert.ok(await p.until(`window.__docs.get("marks/${n.id}").text === "move this up"`), "the comment is saved");
@@ -130,7 +128,7 @@ test("video: a note typed at the playhead, one with a mark, and one over a range
   await p.key("ArrowRight", { held: 8 }); await p.until(`!document.getElementById("vid").seeking`); await p.sleep(100);
   await p.key("b"); await p.drag([at(0.2, 0.2), at(0.5, 0.6)]); await p.sleep(100);
   assert.ok(await visible("#doneBtn"), "Done beside the box");
-  await press("#doneBtn"); await p.type("this box"); await p.key("Enter"); await p.sleep(150);
+  await p.press("#doneBtn"); await p.type("this box"); await p.key("Enter"); await p.sleep(150);
   await p.key("i"); await p.key("ArrowRight", { held: 8 }); await p.until(`!document.getElementById("vid").seeking`); await p.sleep(100);
   await p.key("c"); await p.type("all of this"); await p.key("Enter"); await p.sleep(150);
   ns = (await notes()).sort((x, y) => x.n - y.n);
@@ -138,7 +136,7 @@ test("video: a note typed at the playhead, one with a mark, and one over a range
   near(ns[1].t, 1.4, 0.001, "marked at"); near(ns[2].t, 1.4, 0.001, "range from"); near(ns[2].t2, 2.4, 0.001, "range to");
   assert.equal(await p.eval(`document.querySelectorAll("#vpins .vpin").length + "/" + document.querySelectorAll("#vpins .vend").length`), "2/2");
   // drag the first pin along the timeline, then take it back
-  const r = await rect("#vpins .vpin"), tr = await rect("#vtrack");
+  const r = await p.rect("#vpins .vpin"), tr = await p.rect("#vtrack");
   await p.drag([[r.x + r.w / 2, r.y + r.h / 2], [r.x + r.w / 2 + tr.w / 6, r.y + r.h / 2]]); await p.sleep(200);
   near((await notes()).find((m) => m.n === 1).t, 1.4, 0.1, "the pin's note moved a second");
   await p.key("z", { held: 2 }); await p.sleep(100);
@@ -161,10 +159,10 @@ test("video: Space plays and pauses, N doubles the speed, and marking pauses it"
 test("a video at 23.976 or 29.97 fps shows whole-number timecodes that keep to the clock", { skip }, async () => {
   for (const [rate, base] of [["30000/1001", 30], ["24000/1001", 24]]) {
     const u = mockPage(makeMixedBoard({ size: [96, 54], secs: 4, rate }).board, `window.__seed = ${JSON.stringify([["marks/f1", { v: 2, n: 1, img: "clip", text: "x", status: "open", at: "2026-01-01T00:00:00Z", by: "u_me", items: [], t: 2 * 1001 / 1000, tc: "" }]])};`);
-    await p.goto(u); assert.ok(await p.until(connected));
+    await p.goto(u); assert.ok(await p.until(CONNECTED));
     await p.eval(`document.querySelector('.imgtab[data-group="clip"]').click(); true`);
     assert.ok(await p.until(`document.getElementById("vid").readyState >= 2`));
-    await press("#vprev"); await p.sleep(100);                             // to the start (a place kept from the last board may open it further in)
+    await p.press("#vprev"); await p.sleep(100);                             // to the start (a place kept from the last board may open it further in)
     for (let i = 0; i < 3; i++) { await p.key("ArrowRight"); await p.until(`!document.getElementById("vid").seeking`); await p.sleep(60); }
     assert.equal((await p.eval(`document.getElementById("vtc").textContent`)).split(" ")[0], "00:00:03", rate);
     assert.equal(await p.until(`document.querySelector(".card .where")?.textContent.trim()`), "00:02:00", rate + ": " + base + " frames to a second");
@@ -200,5 +198,27 @@ test("no window width makes the page slide sideways, with the save state showing
       if (over > 0) wide.push(w + ": " + over);
     }
     assert.deepEqual(wide, []);
+  } finally { await p.size(1400, 900); }
+});
+
+test("in a short window a mark picked on the picture brings its card into view, and a video's note box stays in place", { skip }, async () => {
+  const many = (img, extra) => Array.from({ length: 8 }, (_, i) => [`marks/${img}${i}`, { v: 2, n: i + 1, img, text: "note " + i, status: "open", at: "2026-01-01T00:00:00Z", by: "u_me",
+    items: [{ kind: "pin", color: "red", x: 15 + i * 9, y: 30 }], ...extra }]);
+  await p.size(1280, 720);
+  try {
+    await p.goto(mockPage(makeMixedBoard({ size: [96, 54] }).board, `window.__seed = ${JSON.stringify([...many("one", {}), ...many("clip", { t: 0, tc: "00:00:00" })])};`));
+    assert.ok(await p.until(CONNECTED));
+    for (const tab of ["one", "clip"]) {
+      await p.eval(`document.querySelector('.imgtab[data-group="${tab}"]').click(); true`); await p.sleep(300);
+      if (tab === "clip") { await p.until(`document.getElementById("vid").readyState >= 2`); await p.press("#vprev"); await p.sleep(200); }
+      await p.press(`#labels .head[data-id="${tab}7"]`); await p.sleep(900);
+      const d = await p.eval(`(() => { const r = (e) => e.getBoundingClientRect(), c = r(document.querySelector(".card.sel")), box = document.getElementById("compose");
+        return { sel: document.querySelector(".card.sel .num").textContent, top: c.top, bottom: c.bottom, from: box.hidden ? r(document.getElementById("side")).top : r(box).bottom, to: r(document.querySelector(".notes-foot")).top,
+          box: box.hidden ? null : r(box).top - r(document.getElementById("side")).top }; })()`);
+      assert.equal(d.sel, "8");
+      assert.ok(d.top >= d.from - 1 && d.bottom <= d.to + 1, tab + ": the card is in view: " + JSON.stringify(d));
+      if (tab === "clip") near(d.box, 0, 1, "the note box is at the top of the panel");
+    }
+    assert.deepEqual(p.errors, []);
   } finally { await p.size(1400, 900); }
 });

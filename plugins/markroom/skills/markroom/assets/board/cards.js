@@ -80,15 +80,17 @@
       const visible = inScope.includes(m) && (filter === "all" || (filter === "done") === done);
       el.hidden = !visible; if (visible) shown++;
     }
-    // a note picked on the frame scrolls its card into view in the panel (only the panel's own list scrolls, never the page)
+    // a note picked on the frame scrolls its card into view in the panel: its list, or in a short window the whole panel,
+    // between the pinned note box and the foot; never the page
     const selId = activeId || focusId || null;
     if (selId !== lastSelId) {
       lastSelId = selId;
       const el = selId && cardEls.get(selId), list = $("#notesList");
-      if (el && !el.hidden && list.scrollHeight > list.clientHeight && getComputedStyle(list).overflowY !== "visible") {
-        const lb = list.getBoundingClientRect(), cb = el.getBoundingClientRect();
-        if (cb.top < lb.top || cb.bottom > lb.bottom) list.scrollBy({ top: cb.top - lb.top - (lb.height - Math.min(cb.height, lb.height)) / 2,
-          behavior: scrollMotion() });
+      const box = el && !el.hidden && [list, $("#side")].find((b) => b.scrollHeight > b.clientHeight && getComputedStyle(b).overflowY !== "visible");
+      if (box) {
+        const lb = box.getBoundingClientRect(), cb = el.getBoundingClientRect(), panel = box !== list;
+        const top = panel && VID() ? $("#compose").getBoundingClientRect().bottom : lb.top, bottom = panel ? $(".notes-foot").getBoundingClientRect().top : lb.bottom;
+        if (cb.top < top || cb.bottom > bottom) box.scrollBy({ top: cb.top - top - Math.max(0, bottom - top - cb.height) / 2, behavior: scrollMotion() });
       }
     }
     const open = inScope.filter((m) => m.status !== "done").length;

@@ -35,6 +35,8 @@ Database collections (the page subscribes to all five):
 - `board.json` also records the chats posting to the board: `chats` (`{ "<key>": { name, ref, last } }`, the key being the
   chat's session id, or its ref where the shell doesn't give the id), each file's `chat`, and `project` (the chat's working
   folder). `~/.claude/markroom/boards.json` lists every board built on this computer by folder, for `--find`.
+- `board.json` keeps when the board was last published (`publishedAt`, written by `--published`): the build lists every file added
+  since for the next publish.
 - Tabs the `order` list doesn't name (a round added later, say) follow in the board's own order. No doc: the board's order.
 - A tab with no `tabs` doc is open. The page reads `id` from the doc (falling back to matching the doc id), and if two docs
   name the same tab, the later `at` wins. Closing a tab changes nothing else on the board.

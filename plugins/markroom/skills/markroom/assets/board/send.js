@@ -126,18 +126,34 @@
         : esc(NO_SEND[state] || NO_SEND.off) + ", so the list will be copied for you to paste into your Claude chat."}</p>`,
       [{ act: "cancel", text: "Cancel" }, { act: "go", text: live ? "Send" : "Copy", primary: true, run: () => (live ? doSend(all) : copyForClaude(all, state)) }], sendBtn);
   });
+  // What became of the last Send stays under the buttons (its message goes after a few seconds): one that went is kept in this
+  // browser, so a reload still shows it; one that didn't shows until the next try or a reload.
+  const SENT_KEY = LOCAL_KEY + ":sent";
+  function showSent(rec, failed) {
+    const el = $("#sentMsg"); el.hidden = RO || !(rec || failed); el.dataset.state = failed ? "failed" : "sent";
+    if (failed) { el.textContent = failed; return; }
+    if (!rec) return;
+    const d = new Date(rec.at), today = d.toDateString() === new Date().toDateString();
+    el.textContent = "Last sent to Claude " + (today ? "at " + d.toLocaleTimeString([], { timeStyle: "short" }) : dateText(rec.at)) + ": " + rec.n + (rec.n > 1 ? " notes" : " note");
+  }
+  try { showSent(JSON.parse(localStorage.getItem(SENT_KEY) || "null")); } catch (_) {}
   function copyForClaude(all, state) {
+    showSent(null, "Not sent: the notes were copied instead. Paste them into your Claude chat.");
     copyText(sendText(all), "Copied for Claude. Paste it into your Claude chat.", (NO_SEND[state] || NO_SEND.off) + ". Paste this into your Claude chat:");
   }
   async function doSend(all) {
-    const text = sendText(all);
+    const text = sendText(all), { notes, ovs } = openSet(all);
     sendBtn.disabled = true; $("#sendLbl").textContent = "Sending…";
     try {
       const anchor = await commentsNs.anchorFor(sendBtn);
       await commentsNs.sendToClaude({ anchor, text });
+      const rec = { at: new Date().toISOString(), n: notes.length + ovs.length };
+      try { localStorage.setItem(SENT_KEY, JSON.stringify(rec)); } catch (_) {}
+      showSent(rec);
       toast("Sent to Claude. Its replies will show on each note.");
     } catch (e) {
       const code = e && e.code;
+      showSent(null, "Not sent yet. Your notes are saved on the board.");
       // a dismissed prompt doesn't come back this page load, and "forbidden" is a standing no: offer the Permissions panel
       if (code === "consent_required" || code === "forbidden") askAllowComments(all);
       else if (code === "rate_limited") toast("Sent very recently. Wait a moment, then try again.");

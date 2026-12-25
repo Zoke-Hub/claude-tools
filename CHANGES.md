@@ -16,14 +16,17 @@ date: the entries after the date a tool's copy was installed on a computer are n
 - **PulseWise on Windows:** a background PowerShell command shows once, `progress.py run -- npx …` starts, and files read by their name.
 - **PulseWise:** its helper is three files now (`progress.py` still the one to call).
 
-## 2026-12-26 (b) · MarkRoom: small windows, odd frame rates, whole saved copies; the page in smaller files
+## 2026-12-26 (b) · MarkRoom: a line that says a Send went, small windows, odd frame rates, whole saved copies
 
 - **MarkRoom:** in a short window (a laptop's) a video tab's notes panel no longer runs past the bottom: it scrolls by itself, with Send
-  always in view. The header no longer makes a narrow window slide sideways. Below 1000 px its tools show icons only.
+  always in view and the box a note is written in pinned at its top. The header no longer makes a narrow window slide sideways. Below 1000 px its tools show icons only.
 - **MarkRoom:** a video at 23.976 or 29.97 frames a second shows proper timecodes (they read like 00:02:0.06), on the page and in the
   pictures Claude makes of the notes.
 - **MarkRoom:** a saved copy keeps Claude's replies on whole-file notes, and the pictures and videos attached to notes (`--assets`).
-- **MarkRoom:** a new board built in more than one go lists every file for its first publish, not only the last ones added.
+- **MarkRoom:** a line under Send notes to Claude stays and says when the last Send went, with how many notes, or that it wasn't sent.
+- **MarkRoom:** files added to a board in more than one go are all listed for its next publish, not only the last ones added.
+- **MarkRoom:** two chats on one board: the skill says how the second one checks the page before it publishes, and how both answer one
+  Send with the claude-artifacts server. Trial boards in the temp folder are no longer offered.
 - **MarkRoom:** its page's code is split by area (`assets/board/`, with a MAP.md that says which file holds what). The page that comes out
   is the same.
 

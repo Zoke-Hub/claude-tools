@@ -14,7 +14,7 @@
 // the older one-mark docs, including the first board's field names (comment, no img).
 import fs from "fs";
 import path from "path";
-import { boardTemplate, entryOf, fillTemplate } from "./page.mjs";
+import { ASSET_ID, boardTemplate, entryOf, fillTemplate } from "./page.mjs";
 
 const args = process.argv.slice(2), opt = {};
 for (let i = 0; i < args.length; i++) if (args[i].startsWith("--")) opt[args[i].slice(2)] = args[++i];
@@ -46,7 +46,7 @@ const marks = readDocs(opt.marks)
   .sort((a, b) => (a.n || 0) - (b.n || 0));
 
 const overall = {};
-const ids = (v) => (Array.isArray(v) ? v.filter((x) => /^[0-9a-f]{32}$/.test(x)) : []);
+const ids = (v) => (Array.isArray(v) ? v.filter((x) => ASSET_ID.test(x)) : []);
 if (opt.overall) for (const { id, body } of readDocs(opt.overall)) if (body && (typeof body.text === "string" || ids(body.atts).length || ids(body.vids).length))
   overall[body.img || id] = { text: body.text || "", status: body.status || "open", reply: body.reply || "", atts: ids(body.atts), vids: ids(body.vids) };
 
@@ -71,4 +71,4 @@ html = html.replace("</head>", () => "<style>:root{color-scheme:light dark}img{m
 fs.mkdirSync(path.dirname(path.resolve(opt.out)), { recursive: true });
 fs.writeFileSync(opt.out, html);
 console.log(`Saved copy: ${opt.out} · ${marks.length} note${marks.length === 1 ? "" : "s"} · ${(fs.statSync(opt.out).size / 1048576).toFixed(1)} MB`);
-if (missing.length) console.warn(`note: ${missing.length} picture${missing.length === 1 ? "" : "s"} or video${missing.length === 1 ? "" : "s"} in the notes ${missing.length === 1 ? "is" : "are"} not in the copy. Fetch each from the board (the Artifact tool: read, path = the id; claude-artifacts: read_asset), save it as <id>.<ext> in one folder, and run again with --assets <that folder>: ${missing.join(", ")}`);
+if (missing.length) console.warn(`note: not in the copy, attached to notes: ${missing.length} picture(s) or video(s). Fetch each from the board (the Artifact tool: read, path = the id; claude-artifacts: read_asset), save it as <id>.<ext> in one folder, and run again with --assets <that folder>: ${missing.join(", ")}`);

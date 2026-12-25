@@ -31,6 +31,9 @@ export function boardTemplate() {
   });
 }
 
+// an id in the artifact's asset store, as its uploads give them
+export const ASSET_ID = /^[0-9a-f]{32}$/;
+
 // The config goes in between /*CFG*/ and /*/CFG*/ (a function replacement, so `$&` or `$$` in a title stays as typed);
 // firstSrc fills the first picture's src, or null drops the attribute (a saved copy has no file to point at).
 // The licence keeps the credit on every board, so a template without it builds nothing.
@@ -46,8 +49,8 @@ export function checkDocument(html, what) {
 }
 export function checkTemplate(html) {
   if (!html.includes(CREDIT) || !html.includes("Copyright 2026 Zoke"))
-    throw new Error("assets/board.html has lost its \"MarkRoom · by Zoke\" credit or its licence notice; the licence (see LICENSE) requires both.");
-  checkDocument(html, "assets/board.html");
+    throw new Error("The page template (assets/board.html, assets/board/markup.html) has lost its \"MarkRoom · by Zoke\" credit or its licence notice; the licence (see LICENSE) requires both.");
+  checkDocument(html, "The page template (assets/board.html)");
 }
 // The lockup's two fonts (Bespoke Sans 800 for the name, Hubot Sans 400 for "by Zoke") ship in assets/fonts/ with their
 // licences beside them, and go into every built page as data URIs where the template has /*LOCKUP-FONTS*/: a published

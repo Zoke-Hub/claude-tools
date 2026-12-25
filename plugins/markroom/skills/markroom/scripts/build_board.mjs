@@ -53,7 +53,7 @@ import os from "os";
 import path from "path";
 import { execFileSync } from "child_process";
 import { fileURLToPath } from "url";
-import { boardTemplate, checkTemplate, entryOf, fillTemplate } from "./page.mjs";
+import { ASSET_ID, boardTemplate, checkTemplate, entryOf, fillTemplate } from "./page.mjs";
 
 const MAX_BYTES = 14.5 * 1024 * 1024;   // the Artifact tool takes up to 15 MB per binary file
 const JPEG_ABOVE = 4 * 1024 * 1024;     // larger PNGs without transparency become JPEG (q88): faster to load
@@ -125,6 +125,7 @@ if (opt.find) {
   for (const [dir, e] of Object.entries(reg.boards)) {
     if (!fs.existsSync(path.join(dir, "board.json"))) { gone.push(dir); continue; }   // a board folder since removed: off the list
     let b; try { b = JSON.parse(fs.readFileSync(path.join(dir, "board.json"), "utf8")); } catch { continue; }
+    if (!b.url && inside(dir, os.tmpdir()) && !inside(project, os.tmpdir())) continue;   // a trial board in the temp folder, never published
     const p = b.project || e.project || dir;
     if (inside(project, p) || inside(p, project) || inside(dir, project)) found.push([dir, b, e.updated || ""]);
   }
@@ -161,7 +162,7 @@ if (opt.link || opt.published) {
     const src = opt.published === true ? path.join(path.dirname(file), "index.html") : path.resolve(opt.published);
     const page = fs.existsSync(src) ? pageOf(fs.readFileSync(src, "utf8")) : null;
     if (page == null) { console.error(`${src} isn't a MarkRoom page.`); process.exit(1); }
-    b.page = page; if (opt.tool) b.tool = opt.tool; recordChat(b); save(); register(b, path.dirname(file));
+    b.page = page; b.publishedAt = new Date().toISOString(); if (opt.tool) b.tool = opt.tool; recordChat(b); save(); register(b, path.dirname(file));
     console.log(`Recorded: the published board runs MarkRoom page ${page}, so its links end in ${page >= 2 ? "#open-<file id>" : "#<file id>"}.`);
   }
   if (opt.link) {
@@ -366,7 +367,6 @@ if (opt.for && added.length) {
 }
 
 // ---------- live rounds, step 2: the uploaded asset ids ----------
-const ASSET_ID = /^[0-9a-f]{32}$/;
 // the `rounds` doc gives the files as asset ids, and the name of the chat that posted it
 const roundDoc = (im) => Object.assign(entryOf(im, (x, k) => (k === "src" ? x.asset : x.posterAsset || "")), im.chat ? { chatName: chatLabel(board, im.chat) } : {});
 const liveDocs = [];
@@ -405,8 +405,10 @@ fs.writeFileSync(boardFile, JSON.stringify(board, null, 2) + "\n");
 register(board, out);
 
 // ---------- publish hints ----------
-// a board that isn't published yet needs every file on its first publish, also those an earlier run added
-const files = Object.fromEntries((board.url ? added : board.images).flatMap((im) => [[im.src, path.join(out, im.src)], ...(im.poster ? [[im.poster, path.join(out, im.poster)]] : [])]));
+// a publish needs every file added since the last one (--published records when that was), also those an earlier run added;
+// a board published before that was recorded lists this run's
+const toPublish = !board.url ? board.images : board.publishedAt ? board.images.filter((im) => !im.live && im.added > board.publishedAt) : added;
+const files = Object.fromEntries(toPublish.flatMap((im) => [[im.src, path.join(out, im.src)], ...(im.poster ? [[im.poster, path.join(out, im.poster)]] : [])]));
 console.log(`Board: ${board.title}`);
 for (const im of added) console.log(`  + ${im.id}: ${im.type === "video" ? "video · " : ""}${im.label} · ${im.w}×${im.h}${im.type === "video" ? ` · ${im.dur}s @ ${im.fps}fps` : ""} · ${(fs.statSync(path.join(out, im.src)).size / 1048576).toFixed(1)} MB${im.scale !== 1 ? ` · scaled ${im.scale}` : ""}`);
 const CAPS = '{"db": {}, "user": {"scopes": ["profile"]}, "comments": {}, "assets": {}}';   // comments: Send to Claude; assets: live rounds and pictures or videos pasted into notes

@@ -101,6 +101,10 @@ test("the first publish lists every file on the board, also one an earlier run a
   const three = path.join(dir, "src", "Three.png"); fs.writeFileSync(three, png(20, 20));
   const later = build(["--append", "--out", board, three], home);
   assert.match(later, /img\/three\.png/); assert.doesNotMatch(later, /img\/two\.png/);
+  build(["--out", board, "--published"], home);
+  for (const name of ["Four", "Five"]) { const g = path.join(dir, "src", name + ".png"); fs.writeFileSync(g, png(20, 20)); build(["--append", "--out", board, g], home); }
+  const both = build(["--append", "--out", board], home);
+  assert.match(both, /img\/four\.png/); assert.match(both, /img\/five\.png/); assert.doesNotMatch(both, /img\/three\.png/);
 });
 
 test("render_marks counts frames in whole numbers a second, as the page does", (t) => {
@@ -116,4 +120,11 @@ test("the page's parts all go in, once each and without their headers, and the m
   assert.doesNotMatch(TEMPLATE, /PART [\w-]+\.(js|css|html)/, "no header or unfilled line is left in the page");
   const map = spawnSync(process.execPath, [path.join(SKILL, "..", "..", "tools", "make-map.mjs"), "--check"], { encoding: "utf8" });
   assert.equal(map.status, 0, map.stderr);
+});
+
+test("--find leaves out trial boards in the temp folder that were never published", () => {
+  const { board, home } = makeBoard({ One: [10, 10] }), find = () => build(["--find", "--project", process.cwd()], home);
+  const f = path.join(board, "board.json"), b = JSON.parse(fs.readFileSync(f, "utf8")); b.project = process.cwd();
+  fs.writeFileSync(f, JSON.stringify(b)); assert.match(find(), /No boards in this project/);
+  b.url = "https://claude.ai/artifact/x"; fs.writeFileSync(f, JSON.stringify(b)); assert.match(find(), /Test MarkRoom · https/);
 });

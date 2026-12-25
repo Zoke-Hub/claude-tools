@@ -82,6 +82,9 @@ function findBrowser() {
 }
 export const BROWSER = findBrowser();
 
+// true in the page once it has its notes (an expression for page.until)
+export const CONNECTED = `["idle", "saved"].includes(document.getElementById("save").dataset.state)`;
+
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // a headless browser with one page; page.eval(js) runs an expression (awaiting a promise) and returns its value;
@@ -130,6 +133,9 @@ export async function openBrowser() {
       if (down) await send("Input.dispatchKeyEvent", Object.assign({ type: t ? "keyDown" : "rawKeyDown" }, p, t ? { text: t } : {}));
       if (up) await send("Input.dispatchKeyEvent", Object.assign({ type: "keyUp" }, p));
     },
+    // an element's box, and a real click in its middle
+    async rect(sel) { return page.eval(`(() => { const r = document.querySelector(${JSON.stringify(sel)}).getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height }; })()`); },
+    async press(sel) { const r = await page.rect(sel); await page.click(r.x + r.w / 2, r.y + r.h / 2); },
     // types words into whatever has the focus
     async type(words) { await send("Input.insertText", { text: words }); },
     // the window's size, and the light or dark theme (null: the browser's own again)
