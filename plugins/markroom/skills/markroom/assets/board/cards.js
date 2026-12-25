@@ -1,0 +1,125 @@
+/* PART cards.js · MarkRoom · by Zoke · Copyright 2026 Zoke. Free to use and to share unchanged; fixes only, no other changes (see LICENSE).
+   Holds: The list of note cards and its filters.
+   Needs: core, files, tabs, marks, notes, attachments, saving, send, video
+   Gives: cardEls, names, renderCards, renderAll */
+  // ---------- note cards ----------
+  const cardEls = new Map();
+  const names = {};                            // user id -> profile, for the names on the cards and in Closed tabs
+  const askedNames = new Set();                // user ids whose profile has been asked for
+  function makeCard(m) {
+    const li = document.createElement("li");
+    li.className = "card"; li.dataset.id = m.id;
+    li.innerHTML = `<div class="card-head"><button class="num" title="Show on the image"></button><span class="kind"></span><span class="who"></span><span class="state"></span><span class="where"></span></div>
+      <div class="ontext" hidden></div>
+      <textarea rows="3" id="note-${esc(m.id)}" aria-label="Note" placeholder="What should change here?"></textarea>
+      <div class="pics" hidden></div>
+      <div class="reply" hidden><b>Claude</b><span></span></div>
+      <div class="card-foot"><button class="link show">Show on the image</button><span class="r"><button class="link toggle"></button><button class="link danger del">Delete</button></span></div>`;
+    const id = m.id, ta = li.querySelector("textarea");
+    ta.readOnly = RO;
+    picDrop(ta, () => marks.get(id));
+    const show = () => {
+      const mk = marks.get(id); if (!mk) return;
+      if (mk.img !== cur.id) showImage(imgById(mk.img));
+      if (mk.t != null && VID()) seekTo(mk.t);
+      if (view.z < fitZ()) view.z = fitZ();
+      const [x, y] = anchorI(mk); if (mk.items.length) centerOn(x, y);
+      openComment(id, false);
+      pulseId = id; renderAll();
+      setTimeout(() => { if (pulseId === id) { pulseId = null; schedule(); } }, PULSE_MS);
+      viewer.scrollIntoView({ block: "nearest", behavior: scrollMotion() });
+    };
+    li.querySelector(".num").addEventListener("click", show);
+    li.querySelector(".show").addEventListener("click", show);
+    li.querySelector(".del").addEventListener("click", () => removeNote(id));
+    li.querySelector(".toggle").addEventListener("click", () => {
+      const mk = marks.get(id); if (!mk) return;
+      mk.status = mk.status === "done" ? "open" : "done"; saveNow(id, "status"); renderAll();
+    });
+    ta.addEventListener("input", () => {
+      const mk = marks.get(id); if (!mk) return;
+      setText(mk, ta.value);
+      if (activeId === id && document.activeElement !== popText) popText.value = ta.value;
+      renderCards();
+    });
+    ta.addEventListener("keydown", (e) => { if (!e.isComposing && e.key === "Enter" && !e.shiftKey) { e.preventDefault(); ta.blur(); } });
+    ta.addEventListener("focus", () => { if (activeId && activeId !== id) finish(); focusId = id; renderAll(); });
+    ta.addEventListener("blur", () => { if (focusId === id) { focusId = null; renderAll(); } });
+    li.addEventListener("mouseenter", () => { hoverId = id; schedule(); });
+    li.addEventListener("mouseleave", () => { if (hoverId === id) { hoverId = null; schedule(); } });
+    return li;
+  }
+  let lastSelId = null;
+  function renderCards() {
+    for (const [id, el] of cardEls) if (!marks.has(id)) { el.remove(); cardEls.delete(id); }
+    const all = sorted().filter((m) => m.id !== draftId), inScope = all.filter((m) => scope === "all" ? tabShown(m.img) : IMAGES.length < 2 || (cur && m.img === cur.id));
+    const authors = new Set(all.map((m) => m.by).filter(Boolean));
+    let prev = null, shown = 0;
+    for (const m of all) {
+      let el = cardEls.get(m.id);
+      if (!el) { el = makeCard(m); cardEls.set(m.id, el); }
+      const want = prev ? prev.nextSibling : cardsEl.firstChild;
+      if (want !== el) cardsEl.insertBefore(el, want);
+      prev = el;
+      const num = el.querySelector(".num"), done = m.status === "done";
+      num.textContent = m.n; num.style.setProperty("--c", noteColor(m));
+      el.querySelector(".kind").textContent = summary(m);
+      el.querySelector(".who").textContent = authors.size > 1 && m.by ? "· " + ((names[m.by] && names[m.by].name) || "Someone") : "";
+      const st = el.querySelector(".state"); st.textContent = done ? "Done" : "Open"; st.classList.toggle("done", done);
+      el.querySelector(".where").textContent = whereText(m, scope === "all");
+      const words = textsOf(m), ot = el.querySelector(".ontext");
+      ot.hidden = !words.length; ot.textContent = words.length ? "On the image: " + words.map((w) => "“" + w + "”").join(", ") : "";
+      const ta = el.querySelector("textarea");
+      if (document.activeElement !== ta && ta.value !== m.text) ta.value = m.text;
+      const rep = el.querySelector(".reply"); rep.hidden = !m.reply; rep.querySelector("span").textContent = m.reply || "";
+      el.querySelector(".toggle").textContent = done ? "Reopen" : "Mark done";
+      el.querySelector(".show").textContent = isVid(imgById(m.img)) ? "Show on the video" : "Show on the image";
+      el.classList.toggle("sel", m.id === activeId || m.id === focusId);
+      el.classList.toggle("is-done", done);
+      paintPics(el.querySelector(".pics"), m, { note: m.id });
+      const visible = inScope.includes(m) && (filter === "all" || (filter === "done") === done);
+      el.hidden = !visible; if (visible) shown++;
+    }
+    // a note picked on the frame scrolls its card into view in the panel (only the panel's own list scrolls, never the page)
+    const selId = activeId || focusId || null;
+    if (selId !== lastSelId) {
+      lastSelId = selId;
+      const el = selId && cardEls.get(selId), list = $("#notesList");
+      if (el && !el.hidden && list.scrollHeight > list.clientHeight && getComputedStyle(list).overflowY !== "visible") {
+        const lb = list.getBoundingClientRect(), cb = el.getBoundingClientRect();
+        if (cb.top < lb.top || cb.bottom > lb.bottom) list.scrollBy({ top: cb.top - lb.top - (lb.height - Math.min(cb.height, lb.height)) / 2,
+          behavior: scrollMotion() });
+      }
+    }
+    const open = inScope.filter((m) => m.status !== "done").length;
+    $("#nAll").textContent = inScope.length; $("#nOpen").textContent = open; $("#nDone").textContent = inScope.length - open;
+    renderSendBtn();
+    $("#count").textContent = all.length ? "(" + all.length + ")" : "";
+    const empty = $("#empty");
+    empty.hidden = shown > 0;
+    if (!shown) empty.innerHTML = inScope.length
+      ? "Nothing here with this filter. Switch to <b>All</b> to see every note."
+      : RO ? "<b>No notes on this image.</b>"
+      : VID() ? "<b>No notes on this video yet.</b> Pause on a frame and write a note on the right (C), then press Enter. To point at something, mark the frame with <b>Marker</b>, <b>Arrow</b>, <b>Box</b>, <b>Draw</b> or <b>Text</b>: the marks join the note. <b>Set in</b> (I) makes a note that covers a range."
+      : "<b>No notes" + (IMAGES.length > 1 && all.length ? " on this image" : "") + " yet.</b> Pick <b>Marker</b> (M), <b>Arrow</b> (A), <b>Box</b> (B), <b>Draw</b> (D) or <b>Text</b> (T) and mark the image."
+        + " Add as many marks as the note needs: they stay together until you click <b>Done</b> beside them, then write what should change and press Enter."
+        + " Click any mark later to reopen its note, and anything you draw then joins it.";
+    // each author's name is asked for once (not on every render: a keystroke renders); a failed answer is asked again later
+    const unnamed = users && authors.size > 1 ? [...authors].filter((id) => !names[id] && !askedNames.has(id)) : [];
+    if (unnamed.length) {
+      for (const id of unnamed) askedNames.add(id);
+      users.profiles(unnamed).then((ps) => {
+        let changed = false;
+        for (const id of unnamed) if (ps && ps[id]) { names[id] = ps[id]; changed = true; }
+        if (changed) renderCards();
+      }, () => { for (const id of unnamed) askedNames.delete(id); });
+    }
+  }
+  function renderAll() { schedule(); renderCards(); renderMiniDots(); renderTabs(); if (VID()) renderPins(); }
+  document.querySelectorAll("[data-filter]").forEach((b) => b.addEventListener("click", () => {
+    filter = b.dataset.filter; document.querySelectorAll("[data-filter]").forEach((x) => x.setAttribute("aria-pressed", String(x === b))); renderCards();
+  }));
+  document.querySelectorAll("[data-scope]").forEach((b) => b.addEventListener("click", () => {
+    scope = b.dataset.scope; document.querySelectorAll("[data-scope]").forEach((x) => x.setAttribute("aria-pressed", String(x === b))); renderCards();
+  }));
+

@@ -8,11 +8,18 @@ the full path in its place.
 When the reviewer wants to keep a round as it was, for example before you reply and resolve:
 ```bash
 node "${CLAUDE_SKILL_DIR}/scripts/snapshot_board.mjs" --board <board> --marks <board>/feedback/<date> [--overall <overall out_dir>] \
-  --out <board>/<name>-saved-copy.html
+  [--assets <dir>] --out <board>/<name>-saved-copy.html
 ```
-- This makes one self-contained, read-only HTML file: the images embedded, every mark and note, panning, zooming and the note cards, but no editing.
+- This makes one self-contained, read-only HTML file: the images embedded, every mark, note, reply and whole-file note, panning, zooming and the note cards, but no editing.
+- Pictures and videos attached to notes go in from `--assets`: a folder with each file fetched from the board and named by its asset
+  id (`<id>.png`, `<id>.mp4`). The script names any that is missing; fetch those (`SKILL.md`, "Read the feedback", step 5) and run it again.
 - Send it with SendUserFile (`display: "attach"`) so it stays in the chat, and keep it in the project.
 - Size is roughly the images × 1.35.
+
+## Changing the page
+
+Open `assets/board/MAP.md` ("To change X, open Y"), then only the part it names and the parts its header says it needs. Keep each part's
+four-line header. Then rebuild a test board and check it as below.
 
 ## Gotchas
 

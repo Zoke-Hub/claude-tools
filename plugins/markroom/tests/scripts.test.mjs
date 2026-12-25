@@ -4,12 +4,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "fs";
-import { execFileSync } from "child_process";
+import { execFileSync, spawnSync } from "child_process";
 import path from "path";
 import { SKILL, BUILD, build, makeBoard, png, tmpDir } from "./helpers.mjs";
-import { fillTemplate, checkDocument, CREDIT } from "../skills/markroom/scripts/page.mjs";
+import { boardTemplate, fillTemplate, checkDocument, CREDIT } from "../skills/markroom/scripts/page.mjs";
 
-const TEMPLATE = fs.readFileSync(path.join(SKILL, "assets", "board.html"), "utf8");
+const TEMPLATE = boardTemplate();
 const cfgOf = (html) => JSON.parse(/\/\*CFG\*\/([\s\S]*?)\/\*\/CFG\*\//.exec(html)[1]);
 
 test("the template carries the credit and is a whole document", () => {
@@ -75,14 +75,45 @@ test("the board is recorded in the home's registry, never elsewhere", () => {
 
 test("the build script file exists where the skill says", () => assert.ok(fs.existsSync(BUILD)));
 
+// runs Python beside render_marks.py; null when no Python with Pillow is found (the test is skipped)
+function renderPy(t, code) {
+  try { return execFileSync(process.platform === "win32" ? "python" : "python3", ["-B", "-c", `import sys; sys.path.insert(0, sys.argv[1])\n` + code, path.join(SKILL, "scripts")], { encoding: "utf8" }); }
+  catch (e) { if (/No module named 'PIL'|Pillow is missing|not found|ENOENT/.test(String(e.stderr || e.message))) { t.skip("no Python with Pillow"); return null; } throw e; }
+}
+
 test("render_marks lists a note's pictures and videos, each with its link", (t) => {
-  const py = process.platform === "win32" ? "python" : "python3";
-  const code = `import sys; sys.path.insert(0, sys.argv[1]); from render_marks import pics_line
-print(pics_line({"atts": ["a" * 32], "vids": ["b" * 32, "not an id"]}))`;
-  let out;
-  try { out = execFileSync(py, ["-c", code, path.join(SKILL, "scripts")], { encoding: "utf8" }); }
-  catch (e) { if (/No module named 'PIL'|not found|ENOENT/.test(String(e.stderr || e.message))) return t.skip("no Python with Pillow"); throw e; }
+  const out = renderPy(t, `from render_marks import pics_line
+print(pics_line({"atts": ["a" * 32], "vids": ["b" * 32, "not an id"]}))`);
+  if (out == null) return;
   assert.match(out, /pictures pasted with the note.*`a{32}` \(\/_blob\/a{32}\)/);
   assert.match(out, /videos pasted with the note.*`b{32}` \(\/_blob\/b{32}\)/);
   assert.ok(!out.includes("not an id"));
+});
+
+// ---------- found on the full test of 2026-12-26 ----------
+test("the first publish lists every file on the board, also one an earlier run added; once published, only the new ones", () => {
+  const { dir, board, home } = makeBoard({ One: [40, 30] });
+  const two = path.join(dir, "src", "Two.png"); fs.writeFileSync(two, png(20, 20));
+  const first = build(["--append", "--out", board, two], home);
+  assert.match(first, /img\/one\.png/); assert.match(first, /img\/two\.png/);
+  const f = path.join(board, "board.json"), b = JSON.parse(fs.readFileSync(f, "utf8"));
+  b.url = "https://claude.ai/artifact/x"; fs.writeFileSync(f, JSON.stringify(b));
+  const three = path.join(dir, "src", "Three.png"); fs.writeFileSync(three, png(20, 20));
+  const later = build(["--append", "--out", board, three], home);
+  assert.match(later, /img\/three\.png/); assert.doesNotMatch(later, /img\/two\.png/);
+});
+
+test("render_marks counts frames in whole numbers a second, as the page does", (t) => {
+  const out = renderPy(t, `from render_marks import tc
+print(tc(2.002, 29.97), tc(2.002, 23.976), tc(61.04, 25), tc(0, 0.4))`);
+  if (out != null) assert.equal(out.trim(), "00:02:00 00:02:00 01:01:01 00:00:00");
+});
+
+test("the page's parts all go in, once each and without their headers, and the map of them is up to date", () => {
+  const dir = path.join(SKILL, "assets", "board"), files = fs.readdirSync(dir).filter((f) => f !== "MAP.md").sort();
+  const named = [...fs.readFileSync(path.join(SKILL, "assets", "board.html"), "utf8").matchAll(/PART ([\w.-]+)(?:\*\/|-->)/g)].map((m) => m[1]);
+  assert.deepEqual([...named].sort(), files, "the shell names every part, and only those");
+  assert.doesNotMatch(TEMPLATE, /PART [\w-]+\.(js|css|html)/, "no header or unfilled line is left in the page");
+  const map = spawnSync(process.execPath, [path.join(SKILL, "..", "..", "tools", "make-map.mjs"), "--check"], { encoding: "utf8" });
+  assert.equal(map.status, 0, map.stderr);
 });

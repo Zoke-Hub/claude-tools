@@ -1,0 +1,456 @@
+/* PART styles.css · MarkRoom · by Zoke · Copyright 2026 Zoke. Free to use and to share unchanged; fixes only, no other changes (see LICENSE).
+   Holds: Every style of the page: header, tabs, viewer, marks, notes panel, windows of every size.
+   Needs: -
+   Gives: - */
+/* The interface fonts, IBM Plex Sans (text and headings) and JetBrains Mono (timecodes, names, counts), come in as data
+   URIs where build_board.mjs fills the next line (page.mjs, from assets/fonts/), so a published board needs no font
+   server; the system fonts at the end of each stack are the fallback. */
+/*UI-FONTS*/
+/* MarkRoom: a light-table viewer for one image or video at a time (pan + zoom), a minimap for wide strips, and beside it
+   the notes panel: one numbered note per group of marks, with Open / Done status and Claude's reply.
+   Layout: a slim header (name, file tabs, save status), the frame with its tool bar on the left, notes on the right. */
+:root {
+  --bg: #F3F1EE; --surface: #FFFFFF; --fg: #1F1C1A; --muted: #6C6560; --line: #DAD4CC; --chip: #EAE5DF;
+  --accent: #2A55D0; --accent-ink: #FFFFFF; --danger: #B42318; --ok: #23864F; --reply: #EEF2FC;
+  --stage: #2A2725; --stage-fg: #CFC8C1;
+  --halo: #FFFFFF;
+  --mark: #D1242F; --on: #E2DCD5;                 /* the MarkRoom mark's red; a pressed header button's ground */
+  --f-ui: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --f-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #161514; --surface: #201E1C; --fg: #EDE9E4; --muted: #A29B94; --line: #37332F; --chip: #2A2724;
+    --accent: #86A2FF; --accent-ink: #0E1222; --danger: #FF8A7E; --ok: #5BCB8A; --reply: #1E2436;
+    --stage: #0D0C0B; --stage-fg: #B7B0A9; --mark: #F0524A; --on: #36322E;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #161514; --surface: #201E1C; --fg: #EDE9E4; --muted: #A29B94; --line: #37332F; --chip: #2A2724;
+  --accent: #86A2FF; --accent-ink: #0E1222; --danger: #FF8A7E; --ok: #5BCB8A; --reply: #1E2436;
+  --stage: #0D0C0B; --stage-fg: #B7B0A9; --mark: #F0524A; --on: #36322E;
+  color-scheme: dark;
+}
+
+[hidden] { display: none !important; }
+body { margin: 0; background: var(--bg); color: var(--fg); font: 14px/1.45 var(--f-ui); }
+.app { height: 100vh; height: 100dvh; min-height: 560px; display: grid; grid-template-rows: auto minmax(0, 1fr); }
+
+/* header: two slim rows. Row 1 (38 px): the MarkRoom lockup with the save state beside it, the mark-up tools centred, and
+   the zoom and full screen at the far right. Row 2 (36 px): the file tabs, and the Version list at its right end. No board
+   name: the artifact's own title names the board. */
+.top { background: var(--surface); border-bottom: 1px solid var(--line); min-width: 0; }
+.row1, .row2 { display: grid; align-items: center; column-gap: 12px; padding: 0 12px; min-width: 0; }
+.row1 { grid-template-columns: 1fr auto 1fr; height: 38px; }
+.row2 { grid-template-columns: minmax(0, 1fr) auto; height: 36px; border-top: 1px solid var(--line); }
+/* The lockup (the same in every tool): the bare M, then the name in Bespoke Sans 800 over "by Zoke" in Hubot Sans 400, the
+   two line boxes stacked with no gap. The M's viewBox is cropped to its ink, so its box is its ink: it runs from the top
+   of the name's capitals to the baseline of "by Zoke", 8 px of ink gap to the name (measured at 4x). The two fonts come in
+   as data URIs where build_board.mjs fills the next line (page.mjs, from assets/fonts/), for the lockup only. */
+/*LOCKUP-FONTS*/
+.brand { display: flex; align-items: center; gap: 8px; white-space: nowrap; }
+.brand .mark { flex: none; align-self: flex-start; width: 23.7px; height: 23.25px; margin: 3px -0.5px 0 0; display: block; color: var(--mark); }
+   /* 3 px down: the name's cap top; -0.5 px: the M's side bearing, so the ink gap is 8 px */
+.brand .stack { display: flex; flex-direction: column; margin: 0; }
+.brand .nm { font: 800 14px/16px "MarkRoom Bespoke Sans", var(--f-ui); letter-spacing: -.02em; color: var(--fg); }
+.brand .by { font: 400 10.5px/12px "MarkRoom Hubot Sans", var(--f-ui); letter-spacing: .01em; color: var(--muted); }
+.top .end { justify-self: end; display: flex; align-items: center; gap: 10px; }   /* its own width at least: where the
+   row is short the tools move off centre rather than run under the save state */
+/* the mark-up tools and the zoom: flat buttons on the header, the pressed tool on a grey ground */
+.top .tools { display: flex; align-items: center; gap: 2px; }
+.top .seg { flex-wrap: nowrap; gap: 2px; padding: 0; background: transparent; border: 0; border-radius: 0; }
+.top .tbtn { height: 28px; min-width: 28px; padding: 0 8px; gap: 5px; border-radius: 6px; color: var(--muted); font: 500 12px var(--f-ui); }
+.top .tbtn:hover { background: var(--chip); color: var(--fg); }
+.top .tbtn[aria-pressed="true"] { background: var(--on); color: var(--fg); }
+.top .tbtn svg { width: 15px; height: 15px; }
+.top .tools > * + * { margin-left: 6px; padding-left: 6px; border-left: 1px solid var(--line); }   /* the thin dividers between the groups */
+.top .swatches { gap: 4px; padding-right: 4px; }
+.top .sw { width: 16px; height: 16px; border-width: 2px; border-color: var(--surface); }
+.top .zoomval { min-width: 40px; font: 12px var(--f-ui); }
+/* the save state: dim text, shown only while there is something to say (see setSave) */
+.top #save { flex: none; padding: 0; background: none; font: 11px var(--f-ui); color: var(--muted); }
+.top #save[data-state="idle"] { display: none; }
+
+.seg { display: flex; flex-wrap: wrap; gap: 2px; padding: 2px; background: var(--surface); border: 1px solid var(--line); border-radius: 9px; }
+.tbtn { appearance: none; border: 0; background: transparent; color: var(--fg); height: 32px; min-width: 34px; padding: 0 9px;
+  border-radius: 7px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; font: 500 13px var(--f-ui); cursor: pointer; }
+.tbtn:hover { background: var(--chip); }
+.tbtn[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); }
+.tbtn:focus-visible, .btn:focus-visible, .sw:focus-visible, .num:focus-visible, .link:focus-visible, .imgtab:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.tbtn svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+.tbtn .k { font: 11px var(--f-mono); opacity: .6; }
+.zoomval { font: 12px var(--f-mono); min-width: 48px; text-align: center; color: var(--muted); font-variant-numeric: tabular-nums; align-self: center; }
+.swatches { display: flex; gap: 7px; align-items: center; padding: 0 4px; }
+.sw { width: 22px; height: 22px; border-radius: 50%; padding: 0; border: 2px solid var(--surface); background: var(--c); box-shadow: 0 0 0 1px var(--line); cursor: pointer; }
+.sw[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--fg); }
+.chip { font: 12px var(--f-ui); color: var(--muted); padding: 5px 11px; border-radius: 999px; background: var(--chip); white-space: nowrap; }
+.chip[data-state="error"], .chip[data-state="lost"] { color: var(--danger); white-space: normal; max-width: 300px; }
+#save { box-sizing: border-box; text-align: center; }   /* as wide as its widest typing label (see sizeChip), so it never resizes on a save */
+.chip[data-state="saved"]::before { content: ""; display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--ok); margin-right: 6px; vertical-align: 1px; }
+
+/* image switcher */
+/* the tab row scrolls sideways (a wheel or a trackpad, see tabRow's wheel handler) with no native scroll bar, so the slim
+   row keeps its height (a thin bar of its own, .tabbar, lies over its foot); it keeps the open tab in view. When tabs run past an edge, that edge fades out and a chevron sits on
+   it (shown only while there is more that way); a click scrolls the row by about its width. */
+.tabsrow { position: relative; min-width: 0; display: flex; align-items: center; }
+.imgtabs { flex: 1; min-width: 0; display: flex; align-items: center; gap: 4px; overflow-x: auto; scrollbar-width: none;
+  --l0: 0px; --l1: 0px; --r0: 0px; --r1: 0px;
+  -webkit-mask-image: linear-gradient(to right, transparent var(--l0), #000 var(--l1), #000 calc(100% - var(--r1)), transparent calc(100% - var(--r0)));
+          mask-image: linear-gradient(to right, transparent var(--l0), #000 var(--l1), #000 calc(100% - var(--r1)), transparent calc(100% - var(--r0))); }
+.imgtabs::-webkit-scrollbar { display: none; }
+.imgtabs.more-l { --l0: 26px; --l1: 64px; }
+.imgtabs.more-r { --r0: 26px; --r1: 64px; }
+.tabmore { position: absolute; top: 50%; z-index: 1; display: grid; place-items: center; width: 24px; height: 24px; margin-top: -12px; padding: 0;
+  border: 1px solid var(--line); border-radius: 6px; background: var(--surface); color: var(--muted); cursor: pointer; }
+.tabmore:hover { color: var(--fg); background: var(--chip); }
+.tabmore svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.tabmore.l { left: 0; }
+.tabmore.r { right: 0; }
+/* a thin scroll bar under the tabs, only while they overflow: its 3 px thumb lies in the 4 px between the tabs and the
+   header's bottom line (laid over, so the header keeps its height and the labels stay clear); its grab area runs on down
+   into the gap above the image. It shows where the row is scrolled and can be dragged; a click on its track pages. */
+.tabbar { position: absolute; left: 0; right: 0; top: calc(100% + 1px); height: 10px; z-index: 1; touch-action: none; }
+.tabbar::before { content: ""; position: absolute; inset: 0 0 auto; height: 3px; border-radius: 2px; background: var(--line); opacity: .45; }
+.tabbar > i { position: absolute; top: 0; left: 0; height: 3px; border-radius: 2px; background: var(--muted); opacity: .55; cursor: default; }
+.tabbar:hover > i, .tabbar.drag > i { opacity: .9; }
+.row2 .vers { grid-column: 2; }                  /* at the right end, also when a board of one file shows no tabs */
+.brand #save { margin-left: 4px; }               /* the save state beside the MarkRoom lockup */
+.imgtab > span { white-space: nowrap; }
+/* the Version list sits at the far right of the header, outside the tab row, so it never scrolls away with the tabs */
+/* Closed, it shows a short form of the round ("r07 · latest"); the native select lies over it, unseen, so a click or a key
+   opens the system menu, which lists every round's full label. */
+.top .vers { position: relative; flex: none; display: flex; align-items: center; gap: 4px; height: 28px; box-sizing: border-box; padding: 0 6px 0 9px;
+  border: 1px solid var(--line); border-radius: 6px; background: var(--surface); color: var(--fg); font: 500 12px var(--f-ui); cursor: pointer; }
+.top .vers:hover { background: var(--chip); }
+.top .vers:has(select:focus-visible), .vspeed:has(select:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
+.top .vers .vshort { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.top .vers .vchev, .vspeed .vchev { flex: none; width: 16px; height: 16px; fill: none; stroke: var(--muted); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.top .vers select, .vspeed select { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; font: 13px var(--f-ui); color: var(--fg); background: var(--surface); }
+.imgtab { appearance: none; flex: none; display: flex; align-items: center; gap: 8px; height: 28px; padding: 0 10px 0 3px; border: 0;
+  border-radius: 6px; background: transparent; color: var(--muted); font: 500 12px var(--f-ui); cursor: pointer; }
+.imgtab:hover { color: var(--fg); background: var(--chip); }
+.imgtab img { width: 26px; height: 17px; object-fit: cover; border-radius: 3px; max-width: none; }
+.imgtab .cnt { font: 11px var(--f-mono); color: var(--muted); }
+.imgtab[aria-current="true"] { color: var(--fg); background: var(--chip); font-weight: 600; }
+/* closing a tab hides it (with all its versions) for everyone; Closed tabs brings it back. Images and notes stay. */
+.tabw { flex: none; position: relative; display: flex; }
+.tabw .imgtab { padding-right: 28px; }
+.tabw.dragging { z-index: 2; opacity: .9; }
+.tabw.dragging .imgtab { cursor: grabbing; background: var(--surface); box-shadow: 0 0 0 1px var(--accent), 0 6px 16px rgba(0,0,0,.22); }
+.imgtabs.reordering, .imgtabs.reordering * { cursor: grabbing !important; }
+/* while a tab or the playhead is dragged, no text anywhere on the page gets selected */
+html.drag-lock, html.drag-lock * { user-select: none !important; -webkit-user-select: none !important; }
+.tabw.solo .imgtab { padding-right: 10px; }
+.tabx { appearance: none; position: absolute; right: 4px; top: 50%; transform: translateY(-50%); width: 20px; height: 20px; padding: 0; border: 0;
+  border-radius: 6px; background: transparent; color: var(--muted); font: 16px/1 var(--f-ui); cursor: pointer; display: grid; place-items: center; }
+.tabx:hover { background: var(--chip); color: var(--fg); }
+.closedbtn { appearance: none; flex: none; height: 28px; margin-left: auto; padding: 0 10px; border: 1px dashed var(--line); border-radius: 6px;
+  background: transparent; color: var(--muted); font: 500 12px var(--f-ui); cursor: pointer; white-space: nowrap; }
+.closedbtn:hover, .closedbtn[aria-expanded="true"] { color: var(--fg); border-color: var(--muted); }
+.tabx:focus-visible, .closedbtn:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.tabpop { position: fixed; z-index: 30; width: 300px; max-width: calc(100vw - 24px); box-sizing: border-box; background: var(--surface); color: var(--fg);
+  border: 1px solid var(--line); border-radius: 11px; box-shadow: 0 14px 36px rgba(0,0,0,.3); padding: 12px; display: grid; gap: 10px; font: 13px/1.4 var(--f-ui); }
+.tabpop p { margin: 0; color: var(--muted); }
+.tabpop .row { display: flex; justify-content: flex-end; gap: 8px; }
+.tabpop ul { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; max-height: 50vh; overflow: hidden auto; }
+.tabpop li { display: flex; align-items: center; gap: 9px; min-width: 0; }
+.tabpop li .btn { flex: none; }
+.tabpop li img { width: 40px; height: 26px; object-fit: cover; border-radius: 5px; flex: none; max-width: none; }
+.tabpop li .nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
+.tabpop li .meta { display: block; overflow: hidden; text-overflow: ellipsis; color: var(--muted); font: 11px var(--f-mono); font-weight: 400; }
+
+/* viewer */
+.viewer { position: relative; min-height: 0; background: var(--stage); border-radius: 12px; overflow: hidden;
+  touch-action: none; user-select: none; -webkit-user-select: none; cursor: grab; }
+.viewer.t-pin, .viewer.t-arrow, .viewer.t-box, .viewer.t-pen { cursor: var(--tool-cursor, crosshair); }   /* a crosshair with the tool's sign, in its colour (toolCursor) */
+.viewer.t-text { cursor: text; }
+.viewer.grab, .viewer.grab * { cursor: grab !important; }
+.viewer.panning, .viewer.panning * { cursor: grabbing !important; }
+#stage { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+#img { display: block; max-width: none; box-shadow: 0 0 0 1px rgba(0,0,0,.45), 0 24px 70px rgba(0,0,0,.4); }
+#ov { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; }
+#ov .hit { pointer-events: stroke; }
+.viewer.t-move #ov .hit { cursor: move; }
+#labels { position: absolute; inset: 0; pointer-events: none; }
+.viewer.hide-marks #ov, .viewer.hide-marks #labels { display: none; }
+.loading { position: absolute; inset: 0; display: grid; place-items: center; color: var(--stage-fg); font: 13px var(--f-mono); pointer-events: none; padding: 16px; text-align: center; }
+
+/* marks over the image (always on the image, so the halo stays white in both themes) */
+.pin { position: absolute; width: 0; height: 0; }
+.pin .head { position: absolute; left: -14px; top: -42px; width: 28px; height: 28px; border-radius: 50%; background: var(--c); color: #fff;
+  font: 600 13px/28px var(--f-ui); text-align: center; box-shadow: 0 0 0 2px var(--halo), 0 2px 7px rgba(0,0,0,.35); cursor: pointer; pointer-events: auto; }
+.pin .stem { position: absolute; left: -1px; top: -14px; width: 2px; height: 11px; background: var(--c); }
+.pin .tip { position: absolute; left: -4px; top: -4px; width: 8px; height: 8px; border-radius: 50%; background: var(--c); box-shadow: 0 0 0 2px var(--halo); }
+.pin.sel .head, .badge.sel, .tlabel.sel .tnum { box-shadow: 0 0 0 2px var(--halo), 0 0 0 5px var(--accent); }
+.badge { position: absolute; transform: translate(-50%, -50%); min-width: 22px; height: 22px; padding: 0 5px; border-radius: 11px; background: var(--c);
+  color: #fff; font: 600 12px/22px var(--f-ui); text-align: center; box-shadow: 0 0 0 2px var(--halo), 0 1px 5px rgba(0,0,0,.3); cursor: pointer; pointer-events: auto; box-sizing: border-box; }
+.tlabel { position: absolute; max-width: 300px; padding: 5px 10px 6px 12px; background: rgba(255,255,255,.95); color: var(--c); border-left: 3px solid var(--c);
+  border-radius: 2px 6px 6px 2px; font: 600 15px/1.3 var(--f-ui); white-space: pre-wrap; overflow-wrap: anywhere; box-shadow: 0 2px 9px rgba(0,0,0,.28);
+  cursor: pointer; pointer-events: auto; }
+.tlabel.sel { outline: 2px solid var(--accent); outline-offset: 2px; }
+.tnum { position: absolute; left: -13px; top: -13px; min-width: 20px; height: 20px; padding: 0 4px; border-radius: 10px; background: var(--c); color: #fff;
+  font: 600 11px/20px var(--f-ui); font-style: normal; text-align: center; box-shadow: 0 0 0 2px var(--halo); box-sizing: border-box; }
+.done-mark { opacity: .45; }
+.done-mark .head::after, .badge.done-mark::after { content: "✓"; position: absolute; right: -7px; top: -7px; width: 14px; height: 14px; border-radius: 50%;
+  background: #23864F; color: #fff; font: 700 9px/14px var(--f-ui); box-shadow: 0 0 0 1.5px var(--halo); }
+/* "Show on the image": one short swell on the house curve; with reduced motion a still accent ring for the same moment */
+@keyframes pulse { 0% { transform: scale(1); } 45% { transform: scale(1.15); } 100% { transform: scale(1); } }
+.pulse .head, .badge.pulse, .tlabel.pulse { animation: pulse .3s cubic-bezier(0.33, 0, 0.10, 1); }
+@media (prefers-reduced-motion: reduce) {
+  .pulse .head, .badge.pulse, .tlabel.pulse { animation: none; }
+  .pin.pulse .head, .badge.pulse { box-shadow: 0 0 0 2px var(--halo), 0 0 0 7px var(--accent); }   /* over the .sel ring */
+  .tlabel.pulse { outline: 3px solid var(--accent); outline-offset: 4px; }
+}
+
+/* the Done button beside the group of marks being collected, and the editor for text written on the image */
+.donebtn { position: absolute; z-index: 5; display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 13px 0 10px; border: 0;
+  border-radius: 999px; background: var(--accent); color: var(--accent-ink); font: 600 13px var(--f-ui); white-space: nowrap; cursor: pointer;
+  box-shadow: 0 0 0 2px var(--halo), 0 6px 18px rgba(0,0,0,.35); }
+.donebtn svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.donebtn .cnt { font: 500 11px var(--f-mono); opacity: .75; }
+.donebtn:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.tedit { position: absolute; z-index: 4; box-sizing: border-box; width: 240px; max-width: 300px; min-height: 0; margin: 0; padding: 5px 10px 6px 12px;
+  background: rgba(255,255,255,.97); color: var(--c); border: 0; border-left: 3px solid var(--c); border-radius: 2px 6px 6px 2px;
+  font: 600 15px/1.3 var(--f-ui); resize: none; overflow: hidden; cursor: text; user-select: text; -webkit-user-select: text;
+  box-shadow: 0 0 0 2px var(--accent), 0 2px 9px rgba(0,0,0,.28); }
+.tedit:focus { outline: none; border-color: transparent; border-left-color: var(--c); }
+.tedit::placeholder { color: #8A837E; font-weight: 400; font-style: italic; }
+@supports (field-sizing: content) { .tedit { field-sizing: content; width: auto; min-width: 160px; } }
+
+/* popover note */
+.pop { position: absolute; z-index: 5; width: 300px; max-width: calc(100% - 16px); box-sizing: border-box; background: var(--surface); color: var(--fg);
+  border: 1px solid var(--line); border-radius: 11px; box-shadow: 0 14px 36px rgba(0,0,0,.38); padding: 10px; display: grid; gap: 8px; cursor: auto;
+  user-select: text; -webkit-user-select: text; }
+.pop-head { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.pop-head .kind { font-weight: 600; min-width: 0; }
+.pop-head .where { margin-left: auto; color: var(--muted); font: 11px var(--f-mono); text-align: right; white-space: nowrap; }
+.pop-hint { margin-top: -3px; color: var(--muted); font: 11px/1.35 var(--f-mono); }
+/* pictures and videos pasted or dropped into a note box: thumbnails under it, full size (a video plays) on click */
+.pics { display: flex; flex-wrap: wrap; gap: 6px; }
+.pic { position: relative; width: 64px; height: 48px; border-radius: 6px; overflow: hidden; border: 1px solid var(--line); background: var(--chip); flex: none; }
+.pic img, .pic video { width: 100%; height: 100%; object-fit: cover; display: block; cursor: zoom-in; max-width: none; }
+.pic .play { position: absolute; left: 50%; top: 50%; width: 22px; height: 22px; margin: -11px 0 0 -11px; border-radius: 50%; background: rgba(0,0,0,.6);
+  color: #fff; display: grid; place-items: center; pointer-events: none; }
+.pic .play svg { width: 12px; height: 12px; margin-left: 2px; fill: currentColor; }
+.picx { appearance: none; position: absolute; top: 2px; right: 2px; width: 18px; height: 18px; padding: 0; border: 0; border-radius: 50%;
+  background: rgba(0,0,0,.6); color: #fff; font: 13px/18px var(--f-ui); cursor: pointer; display: none; }
+.pic:hover .picx, .picx:focus-visible { display: block; }
+textarea.drop-on { outline: 2px dashed var(--accent); outline-offset: -2px; }
+.picview { position: fixed; inset: 0; z-index: 40; display: grid; place-items: center; background: rgba(0,0,0,.82); padding: 24px; cursor: zoom-out; }
+.picview img, .picview video { max-width: 100%; max-height: 100%; object-fit: contain; box-shadow: 0 20px 60px rgba(0,0,0,.5); }
+.picview video { width: min(960px, 100%); height: auto; cursor: auto; background: #000; }   /* a small clip still gets room for its controls */
+.pop-foot { display: flex; align-items: center; gap: 8px; }
+.pop-foot .swatches { padding: 0; margin-right: auto; }
+.pop-foot .sw { width: 18px; height: 18px; }
+
+/* minimap + status */
+.under { display: grid; gap: 8px; margin-top: 8px; }
+.mini { position: relative; justify-self: center; width: 100%; max-width: 940px; border-radius: 6px; overflow: hidden;
+  border: 1px solid var(--line); cursor: pointer; touch-action: none; background: var(--stage); }
+.mini img { display: block; width: 100%; height: 100%; max-width: 100%; pointer-events: none; user-select: none; }
+.mview { position: absolute; border: 2px solid var(--accent); border-radius: 3px; background: rgba(42,85,208,.10); pointer-events: none; box-sizing: border-box; }
+.mdot { position: absolute; width: 8px; height: 8px; border-radius: 50%; background: var(--c); transform: translate(-50%, -50%); box-shadow: 0 0 0 1.5px var(--halo); pointer-events: none; }
+/* two fixed lines: the pointer readout, then the shortcuts. The height never changes, so the frame above stays put as the
+   pointer moves on and off the image */
+.status { display: grid; grid-template-rows: 16px 16px; height: 32px; overflow: hidden; white-space: nowrap; color: var(--muted); font: 11px/16px var(--f-mono); }
+.status > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.status #readout { font-variant-numeric: tabular-nums; }
+.status b { color: var(--fg); font-weight: 500; }
+
+/* notes panel: the right column, its list scrolls between a fixed head and a fixed foot with Send */
+.work { display: grid; grid-template-columns: minmax(0, 1fr) clamp(320px, 27vw, 400px); min-height: 0; }
+.mainc { display: grid; grid-template-rows: minmax(0, 1fr) auto auto; min-width: 0; min-height: 0; padding: 14px 20px 12px; }
+.side { display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--surface); border-left: 1px solid var(--line); }
+.compose { flex: none; display: grid; gap: 8px; padding: 16px 20px; border-bottom: 1px solid var(--line); box-shadow: inset 3px 0 0 var(--accent); }
+.compose .side-lbl { color: var(--accent); }
+.notes { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.notes-head { flex: none; display: grid; gap: 8px; padding: 16px 20px 12px; }
+.notes-head h2 { margin: 0; font: 600 15px/1.3 var(--f-ui); }
+.notes-head h2 span { color: var(--muted); font-weight: 500; }
+.notes-head p { margin: 0 0 2px; color: var(--muted); font-size: 12px; line-height: 1.45; }
+.filters { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; align-items: center; }
+.filters .seg { background: var(--bg); }
+#notesList { flex: 1; min-height: 0; overflow: auto; display: grid; gap: 10px; align-content: start; padding: 2px 20px 20px; }
+.notes-foot { flex: none; display: flex; flex-wrap: wrap; gap: 8px; padding: 12px 20px calc(12px + env(safe-area-inset-bottom, 0px)); background: var(--surface); border-top: 1px solid var(--line); }
+.notes-foot .sendbtn { flex: 1000 0 auto; justify-content: center; height: 40px; font-size: 14px; }
+.notes-foot #copyAll { flex: 1 0 auto; height: 40px; }   /* beside Send at its own width; a full row under it where both don't fit */
+.sendbtn { display: inline-flex; align-items: center; gap: 7px; }
+.sendbtn .k { font: 11px var(--f-mono); opacity: .75; }
+.sendbtn:disabled { opacity: .5; cursor: default; }
+.ro .sendbtn { display: none !important; }
+.btn { appearance: none; border: 1px solid var(--line); background: var(--surface); color: var(--fg); height: 32px; padding: 0 13px; border-radius: 8px;
+  font: 500 13px var(--f-ui); cursor: pointer; white-space: nowrap; }
+.btn:hover { border-color: var(--muted); }
+.btn.primary { background: var(--accent); color: var(--accent-ink); border-color: transparent; }
+/* notes on the whole image: always in view under the note being written, a quiet tinted block so the active note (blue rule) stands apart */
+.whole { flex: none; padding: 14px 20px; background: var(--bg); border-bottom: 1px solid var(--line); }
+.overall { display: grid; gap: 8px; }
+.overall textarea { min-height: calc(4 * 1.45em + 18px); max-height: 30vh; field-sizing: content; }   /* grows to fit the hint or the note, so no line is cut */
+.overall .ov-head .side-lbl { font-weight: 600; }
+/* The heading row is the Open chip's height (18 px) whether the chip shows or not, so nothing moves while typing. The save
+   status beside it is one short word, sized to fit the narrowest notes column (320 px) beside the heading and the chip;
+   its full sentence is the hover hint and what screen readers hear. A failed save shows its whole sentence on its own
+   line under the heading, in the warning colour: the only state that makes the heading taller. */
+.ov-head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-width: 0; min-height: 18px; }
+.ov-head label, .ov-head .state { flex: none; }
+.ov-head .state { line-height: 14px; }
+.ov-saved { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 11px var(--f-ui); color: var(--muted); font-weight: 400 !important; }
+.ov-saved[data-state="failed"] { flex: 1 0 100%; overflow: visible; white-space: normal; color: var(--danger); }
+.vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }   /* for screen readers only */
+.ov-foot { display: flex; gap: 14px; align-items: center; }
+textarea { width: 100%; box-sizing: border-box; min-height: 64px; resize: vertical; font: 14px/1.45 var(--f-ui); color: var(--fg); background: var(--surface);
+  border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; }
+textarea:focus { outline: 2px solid var(--accent); outline-offset: -1px; border-color: transparent; }
+textarea::placeholder { color: var(--muted); }
+.cards { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
+.card { min-width: 0; background: var(--bg); border: 1px solid transparent; border-radius: 11px; padding: 12px; display: grid; gap: 8px; align-content: start; }
+.card.sel { background: var(--surface); border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.card.is-done > textarea { opacity: .7; }
+.card-head { display: flex; align-items: center; gap: 8px; min-width: 0; flex-wrap: wrap; }
+.num { appearance: none; border: 0; background: var(--c); color: #fff; min-width: 26px; height: 26px; padding: 0 7px; border-radius: 13px;
+  font: 600 13px var(--f-ui); cursor: pointer; flex: none; }
+.card-head .kind { font-weight: 600; }
+.card-head .who { color: var(--muted); font-size: 12px; }
+.card-head .where { margin-left: auto; color: var(--muted); font: 12px var(--f-mono); text-align: right; min-width: 0; }
+.ontext { font-size: 13px; color: var(--muted); overflow-wrap: anywhere; white-space: pre-wrap; }
+.state { font: 600 11px var(--f-ui); letter-spacing: .04em; text-transform: uppercase; padding: 2px 8px; border-radius: 999px; background: var(--chip); color: var(--muted); }
+.state.done { background: var(--ok); color: #fff; }
+.reply { background: var(--reply); border-radius: 8px; padding: 8px 10px; font-size: 13px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.reply b { display: block; font: 600 11px var(--f-ui); letter-spacing: .05em; text-transform: uppercase; color: var(--accent); margin-bottom: 2px; }
+.card-foot { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.card-foot .r { display: flex; gap: 14px; }
+.link { appearance: none; border: 0; background: none; padding: 3px 0; color: var(--accent); font: 500 13px var(--f-ui); cursor: pointer; }
+.link.danger { color: var(--danger); }
+.empty { border: 1px dashed var(--line); border-radius: 11px; padding: 16px; color: var(--muted); font-size: 13px; }
+.empty b { color: var(--fg); }
+
+/* a new round added while the board is open opens by itself; this notice says so (with Back), or that it waits for the note being written */
+.newround { position: fixed; left: 16px; bottom: calc(16px + env(safe-area-inset-bottom, 0px)); z-index: 21; max-width: min(380px, calc(100% - 32px));
+  box-sizing: border-box; display: flex; align-items: center; gap: 10px; padding: 10px 12px; background: var(--surface); color: var(--fg);
+  border: 1px solid var(--line); border-left: 3px solid var(--accent); border-radius: 10px; box-shadow: 0 10px 28px rgba(0,0,0,.25); font: 13px/1.35 var(--f-ui); }
+.newround span { flex: 1; min-width: 0; }
+.newround .btn { flex: none; }
+/* every hover hint on the board: shown the moment the pointer is on it, gone the moment it leaves
+   (the browser's own title tooltip waits about a second) */
+.hovertip { position: fixed; z-index: 45; max-width: 280px; padding: 5px 9px; border-radius: 6px; background: var(--fg); color: var(--bg);
+  font: 500 12px/1.35 var(--f-ui); white-space: normal; pointer-events: none; box-shadow: 0 4px 14px rgba(0,0,0,.25); }
+.toast { position: fixed; left: 50%; bottom: calc(22px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); background: var(--fg); color: var(--bg);
+  padding: 8px 14px; border-radius: 8px; font: 13px var(--f-ui); z-index: 20; max-width: calc(100% - 32px); }
+.copybox { position: fixed; inset: 0; z-index: 30; display: grid; place-items: center; background: rgba(0,0,0,.45); padding: 16px; }
+.copybox > div { width: min(720px, 100%); background: var(--surface); border-radius: 12px; padding: 16px; display: grid; gap: 10px; box-sizing: border-box; }
+.copybox textarea { min-height: 260px; font: 12px/1.5 var(--f-mono); }
+
+/* saved copy (read-only snapshot) */
+.ro [data-tool]:not([data-tool="move"]), .ro #swatches, .ro #undo, .ro .card .toggle, .ro .card .del, .ro #popDel, .ro #popSw, .ro #popHint { display: none !important; }
+.ro textarea[readonly] { background: var(--bg); }
+
+/* ---------- video tabs: same tools on top, a transport under the frame, the note composer at the top of the notes panel;
+   full screen gives the frame and the panel the whole screen ---------- */
+#vid { display: block; max-width: none; background: #000; box-shadow: 0 0 0 1px rgba(0,0,0,.45), 0 24px 70px rgba(0,0,0,.4); }
+.side-lbl { font: 600 11px var(--f-ui); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.pop.docked { position: static; width: auto; max-width: none; box-shadow: none; z-index: auto; }
+.pop.docked textarea { min-height: 96px; }
+.pop.is-new .num, .pop.is-new #popDel, .pop.is-new #popSw { display: none; }
+.transport { display: grid; gap: 6px; margin-top: 10px; background: var(--surface); border: 1px solid var(--line); border-radius: 11px; padding: 8px 14px; }   /* 14: room for a range's wedge at the clip's very start or end */
+.trow { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.vtc { font: 500 16px var(--f-mono); font-variant-numeric: tabular-nums; margin-inline: 2px; }
+.vtc small { color: var(--muted); font-size: 12px; }
+/* the playback speed: looks like the bar's other buttons and shows the speed ("1×"); the native select lies over it,
+   unseen, so a click or a key opens the system menu; it shares the Version list's chevron, overlay and focus ring */
+.vspeed { position: relative; display: inline-flex; align-items: center; gap: 4px; height: 32px; box-sizing: border-box; padding: 0 8px 0 11px;
+  border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--fg); font: 500 13px var(--f-mono); font-variant-numeric: tabular-nums; cursor: pointer; }
+.vspeed:hover { border-color: var(--muted); }
+.vspeed .vshort { min-width: 5ch; text-align: center; }   /* as wide as "0.25×", so the bar never shifts on a change */
+.vbeats { position: relative; height: 18px; }
+.vbeat { position: absolute; top: 0; height: 17px; box-sizing: border-box; border-radius: 4px; background: var(--chip); border: 1px solid var(--line); color: var(--muted);
+  font: 11px/15px var(--f-ui); padding: 0 6px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; cursor: pointer; }
+.vbeat.cur { color: var(--fg); border-color: var(--accent); }
+.vtrack { position: relative; height: 32px; border-radius: 7px; background: var(--chip); cursor: pointer; touch-action: none; }
+/* clicking or double-clicking the timeline never selects its labels (and html.drag-lock covers the page while dragging) */
+.vtrack, .vbeats { user-select: none; -webkit-user-select: none; }
+.vtrack .tick { position: absolute; top: 0; height: 6px; border-left: 1px solid var(--line); }
+.vtrack .tlab { position: absolute; bottom: 1px; transform: translateX(-50%); font: 10px var(--f-mono); color: var(--muted); pointer-events: none; }
+/* a note at one moment is a pin; a range note is its in and out icons with a bar between. Pins and ends drag sideways
+   (a press that doesn't move opens the note); Shift + drag on an end or the bar slides the whole range */
+.vpin { position: absolute; top: 6px; width: 13px; height: 13px; margin-left: -6.5px; border-radius: 50% 50% 50% 0; transform: rotate(-45deg); background: var(--c);
+  box-shadow: 0 0 0 1.5px var(--surface); cursor: ew-resize; }
+.vpin.done { opacity: .45; } .vpin.sel { box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--accent); }
+.vrng { position: absolute; top: 10px; height: 5px; border-radius: 3px; background: var(--c); opacity: .55; }
+.vrng::before { content: ""; position: absolute; left: 0; right: 0; top: -5px; bottom: -5px; }   /* an easier target for Shift + drag */
+.vend { position: absolute; top: 2px; width: 20px; height: 22px; margin-left: -16px; cursor: ew-resize; }
+.vend.out { margin-left: -4px; }                     /* each wedge's flat side (x 14 in, x 2 out) on the time, its point outward */
+.vend svg { position: absolute; left: 2px; top: 1px; width: 16px; height: 20px; overflow: visible; }
+.vend path { fill: var(--c); stroke: var(--surface); stroke-width: 1.5; paint-order: stroke; }
+.vend.done { opacity: .45; } .vrng.sel { opacity: .9; }
+.vend.sel svg { filter: drop-shadow(0 0 1px var(--accent)) drop-shadow(0 0 1px var(--accent)) drop-shadow(0 0 .5px var(--accent)); }   /* a ring that follows the icon */
+.vtrack.shift .vrng, .vtrack.shift .vend { cursor: grab; }
+.ro .vpin, .ro .vend { cursor: pointer; }
+.vhead { position: absolute; top: -3px; bottom: -3px; width: 2px; margin-left: -1px; background: var(--accent); pointer-events: none; }
+.vin { position: absolute; top: 0; bottom: 0; border-left: 2px dashed var(--accent); pointer-events: none; }
+.app.full { position: fixed; inset: 0; z-index: 15; min-height: 0; overflow: hidden; background: var(--bg); grid-template-rows: auto minmax(0, 1fr);
+  padding-block: env(safe-area-inset-top, 0px) env(safe-area-inset-bottom, 0px); }
+.app.full .status { display: none; }
+/* the notes panel keeps its share of a full screen's width (about the share it has in the page), so the frame takes the
+   extra room */
+.app.full .work { grid-template-columns: minmax(0, 1fr) clamp(300px, 19vw, 360px); }
+
+/* the header's first row with the save state showing needs about 1052 px: tighter buttons below that, then icons only (the
+   tooltips keep the names) */
+@media (max-width: 1080px) {
+  .top .tbtn { padding-inline: 5px; }
+}
+@media (max-width: 1000px) {
+  .top .tbtn .lbl { display: none; }
+}
+/* two columns: where the panel's boxes leave no room for the list (a long whole-file note, say), the panel scrolls, with Send
+   kept in reach, so the page never runs past the window */
+@media (min-width: 1001px) {
+  .side { overflow: hidden auto; scrollbar-width: thin; }
+  .notes { flex: 1 0 240px; }
+  .notes-foot { position: sticky; bottom: 0; }
+}
+/* a short window (a laptop's): the panel gives up its explanation and scrolls as one, the list with it (one scroll bar) */
+@media (min-width: 1001px) and (max-height: 840px) {
+  .notes { flex: 1 0 auto; }
+  #notesList { overflow: visible; }
+  .notes-head { padding-top: 12px; }
+  .notes-head p { display: none; }
+  .compose, .whole { padding-block: 12px; }
+}
+@media (min-width: 1001px) and (max-width: 1360px) {
+  .notes-foot { padding-inline: 12px; }
+  .notes-foot .btn { padding-inline: 8px; }
+}
+/* narrow windows: one column that scrolls, the frame first, the notes under it with Send kept in reach */
+@media (max-width: 1000px) {
+  .app { height: auto; min-height: 100vh; grid-template-rows: auto auto; }
+  .work { grid-template-columns: minmax(0, 1fr); }
+  .mainc { grid-template-rows: auto auto auto; padding: 12px 16px; }
+  .viewer { height: clamp(300px, 62vh, 760px); }
+  .side { border-left: 0; border-top: 1px solid var(--line); }
+  .notes-head, .compose, .whole { padding-inline: 16px; }
+  #notesList { overflow: visible; padding-inline: 16px; }
+  .notes-foot { position: sticky; bottom: 0; padding-inline: 16px; }
+  .status .hint { display: none; }
+  .app.full { height: 100vh; height: 100dvh; grid-template-rows: auto minmax(0, 1fr); }
+  .app.full .work { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) minmax(0, 38%); min-height: 0; }
+  .app.full .mainc { grid-template-rows: minmax(0, 1fr) auto auto; min-height: 0; }
+  .app.full .viewer { height: auto; }
+  .app.full .side { min-height: 0; }
+  .app.full #notesList { overflow: auto; }
+  .app.full .notes-foot { position: static; }
+}
+/* narrower: the video's buttons drop to icons too */
+@media (max-width: 860px) {
+  .tbtn .lbl { display: none; }
+}
+@media (max-width: 720px) {
+  .viewer { height: 52vh; }
+}
+/* a phone, or a window as narrow: the mark-up tools take a row of their own under the lockup and the zoom (one row with the
+   save state showing needs about 725 px) */
+@media (max-width: 730px) {
+  .row1 { grid-template-columns: auto 1fr; height: auto; row-gap: 4px; padding-block: 6px; }
+  .row1 .tools { grid-row: 2; grid-column: 1 / -1; justify-self: center; }
+}

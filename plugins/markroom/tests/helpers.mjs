@@ -47,17 +47,17 @@ export function makeBoard(files, extra = []) {
 
 // a short test-pattern video made with ffmpeg (null when ffmpeg isn't on PATH)
 export const HAS_FFMPEG = (() => { try { execFileSync("ffmpeg", ["-version"], { stdio: "ignore" }); return true; } catch (_) { return false; } })();
-export function mp4(file, secs = 2) {
-  execFileSync("ffmpeg", ["-v", "error", "-y", "-f", "lavfi", "-i", `testsrc=size=160x90:rate=25:duration=${secs}`, "-pix_fmt", "yuv420p", file]);
+export function mp4(file, secs = 2, rate = 25) {
+  execFileSync("ffmpeg", ["-v", "error", "-y", "-f", "lavfi", "-i", `testsrc=size=160x90:rate=${rate}:duration=${secs}`, "-pix_fmt", "yuv420p", file]);
   return file;
 }
 
 // a board of one image (One) and one video (Clip) in a fresh folder; returns { dir, home, board }
-export function makeMixedBoard() {
+export function makeMixedBoard({ size = [40, 30], secs = 2, rate = 25 } = {}) {
   const dir = tmpDir("board"), home = tmpDir("home"), src = path.join(dir, "src");
   fs.mkdirSync(src);
-  const img = path.join(src, "One.png"); fs.writeFileSync(img, png(40, 30));
-  build(["--out", path.join(dir, "board"), "--title", "Test MarkRoom", img, mp4(path.join(src, "Clip.mp4"))], home);
+  const img = path.join(src, "One.png"); fs.writeFileSync(img, png(...size));
+  build(["--out", path.join(dir, "board"), "--title", "Test MarkRoom", img, mp4(path.join(src, "Clip.mp4"), secs, rate)], home);
   return { dir, home, board: path.join(dir, "board") };
 }
 
@@ -116,6 +116,25 @@ export async function openBrowser() {
       for (let i = 0; i < times; i++) for (const type of ["mousePressed", "mouseReleased"])
         await send("Input.dispatchMouseEvent", { type, x, y, button: "left", clickCount: 1, pointerType: "mouse" });
     },
+    // a drag with the left button through the given [x, y] points; `held` is the modifier keys down (1 Alt, 2 Ctrl, 8 Shift)
+    async drag(points, held = 0) {
+      const ev = (type, [x, y], buttons) => send("Input.dispatchMouseEvent", { type, x, y, button: type === "mouseMoved" && !buttons ? "none" : "left", buttons, clickCount: type === "mouseMoved" ? 0 : 1, modifiers: held, pointerType: "mouse" });
+      await ev("mouseMoved", points[0], 0); await ev("mousePressed", points[0], 1);
+      for (let i = 1; i < points.length; i++) { const [a, z] = [points[i - 1], points[i]]; for (let k = 1; k <= 4; k++) await ev("mouseMoved", [a[0] + (z[0] - a[0]) * k / 4, a[1] + (z[1] - a[1]) * k / 4], 1); }
+      await ev("mouseReleased", points[points.length - 1], 0);
+    },
+    // a real key: down and up (`up: false` keeps it down, `down: false` only lets it go); `held` as in drag
+    async key(key, { code = key.length === 1 && /[a-z]/i.test(key) ? "Key" + key.toUpperCase() : key, held = 0, down = true, up = true, text } = {}) {
+      const vk = { Enter: 13, Escape: 27, Delete: 46, Backspace: 8, ArrowLeft: 37, ArrowUp: 38, ArrowRight: 39, ArrowDown: 40, " ": 32 }[key] || key.toUpperCase().charCodeAt(0);
+      const t = text ?? (key === "Enter" ? "\r" : key.length === 1 && !(held & 7) ? key : undefined), p = { key, code, modifiers: held, windowsVirtualKeyCode: vk };
+      if (down) await send("Input.dispatchKeyEvent", Object.assign({ type: t ? "keyDown" : "rawKeyDown" }, p, t ? { text: t } : {}));
+      if (up) await send("Input.dispatchKeyEvent", Object.assign({ type: "keyUp" }, p));
+    },
+    // types words into whatever has the focus
+    async type(words) { await send("Input.insertText", { text: words }); },
+    // the window's size, and the light or dark theme (null: the browser's own again)
+    async size(w, h) { await send("Emulation.setDeviceMetricsOverride", { width: w, height: h, deviceScaleFactor: 1, mobile: false }); },
+    async theme(name) { await send("Emulation.setEmulatedMedia", { features: name ? [{ name: "prefers-color-scheme", value: name }] : [] }); },
     // turns prefers-reduced-motion on or off
     async reducedMotion(on) { await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: on ? "reduce" : "no-preference" }] }); },
     // a PNG of the page (or of the clip rect {x, y, width, height}), as a Buffer

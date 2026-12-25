@@ -53,10 +53,8 @@ import os from "os";
 import path from "path";
 import { execFileSync } from "child_process";
 import { fileURLToPath } from "url";
-import { checkTemplate, entryOf, fillTemplate } from "./page.mjs";
+import { boardTemplate, checkTemplate, entryOf, fillTemplate } from "./page.mjs";
 
-const here = path.dirname(fileURLToPath(import.meta.url));
-const TEMPLATE = path.join(here, "..", "assets", "board.html");
 const MAX_BYTES = 14.5 * 1024 * 1024;   // the Artifact tool takes up to 15 MB per binary file
 const JPEG_ABOVE = 4 * 1024 * 1024;     // larger PNGs without transparency become JPEG (q88): faster to load
 const MAX_SIDE = 16000;                 // browsers draw bigger images unreliably
@@ -188,8 +186,8 @@ if (opt.link || opt.published) {
 if (opt.assets.length) opt.append = true;
 if (opt.live && !opt.append) { console.error("--live adds a round to a published board: use it with --append."); process.exit(1); }
 if (!opt.out || (!opt.images.length && !opt.append)) { console.error("usage: node build_board.mjs --out <dir> --title <title> <image|video>[=<label>] ..."); process.exit(1); }
-const templateHtml = fs.readFileSync(TEMPLATE, "utf8");
-try { checkTemplate(templateHtml); } catch (e) { console.error(e.message); process.exit(1); }   // before anything is written
+let templateHtml;
+try { templateHtml = boardTemplate(); checkTemplate(templateHtml); } catch (e) { console.error(e.message); process.exit(1); }   // before anything is written
 const out = path.resolve(opt.out);
 fs.mkdirSync(path.join(out, "img"), { recursive: true });
 
@@ -407,7 +405,8 @@ fs.writeFileSync(boardFile, JSON.stringify(board, null, 2) + "\n");
 register(board, out);
 
 // ---------- publish hints ----------
-const files = Object.fromEntries(added.flatMap((im) => [[im.src, path.join(out, im.src)], ...(im.poster ? [[im.poster, path.join(out, im.poster)]] : [])]));
+// a board that isn't published yet needs every file on its first publish, also those an earlier run added
+const files = Object.fromEntries((board.url ? added : board.images).flatMap((im) => [[im.src, path.join(out, im.src)], ...(im.poster ? [[im.poster, path.join(out, im.poster)]] : [])]));
 console.log(`Board: ${board.title}`);
 for (const im of added) console.log(`  + ${im.id}: ${im.type === "video" ? "video · " : ""}${im.label} · ${im.w}×${im.h}${im.type === "video" ? ` · ${im.dur}s @ ${im.fps}fps` : ""} · ${(fs.statSync(path.join(out, im.src)).size / 1048576).toFixed(1)} MB${im.scale !== 1 ? ` · scaled ${im.scale}` : ""}`);
 const CAPS = '{"db": {}, "user": {"scopes": ["profile"]}, "comments": {}, "assets": {}}';   // comments: Send to Claude; assets: live rounds and pictures or videos pasted into notes

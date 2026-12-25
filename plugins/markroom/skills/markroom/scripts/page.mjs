@@ -5,8 +5,8 @@ import fs from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
 
-// Shared by build_board.mjs and snapshot_board.mjs: one board image's entry in the page config, and filling the page
-// template (assets/board.html) with the config, title and first picture.
+// Shared by build_board.mjs and snapshot_board.mjs: one board image's entry in the page config, joining the page template
+// from its parts, and filling it with the config, title and first picture.
 
 export const escHtml = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
@@ -17,6 +17,18 @@ export function entryOf(im, srcOf) {
   return Object.assign({ id: im.id, label: im.label, src: srcOf(im, "src"), w: im.w, h: im.h },
     im.group ? { group: im.group } : {}, im.for ? { for: im.for } : {}, im.added ? { added: im.added } : {}, im.chat ? { chat: im.chat } : {},
     im.type === "video" ? { type: "video", poster: srcOf(im, "poster"), fps: im.fps, dur: im.dur, beats: im.beats || undefined } : {});
+}
+
+// The page template: assets/board.html is its shell, and each line there that is /*PART <name>*/ (or <!--PART <name>-->)
+// stands for assets/board/<name>, which goes in without its opening header. assets/board/MAP.md says what each part holds.
+const ASSETS = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "assets");
+export function boardTemplate() {
+  const lf = (f) => fs.readFileSync(f, "utf8").replace(/\r\n/g, "\n");
+  return lf(path.join(ASSETS, "board.html")).replace(/^(?:\/\*|<!--)PART ([\w.-]+)(?:\*\/|-->)\n/gm, (_, name) => {
+    const s = lf(path.join(ASSETS, "board", name)), m = /^(?:\/\* PART [\s\S]*?\*\/|<!-- PART [\s\S]*?-->)\n/.exec(s);
+    if (!m) throw new Error(`assets/board/${name} has lost its opening header ("PART ${name} …").`);
+    return s.slice(m[0].length);
+  });
 }
 
 // The config goes in between /*CFG*/ and /*/CFG*/ (a function replacement, so `$&` or `$$` in a title stays as typed);
@@ -42,7 +54,7 @@ export function checkTemplate(html) {
 // board is one page, and no font is offered as a loose file. Used for the lockup only; the system font is the fallback.
 // The interface fonts go in the same way where the template has /*UI-FONTS*/: IBM Plex Sans and JetBrains Mono, each one
 // latin variable file (weights 400-600 and 400-500 used) with its SIL OFL licence beside it.
-const FONTS = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "assets", "fonts");
+const FONTS = path.join(ASSETS, "fonts");
 const face = (family, weight, file) => `@font-face { font-family: "${family}"; font-weight: ${weight}; font-style: normal; font-display: block; `
   + `src: url(data:font/woff2;base64,${fs.readFileSync(path.join(FONTS, file)).toString("base64")}) format("woff2"); }`;
 let lockupFonts = null, uiFonts = null;

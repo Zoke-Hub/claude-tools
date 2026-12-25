@@ -244,8 +244,9 @@ def ffmpeg_bin():
 
 
 def tc(t, fps):
-    fr = round((t or 0) * fps)
-    return f"{fr // int(fps) // 60:02d}:{fr // int(fps) % 60:02d}:{fr % int(fps):02d}"
+    """MM:SS:FF as the page writes it: whole frames a second, 24 for 23.976 and 30 for 29.97."""
+    fr, n = math.floor((t or 0) * fps + 0.5), max(1, round(fps))
+    return f"{fr // n // 60:02d}:{fr // n % 60:02d}:{fr % n:02d}"
 
 
 def frame_at(video, t):

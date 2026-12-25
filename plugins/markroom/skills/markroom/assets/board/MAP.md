@@ -1,0 +1,42 @@
+# MarkRoom · map of the page's code
+
+Built by `tools/make-map.mjs` from each part's header and code; don't edit by hand: run `node tools/make-map.mjs` after changing what a part holds, needs or gives.
+`../board.html` is the page's shell. `scripts/page.mjs` (boardTemplate) puts the parts in, in the order below, each without its header; the JavaScript parts are pieces of one closed block, so they share their names.
+All of it is tested together, on the built page: `tests/board`, `tests/input`, `tests/send` and `tests/saved`.
+
+## To change X, open Y
+
+- how anything looks, or the layout in a small or short window: styles.css
+- a button, a box or a label on the page: markup.html, then styles.css
+- timecodes, zoom and pan limits, colours of marks: core.js
+- what opens when a file or version is picked, the kept place: files.js; at the first load: start.js
+- the tab row, the Version list, closed tabs, the small question boxes: tabs.js
+- how a mark is drawn: marks.js; how one is made with the mouse: input.js
+- what a new mark joins, Done, undo, the comment box: notes.js
+- pasted pictures and videos: attachments.js
+- a note's card in the list, the filters: cards.js
+- when notes save, the save message, the whole-file box: saving.js
+- what arrives from the board's database, new rounds: live.js
+- a key, a tool, the mouse on the picture: input.js
+- the words Claude gets from Send or Copy all notes: send.js
+- playing, the timeline, ranges, full screen: video.js
+
+## The parts, in order
+
+| Part | Lines | Holds | Needs |
+|---|---|---|---|
+| styles.css | 456 | Every style of the page: header, tabs, viewer, marks, notes panel, windows of every size. | - |
+| markup.html | 166 | The page's elements. | - |
+| core.js | 203 | The page's setup, video times, the state every part shares, and the geometry and view (pan and zoom). | files, tabs, marks, notes, attachments, saving, send, start |
+| files.js | 130 | Which file is on screen: opening one, switching versions, and the place each browser keeps. | core, tabs, marks, notes, cards, saving, send, video |
+| tabs.js | 329 | The row of tabs: groups and versions, the Version list, closing and reopening, dragging into another order. | core, files, cards, saving, input, send |
+| marks.js | 136 | Drawing the marks over the picture, and the minimap. | core |
+| notes.js | 255 | Notes: adding marks, deleting, undo, text on the image, the Done button and the comment box. | core, files, tabs, marks, attachments, cards, saving, input, send, video |
+| attachments.js | 122 | Pictures and videos pasted or dropped into notes, and their large view. | core, notes, cards, saving, send |
+| cards.js | 125 | The list of note cards and its filters. | core, files, tabs, marks, notes, attachments, saving, send, video |
+| saving.js | 307 | Saving: what is written when, each note's save state, and the whole-file box. | core, tabs, marks, notes, attachments, cards, input, send |
+| live.js | 257 | The live board: connecting to the store, its listeners, and rounds added without a republish. | core, files, tabs, notes, attachments, cards, saving, input, send, start |
+| input.js | 286 | Mouse, touch and wheel on the viewer, hover hints, the tool bar and the keys. | core, files, tabs, marks, notes, cards, saving, send, video |
+| send.js | 178 | Copy all notes, and Send notes to Claude. | core, tabs, marks, saving, input |
+| video.js | 173 | The video's transport: playhead, timeline pins and ranges, speed, full screen. | core, marks, notes, cards, saving |
+| start.js | 66 | The start: links to one file, the kept place, what opens first. | core, files, saving, live, send |

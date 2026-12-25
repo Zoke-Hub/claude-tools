@@ -3,6 +3,17 @@
 Newest first, each entry dated. A version number can stay the same from one entry to the next, so an update goes by the
 date: the entries after the date a tool's copy was installed on a computer are new there.
 
+## 2026-12-26 (b) · MarkRoom: small windows, odd frame rates, whole saved copies; the page in smaller files
+
+- **MarkRoom:** in a short window (a laptop's) a video tab's notes panel no longer runs past the bottom: it scrolls by itself, with Send
+  always in view. The header no longer makes a narrow window slide sideways. Below 1000 px its tools show icons only.
+- **MarkRoom:** a video at 23.976 or 29.97 frames a second shows proper timecodes (they read like 00:02:0.06), on the page and in the
+  pictures Claude makes of the notes.
+- **MarkRoom:** a saved copy keeps Claude's replies on whole-file notes, and the pictures and videos attached to notes (`--assets`).
+- **MarkRoom:** a new board built in more than one go lists every file for its first publish, not only the last ones added.
+- **MarkRoom:** its page's code is split by area (`assets/board/`, with a MAP.md that says which file holds what). The page that comes out
+  is the same.
+
 ## 2026-12-26 · Folio folds however long a chat gets; PulseWise's Nudge renews the time left
 
 - **Folio:** a very long chat (about 400 chunks and more) could stop being saved and folded without a word: its record outgrew what the app

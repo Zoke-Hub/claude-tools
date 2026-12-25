@@ -64,7 +64,7 @@ Paths are from the skill's own folder.
 
 | File | What it is |
 |---|---|
-| `assets/board.html` | The page template. The design and all behaviour live here; the build script fills in the title and the image/video list. |
+| `assets/board.html`, `assets/board/` | The page template: `board.html` is its shell, and the parts in `board/` (styles, markup, and the script by area) hold the design and all behaviour. `board/MAP.md` says which part to open for a change. The scripts join them and fill in the title and the image/video list. |
 | `assets/fonts/` | The lockup's two fonts with their licences beside them (Bespoke Sans 800 for the name, ITF Free Font License; Hubot Sans 400 for "by Zoke", SIL OFL 1.1), and the interface fonts (IBM Plex Sans for all text, JetBrains Mono for timecodes, names and counts; each SIL OFL 1.1 with its licence beside it). The build embeds them in each page; never offer them as loose files to install. |
 | `scripts/build_board.mjs` | Prepares images (size and format) and videos (H.264 under 15 MB, poster, fps, duration; ffmpeg) and writes `index.html`, `img/` and `board.json` into a board folder; `--link` prints the link to one file in the form the published page reads, `--published` records that page, `--chat` records which chat posted each file, and `--find` lists the boards other chats in the project use. Node, no npm dependencies. |
 | `scripts/render_marks.py` | Draws the saved notes onto the images, or onto the video frame at each note's timecode (ffmpeg). It writes a full marked image, one close-up per note and `notes.md`. Needs Pillow. |
