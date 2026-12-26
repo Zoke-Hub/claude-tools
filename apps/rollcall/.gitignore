@@ -1,0 +1,4 @@
+# the logo font: its licence forbids handing it on through a repository (see README.md)
+BespokeSans-*
+__pycache__/
+node_modules/

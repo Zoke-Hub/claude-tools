@@ -1,0 +1,3 @@
+# every file stays byte for byte as it is on the live page
+* -text
+Trial/vendor/** linguist-vendored

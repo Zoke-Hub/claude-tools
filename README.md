@@ -1,6 +1,9 @@
-# Folio, PulseWise and MarkRoom
+# Zoke's tools for Claude
 
-Three tools for Claude Code, by Zoke. Install any one of them, or all three.
+Folio, PulseWise and MarkRoom work inside Claude Code. RollCall is a page Claude puts on your own claude.ai account.
+Install any one of them, or all.
+
+## In Claude Code
 
 | Tool | What it does |
 |---|---|
@@ -8,7 +11,15 @@ Three tools for Claude Code, by Zoke. Install any one of them, or all three.
 | [PulseWise](plugins/pulsewise/README.md) | **A live bar for everything Claude is doing.** A progress bar under the task list, filled by real work, with a bar for each background job. |
 | [MarkRoom](plugins/markroom/README.md) | **Your review room: mark it, note it, and Claude changes it.** A review page for images and videos: you draw on them and write notes, and Claude reads the notes, makes the changes and replies on the same page. |
 
+## As a page on your account
+
+| Tool | What it does |
+|---|---|
+| [RollCall](apps/rollcall/README.md) | **A shoot planner: plan the shots on a computer, run the day from an iPad or a phone.** Scenes and shots, the shooting order, a take log that counts the camera's file names up, and sets built in 3D. |
+
 ## Install
+
+### Folio, PulseWise and MarkRoom
 
 In a terminal, one line per tool:
 
@@ -26,7 +37,12 @@ Open a new chat afterwards. Each tool's README says what it needs and where it k
 UPDATE.md and follow it." It updates only the tools whose files changed, also when an update keeps the version number,
 and says what's new from [CHANGES.md](CHANGES.md).
 
+### RollCall
+
+Send Claude "Install RollCall from https://github.com/Zoke-Hub/claude-tools: read apps/rollcall/INSTALL.md and follow it."
+The same line updates it later and keeps your projects.
+
 ## Licence
 
 Copyright 2026 Zoke. Free to use, paid work included, and to share unchanged; fixes only, no other changes. The "by Zoke" credit stays.
-The full terms are in [LICENSE](LICENSE).
+The full terms are in [LICENSE](LICENSE); RollCall's own, with the parts made by others, in [apps/rollcall/LICENSE](apps/rollcall/LICENSE).
