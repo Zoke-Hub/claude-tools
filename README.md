@@ -5,7 +5,7 @@ Three tools for Claude Code, by Zoke. Install any one of them, or all three.
 | Tool | What it does |
 |---|---|
 | [Folio](plugins/folio/README.md) | **A quiet archive that keeps long chats light.** It folds the older parts of a long chat into summaries and keeps every original on your computer, so Claude can recall any of it word for word. |
-| [PulseWise](plugins/pulsewise/README.md) | **A live bar for everything Claude is doing.** A progress bar under the task list, filled by real work, with a bar for each background job. |
+| [PulseWise](plugins/pulsewise/README.md) | **A live bar for everything Claude is doing.** A progress bar under the task list, filled by real work, with a bar for each background job. An optional app, [PulseWise Live](plugins/pulsewise/README.md#pulsewise-live-optional), shows it in a pill on your screen. |
 | [MarkRoom](plugins/markroom/README.md) | **Your review room: mark it, note it, and Claude changes it.** A review page for images and videos: you draw on them and write notes, and Claude reads the notes, makes the changes and replies on the same page. |
 
 ## Install

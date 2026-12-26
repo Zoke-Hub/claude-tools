@@ -35,6 +35,33 @@ an update keeps the version number; the repository's `UPDATE.md` reinstalls it t
 - Python 3.9 or later (`python3`, or `python` on Windows) for the helper scripts use to report their counts. It uses
   only Python's standard library.
 
+## PulseWise Live (optional)
+
+PulseWise Live is a small companion app that shows the same progress outside Claude, in a pill that stays on your screen
+while you work in other programs: at the bottom left on Windows, at the top on a Mac. When a chat needs you, the pill
+says so.
+
+<img alt="PulseWise Live on Windows. Top: the pill on the taskbar, saying that the chat Travel photo sorter needs you, with three more chats. Bottom: the list it opens into, with four chats, their bars, percentages and time left" src="images/pulsewise-live.png" width="480">
+
+- **Every chat in one place:** point at the pill and it opens into a list of your working chats, each with its bar, its %,
+  its time left and what it is doing.
+- **One click to a chat:** click a chat to open it in Claude. The hand on the list is Nudge, as in the band.
+- **Out of the way:** the arrow tucks the pill away at the edge of the screen. A chat that finishes stays green until you
+  open it, for 2 hours at most.
+
+**What it needs:** PulseWise, and Windows 10 or 11, or macOS 14 or newer (Apple silicon or Intel).
+
+**How to get it:** `claude plugin install` doesn't bring it. It comes with Zoke's setup pack,
+[Zoke-Hub/claude-setup](https://github.com/Zoke-Hub/claude-setup), and can be installed without the rest of the pack. Once
+PulseWise is installed, send Claude:
+
+```
+Install PulseWise Live from https://github.com/Zoke-Hub/claude-setup: download the pack, run its `sync.py live --live yes` and install nothing else from it.
+```
+
+It isn't registered with Apple or Microsoft, so your computer may warn you the first time it opens. It opens at login
+only if you turn that on in its menu.
+
 ## The parts
 
 | Name | What it is |
