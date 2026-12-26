@@ -46,6 +46,7 @@ date: the entries after the date a tool's copy was installed on a computer are n
   wipe each other's kept times; two chats finishing at once both reach the time log; after a sleep, running jobs aren't marked stopped;
   a stopped timer leaves no ghost work; two points with one name keep their own counts.
 - **PulseWise:** after a click in its panel, scrolling no longer snaps to the bottom or shakes in place.
+- **PulseWise:** the fold arrow and the × sit in the middle of their highlight, in line with the time left and the logo under them.
 - **PulseWise on Windows:** a background PowerShell command shows once, `progress.py run -- npx …` starts, and files read by their name.
 - **PulseWise:** its helper is three files now (`progress.py` still the one to call).
 

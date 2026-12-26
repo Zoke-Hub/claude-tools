@@ -318,8 +318,8 @@ test('every picture and its click areas share one ruler: a beat is pressed where
     const found = pictures((await ui.drawn()) as Node, null, [])
     expect(found.length).toBeGreaterThan(opened ? 2 : 1)
     for (const { svg, boxWidth } of found) {
-      // The credit lockup and the Done button's chevron have no click areas over them: their exact px size is their design.
-      if (svg.props?.alt === 'PulseWise · by Zoke' || svg.props?.alt === 'open' || svg.props?.alt === 'closed') continue
+      // The credit lockup, the Done button's chevron and the corner buttons' icons: their exact px size is their design.
+      if (['PulseWise · by Zoke', 'open', 'closed', 'fold', 'close'].includes(String(svg.props?.alt))) continue
       // A px width of its own would let the picture stretch apart from its click areas' columns.
       expect(svg.props?.width).toBeUndefined()
       expect(boxWidth).toBe(band)
@@ -392,11 +392,12 @@ test("the chevron in the band's top-right corner folds it to one row like anothe
   // Whole: the heading on its row with the chevron (pointing down) at its right end, the beats, the buttons.
   let drawn = await drawnText(ui)
   expect(drawn).toContain('Fold the bar to one row')
-  // The chevron sits a column in from the band's edge, at the centre of its click window, which shows the middle of
-  // the app button (cut evenly on all sides), so the button's highlight is a whole square round the chevron.
-  expect(drawn).toContain('M-21.3 7.25 L-17.8 10.75 L-14.3 7.25')
-  expect(drawn).toMatch(/"position":"absolute","top":0,"right":1,"width":2\.05/)
-  expect(drawn).toMatch(/"overflow":"hidden","justifyContent":"center","alignItems":"center"/)
+  // The chevron is at the centre of its own 18 px picture, which is the button: the click window fills it whatever a
+  // column measures, so the highlight is even round the chevron, and its right edge is the band's, as the time left's.
+  expect(drawn).toContain('M5.5 7.25 L9 10.75 L12.5 7.25')
+  expect(drawn).toMatch(/"position":"absolute","top":0,"right":0,"flexDirection":"column"/)
+  expect(drawn).toMatch(/"alt":"fold","width":18,"height":18/)
+  expect(drawn).toMatch(/"width":"100%","height":"100%","overflow":"hidden","justifyContent":"center","alignItems":"center"/)
   expect(await ui.find({ key: 'open-p:1' })).toBeTruthy()
   // Folded: one row, as another chat's pulse shows: the heading, the %, a thin bar of the points, and what runs now.
   await ui.press({ key: 'fold' })
@@ -404,7 +405,7 @@ test("the chevron in the band's top-right corner folds it to one row like anothe
   expect(drawn).toContain('"alt":"A7 notes into r03: ')
   expect(drawn).toContain('2. Work the notes into r03 · Note 2: photo entrance')
   expect(drawn).toContain('Show the whole bar')
-  expect(drawn).toContain('M-21.3 10.75 L-17.8 7.25 L-14.3 10.75')
+  expect(drawn).toContain('M5.5 10.75 L9 7.25 L12.5 10.75')
   expect(await ui.find({ key: 'open-p:1' })).toBeUndefined()
   expect(drawn).not.toContain('Nudge')
   // The chevron (now pointing up) brings the whole band back, where it was.
@@ -577,9 +578,9 @@ test("the opened beat's % keeps a clear gap from the readout's ×", async ($, on
   const drawn = await drawnText(ui)
   await ui.unmount()
   const pct = Number(/x=\\"([\d.]+)%\\" y=\\"15\\" text-anchor=\\"end\\" font-size=\\"13\\"/.exec(drawn)?.[1])
-  const close = Number(/x=\\"([\d.]+)%\\" y=\\"16\\" text-anchor=\\"middle\\" font-size=\\"14\\">×/.exec(drawn)?.[1])
-  // From the % to the ×'s centre: its click square's half (9 px) and a clear gap beside it.
-  expect(((close - pct) / 100) * 90 * 8.8).toBeGreaterThanOrEqual(9 + 12)
+  // The ×'s square (18 px) ends at the band's right edge; from the % to that square, a clear gap.
+  expect(drawn).toContain('"alt":"close","width":18,"height":18')
+  expect((1 - pct / 100) * 90 * 8.8).toBeGreaterThanOrEqual(18 + 12 - 0.1)
 })
 
 const findKey = (node: DrawnNode, key: string): DrawnNode | undefined =>

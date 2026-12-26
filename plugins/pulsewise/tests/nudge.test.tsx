@@ -79,10 +79,16 @@ const quietAnswers = (on: On, answer: () => string | null) => {
   })
   return asked
 }
-const pressNudge = async ($: Engine, isWorking: boolean, times = 1) => {
+/** Waits for `isThere` (looked at every 20 ms, 3 s at most): a busy computer takes longer than any fixed wait. */
+const until = async (isThere: () => boolean | Promise<boolean>) => {
+  for (let i = 0; i < 150 && !(await isThere()); i += 1) await new Promise<void>(resolve => setTimeout(resolve, 20))
+}
+/** Presses Nudge and gives the band as drawn after: once it holds `answer`, or after a short while when there is none. */
+const pressNudge = async ($: Engine, isWorking: boolean, times = 1, answer = '') => {
   const ui = await $.ui.mount({ ...BAND, surface: 'desktop', props: { ...BAND.props, isWorking } })
   for (let i = 0; i < times; i += 1) await ui.press({ key: 'nudge' })
-  await new Promise<void>(resolve => setTimeout(resolve, 120))
+  if (answer) await until(async () => (await drawnText(ui)).includes(answer))
+  else await new Promise<void>(resolve => setTimeout(resolve, 120))
   const drawn = await drawnText(ui)
   await ui.unmount()
   return drawn
@@ -118,7 +124,7 @@ test('Nudge with Claude idle asks quietly, once, and the bar takes the answer: n
   const asked = quietAnswers(on, () => 'Here: {"points": [{"point": 1, "done": true}]}')
   await countedChat($, on)
   await oneFile($)
-  const drawn = await pressNudge($, false, 2)
+  const drawn = await pressNudge($, false, 2, 'Done · 1')
   expect(asked.length).toBe(1)
   expect(asked[0]).toContain('1. Write the list: in progress, 0 / 1 files')
   expect(drawn).not.toContain('waiting')
@@ -136,7 +142,8 @@ test("a mid-turn Nudge the turn ended without reading is asked quietly once it i
   expect(asked.length).toBe(0)
   await $.turn.complete({ answer: 'Saved.', durationMs: 1000, isAborted: false, turnId: 't1', reason: 'answer' } as never)
   await clock.advance(1000)
-  await new Promise<void>(resolve => setTimeout(resolve, 120))
+  await until(() => asked.length > 0)
+  await settled()
   expect(asked.length).toBe(1)
   expect(await nextCall($)).not.toContain('so the bar is behind')
   expect(written()).toEqual([])
@@ -146,7 +153,7 @@ test("Nudge's quiet answer moves a count and leaves work that isn't finished ope
   quietAnswers(on, () => '{"points": [{"point": 1, "count": {"done": 3, "total": 4, "unit": "files"}}, {"point": 9, "done": true}]}')
   await countedChat($, on)
   await oneFile($)
-  const drawn = await pressNudge($, false)
+  const drawn = await pressNudge($, false, 1, '3 / 4 files')
   expect(drawn).toContain('3 / 4 files')
   expect(drawn).toContain('waiting · 75%')
 })
@@ -157,7 +164,7 @@ test('Nudge renews the time left with the counts: the list and each open point, 
   const plan = [{ content: 'Render the walk', status: 'in_progress' }, { content: 'Post the round', status: 'pending' }]
   await $.tool.call({ tool: PLAN, scope: 'continuation', items: plan })
   // Claude gave this list no estimate: Nudge's figure shows, and is no first estimate for the time log to learn from.
-  expect(await pressNudge($, false)).toMatch(/Progress \d+% · 9 min left/)
+  expect(await pressNudge($, false, 1, '9 min left')).toMatch(/Progress \d+% · 9 min left/)
   expect(asked[0]).toContain('Time left on the bar: none')
   await $.tool.call({ tool: PLAN, scope: 'continuation', items: plan.map(one => ({ ...one, status: 'completed' })) })
   expect([...stored].filter(([name]) => name.includes('eta-log')).map(([, text]) => text).join('')).not.toContain('"estimate_min":9')
@@ -169,7 +176,7 @@ test('Nudge renews an estimated list by its own answer, and leaves the time alon
   await countedChat($, on)
   await $.tool.call({ tool: PLAN, scope: 'continuation', items: [{ content: 'Render the walk', status: 'in_progress' }, { content: 'Post the round', status: 'pending' }] })
   await $.tool.call({ tool: ESTIMATE, heading: 'Walk', minutes: 6, points: [4, 2] })
-  expect(await pressNudge($, false)).toMatch(/Progress \d+% · 20 min left/)
+  expect(await pressNudge($, false, 1, '20 min left')).toMatch(/Progress \d+% · 20 min left/)
   expect(asked[0]).toContain('Time left on the bar: 6 min left')
   expect(await pressNudge($, false)).toMatch(/Progress \d+% · 20 min left/)
 })
@@ -181,7 +188,9 @@ test("Nudge with no quiet answer leaves the bar as it is, and Claude reads the a
   await oneFile($)
   expect(await pressNudge($, false)).toContain('waiting · 0%')
   await $.turn.start({ turnId: 't2' } as never)
-  expect(await nextCall($)).toContain('the person pressed Nudge')
+  let read = ''
+  await until(async () => (read = await nextCall($)).includes('the person pressed Nudge'))
+  expect(read).toContain('the person pressed Nudge')
   expect(written()).toEqual([])
 })
 
@@ -220,6 +229,7 @@ test('a Nudge note read as the turn ends asks quietly, instead of waiting for a 
   await $.turn.start({ turnId: 't2' } as never)
   stored.set(NUDGE_NOTE, nudgeNote(Date.now()))
   await clock.advance(1100)
+  await until(() => asked.length > 0)
   await settled()
   expect(isEnded).toBe(true)
   expect(asked.length).toBe(1)
@@ -232,11 +242,13 @@ test('a Nudge note from outside asks quietly, once, with Claude idle', async ($,
   await oneFile($)
   stored.set(NUDGE_NOTE, nudgeNote(Date.now()))
   await clock.advance(1100)
+  await until(() => asked.length > 0)
   await settled()
   await clock.advance(3000)
   await settled()
   expect(asked.length).toBe(1)
   const ui = await $.ui.mount({ ...BAND, surface: 'desktop' })
+  await until(async () => (await drawnText(ui)).includes('Done · 1'))
   expect(await drawnText(ui)).toContain('Done · 1')
   await ui.unmount()
   expect(written()).toEqual([])

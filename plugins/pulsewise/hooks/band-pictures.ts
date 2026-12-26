@@ -42,14 +42,10 @@ export const MAIN_BAR_TOP = 1
 const MAIN_BAR_H = 10
 // The beats' height in rows: the segments' click windows are cut to it.
 export const BAR_ROWS = MAIN_BAR_H / ROW_PX
-// A corner button (the readout's ×, the band's chevron) is centred in a square this big, its centre this far down its
-// row's picture.
+// A corner button (the readout's ×, the band's chevron; cornerButton) is a square this big at the band's right edge, in
+// line with the time left under it; its centre is this far down its row's picture.
 export const CORNER_SIZE = 18
 export const CORNER_CENTER_Y = 11
-// Corner buttons sit this many whole columns in from the band's right edge, which the app can cut a few px into: the
-// button's highlight shows whole. Their icon is drawn at the centre of that square (CORNER_MID px in from the edge).
-export const CORNER_INSET = 1
-const CORNER_MID = CORNER_INSET * PX_PER_COLUMN + CORNER_SIZE / 2
 // The readout's % stands this far left of the ×'s click square.
 const PCT_GAP = 12
 // How far down its picture a close-up's bar sits, under the hairline.
@@ -238,19 +234,18 @@ function splitFit(line: string, room: number, titlePx: number, whatPx: number): 
 }
 
 /**
- * The readout, shown while a beat is open: that beat's number and name (bright), its status (dimmer), its own % and a
- * close mark at the right end.
+ * The readout, shown while a beat is open: that beat's number and name (bright), its status (dimmer), its own %, with
+ * room kept at the right end for the close button.
  */
 export function headerPicture(line: string, pct: string, width: number): { source: string; height: number } {
   // The % keeps a clear gap from the ×'s click square (its highlight), not only from the × itself.
-  const closeW = CORNER_MID + CORNER_SIZE / 2 + PCT_GAP
+  const closeW = CORNER_SIZE + PCT_GAP
   const room = width - Math.ceil(pct.length * 7) - 12 - closeW
   const [shownTitle, shownWhat] = splitFit(line, room, 7.2, 6.6)
   const body = [
     `<text x="0" y="15" font-size="13"><tspan class="t1" font-weight="500">${esc(shownTitle)}</tspan><tspan class="t2">${esc(shownWhat)}</tspan></text>`,
     // The % bright, its time left dimmer, as at the pulse's right end.
     `<text x="${pc(width - closeW, width)}" y="15" text-anchor="end" font-size="13">${pctMarkup(pct)}</text>`,
-    `<text class="t3" x="${pc(width - CORNER_MID, width)}" y="16" text-anchor="middle" font-size="14">×</text>`,
   ].join('')
   return { source: svgDoc(22, body), height: 22 }
 }
@@ -289,36 +284,30 @@ function rightMarkup(row: Lane, top: number, x = '100%'): string {
 // The chevron in the band's top-right corner (a corner button, CORNER_SIZE as the readout's ×): its centre level with
 // its row's text (the heading's, as the ×; the folded row's, a little higher), and the room the row's text leaves it.
 export const FOLDED_CHEVRON_Y = 9
-const CHEVRON_ROOM = CORNER_MID + CORNER_SIZE / 2 + 8
+const CHEVRON_ROOM = CORNER_SIZE + 8
 
-/**
- * The chevron, drawn at the right end of the band's first row (a drawn icon, not text): pointing down to fold the band
- * to one row, up to bring the whole band back. Anchored to the picture's right edge (x 100%) and drawn leftward from it,
- * CORNER_MID in, so the app's own edge never cuts it whatever width it gives the band; it sits at the centre of its
- * click area (right: CORNER_INSET), so the button's highlight is even round it.
- */
-function chevronMarkup(isUp: boolean, centerY: number): string {
-  const [top, bottom] = [CORNER_SIZE / 2 - 1.75, CORNER_SIZE / 2 + 1.75]
-  const [left, mid, right] = [-CORNER_MID - 3.5, -CORNER_MID, -CORNER_MID + 3.5].map(x => Math.round(x * 100) / 100)
-  const path = isUp ? `M${left} ${bottom} L${mid} ${top} L${right} ${bottom}` : `M${left} ${top} L${mid} ${bottom} L${right} ${top}`
-  return `<svg x="100%" y="${centerY - CORNER_SIZE / 2}" width="1" height="${CORNER_SIZE}" overflow="visible"><path class="chev" d="${path}"/></svg>`
+/** A corner button's icon, at the centre of its square: a chevron down (fold the band), up (bring it back), or a ×. */
+export function cornerIcon(icon: 'down' | 'up' | 'close'): string {
+  const mid = CORNER_SIZE / 2
+  const [l, r, t, b] = [mid - 3.5, mid + 3.5, mid - 1.75, mid + 1.75]
+  const path = icon === 'down' ? `M${l} ${t} L${mid} ${b} L${r} ${t}` : icon === 'up' ? `M${l} ${b} L${mid} ${t} L${r} ${b}` : `M${l} ${l} L${r} ${r} M${r} ${l} L${l} ${r}`
+  return svgDoc(CORNER_SIZE, `<path class="chev" d="${path}"/>`)
 }
 
 /**
  * The band folded down: this chat's pulse as one row, the way another chat's shows under "Other pulses" (its title,
  * its % and time left, a thin bar of its points, and what runs now): that row's own drawing, with the chevron's room
- * kept on its right and the chevron, pointing up, in it.
+ * kept on its right.
  */
 export const foldedPicture = (row: Lane, width: number) =>
-  miniBarsPicture([row], width, 'f', '', { rightRoom: CHEVRON_ROOM, extra: chevronMarkup(true, FOLDED_CHEVRON_Y) })
+  miniBarsPicture([row], width, 'f', '', { rightRoom: CHEVRON_ROOM })
 
 /**
  * Rows of small bars: a title and its % or time, a thin bar of its own parts, and one line of what runs. `indent` sets
- * the title in from the left; `rightRoom` keeps room right of the % (the folded band's chevron), and `extra` is drawn
- * over the rows.
+ * the title in from the left; `rightRoom` keeps room right of the % (the folded band's chevron).
  */
-export function miniBarsPicture(rows: Lane[], width: number, id: string, caption = '', at: { indent?: number; rightRoom?: number; extra?: string } = {}): { source: string; height: number } {
-  const { indent = 0, rightRoom = 0, extra = '' } = at
+export function miniBarsPicture(rows: Lane[], width: number, id: string, caption = '', at: { indent?: number; rightRoom?: number } = {}): { source: string; height: number } {
+  const { indent = 0, rightRoom = 0 } = at
   const offset = caption ? CAPTION_H : 0
   const head = caption ? `<text class="t3" x="0" y="12" font-size="11.5">${esc(fitLabel(caption, width, 6.1))}</text>` : ''
   const body = rows
@@ -334,7 +323,7 @@ export function miniBarsPicture(rows: Lane[], width: number, id: string, caption
     })
     .join('')
   const height = offset + rows.length * LANE_ROW - 4
-  return { source: svgDoc(height, head + body + extra), height }
+  return { source: svgDoc(height, head + body), height }
 }
 
 /** A point's sub-tasks as the segments of its bar, each sized by its pieces. */
@@ -435,9 +424,9 @@ export function subListPicture(subs: SubTask[], width: number): { source: string
   return { source: svgDoc(height, rows), height }
 }
 
-/** The heading over the pulse: what the list is for, on its own line the whole time, with the chevron at its right end. */
+/** The heading over the pulse: what the list is for, on its own line the whole time, with the chevron's room kept at its right end. */
 export function headingPicture(text: string, width: number): { source: string; height: number } {
-  const body = `<text class="t1" x="0" y="15" font-size="13" font-weight="500">${esc(fitLabel(text, width - CHEVRON_ROOM, 7.2))}</text>${chevronMarkup(false, CORNER_CENTER_Y)}`
+  const body = `<text class="t1" x="0" y="15" font-size="13" font-weight="500">${esc(fitLabel(text, width - CHEVRON_ROOM, 7.2))}</text>`
   return { source: svgDoc(22, body), height: 22 }
 }
 

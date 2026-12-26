@@ -3,14 +3,14 @@
 
 // Holds: the desktop band's pressed and hovered parts: click areas, hover boxes, chevron buttons, the credit lockup, the Other pulses rows.
 // Needs: band-opened, band-pictures, band-segments, chats, model.
-// Gives: clickArea, hoverArea, hoverBox, chevronButton, buttonTips, creditMark, otherPulses, scrollAnchor, steadyBand.
+// Gives: clickArea, cornerButton, hoverArea, hoverBox, chevronButton, buttonTips, creditMark, otherPulses, scrollAnchor, steadyBand.
 
 import type { RenderChildren } from 'claude-code'
 
 import type { SideChat } from '../types'
 
 import { pressCount } from './band-opened'
-import { CHAT_NAME_H, chatState, LANE_BAR, LANE_BAR_TOP, LANE_ROW, NAME_PAD, otherChatsPicture, PX_PER_COLUMN, ROW_PX, svgDoc, toColumns } from './band-pictures'
+import { CHAT_NAME_H, chatState, CORNER_SIZE, cornerIcon, LANE_BAR, LANE_BAR_TOP, LANE_ROW, NAME_PAD, otherChatsPicture, PX_PER_COLUMN, ROW_PX, svgDoc, toColumns } from './band-pictures'
 import { COLOR } from './band-segments'
 import { openChat } from './chats'
 import { esc } from './model'
@@ -100,20 +100,39 @@ function textWidth(text: string): number {
  * 87 px Done pill less its padding, over its 18), so the button always runs past the window and the window alone sets
  * the width. `extra` (a hover box) sits inside the keyed box, where the app shows a hover.
  */
-export function clickArea(ui: Ui, key: string, w: number, tall: number, onPress: () => void, extra: RenderChildren = null, isCentred = false) {
+export function clickArea(ui: Ui, key: string, w: number, tall: number, onPress: () => void, extra: RenderChildren = null) {
   const { Box, Button } = ui
-  // A corner button's window shows the middle of the app button, cut evenly on all four sides, so its highlight is a
-  // whole square round the icon; a window over the button's top-left corner shows its rounded corner on two sides only,
-  // cut flat on the right and bottom.
-  const centre = isCentred ? ({ justifyContent: 'center', alignItems: 'center' } as const) : {}
   return (
     <Box key={`${key}-${pressCount}`} width={toColumns(w)} height={tall / ROW_PX} flexShrink={0}>
-      <Box width={toColumns(w)} height={tall / ROW_PX} overflow="hidden" {...centre}>
-        <Box width={toColumns(w + 60)} height={1} flexShrink={0} {...centre}>
+      <Box width={toColumns(w)} height={tall / ROW_PX} overflow="hidden">
+        <Box width={toColumns(w + 60)} height={1} flexShrink={0}>
           <Button key={key} plain label={NBSP.repeat(Math.ceil(((w + 40) * CLICK_AREA_SLACK) / NBSP_PX))} onPress={onPress} />
         </Box>
       </Box>
       {extra}
+    </Box>
+  )
+}
+/**
+ * A button in the band's top-right corner: its icon in a square, CORNER_SIZE px, whose right edge is the band's, its
+ * centre `centerY` px down its row. The icon's picture is the square, and the click window fills it, so the highlight is
+ * even round the icon whatever width the app gives a column (drawn apart, the icon in px and the window in columns, it
+ * sat 3 px off). The window shows the middle of a wider app button, cut evenly on all sides, so no rounded corner shows.
+ */
+export function cornerButton(ui: Ui, o: { key: string; icon: 'down' | 'up' | 'close'; centerY: number; onPress: () => void; tip?: RenderChildren }) {
+  const { Box, Button, Svg } = ui
+  return (
+    <Box position="absolute" top={0} right={0} flexDirection="column">
+      <Box height={(o.centerY - CORNER_SIZE / 2) / ROW_PX} />
+      <Box key={`${o.key}-${pressCount}`} flexShrink={0}>
+        <Svg source={cornerIcon(o.icon)} alt={{ down: 'fold', up: 'unfold', close: 'close' }[o.icon]} width={CORNER_SIZE} height={CORNER_SIZE} />
+        <Box position="absolute" top={0} left={0} width="100%" height="100%" overflow="hidden" justifyContent="center" alignItems="center">
+          <Box width={toColumns(CORNER_SIZE + 60)} height={1} flexShrink={0} justifyContent="center" alignItems="center">
+            <Button key={o.key} plain label={NBSP.repeat(Math.ceil(((CORNER_SIZE + 40) * CLICK_AREA_SLACK) / NBSP_PX))} onPress={o.onPress} />
+          </Box>
+        </Box>
+        {o.tip}
+      </Box>
     </Box>
   )
 }

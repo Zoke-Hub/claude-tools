@@ -27,8 +27,8 @@ import type { MatchedHook } from 'claude-code'
 import type { Point } from '../types'
 
 import { closeOpen, countPress, followKeys } from './band-opened'
-import { buttonTips, buttonWidth, chevronButton, chevronLabel, clickArea, creditMark, hoverArea, hoverBox, lockupH, lockupW, otherPulses, scrollAnchor, steadyBand, tipColumns, tipLeft } from './band-parts'
-import { BAR_ROWS, barText, chatState, closeUpSegs, CORNER_CENTER_Y, CORNER_INSET, CORNER_SIZE, DETAIL_TOP, detailPicture, donePicture, fitLabel, FOLDED_CHEVRON_Y, foldedPicture, headerPicture, headingPicture, LANE_BAR, LANE_BAR_TOP, LANE_ROW, MAIN_BAR_TOP, mainLabel, mainLabels, mainPicture, miniBarsPicture, nowPicture, placeSegments, pulseRightRoom, PX_PER_COLUMN, ROW_PX, sideLine, subListPicture, toColumns } from './band-pictures'
+import { buttonTips, buttonWidth, chevronButton, chevronLabel, clickArea, cornerButton, creditMark, hoverArea, hoverBox, lockupH, lockupW, otherPulses, scrollAnchor, steadyBand, tipColumns, tipLeft } from './band-parts'
+import { BAR_ROWS, barText, chatState, closeUpSegs, CORNER_CENTER_Y, CORNER_SIZE, DETAIL_TOP, detailPicture, donePicture, fitLabel, FOLDED_CHEVRON_Y, foldedPicture, headerPicture, headingPicture, LANE_BAR, LANE_BAR_TOP, LANE_ROW, MAIN_BAR_TOP, mainLabel, mainLabels, mainPicture, miniBarsPicture, nowPicture, placeSegments, pulseRightRoom, PX_PER_COLUMN, ROW_PX, sideLine, subListPicture, toColumns } from './band-pictures'
 import { detailSegs, isBusy, isOwnVisible, isVisible, mainSegs, overall, shares } from './band-segments'
 import { CAPTION_H, laneRows, LANES_CAPTION, lineItems, nowLine } from './band-tracks'
 import type { Lane } from './band-tracks'
@@ -247,16 +247,16 @@ export async function drawBand($: Api, e: Parameters<BandHook>[1], next: Paramet
   const title = m.list?.heading || chatTitle || 'This chat'
   const chevronTip = isFolded ? 'Show the whole bar' : 'Fold the bar to one row'
   const chevronCols = tipColumns(chevronTip)
-  // Its click area: a square window over the chevron the first row's picture draws (chevronMarkup), as the readout's ×.
   // Its hover box lies on the same row, a column to its left (under it, it would run into the button's highlight), as
   // tall as the button's square, so the chip and the highlight share their top and bottom, as the Other pulses note
   // does beside its pill; a row-tall chip hung 2 px below the 18 px square.
-  const chevron = (
-    <Box position="absolute" top={0} right={CORNER_INSET} width={toColumns(CORNER_SIZE)} flexDirection="column">
-      <Box height={((isFolded ? FOLDED_CHEVRON_Y : CORNER_CENTER_Y) - CORNER_SIZE / 2) / ROW_PX} />
-      {clickArea(ui, 'fold', CORNER_SIZE, CORNER_SIZE, () => void toggleFold(), hoverBox(ui, chevronTip, { top: 0, left: -chevronCols - 1, cols: chevronCols, rows: CORNER_SIZE / ROW_PX }), true)}
-    </Box>
-  )
+  const chevron = cornerButton(ui, {
+    key: 'fold',
+    icon: isFolded ? 'up' : 'down',
+    centerY: isFolded ? FOLDED_CHEVRON_Y : CORNER_CENTER_Y,
+    onPress: () => void toggleFold(),
+    tip: hoverBox(ui, chevronTip, { top: 0, left: -chevronCols - 1, cols: chevronCols, rows: CORNER_SIZE / ROW_PX }),
+  })
   if (isFolded) {
     // Folded: this chat's pulse as one row, as another chat's shows (its bar unfolds it too).
     const line = nowLine(m, now, e.props.isWorking).replace(': ', ' · ')
@@ -374,11 +374,7 @@ export async function drawBand($: Api, e: Parameters<BandHook>[1], next: Paramet
             <Box flexDirection="column" width={band}>
               <Svg source={header.source} alt={headerAlt} height={header.height} />
               {followed && (
-                // The close area: a square window centred on the readout's ×, cut from a wider app button.
-                <Box position="absolute" top={0} right={CORNER_INSET} width={toColumns(CORNER_SIZE)} flexDirection="column">
-                  <Box height={(CORNER_CENTER_Y - CORNER_SIZE / 2) / ROW_PX} />
-                  {clickArea(ui, 'close-detail', CORNER_SIZE, CORNER_SIZE, () => void closeOpen($), null, true)}
-                </Box>
+                cornerButton(ui, { key: 'close-detail', icon: 'close', centerY: CORNER_CENTER_Y, onPress: () => void closeOpen($) })
               )}
             </Box>
           )}
@@ -455,7 +451,8 @@ export async function drawBand($: Api, e: Parameters<BandHook>[1], next: Paramet
           </Box>
         </Box>
       )}
-      <Box flexDirection="row" minHeight={1} justifyContent="space-between" alignItems="center">
+      {/* As wide as the parts over it, so the lockup ends in line with the time left. */}
+      <Box flexDirection="row" width={band} minHeight={1} justifyContent="space-between" alignItems="center">
         <Box flexDirection="row" columnGap={1} rowGap={1} flexWrap="wrap" flexShrink={1}>
         {m.log.length > 0 &&
           chevronButton(ui, { key: 'done', name: doneName, isOpen: isDoneOpen, onPress: () => update($, showDone, open => !open), tip: rowTip(doneLabel, DONE_TIP) })}
