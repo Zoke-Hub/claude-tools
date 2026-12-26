@@ -1,0 +1,19 @@
+{
+  "name": "rollcall",
+  "version": "1.0.0",
+  "description": "RollCall — a shoot planner: plan the shots on a computer, run the day from an iPad or a phone.",
+  "author": {
+    "name": "Zoke"
+  },
+  "homepage": "https://github.com/Zoke-Hub/claude-tools",
+  "repository": "https://github.com/Zoke-Hub/claude-tools",
+  "license": "SEE LICENSE IN LICENSE",
+  "keywords": [
+    "shoot planner",
+    "shot list",
+    "call sheet",
+    "film",
+    "3D set",
+    "artifact"
+  ]
+}

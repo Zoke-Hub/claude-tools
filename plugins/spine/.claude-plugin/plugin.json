@@ -1,0 +1,19 @@
+{
+  "name": "spine",
+  "version": "1.0.0",
+  "description": "Spine — a script studio: from a topic to a checked script, for long videos, Shorts and reels.",
+  "author": {
+    "name": "Zoke"
+  },
+  "homepage": "https://github.com/Zoke-Hub/claude-tools",
+  "repository": "https://github.com/Zoke-Hub/claude-tools",
+  "license": "SEE LICENSE IN LICENSE",
+  "keywords": [
+    "script",
+    "YouTube",
+    "Shorts",
+    "reels",
+    "writing",
+    "artifact"
+  ]
+}

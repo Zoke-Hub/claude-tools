@@ -32,13 +32,18 @@ phone can be one of the cameras: walk with it, and the camera in the set walks t
 
 ## Install
 
-Send Claude this, in the Claude desktop app's Code tab:
+In a terminal:
 
 ```
-Install RollCall from https://github.com/Zoke-Hub/claude-tools: read apps/rollcall/INSTALL.md and follow it.
+claude plugin install rollcall --marketplace Zoke-Hub/claude-tools
 ```
 
-**Update:** send the same line again. It updates the page you have and keeps your projects.
+Or in a chat: `/plugin marketplace add Zoke-Hub/claude-tools`, then `/plugin install rollcall@zoke`.
+
+Open a new chat afterwards and say "open RollCall". The first time, Claude sets up your own private RollCall page and gives you the link.
+
+**Update:** send Claude "Update my tools from https://github.com/Zoke-Hub/claude-tools: read its UPDATE.md and follow it."
+It updates the page you have and keeps your projects.
 
 ## What it needs
 

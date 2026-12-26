@@ -1,7 +1,13 @@
-# What's new in Folio, PulseWise and MarkRoom
+# What's new in Folio, PulseWise, MarkRoom, RollCall and Spine
 
 Newest first, each entry dated. A version number can stay the same from one entry to the next, so an update goes by the
 date: the entries after the date a tool's copy was installed on a computer are new there.
+
+## 2026-12-26 (b) · RollCall and Spine join the tools
+
+- **RollCall:** new here. A shoot planner: plan the shots on a computer, run the day from an iPad or a phone.
+- **Spine:** new here. A script studio: from a topic to a checked script, for long videos, Shorts and reels.
+- Both install like the other tools. Ask Claude for one by name and it sets up your own private page.
 
 ## 2026-12-26 · Folio folds however long a chat gets; PulseWise's Nudge renews the time left
 
