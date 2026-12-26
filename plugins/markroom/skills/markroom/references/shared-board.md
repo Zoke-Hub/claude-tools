@@ -45,6 +45,9 @@ it to ONE of the chats watching the board, not to each. The chat it reaches:
   or the `[<ref>]` alone if the name has changed): "MarkRoom Send for your files in <board title> (<url>), comment
   thread <thread id>:" followed by the Send's lines for that chat's files. A chat ListAgents doesn't list is closed: say
   in the thread reply that its files' notes wait for it, and leave them.
+- Saves what it reads in folders of its own, as every chat on the board does, since they share the board's folder and the plain
+  names would overwrite another chat's: `feedback/<date>-<ref>`, `feedback/<date>-<ref>-overall`, and `render_marks.py --out
+  <board>/feedback-render-<ref>`.
 - Replies in the comment thread with its own part and who it passed the rest to.
 A chat that gets such a message treats it as a Send for its own files: it reads them from the database (`SKILL.md`, "Read the feedback"),
 and replies to and resolves each note. Then:
