@@ -3,6 +3,14 @@
 Newest first, each entry dated. A version number can stay the same from one entry to the next, so an update goes by the
 date: the entries after the date a tool's copy was installed on a computer are new there.
 
+## 2026-12-26 (j) · Spine: three fact checks
+
+- **Safer wording:** for a fact the sources can't confirm, Spine offers a line you can stand behind.
+- **Facts that age:** the claim list marks what can be right today and wrong in a year, research asks for each source's date, and Spine offers wording
+  that stays true.
+- **"Well, actually":** a new check, on long videos and Shorts, for lines a viewer could correct: overstated, sums that don't add up, a missing condition.
+- A page you already have stays as it is until you ask Claude to update it; your scripts stay in it.
+
 ## 2026-12-26 (i) · PulseWise Live 0.9.4 for the Mac
 
 - **PulseWise Live:** 0.9.4 is built and checked on a Mac, and the finished app is in `apps/pulsewise-live/Releases`. A click on the very top line

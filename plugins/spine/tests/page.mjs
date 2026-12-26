@@ -296,6 +296,32 @@ ok(ids.n === 4 && ids.got === 'From the reels file', 'two files answered in one 
 ok(ids.ig === 'From Shorts' && ids.yt === 'Tested', 'a trained Shorts rule says From Shorts on a reel');
 ok(ids.sp, 'a trained speaking pattern can be taken out of use');
 
+/* ---------- facts: safer and lasting wording ---------- */
+group('Y facts');
+await sample(true);
+const fct = await ev(async () => {
+  await openSample('long', 'write'); const out = {}, real = SpineLong.fix, asks = [], tick = () => new Promise(r => setTimeout(r, 60));
+  SpineLong.fix = async o => { asks.push(o); return {options: [{now: 'the new words ' + asks.length, how: 'h'}]}; };
+  const F = id => FACTS.find(f => f.id === id), row = id => { go(here() + '--facts'); return document.querySelector(`#factList [data-fact="${id}"]`); };
+  const click = (id, a) => { const b = row(id).querySelector(`[data-sf="${a}"]`); if (b) b.click(); return !!b; };
+  Object.assign(F('f1'), {status: 'unsure', note: 'nothing found', ages: false}); Object.assign(F('f4'), {status: 'true', ages: true, asOf: '2026-10-29', source: 'https://a.example'});
+  out.open = row('f1').innerText; out.true = row('f4').innerText; out.leave = !!row('f4').querySelector('[data-sf="reject"]');
+  const q1 = F('f1').quote; click('f1', 'suggest'); await tick(); out.note1 = asks[0].note; out.add1 = asks[0].add; click('f1', 'accept'); await tick();
+  out.safer = [F('f1').quote, F('f1').fix.kind, SpineFinal.factState('f1').next, row('f1').innerText, textOf(DRAFT[2].t).includes('the new words 1')];
+  click('f1', 'revert'); out.back = F('f1').quote === q1 && textOf(DRAFT[2].t).includes(q1);
+  click('f4', 'suggest'); await tick(); out.note4 = asks[1].note; click('f4', 'reject'); out.kept = [F('f4').status, SpineFinal.factState('f4').next, F('f4').fix.opts.length];
+  F('f2').ages = true; let copied = ''; const cp = SpineCore.copyText; SpineCore.copyText = async t => { copied = t; }; go(here() + '--facts'); document.querySelector('#factList [data-sf="copy"]').click(); await tick(); SpineCore.copyText = cp; out.ask = copied;
+  const m = SpineFinal.mergeFacts([{id: 'a', quote: 'x y'}], [{quote: 'x y', ages: true}, {quote: 'z', ages: true}], {has: () => true, nextId: () => 'n'}); out.merge = m.map(f => f.ages).join() + m.length;
+  SpineLong.fix = real; return out; });
+ok(/Couldn't confirm/i.test(fct.open) && /Suggest safer wording/.test(fct.open) && /Keep as written/.test(fct.open), 'a fact that can\'t be confirmed is offered safer wording');
+ok(/could not confirm/.test(fct.note1) && /the company says/.test(fct.note1) && fct.add1 === true, 'the request for it says to give the claim to whoever makes it, with room for that');
+ok(fct.safer[0] === 'the new words 1' && fct.safer[1] === 'safer' && fct.safer[2] === 'fixed' && /Reworded/.test(fct.safer[3]) && fct.safer[4], 'accepting it puts it in the script and marks the fact Reworded');
+ok(fct.back, 'Revert puts the first words back');
+ok(/True for now/.test(fct.true) && /dated 29 Oct 2026/.test(fct.true) && /Can go out of date/.test(fct.true) && /Suggest lasting wording/.test(fct.true) && !fct.leave, 'a true fact that can go out of date says so, with its source\'s date');
+ok(/as of 2026-10-29/.test(fct.note4) && fct.kept.join() === 'true,done,0', 'lasting wording is told the date, and turning it down leaves the fact true');
+ok(/f2 \|.*can go out of date: use the newest source/.test(fct.ask) && !/f1 \|.*can go out/.test(fct.ask) && /the source's date/.test(fct.ask), 'the research request asks for dates, and the newest source where a claim ages');
+ok(fct.merge === 'true,true2', 'a part checked again marks the facts it already had');
+
 group('Z no script errors');
 ok(errors.length === 0, 'no script errors: ' + errors.join(' | '));
 

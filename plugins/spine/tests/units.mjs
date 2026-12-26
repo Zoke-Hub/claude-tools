@@ -131,6 +131,14 @@ group('export');
   { const m = X.migrateFacts([{id: 'f1', st: 'v', src: 'https://a.example'}, {id: 'f2', st: 'm'}, {id: 'f3', status: 'unsure', source: ''}]);
     ok(m[0].status === 'true' && m[0].source === 'https://a.example' && !('st' in m[0]) && !('src' in m[0]), 'old fact fields move to status and source');
     ok(m[1].status === 'partly' && m[2].status === 'unsure', 'old and new facts both come through'); }
+  // the source's date in its own column; an answer without one, or a year inside the verdict, reads as before
+  { const F = [{id: 'f1', quote: 'a'}, {id: 'f2', quote: 'b'}, {id: 'f3', quote: 'c'}];
+    const r = X.applyVerdicts(F, 'SPINE-FACTS v1\nf1 | true | It was 1947. | https://a.example/x | 2026-10-29\nf2 | true | 1947 | https://b.example\nf3 | unsure | no source found\nEND');
+    ok(r.facts[0].asOf === '2026-10-29' && r.facts[0].note === 'It was 1947.' && r.facts[0].source === 'https://a.example/x', 'a verdict keeps its source\'s date, apart from the note');
+    ok(r.facts[1].note === '1947' && r.facts[1].asOf === '' && r.facts[2].asOf === '', 'a verdict with no date reads as before'); }
+  { const say = x => X.blocks({script: {...long, facts: [{id: 'f1', part: long.parts[0].id, quote: 'It was 1947', ...x}]}, opts: {sources: 1}}).map(b => b.t).join('\n');
+    const s = say({status: 'reworded', was: 'It is 1947', note: 'n', source: 'https://a.example', asOf: '2026-10', fix: {kind: 'lasting'}});
+    ok(/reworded \(so it stays true; the first draft said "It is 1947"/.test(s) && /\(dated 2026-10\)/.test(s) && /because it couldn't be confirmed/.test(say({status: 'reworded', was: 'w', fix: {kind: 'safer'}})), 'the source list says a line was reworded, and why'); }
 }
 
 /* ---------- engines, with a stand-in Claude ---------- */
@@ -169,6 +177,14 @@ group('engines');
   reply = [{q: 'a', qq: 'b', stake: 'c', now: 'd', t: ['e']}]; await L.SpineLong.angles({input: 'x', form: 'short', channel: ch});
   ok(/If the writer asks for a list .*the first angle keeps it as a list/.test(last()), 'a topic that asks for a list keeps one angle as the list');
   ok(/average about 9 words/.test(last()), 'a Short\'s angles get the channel\'s Shorts speech, not its long-form one');
+  reply = [{quote: 'is worth two billion', claim: 'c', need: 'n', ages: true}, {quote: 'opened in 1947', claim: 'c', need: 'n'}];
+  const fa = await L.SpineLong.facts({text: '<p>The firm is worth two billion. It opened in 1947.</p>'});
+  ok(fa.length === 2 && fa[0].ages === true && fa[1].ages === false && /can be right today and wrong in a year/.test(last()), 'a claim that can go out of date is marked, a finished one is not');
+  { const o = {text: 'The firm is worth two billion. It opened in 1947.', quote: 'is worth two billion', note: 'n', rules: [], channel: {}}; reply = {options: [{now: 'was worth two billion when it sold its shares last May', how: 'h'}]};
+    const tight = [await L.SpineLong.fix(o), await L.SpineShorts.fix(o)], roomy = [await L.SpineLong.fix({...o, add: true}), await L.SpineShorts.fix({...o, add: true})];
+    ok(tight.every(r => !r.options.length) && roomy.every(r => r.options.length === 1), 'a safer or lasting wording may run a little longer; any other fix still may not');
+    const t = {text: 'It is a big market. About 5,500 crores a year. Filters came in the 1990s.', quote: 'About 5,500 crores a year', now: 'About 5,500 crores in the year to March 2025', add: true}, ck = L.SpineMeasure.checkFix;
+    ok(!ck(t).ok && ck({...t, dated: true}).ok && !ck({...t, now: 'About 5,500 crores in 2025, up from 4,000 in 2020', dated: true}).ok, 'lasting wording may bring in its one date, never more figures'); }
   const sh = L.SpineShorts;
   ok(sh._shape.hooks({hooks: [{l: 'Text-heavy apps fail.'}, {l: 'Hook 2: Why now?'}]}, 3).map(h => h.l).join('|') === 'Text-heavy apps fail.|Why now?', 'only a label is cut from a line, never "Text-"');
   ok(/about 150 spoken words/.test(sh._prompts.script({targetSec: 60, pace: 2.5})) && /about 174 spoken words/.test(sh._prompts.script({targetSec: 60})), 'a Short is written at the pace set in Settings');
@@ -226,6 +242,8 @@ group('rules');
   const R = JSON.parse(fs.readFileSync(path.join(APP, 'rules.json'), 'utf8'));
   const rules = R.rules || [];
   ok(rules.length > 40, 'rule pack has its rules');
+  { const w = load(['core.js', 'measure.js', 'engine-long-base.js', 'engine-long.js', 'engine-shorts.js']), R = rules.filter(r => r.set === 'house');
+    ok(w.SpineLong._test.rulesForJudging(R, {houseOnly: true}).some(r => r.id === 'H-WR-12') && w.SpineShorts._prompts.judge({script: {body: 'x'}, rules: R, channel: {houseOnly: true}}).includes('H-WR-12'), 'the "well, actually" check runs on long videos and on Shorts'); }
   const ids = rules.map(r => r.id);
   ok(new Set(ids).size === ids.length, 'rule ids unique');
   ok(rules.every(r => r.id && r.title && r.set && r.form && r.stage), 'every rule has id, title, set, form, stage');

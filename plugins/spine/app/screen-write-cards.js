@@ -94,7 +94,7 @@
     else if (v.stale) body = `<div class="cnote2">These words have changed since the check.</div><div class="acts cacts"><button type="button" class="btn sm" ${A('again')}>${ico('check')}Check again</button></div>`;
     else if (c.fact && (v.fs === 'unchecked' || v.fs === 'unsure')){
       const open = v.f ? `<button type="button" class="btn sm" data-sf="fact" data-id="${esc(v.f.id)}">${ico('book')}Open in Facts</button>` : `<button type="button" class="btn sm" data-sheet="facts">${ico('book')}Open in Facts</button>`;
-      body = (v.f ? H.factBlock(v.f.id) : '<div class="cnote2">Not checked yet.</div>') + `<div class="acts cacts">${open}${v.fs === 'unsure' ? `<button type="button" class="btn sm" ${A('rej')}>${ico('x')}Dismiss</button>` : ''}</div>`;
+      body = (v.f ? H.factBlock(v.f.id) : '<div class="cnote2">Not checked yet.</div>') + `<div class="acts cacts">${open}</div>`;
     } else if (c.fact && v.f && (v.fs === 'false' || v.fs === 'partly')){
       body = H.factBlock(v.f.id);   // Suggest a fix, the options with Accept and ×, Rewrite, Reject: screen-final's, on the fact itself
     } else {

@@ -207,7 +207,7 @@
   const NEED = {'H-WD-01': 'runs', 'H-WD-02': 'long', 'H-WR-04': 'figs'};
   const needOf = r => NEED[ruleId(r)] || '';
   // rules whose fix is to add something (a person, a stake, a verdict, an explanation); every other fix cuts or replaces
-  const ADD_IDS = new Set(['H-WR-03', 'H-WR-11', 'H-OUT-02', 'H-OUT-03', 'H-OUT-04', 'H-BRIEF-02', 'H-SH-04', 'AL-WR-06', 'AL-WR-07', 'AL-WR-08', 'AL-WR-10', 'AL-BRIEF-02', 'AL-OUT-01', 'AL-OUT-03']);
+  const ADD_IDS = new Set(['H-WR-03', 'H-WR-11', 'H-WR-12', 'H-OUT-02', 'H-OUT-03', 'H-OUT-04', 'H-BRIEF-02', 'H-SH-04', 'AL-WR-06', 'AL-WR-07', 'AL-WR-08', 'AL-WR-10', 'AL-BRIEF-02', 'AL-OUT-01', 'AL-OUT-03']);
   const ADD_TITLE = /^(add|name|put (?:a|the)|explain|set (?:every|each)|say why|correct|bring)\b/i;
   const ADD_NOTE = /\b(add|adds|adding|expand|longer|more detail|explain|elaborate|include|mention)\b/i;
   const addsSomething = (rule, note) => ADD_IDS.has(ruleId(rule)) || (rule && typeof rule === 'object' && ADD_TITLE.test(str(rule.title).trim())) || (!!note && ADD_NOTE.test(str(note)));
@@ -234,6 +234,7 @@
   }
   // {ok, reason, text}: the fix put in place of the quote, measured against the text as it was
   // add: the rule asks for something missing; need: what a measured rule's fix must reduce; substance: a story or structure check, so a one-word swap can't answer it
+  // dated: the fix ties a claim to its date, so that one date isn't counted as another figure
   function checkFix(o = {}){
     const t = str(o.text), q = str(o.quote).replace(/\s+/g, ' ').trim(), now = str(o.now).replace(/\s+/g, ' ').trim(), opt = {eng: o.eng, pace: o.pace};
     if (!now) return {ok: false, reason: 'it gave no replacement', text: t};
@@ -247,7 +248,7 @@
     const A = audit(t, opt), B = audit(after, opt), bad = [];
     if (B.runs > A.runs){ const had = new Set(A.runLens.map(r => r.join(','))), r = B.runLens.find(x => !had.has(x.join(','))) || B.runLens[0]; bad.push(`it makes ${r.length} sentences in a row of about the same length (${r.join(', ')} words); mix a short sentence with a longer one`); }
     if (B.long > A.long) bad.push(`it makes a sentence too long to say (over ${MAX_WORDS} words, or two over ${LONG_WORDS} in a row; the longest is ${B.longest}); split it`);
-    if (B.figs > 2 && B.figs > A.figs) bad.push(`it stacks ${B.figs} figures within about 20 seconds`);
+    if (B.figs > 2 && B.figs > A.figs + (o.dated ? 1 : 0)) bad.push(`it stacks ${B.figs} figures within about 20 seconds`);
     // English scripts only: the two English lists catch a fix that brings in a stock phrase or a not-X turn (audit gives 0 in other languages)
     if (B.stock > A.stock) bad.push('it adds a stock phrase');
     if (B.notX > A.notX) bad.push('it adds an "it\'s not X, it\'s Y" turn');
@@ -360,7 +361,7 @@
         if (!x || pass.length >= want) continue;
         const now = str(x.now).replace(/\s+/g, ' ').trim(), how = str(x.how).replace(/\s+/g, ' ').trim();
         if (pass.some(p => same(p.now, now)) || tried.some(p => same(p.now, now))) continue;
-        const r = checkFix({text: o.text, quote: o.quote, now, add: o.add, need: o.need, substance: o.substance, facts: o.facts, pace: o.pace, eng: o.eng});
+        const r = checkFix({text: o.text, quote: o.quote, now, add: o.add, need: o.need, substance: o.substance, facts: o.facts, dated: o.dated, pace: o.pace, eng: o.eng});
         if (r.ok) pass.push({now, how}); else tried.push({now, reason: r.reason});
       }
     };

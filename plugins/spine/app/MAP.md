@@ -6,14 +6,14 @@ Built by `tests/build_map.py` from each file's header; do not edit by hand. Test
 |---|---|---|---|---|
 | 1 | `index.html` | 266 | The page's markup only: the icons, every screen's HTML, then the stylesheet links and the scripts in load order (since b44; the code is in the app-* files) | page A-H, R, K, Z |
 | 2 | `core.js` | 147 | asks Claude, keeps scripts, hands over files. | units core; page A, H, W |
-| 3 | `measure.js` | 402 | the measured checks (window.SpineMeasure). | units measure |
-| 4 | `export.js` | 218 | window.SpineExport. Pure functions, no DOM, no fetch. | units export |
+| 3 | `measure.js` | 403 | the measured checks (window.SpineMeasure). | units measure |
+| 4 | `export.js` | 222 | window.SpineExport. Pure functions, no DOM, no fetch. | units export |
 | 5 | `engine-long-base.js` | 271 | what the long-form engine's jobs share (window.SpineLongBase): text helpers, reading Claude's answer, the channel, voice and rules, and the work so far as prompt lines. | units engines |
 | 6 | `engine-long.js` | 741 | the long-form writing engine (window.SpineLong). | units engines |
 | 7 | `engine-shorts.js` | 542 | the Shorts writing engine (window.SpineShorts). | units engines |
 | 8 | `screen-write-cards.js` | 135 | the check cards and the panel's list, for both forms, with the Write screen's unsaved state (window.SpineWriteCards). | page B, C; learn and Write |
 | 9 | `screen-write.js` | 755 | the Write screen (long-form) and the checks for both forms (window.SpineWrite). | page B, C; learn and Write |
-| 10 | `screen-final.js` | 582 | the Facts sheet, the Final screen and the export menu. window.SpineFinal. | page B, C (Final) |
+| 10 | `screen-final.js` | 598 | the Facts sheet, the Final screen and the export menu. window.SpineFinal. | page B, C (Final) |
 | 11 | `learn-read.js` | 139 | reading what is given to learn from (window.SpineLearnRead): transcripts, retention curves and Studio exports, and the small text helpers. | learn and Write |
 | 12 | `learn.js` | 724 | learn a channel's wording rules from its own data. window.SpineLearn. | page A (loads), K, W; learn and Write |
 | 13 | `app-state.js` | 101 | the page's names and helpers ($, esc, ico), the theme, the open script's state (S, SET, captureState, applyState, blankState). | page A, B, C, G |
@@ -34,7 +34,7 @@ Built by `tests/build_map.py` from each file's header; do not edit by hand. Test
 | 28 | `screen-write.css` | 139 | the Write screen and the checks panels (screen-write.js). Load after the page's app-*.css. | screenshots |
 | 29 | `screen-final.css` | 114 | the Facts sheet, Final and the export menu (screen-final.js). Uses the app's tokens; motion per UI_SPEC_2026-12-05 §5. | screenshots |
 | 30 | `learn.css` | 78 | Learn wording rules (learn.js), in a channel's settings card and in Rules, To review. Uses the app's tokens only. | screenshots |
-| 31 | `rules.json` | 829 | The rule pack: a copy of ../rules/rules.json, which ../rules/build.py writes; never edited here | units rules |
+| 31 | `rules.json` | 845 | The rule pack: a copy of ../rules/rules.json, which ../rules/build.py writes; never edited here | units rules |
 
 Load order: in `<head>` app-base.css, app-screens.css, app-components.css, then the module stylesheets; at the end of `<body>` the modules (core.js to learn.js), then the app-* scripts in the order above, then the small showcase script (F for full screen).
 

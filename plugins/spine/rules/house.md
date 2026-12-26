@@ -1,6 +1,6 @@
 # Ground rules
 
-_Rule pack 2026-12-24b. Applies to: any channel and standalone scripts. Status: ready._
+_Rule pack 2026-12-26. Applies to: any channel and standalone scripts. Status: ready._
 
 General script craft. Used alone for a standalone script; for a new channel, used until that channel has its own learned pack.
 
@@ -291,6 +291,14 @@ evidence is. Substance rules count in the score; wording rules are polish and ne
 - **Spot:** Claude: does the close answer the brief's question? Is there a personal line or proposal after the big answer?
 - **Better:** Answer the question in two or three lines, then one personal sentence about why it matters.
 - **Ground** · substance · longform · General script craft (house)
+
+### H-WR-12 · Leave no line a viewer can answer with "well, actually"
+
+- **Why:** One line a viewer can correct fills the comments with corrections, and the rest of the video loses trust with it.
+- **Spot:** Claude: reads as the viewer who knows the subject best, for a line they could correct from the script's own words or common knowledge. The why gives the reply that viewer would post.
+- **Better:** Look for "always", "everyone", "the only" or "proves" where the script shows less, sums or comparisons that don't add up, a missing condition, two lines that disagree. Say exactly as much as is true ("most", "in that test"), or add the missing half in a few words; one precise word, not a pile of hedges.
+- **When it's needed:** It is plainly an opinion, a joke or a figure of speech, or the line only lacks a source: sources are the Facts list's job.
+- **Ground** · substance · any · weighted up · General script craft (house)
 
 ### H-WD-01 · Vary sentence length
 

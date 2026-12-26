@@ -16,7 +16,8 @@ HOST (app-undo-final.js calls SpineFinal.init(host) once)
 
 FACT FIELDS (on the app's own FACTS entries, saved with the script)
   export.js's {id, part, plat, quote, claim, need, status, note, source, checkedAt} (legacy st / src kept in step),
-  plus fix: {state:'open'|'accepted'|'rejected', opts:[{now, how}], none, was, at} for a false or partly true fact.
+  ages (can go out of date) and asOf (its source's date),
+  plus fix: {state:'open'|'accepted'|'rejected', opts:[{now, how}], none, was, at, kind} for a fact with a wording suggested (KIND below).
 */
 (function(){
   'use strict';
@@ -54,13 +55,20 @@ FACT FIELDS (on the app's own FACTS entries, saved with the script)
     if (s === 'corrected') return 'fixed';
     return s === 'true' ? 'done' : s === 'false' || s === 'partly' ? 'fix' : s === 'unsure' ? 'open' : 'check';
   }
+  // which wording a fact can be offered: a fix (false or partly), a safer one (couldn't be confirmed), or one that stays true (true, but it can go out of date)
+  const KIND = {
+    fix: {ask:'Suggest a fix', busy:'Finding a fix…', keep:'Reject', done:'Fixed'},
+    safer: {ask:'Suggest safer wording', busy:'Finding safer wording…', keep:'Keep as written', done:'Reworded'},
+    lasting: {ask:'Suggest lasting wording', busy:'Finding lasting wording…', keep:'Keep as written', done:'Reworded'}};
+  const kindOf = f => { const s = statusOf(f); return s === 'unsure' ? 'safer' : s === 'true' && f.ages ? 'lasting' : 'fix'; };
+  const doneAs = f => KIND[(f.fix && f.fix.kind) || 'fix'].done;
   const PILL = {check:['Not checked yet', 'u'], done:['True', 'v'], open:['Couldn\'t confirm', 'm'], fixed:['Fixed', 'v'], kept:['Kept as written', 'k']};
-  const pillOf = f => { const n = nextOf(f); return n === 'fix' ? (statusOf(f) === 'false' ? ['False', 'f'] : ['Partly true', 'm']) : PILL[n]; };
+  const pillOf = f => { const n = nextOf(f); return n === 'fixed' ? [doneAs(f), 'v'] : n === 'fix' ? (statusOf(f) === 'false' ? ['False', 'f'] : ['Partly true', 'm']) : PILL[n]; };
 
   // the facts as the export sees them: a fixed fact's words are the corrected ones, and its line says so
   function forExport(f){
     const fx = f.fix || {};
-    if (fx.state === 'accepted') return Object.assign({}, f, {status:'corrected', was:fx.was, note:f.note || ''});
+    if (fx.state === 'accepted') return Object.assign({}, f, {status:fx.kind && fx.kind !== 'fix' ? 'reworded' : 'corrected', was:fx.was, note:f.note || ''});
     if (fx.state === 'rejected') return Object.assign({}, f, {note:(f.note ? f.note + '; ' : '') + 'kept as written'});
     return f;
   }
@@ -82,8 +90,9 @@ FACT FIELDS (on the app's own FACTS entries, saved with the script)
   function mergeFacts(old, fresh, o){
     const keep = (old || []).filter(f => o.has(f.quote));
     (fresh || []).forEach(x => {
-      if (!x || !norm(x.quote) || keep.some(f => norm(f.quote) === norm(x.quote))) return;
-      keep.push(Object.assign({id:o.nextId(), quote:x.quote, claim:x.claim || '', need:x.need || '', status:'unchecked', note:'', source:''},
+      if (!x || !norm(x.quote)) return;
+      const same = keep.find(f => norm(f.quote) === norm(x.quote)); if (same){ same.ages = !!x.ages; return; }
+      keep.push(Object.assign({id:o.nextId(), quote:x.quote, claim:x.claim || '', need:x.need || '', status:'unchecked', note:'', source:'', ages:!!x.ages},
         o.where || {}, o.partOf ? {part:o.partOf(x.quote)} : {}));
     });
     return keep;
@@ -124,26 +133,31 @@ FACT FIELDS (on the app's own FACTS entries, saved with the script)
   const JOBS = {};   // fact id -> {ctl, label} while working, {err, note} after a failure
   const FS = {draft:'', msg:'', bad:false, sel:'', note:{}, copyLine:'', paste:false};
   function fixNote(f, extra){
-    const e = norm(extra);
-    return [`A fact check found these words ${statusOf(f) === 'false' ? 'false' : 'only partly true'}.`, f.note ? 'What the check found: ' + f.note : '',
-      'Correct the words so they say what the source supports, about as long as they are now and in the same voice. Leave out citations and the source\'s name unless the line needs them.',
+    const e = norm(extra), k = kindOf(f), found = f.note ? 'What the check found: ' + f.note : '';
+    const room = 'They may run a few words longer than now, in the same voice, and must read naturally with the words around them, which stay as they are.';
+    return [...(k === 'safer' ? ['A fact check could not confirm these words.', found,
+        'Reword them so the line can be stood behind as it is: give the claim to whoever makes it, if the script or the check names them ("the company says"); or keep the part that is known and leave out the exact figure, date, "first" or "only"; or say plainly that nobody knows. Never put in a new fact, a made-up source or a vague "some say". One hedge at most, and the point still lands.', room]
+      : k === 'lasting' ? [`These words are true${f.asOf ? ' as of ' + f.asOf : ' today'}, but they can go out of date after the video is out.`, found,
+        `Reword them so they are still true whenever the video is watched: tie them to a finished event or a date ("it passed two million in 2025", "she co-founded it"), or drop the ranking. No "now", "today" or "currently".${f.asOf ? ' The date above may be used, said the way people say it (a month and year, or a year).' : ' Use only dates the script or the check gives.'}`, room]
+      : [`A fact check found these words ${statusOf(f) === 'false' ? 'false' : 'only partly true'}.`, found,
+        'Correct the words so they say what the source supports, about as long as they are now and in the same voice. Leave out citations and the source\'s name unless the line needs them.']),
       e && !/^another take\.?$/i.test(e) ? 'The writer adds: ' + e : e ? 'Write a different wording from the ones already suggested.' : ''].filter(Boolean).join(' ');
   }
   async function suggest(id, extra){
     const f0 = find(id); if (!f0 || (JOBS[id] && JOBS[id].ctl)) return;
-    const ctl = new AbortController(), job = JOBS[id] = {ctl, label:extra ? 'Writing another…' : 'Finding a fix…'};
+    const kind = kindOf(f0), ctl = new AbortController(), job = JOBS[id] = {ctl, label:extra ? 'Writing another…' : KIND[kind].busy};
     delete FS.note[id]; draw(true);
     try {
       const a = await H.fixArgs(f0) || {};
       const E = a.engine === 'shorts' ? window.SpineShorts : window.SpineLong;
       if (!E || typeof E.fix !== 'function') throw new Error('The writing engine didn\'t load. Reload the page, then try again.');
-      const r = await E.fix(Object.assign({}, a, {quote:f0.quote, why:f0.note || '', note:fixNote(f0, extra), signal:ctl.signal}));
+      const r = await E.fix(Object.assign({}, a, {quote:f0.quote, why:f0.note || '', note:fixNote(f0, extra), add:kind !== 'fix', dated:kind === 'lasting', signal:ctl.signal}));
       if (JOBS[id] !== job) return;
       delete JOBS[id];
       const f = find(id); if (!f) return draw(true);
       const kept = ((f.fix && f.fix.opts) || []).map(o => ({now:o.now, how:o.how || ''}));
       const add = ((r && r.options) || []).filter(o => o && norm(o.now) && !kept.some(k => norm(k.now) === norm(o.now))).map(o => ({now:norm(o.now), how:norm(o.how), fresh:1}));
-      H.undo(add.length ? `Fix suggested for fact ${numbersFor()[id] || ''}`.trim() : 'No fix found', () => {
+      H.undo(add.length ? `${kind === 'fix' ? 'Fix' : 'Wording'} suggested for fact ${numbersFor()[id] || ''}`.trim() : 'No fix found', () => {
         const g = find(id); g.fix = Object.assign({}, g.fix, {state:'open', opts:kept.concat(add), none:add.length ? '' : (r && r.note) || 'No fix found that passes; edit the line by hand.'}); });
       H.changed();
     } catch (e){
@@ -155,11 +169,11 @@ FACT FIELDS (on the app's own FACTS entries, saved with the script)
   }
   function accept(id, i){
     const f = find(id), o = f && f.fix && f.fix.opts && f.fix.opts[i]; if (!o) return;
-    const was = f.quote, n = numbersFor()[id];
+    const was = f.quote, n = numbersFor()[id], kind = kindOf(f);
     let ok = false;
-    H.undo(`Fact ${n || ''} fixed`.replace('  ', ' '), () => {
+    H.undo(`Fact ${n || ''} ${KIND[kind].done.toLowerCase()}`.replace('  ', ' '), () => {
       ok = H.replace(f, was, o.now); if (!ok) return;
-      f.fix = Object.assign({}, f.fix, {state:'accepted', was, now:o.now, at:Date.now()}); f.quote = o.now;
+      f.fix = Object.assign({}, f.fix, {state:'accepted', was, now:o.now, at:Date.now(), kind}); f.quote = o.now;
     });
     if (!ok){ H.notice('Those words have changed since the check. Change the line by hand, or check the part again.'); return; }
     H.changed(); draw();
@@ -179,9 +193,9 @@ FACT FIELDS (on the app's own FACTS entries, saved with the script)
   /* ---------- facts: pasting the verdicts ---------- */
   function request(){
     const open = facts().filter(f => ['check', 'open'].includes(nextOf(f)));
-    return [`Please check the claims in my Spine script "${H.title()}"${H.docId() ? ' (script ' + H.docId() + ')' : ''}. Search for sources, and judge each claim as true, false, partly or unsure. Give only https links as sources.`, '',
-      'Answer with this block and nothing else, one line per claim, keeping each claim id as given:', 'SPINE-FACTS v1', '<claim id> | true / false / partly / unsure | one-line verdict | https source', '...', 'END', '', 'The claims:',
-      ...open.map(f => `${f.id} | "${f.quote}" | ${f.claim || f.quote}${f.need ? ' | what would settle it: ' + f.need : ''}${statusOf(f) === 'unsure' && f.note ? ' | last time: ' + f.note : ''}`)].join('\n');
+    return [`Please check the claims in my Spine script "${H.title()}"${H.docId() ? ' (script ' + H.docId() + ')' : ''}. Search for sources, and judge each claim as true, false, partly or unsure. Give only https links as sources, each with the date it was published or last updated.`, '',
+      'Answer with this block and nothing else, one line per claim, keeping each claim id as given:', 'SPINE-FACTS v1', '<claim id> | true / false / partly / unsure | one-line verdict | https source | the source\'s date, YYYY-MM-DD (or YYYY)', '...', 'END', '', 'The claims:',
+      ...open.map(f => `${f.id} | "${f.quote}" | ${f.claim || f.quote}${f.need ? ' | what would settle it: ' + f.need : ''}${f.ages ? ' | can go out of date: use the newest source' : ''}${statusOf(f) === 'unsure' && f.note ? ' | last time: ' + f.note : ''}`)].join('\n');
   }
   function applyPasted(){
     const r = X().applyVerdicts(facts(), FS.draft);
@@ -204,13 +218,13 @@ FACT FIELDS (on the app's own FACTS entries, saved with the script)
   function nextHTML(f){
     const nx = nextOf(f), id = esc(f.id), j = JOBS[f.id], fx = f.fix || {};
     if (nx === 'check') return f.need ? `<p class="sf-need">To settle it: ${esc(f.need)}</p>` : '';
-    if (nx === 'done') return `<p class="sf-ok">${ico('check')}Done. Nothing to change.</p>`;
-    if (nx === 'open') return '<p class="sf-still">Still open. Ask again in the chat with more to go on, or change the line by hand.</p>';
+    if (nx === 'done' && !f.ages) return `<p class="sf-ok">${ico('check')}Done. Nothing to change.</p>`;
     if (nx === 'kept') return `<div class="sf-acts"><span class="sf-still">Kept as written.</span><button class="btn sm" data-sf="reopen" data-id="${id}">Reopen</button></div>`;
-    if (nx === 'fixed') return `<div class="sf-acts"><span class="sf-ok">${ico('check')}Fixed. It said “${esc(fx.was)}”.</span><button class="btn sm" data-sf="revert" data-id="${id}">${ico('undo')}Revert</button></div>`;
-    // false or partly true
-    const opts = fx.opts || [];
-    let h = '';
+    if (nx === 'fixed') return `<div class="sf-acts"><span class="sf-ok">${ico('check')}${doneAs(f)}. It said “${esc(fx.was)}”.</span><button class="btn sm" data-sf="revert" data-id="${id}">${ico('undo')}Revert</button></div>`;
+    // false or partly true (a fix), couldn't be confirmed (safer wording), or true for now (lasting wording, only offered)
+    const opts = fx.opts || [], K = KIND[kindOf(f)], asked = opts.length || fx.none;
+    let h = nx === 'done' ? `<p class="sf-ok">${ico('check')}Done. True for now, but it can go out of date.</p>`
+      : nx === 'open' && !opts.length ? '<p class="sf-still">The sources didn\'t settle this. Say it more safely, or ask again in the chat with more to go on.</p>' : '';
     if (opts.length) h += `<ul class="sf-opts" aria-label="Suggested fixes">${opts.map((o, i) => `<li class="sf-opt${o.fresh ? ' sf-in' : ''}" style="--d:${Math.min(i, 2) * 40}ms">
         <div class="sf-ot"><div class="sf-now">${esc(o.now)}</div>${o.how ? `<div class="sf-how">How: ${esc(o.how)}</div>` : ''}</div>
         <div class="sf-oa"><button class="btn primary sm" data-sf="accept" data-id="${id}" data-i="${i}">${ico('check')}Accept</button>${opts.length > 1 ? `<button class="xb" data-sf="drop" data-id="${id}" data-i="${i}" aria-label="Remove this fix" data-tip="Remove this fix">${ico('x')}</button>` : ''}</div></li>`).join('')}</ul>`;
@@ -218,13 +232,15 @@ FACT FIELDS (on the app's own FACTS entries, saved with the script)
     if (j && j.ctl) h += H.ui.workLine(j.label, `data-sf="stop" data-id="${id}"`, 'sf-work');
     else if (j && j.err) h += H.ui.errBox(j.err, `data-sf="retry" data-id="${id}"`, `data-sf="errx" data-id="${id}"`);
     else if (FS.note[f.id] != null) h += `<div class="sf-notebox"><input type="text" data-sf-note="${id}" value="${esc(FS.note[f.id])}" aria-label="What the new wording should do"><button class="btn primary sm" data-sf="write" data-id="${id}">Write it</button><button class="btn sm" data-sf="cancel" data-id="${id}">Cancel</button></div>`;
-    else h += `<div class="sf-acts">${opts.length || fx.none ? '' : `<button class="btn primary sm" data-sf="suggest" data-id="${id}">${ico('spark')}Suggest a fix</button>`}${opts.length || fx.none ? `<button class="btn sm" data-sf="rewrite" data-id="${id}">${ico('refresh')}Rewrite</button>` : ''}<button class="btn sm" data-sf="reject" data-id="${id}" data-tip="Keep the words as they are">${ico('x')}Reject</button></div>`;
+    else h += `<div class="sf-acts">${asked ? '' : `<button class="btn${nx === 'done' ? '' : ' primary'} sm" data-sf="suggest" data-id="${id}">${ico('spark')}${K.ask}</button>`}${asked ? `<button class="btn sm" data-sf="rewrite" data-id="${id}">${ico('refresh')}Rewrite</button>` : ''}${nx === 'done' && !asked ? '' : `<button class="btn sm" data-sf="reject" data-id="${id}" data-tip="Keep the words as they are">${ico('x')}${K.keep}</button>`}</div>`;
     return h;
   }
+  // "2026-10-29" as "29 Oct 2026"; a month or a year alone stays that short
+  const dayOf = d => { const n = d.split('-').length; return n === 1 ? d : new Date(d + (n === 2 ? '-01' : '') + 'T00:00:00Z').toLocaleDateString('en-GB', {timeZone:'UTC', month:'short', year:'numeric', ...(n === 3 ? {day:'numeric'} : {})}); };
   const pillHTML = f => { const [l, c] = pillOf(f); return `<span class="sf-pill ${c}">${c === 'v' ? ico('check') : ''}${esc(l)}</span>`; };
   const metaHTML = f => { const src = srcOf(f), w = H.where(f), s = statusOf(f);
     const link = https(src) ? `<a class="lnk" href="${esc(src)}" target="_blank" rel="noopener noreferrer" data-tip="${esc(src)}">${esc(siteOf(src))}</a>` : s !== 'unchecked' ? '<span>No source given</span>' : '';
-    return [w ? `<span>${esc(w)}</span>` : '', link].filter(Boolean).join('<span aria-hidden="true">·</span>'); };
+    return [w ? `<span>${esc(w)}</span>` : '', link, https(src) && f.asOf ? `<span>dated ${esc(dayOf(f.asOf))}</span>` : '', f.ages && nextOf(f) !== 'fixed' ? '<span data-tip="True or not today, this can change after the video is out">Can go out of date</span>' : ''].filter(Boolean).join('<span aria-hidden="true">·</span>'); };
   function factRow(f, n){
     const nx = nextOf(f);
     return `<article class="sf-fact${FS.sel === String(f.id) ? ' sel' : ''}" data-fact="${esc(f.id)}" data-next="${nx}">
@@ -249,7 +265,7 @@ FACT FIELDS (on the app's own FACTS entries, saved with the script)
         <li class="sf-step"><span class="sf-sn" aria-hidden="true">1</span><div class="sf-sc"><b>Research in the chat</b><p>Copies a request for the ${count(toAsk, 'claim')} still open. Paste it into your Claude chat, where Claude can search sources.</p>
           <button class="btn ${toAsk ? 'primary' : ''} sm" data-sf="copy" ${toAsk ? '' : 'disabled'}>${ico('copy')}Research in the chat</button>${FS.copyLine ? `<div class="sf-fallback"><p>Copying was blocked. Copy this and paste it into your Claude chat:</p><textarea readonly rows="6">${esc(FS.copyLine)}</textarea></div>` : ''}</div></li>
         <li class="sf-step"><span class="sf-sn" aria-hidden="true">2</span><div class="sf-sc"><label for="sfPaste"><b>Paste the verdicts</b></label><p>Claude answers with a SPINE-FACTS block. Paste its whole answer here.</p>
-          <textarea id="sfPaste" rows="4" placeholder="SPINE-FACTS v1&#10;f1 | true | one-line verdict | https://…&#10;END">${esc(FS.draft)}</textarea>
+          <textarea id="sfPaste" rows="4" placeholder="SPINE-FACTS v1&#10;f1 | true | one-line verdict | https://… | 2026-05-01&#10;END">${esc(FS.draft)}</textarea>
           <div class="sf-acts"><button class="btn primary sm" data-sf="apply" ${norm(FS.draft) ? '' : 'disabled'}>${ico('check')}Apply the verdicts</button></div></div></li></ol>`
       : `<div class="sf-allin"><span>${ico('check')}Every fact has a verdict.</span><button class="btn sm" data-sf="paste">Paste verdicts again</button></div>`;
     const group = (k, title) => G[k].length ? `<section class="sf-group" data-g="${k}"><h3 class="sf-gh">${title}<span>${G[k].length}</span></h3>${G[k].map(f => factRow(f, nums[f.id])).join('')}</section>` : '';
@@ -532,7 +548,7 @@ FACT FIELDS (on the app's own FACTS entries, saved with the script)
         case 'stop': if (JOBS[id] && JOBS[id].ctl) JOBS[id].ctl.abort(); delete JOBS[id]; H.notice('Stopped.'); return draw(true);
         case 'accept': return accept(id, i);
         case 'drop': return setFix(id, 'Fix option removed', fx => { fx.opts = fx.opts.filter((_, k) => k !== i); });
-        case 'reject': return setFix(id, `Fact ${numbersFor()[id] || ''} kept as written`.replace('  ', ' '), fx => { fx.state = 'rejected'; });
+        case 'reject': return setFix(id, `Fact ${numbersFor()[id] || ''} kept as written`.replace('  ', ' '), (fx, f) => { if (statusOf(f) === 'true'){ fx.opts = []; fx.none = ''; } else fx.state = 'rejected'; });   // a true fact just drops the offer
         case 'reopen': return setFix(id, `Fact ${numbersFor()[id] || ''} reopened`.replace('  ', ' '), fx => { fx.state = 'open'; });
         case 'revert': return revert(id);
         case 'rewrite': {

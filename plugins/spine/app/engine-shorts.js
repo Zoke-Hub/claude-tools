@@ -528,7 +528,7 @@
     const a = {text, quote, rule, why: o.why, note, ctx: o.context, platform: o.platform, channel: ch0, signal: o.signal, onText: o.onText};
     const ask = (tried, count, kept) => askFix({...a, tried, count, kept});
     if (!M) return {options: (await ask([], 3, [])).slice(0, 3), note: ''};
-    const v = await M.vet({text: plain(text), quote, add: M.addsSomething(rule, note0), need: M.needOf(rule), substance: !!rule && rule.kind === 'substance', pace: paceOf(o), eng: engOf(o), facts: ['runs', 'long'].includes(M.needOf(rule)) || (!rule && /^another take\.?$/i.test(note)), want: 3, ask});
+    const v = await M.vet({text: plain(text), quote, dated: !!o.dated, add: !!o.add || M.addsSomething(rule, note0), need: M.needOf(rule), substance: !!rule && rule.kind === 'substance', pace: paceOf(o), eng: engOf(o), facts: ['runs', 'long'].includes(M.needOf(rule)) || (!rule && /^another take\.?$/i.test(note)), want: 3, ask});
     return {options: v.options, note: v.options.length ? '' : NOFIX};
   }
 

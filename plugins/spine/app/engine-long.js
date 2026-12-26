@@ -374,7 +374,7 @@
     const a = {text: o.text, flat, quote, rule, why: o.why, note, ctx: o.context, channel: withLanguage(o.channel, o.language), form: o.form === 'short' ? 'short' : 'long', signal: o.signal, onText: o.onText};
     const ask = (tried, count, kept) => askFix({...a, tried, count, kept});
     if (!M) return {options: (await ask([], 3, [])).slice(0, 3), note: ''};
-    const v = await M.vet({text: flat, quote, add: M.addsSomething(rule, note0), need: M.needOf(rule), substance: !!rule && rule.kind === 'substance', pace: paceOf(o), eng: engOf(o), facts: ['runs', 'long'].includes(M.needOf(rule)) || (!rule && /^another take\.?$/i.test(note)), want: 3, ask});
+    const v = await M.vet({text: flat, quote, dated: !!o.dated, add: !!o.add || M.addsSomething(rule, note0), need: M.needOf(rule), substance: !!rule && rule.kind === 'substance', pace: paceOf(o), eng: engOf(o), facts: ['runs', 'long'].includes(M.needOf(rule)) || (!rule && /^another take\.?$/i.test(note)), want: 3, ask});
     return {options: v.options, note: v.options.length ? '' : NOFIX};
   }
 
@@ -474,9 +474,9 @@
     const prompt = join(
       'You list the checkable claims in a video script, so each can be verified with a source before it goes on screen.',
       'Job: list every checkable claim in the text below. Checkable: figures, dates, names with their roles, quotes and who said them, places, firsts and records, causes stated as fact ("X happened because Y"), comparisons. Not opinions, verdicts or questions.',
-      '- quote: the words copied exactly from the text, character for character: the shortest span that holds the claim. A quote not found word for word in the text is thrown away.\n- claim: the claim in plain words, standing on its own (who, what, when).\n- need: what would settle it, for example "the city\'s lake survey for 1970" or "a recording or transcript of the speech".',
+      '- quote: the words copied exactly from the text, character for character: the shortest span that holds the claim. A quote not found word for word in the text is thrown away.\n- claim: the claim in plain words, standing on its own (who, what, when).\n- need: what would settle it, for example "the city\'s lake survey for 1970" or "a recording or transcript of the speech".\n- ages: true when the claim can be right today and wrong in a year: a value or price, a ranking or record ("the biggest", "the only"), a post someone holds, a law or rule in force, a running total, anything said as "now" or "today". False for finished events, past dates, quotes, and anything already tied to a date ("passed two million in 2025"). In the quote of a claim that ages, include its verb ("is worth two billion").',
       block('The text', clip(textOf(o.text), 60000)),
-      'Return only JSON: an array (or []) in this shape:\n[{"quote":"exact words from the text","claim":"…","need":"…"}]'
+      'Return only JSON: an array (or []) in this shape:\n[{"quote":"exact words from the text","claim":"…","need":"…","ages":false}]'
     );
     const v = await askJSON(prompt, 'quick', o);
     const list = listOf(v, ['facts', 'claims', 'items', 'results'], 'quote');
@@ -486,7 +486,7 @@
       if (!isObj(it)) continue;
       const quote = locate(flat, pick(it, 'quote', 'find', 'text'));
       if (!quote || seen.has(quote)) continue; seen.add(quote);
-      out.push({quote, claim: plain(pick(it, 'claim')) || quote, need: plain(pick(it, 'need', 'source', 'check'))});
+      out.push({quote, claim: plain(pick(it, 'claim')) || quote, need: plain(pick(it, 'need', 'source', 'check')), ages: /^(true|yes)$/i.test(String(it.ages))});
       if (out.length >= CAP.facts) break;
     }
     return out;

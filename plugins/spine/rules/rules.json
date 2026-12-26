@@ -1,5 +1,5 @@
 {
- "version": "2026-12-24b",
+ "version": "2026-12-26",
  "labels": {
   "Tested": "Tested on the channel's own data, beyond chance",
   "Lead": "Points the same way, but small or not beyond chance",
@@ -552,6 +552,22 @@
    "when_needed": "",
    "label": "Ground",
    "weight": "normal",
+   "evidence": "General script craft (house)"
+  },
+  {
+   "id": "H-WR-12",
+   "set": "house",
+   "layer": "house",
+   "form": "any",
+   "stage": "write",
+   "kind": "substance",
+   "title": "Leave no line a viewer can answer with \"well, actually\"",
+   "why": "One line a viewer can correct fills the comments with corrections, and the rest of the video loses trust with it.",
+   "spot": "Claude: reads as the viewer who knows the subject best, for a line they could correct from the script's own words or common knowledge. The why gives the reply that viewer would post.",
+   "better": "Look for \"always\", \"everyone\", \"the only\" or \"proves\" where the script shows less, sums or comparisons that don't add up, a missing condition, two lines that disagree. Say exactly as much as is true (\"most\", \"in that test\"), or add the missing half in a few words; one precise word, not a pile of hedges.",
+   "when_needed": "It is plainly an opinion, a joke or a figure of speech, or the line only lacks a source: sources are the Facts list's job.",
+   "label": "Ground",
+   "weight": "high",
    "evidence": "General script craft (house)"
   },
   {

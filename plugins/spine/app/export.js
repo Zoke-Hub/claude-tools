@@ -13,8 +13,9 @@ INPUT SHAPE (plain data, from the app's state)
     // shorts: yt has one hook, ig has several trial hooks
     yt: {hooks:[{hook, lock, text}], opening, body, turn, close, checks:[{t, why, done}]},
     ig: {hooks:[{hook, lock, text}], opening, body, turn, close, checks:[...]},   // text = the on-screen text hook for that hook
-    facts: [{id, part, plat:'yt'|'ig'|undefined, quote, claim, need, status:'unchecked'|'true'|'false'|'partly'|'unsure'|'corrected' (false/partly, then fixed in the script; was = the first draft's wording, or fix.was),
-             note, source, checkedAt}]                 // legacy st ('u','v','f','m') and src are also read
+    facts: [{id, part, plat:'yt'|'ig'|undefined, quote, claim, need, status:'unchecked'|'true'|'false'|'partly'|'unsure'|'corrected' (false/partly, then fixed in the script; was = the first draft's wording, or fix.was)
+             |'reworded' (true or unsure, then said more safely; fix.kind = 'safer'|'lasting'),
+             note, source, checkedAt, ages:bool (can go out of date), asOf:'YYYY[-MM[-DD]]' (the source's date)}]                 // legacy st ('u','v','f','m') and src are also read
   }
   opts = {titles:1, times:0, sponsor:1, text:1, sources:1, notes:0, checks:0,
           combine:1 (one document when sameBody), prompter:null | {order:'body-first'|'as-script'}}
@@ -26,9 +27,9 @@ BLOCK SHAPE (what Word and PDF consume): {k:'title'|'h'|'p'|'note'|'li', t:strin
 */
 (function (root) {
   'use strict';
-  const STATUS = ['unchecked', 'true', 'false', 'partly', 'unsure', 'corrected'];
+  const STATUS = ['unchecked', 'true', 'false', 'partly', 'unsure', 'corrected', 'reworded'];
   const LEGACY = {u: 'unchecked', v: 'true', f: 'false', m: 'partly'};
-  const WORD = {true: 'true', false: 'false', partly: 'partly true', corrected: 'corrected', unsure: 'unsure', unchecked: 'not checked yet'};
+  const WORD = {true: 'true', false: 'false', partly: 'partly true', corrected: 'corrected', reworded: 'reworded', unsure: 'unsure', unchecked: 'not checked yet'};
   const norm = s => String(s == null ? '' : s).replace(/\s+/g, ' ').trim();
   const plain = s => String(s == null ? '' : s).replace(/<[^>]+>/g, '');
   const https = u => /^https:\/\/\S+$/.test(String(u || '').trim());
@@ -75,15 +76,17 @@ BLOCK SHAPE (what Word and PDF consume): {k:'title'|'h'|'p'|'note'|'li', t:strin
   }
   const wasOf = f => norm(f.was != null ? f.was : f.fix && f.fix.was);
   function noteOf(f) {
-    if (statusOf(f) !== 'corrected') return f.note || '';
-    const n = norm(f.note), w = wasOf(f);
+    const s = statusOf(f), n = norm(f.note), w = wasOf(f);
+    if (s === 'reworded') return ((f.fix || {}).kind === 'lasting' ? 'so it stays true' : 'because it couldn\'t be confirmed') + '; the first draft said ' + (w ? '"' + w + '"' : '…') + (n ? '. The check said: ' + n : '');
+    if (s !== 'corrected') return f.note || '';
     if (/^corrected in the script/i.test(n)) return n;
     return 'corrected in the script; the first draft said ' + (w ? '"' + w + '"' : '…') + (n ? '. The check said: ' + n : '');
   }
-  const sourceLine = (f, n) => `${n}. "${f.quote}": ${WORD[statusOf(f)]}${noteOf(f) ? ' (' + noteOf(f) + ')' : f.need && statusOf(f) === 'unchecked' ? '. To settle it: ' + f.need : ''}${https(srcOf(f)) ? ', ' + srcOf(f).trim() : ''}`;
+  const sourceLine = (f, n) => `${n}. "${f.quote}": ${WORD[statusOf(f)]}${noteOf(f) ? ' (' + noteOf(f) + ')' : f.need && statusOf(f) === 'unchecked' ? '. To settle it: ' + f.need : ''}${https(srcOf(f)) ? ', ' + srcOf(f).trim() + (f.asOf ? ' (dated ' + f.asOf + ')' : '') : ''}`;
 
   /* ---------- verdicts ---------- */
-  // reads the SPINE-FACTS v1 block (same format as index.html's parseFacts): [{id, v, note, src}] or null
+  // reads the SPINE-FACTS v1 block (same format as index.html's parseFacts): [{id, v, note, src, asOf}] or null
+  const AS_OF = /^(?:dated?:?\s*)?(\d{4}(?:-\d{2}(?:-\d{2})?)?)$/i;
   function parseFacts(text) {
     const lines = String(text || '').replace(/\r/g, '').split('\n').map(l => l.replace(/^[\s>*`-]+|[\s`]+$/g, ''));
     const a = lines.findIndex(l => /^SPINE-FACTS v1$/i.test(l)); if (a < 0) return null;
@@ -93,7 +96,8 @@ BLOCK SHAPE (what Word and PDF consume): {k:'title'|'h'|'p'|'note'|'li', t:strin
       const c = l.split('|').map(x => x.trim()); if (c.length < 2) continue;
       const v = (c[1].toLowerCase().match(/^(true|false|partly|unsure|corrected)/) || [])[1]; if (!v) continue;
       const at = c.findIndex((x, i) => i >= 2 && /^https:\/\//.test(x)), src = at < 0 ? '' : c[at];
-      out.push({id: c[0].toLowerCase(), v, note: c.slice(2).filter((_, i) => i + 2 !== at).join(' | '), src});
+      const d = c.findIndex((x, i) => i >= 3 && AS_OF.test(x)), asOf = d < 0 ? '' : c[d].match(AS_OF)[1];   // the source's date, a column of its own
+      out.push({id: c[0].toLowerCase(), v, note: c.slice(2).filter((_, i) => i + 2 !== at && i + 2 !== d).join(' | '), src, asOf});
     }
     return out;
   }
@@ -105,7 +109,7 @@ BLOCK SHAPE (what Word and PDF consume): {k:'title'|'h'|'p'|'note'|'li', t:strin
     rows.forEach(r => {
       const f = out.find(x => String(x.id).toLowerCase() === r.id);
       if (!f) { summary.unknownIds.push(r.id); return; }
-      f.status = r.v; f.note = r.note.replace(/\bhttp:\/\/\S+/gi, '').replace(/[\s|]+$/, '').trim(); f.source = https(r.src) ? r.src : ''; f.checkedAt = when;
+      f.status = r.v; f.note = r.note.replace(/\bhttp:\/\/\S+/gi, '').replace(/[\s|]+$/, '').trim(); f.source = https(r.src) ? r.src : ''; f.asOf = r.asOf; f.checkedAt = when;
       summary.checked++; summary[r.v]++;
     });
     out.forEach(f => {

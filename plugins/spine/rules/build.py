@@ -5,7 +5,7 @@
 import importlib.util, json, os, re, sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-VERSION = '2026-12-24b'
+VERSION = '2026-12-26'
 
 # the built-in channel's rules, sets and evidence are in own_rules.py; without that file the pack is the ground rules alone (the public edition)
 def load_own():
@@ -201,6 +201,12 @@ rule('H-WR-11', H, 'longform', 'write', 'substance', 'Close with the answer, the
      'Claude: does the close answer the brief\'s question? Is there a personal line or proposal after the big answer?',
      'Answer the question in two or three lines, then one personal sentence about why it matters.',
      'Ground', CRAFT)
+rule('H-WR-12', H, 'any', 'write', 'substance', 'Leave no line a viewer can answer with "well, actually"',
+     'One line a viewer can correct fills the comments with corrections, and the rest of the video loses trust with it.',
+     'Claude: reads as the viewer who knows the subject best, for a line they could correct from the script\'s own words or common knowledge. The why gives the reply that viewer would post.',
+     'Look for "always", "everyone", "the only" or "proves" where the script shows less, sums or comparisons that don\'t add up, a missing condition, two lines that disagree. Say exactly as much as is true ("most", "in that test"), or add the missing half in a few words; one precise word, not a pile of hedges.',
+     'Ground', CRAFT, weight='high',
+     when_needed='It is plainly an opinion, a joke or a figure of speech, or the line only lacks a source: sources are the Facts list\'s job.')
 # --- write: wording (polish; not scored)
 rule('H-WD-01', H, 'any', 'write', 'wording', 'Vary sentence length',
      'Lines of the same length in a row drone, even when each one is fine.',
