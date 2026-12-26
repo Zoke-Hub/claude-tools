@@ -1,0 +1,6 @@
+.DS_Store
+__pycache__/
+*.pyc
+node_modules/
+# The logo font's licence forbids any repository (see README.md)
+app/fonts/BespokeSans-800.woff2

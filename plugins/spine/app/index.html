@@ -1,0 +1,266 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="system">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Spine</title>
+<link rel="stylesheet" href="app-base.css">
+<link rel="stylesheet" href="app-screens.css">
+<link rel="stylesheet" href="app-components.css">
+<link rel="stylesheet" href="screen-write.css">
+<link rel="stylesheet" href="screen-final.css">
+<link rel="stylesheet" href="learn.css">
+<link rel="icon" type="image/svg+xml" href="favicon.svg">
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+<symbol id="i-pen" viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></symbol>
+<symbol id="i-history" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 2"/></symbol>
+<symbol id="i-down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+<symbol id="i-up" viewBox="0 0 24 24"><path d="m6 15 6-6 6 6"/></symbol>
+<symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14"/><path d="M5 12h14"/></symbol>
+<symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></symbol>
+<symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12 5 5 9-10"/></symbol>
+<symbol id="i-refresh" viewBox="0 0 24 24"><path d="M21 12a9 9 0 0 1-15.5 6.3L3 16"/><path d="M3 12a9 9 0 0 1 15.5-6.3L21 8"/><path d="M21 3v5h-5"/><path d="M3 21v-5h5"/></symbol>
+<symbol id="i-spark" viewBox="0 0 24 24"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/></symbol>
+<symbol id="i-msg" viewBox="0 0 24 24"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></symbol>
+<symbol id="i-book" viewBox="0 0 24 24"><path d="M2 4h6a4 4 0 0 1 4 4v13a3 3 0 0 0-3-3H2z"/><path d="M22 4h-6a4 4 0 0 0-4 4v13a3 3 0 0 1 3-3h7z"/></symbol>
+<symbol id="i-panel" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M15 4v16"/></symbol>
+<symbol id="i-send" viewBox="0 0 24 24"><path d="m22 2-7 20-4-9-9-4z"/><path d="M22 2 11 13"/></symbol>
+<symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></symbol>
+<symbol id="i-arrow" viewBox="0 0 24 24"><path d="M5 12h14"/><path d="m13 6 6 6-6 6"/></symbol>
+<symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5"/><path d="M12 8h.01"/></symbol>
+<symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></symbol>
+<symbol id="i-file" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/></symbol>
+<symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></symbol>
+<symbol id="i-db" viewBox="0 0 24 24"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5"/><path d="M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/></symbol>
+<symbol id="i-yt" viewBox="0 0 24 24"><rect x="2.5" y="5" width="19" height="14" rx="4"/><path d="m10 9.5 5 2.5-5 2.5z" fill="currentColor" stroke="none"/></symbol>
+<symbol id="i-ig" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.5" cy="6.5" r="1" fill="currentColor" stroke="none"/></symbol>
+<symbol id="i-spine" viewBox="0 0 256 256"><g fill="currentColor" stroke="none"><rect x="72" y="24" width="144" height="32" rx="16"/><rect x="40" y="68" width="112" height="32" rx="16"/><rect x="72" y="112" width="112" height="32" rx="16"/><rect x="104" y="156" width="112" height="32" rx="16"/><rect x="40" y="200" width="144" height="32" rx="16"/></g></symbol>
+<symbol id="i-undo" viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></symbol>
+<symbol id="i-back" viewBox="0 0 24 24"><path d="M19 12H5"/><path d="m11 18-6-6 6-6"/></symbol>
+<symbol id="i-export" viewBox="0 0 24 24"><path d="M12 15V3"/><path d="m7 8 5-5 5 5"/><path d="M4 14v5a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-5"/></symbol>
+<symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></symbol>
+<symbol id="i-grip" viewBox="0 0 24 24"><g fill="currentColor" stroke="none"><circle cx="9" cy="6" r="1.25"/><circle cx="15" cy="6" r="1.25"/><circle cx="9" cy="12" r="1.25"/><circle cx="15" cy="12" r="1.25"/><circle cx="9" cy="18" r="1.25"/><circle cx="15" cy="18" r="1.25"/></g></symbol>
+<symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></symbol>
+</defs></svg>
+
+<div class="app">
+  <header class="top">
+    <button class="brand" data-go="home" aria-label="My scripts"><span class="mark" aria-hidden="true"><svg viewBox="0 0 256 256"><use href="#i-spine"/></svg></span><span class="stack"><span class="nm" id="appName">Spine</span><span class="by">by Zoke</span></span></button>
+    <div class="vsep" data-doc></div>
+    <div class="doc" data-doc><b id="docTitle"></b><span id="docForm"></span></div>
+    <nav class="stages" id="stages" aria-label="Stages"></nav>
+    <div class="tr" style="margin-left:auto">
+      <span class="save" id="saveState" hidden aria-live="polite"></span>
+      <span class="split" id="undoPill" hidden><button id="undoBtn" data-tip="Undo"><svg class="i sm"><use href="#i-undo"/></svg><span class="ut">Undo</span></button><span class="dv" aria-hidden="true"></span><button id="undoMore" class="tip-l" aria-haspopup="menu" aria-expanded="false" aria-label="Every change you can undo" data-tip="Every change you can undo"><svg class="i sm"><use href="#i-down"/></svg></button><div class="pop" id="undoMenu" role="menu" hidden></div></span>
+      <button class="chip" data-doc data-sheet="facts" id="factChip" hidden></button>
+      <button class="chip" data-doc data-sheet="versions" id="verBtn" data-tip="Versions"><svg class="i sm"><use href="#i-history"/></svg><span id="verChip"></span></button>
+      <button class="chip tip-l" id="chanBtn" aria-haspopup="true"><svg class="i sm"><use href="#i-user"/></svg><span id="chanName"></span><svg class="i sm"><use href="#i-down"/></svg></button>
+    </div>
+    <div class="pop" id="chanMenu" hidden>
+      <div class="who">Writing for</div>
+      <div id="chanList"></div>
+      <button class="mi" data-sheet="addchan"><svg class="i"><use href="#i-plus"/></svg>Add a channel</button>
+      <hr>
+      <button class="mi" data-set="rules"><svg class="i"><use href="#i-book"/></svg>Rules</button>
+      <button class="mi" data-set="appearance" id="menuSet"><svg class="i"><use href="#i-gear"/></svg>Settings</button>
+    </div>
+  </header>
+
+  <div class="main">
+
+    <!-- HOME -->
+    <section class="screen scroll" data-screen="home">
+      <div class="col" style="width:900px">
+        <div class="ph"><div><h1>My scripts</h1><div class="muted" id="homeSub" style="margin-top:2px"></div></div><button class="btn primary" data-new><svg class="i"><use href="#i-plus"/></svg>New script</button></div>
+        <div class="quiet" id="homeNote" hidden></div>
+        <div style="margin-top:var(--s5)" id="homeList"></div>
+      </div>
+    </section>
+
+    <!-- START -->
+    <section class="screen scroll" data-screen="start" hidden>
+      <div class="col" style="width:1180px" id="startWrap">
+        <div class="ph"><h1>New script</h1><span class="muted" id="startFor" style="font-size:13px"></span></div>
+        <div class="card box">
+          <textarea id="startIn" aria-label="What you have" placeholder="A topic, a brief or a draft"></textarea>
+          <div class="bar">
+            <div class="detect"><svg class="i sm"><use href="#i-spark"/></svg><span>Looks like <b id="kindName">a topic</b></span><button class="muted" id="kindChange" style="text-decoration:underline">Change</button></div>
+            <div class="pills" id="kindPick" hidden><button data-kind="a topic" class="on">Topic</button><button data-kind="a brief">Brief</button><button data-kind="a full draft">Draft</button></div>
+            <div class="tr" style="margin-left:auto"><div class="seg tabs" id="formSeg"></div><button class="btn primary" id="goAngles"><svg class="i"><use href="#i-spark"/></svg>Find angles</button></div>
+          </div>
+        </div>
+        <div class="field langf" id="startLang" style="margin-top:var(--s3)"></div>
+        <div id="startJob"></div>
+        <div class="angles-wrap" id="anglesWrap" hidden>
+          <div>
+            <div class="ah"><span id="jobRow" hidden><span id="jobTabs"></span></span><h2 id="anglesH">Three angles</h2></div>
+            <div class="angles" id="angles"></div>
+            <div id="moreAngles" class="moreang"></div>
+          </div>
+          <aside class="card thread dpanel" id="thread" hidden></aside>
+        </div>
+      </div>
+    </section>
+
+    <!-- BRIEF -->
+    <section class="screen scroll" data-screen="brief" hidden>
+      <div class="col">
+        <div class="ph"><h1>Brief</h1><span id="briefJob" hidden></span></div>
+        <div class="fields" id="briefFields"></div>
+        <div class="next"><button class="btn primary" id="briefNext">Next<svg class="i"><use href="#i-arrow"/></svg></button></div>
+      </div>
+    </section>
+
+    <!-- STRUCTURE -->
+    <section class="screen scroll" data-screen="structure" hidden>
+      <div class="swrap" id="sWrap">
+        <div class="smain">
+          <div class="ph"><h1>Structure</h1><button class="btn sm sdbtn" data-sdopen><svg class="i sm"><use href="#i-msg"/></svg>Discuss</button></div>
+          <div id="structTop"></div>
+          <div class="card total" id="totCard"><span class="muted">Parts add up to</span><b id="totOut"></b><span class="muted" id="totTarget"></span><button class="info" data-tip="Claude's lengths are for the final script, not a draft." aria-label="About these lengths"><svg class="i sm"><use href="#i-info"/></svg></button><span class="state" id="totState"></span></div>
+          <div id="srows"></div>
+          <div class="ph sfoot" id="sFoot"><button class="btn" id="addPart"><svg class="i"><use href="#i-plus"/></svg>Add a part</button><button class="btn primary" id="toOutline" data-go="outline">Outline the parts<svg class="i"><use href="#i-arrow"/></svg></button></div>
+        </div>
+        <aside class="card thread dpanel" id="sDisc"></aside>
+      </div>
+    </section>
+
+    <!-- OUTLINE -->
+    <section class="screen" data-screen="outline" hidden>
+      <div class="work" id="oWork">
+        <nav class="parts c11" id="oParts" aria-label="Parts"></nav>
+        <div class="page">
+          <div class="page-in">
+            <select class="partsel" id="oSel" aria-label="Part"></select>
+            <div class="meta"><span><b id="oAgreed"></b> agreed</span><span class="end"><button class="btn sm railtoggle" data-rail="oWork"><svg class="i sm"><use href="#i-panel"/></svg>Checks</button></span></div>
+            <div id="oList"></div>
+            <div class="next ofoot" id="oFoot"><span class="muted" id="oLeft"></span><button class="btn primary" id="toWrite">Write the script<svg class="i"><use href="#i-arrow"/></svg></button></div>
+          </div>
+        </div>
+        <aside class="rail orail">
+          <div class="rh"><span id="oRailSeg"></span><button class="close-x railx" id="oRailClose" aria-label="Hide"><svg class="i"><use href="#i-x"/></svg></button></div>
+          <div id="oChecks"></div>
+          <div id="oDiscWrap" class="dpanel inrail" hidden></div>
+        </aside>
+      </div>
+    </section>
+
+    <!-- WRITE -->
+    <section class="screen" data-screen="write" hidden></section>
+
+    <!-- SHORTS -->
+    <section class="screen" data-screen="s-script" hidden>
+      <div class="work" id="ssWork">
+        <nav class="parts" id="ssParts" aria-label="Parts"></nav>
+        <div class="page"><div class="page-in">
+          <select class="partsel" id="ssSel" aria-label="Part"></select>
+          <div class="pbar"><span class="job-slot" hidden></span><span class="pt-slot"></span><button class="btn sm railtoggle" data-rail="ssWork" style="margin-left:auto"><svg class="i sm"><use href="#i-panel"/></svg>Checks</button></div>
+          <div class="scols" id="ssCols"></div>
+          <div class="next"></div>
+        </div></div>
+        <aside class="rail">
+          <div class="rh"><h3>Checks</h3><button class="close-x railx" aria-label="Hide"><svg class="i"><use href="#i-x"/></svg></button></div>
+          <div id="ssRail"></div>
+        </aside>
+      </div>
+    </section>
+    <div class="toast" id="toast" role="status" hidden></div>
+    <!-- FINAL (both forms) -->
+    <section class="screen scroll fscreen" data-screen="final" hidden>
+      <div class="col" id="finBody"></div>
+      <div class="fbar" id="finBar"></div>
+    </section>
+
+
+
+    <!-- SETTINGS -->
+    <section class="screen" data-screen="prefs" hidden>
+      <div class="set-wrap">
+        <nav class="set-nav" id="setNav" aria-label="Settings">
+          <button class="btn sm setback" id="setBack"><svg class="i sm"><use href="#i-back"/></svg>Back</button>
+          <button data-set="appearance"><svg class="i sm"><use href="#i-sun"/></svg>Appearance</button>
+          <button data-set="data"><svg class="i sm"><use href="#i-db"/></svg>Data</button>
+          <button data-set="channels"><svg class="i sm"><use href="#i-user"/></svg>Channels</button>
+          <button data-set="rules"><svg class="i sm"><use href="#i-book"/></svg>Rules</button>
+          <button data-set="training"><svg class="i sm"><use href="#i-file"/></svg>Training</button>
+          <button data-set="writing"><svg class="i sm"><use href="#i-pen"/></svg>Writing</button>
+        </nav>
+        <div class="set-body"><div class="col" id="setBody"></div></div>
+      </div>
+    </section>
+
+    <!-- SHEETS -->
+    <aside class="sheet" id="sheet-facts" hidden>
+      <div class="shh"><h2>Facts</h2><button class="close-x" data-close aria-label="Close"><svg class="i"><use href="#i-x"/></svg></button></div>
+      <div class="sb" id="factList"></div>
+    </aside>
+    <aside class="sheet" id="sheet-versions" hidden>
+      <div class="shh"><h2>Versions</h2><button class="close-x" data-close aria-label="Close"><svg class="i"><use href="#i-x"/></svg></button></div>
+      <div class="sb" id="versionList"></div>
+    </aside>
+    <aside class="sheet" id="sheet-addchan" hidden>
+      <div class="shh"><h2>Add a channel</h2><button class="close-x" data-close aria-label="Close"><svg class="i"><use href="#i-x"/></svg></button></div>
+      <div class="sb acf" data-kind="own">
+        <div class="ac-kind"><div class="seg" role="group" aria-label="Kind of channel"><button data-ackind="own" class="on" aria-pressed="true">Your channel</button><button data-ackind="learned" aria-pressed="false">Learn from a channel</button></div>
+          <div class="ac-say ac-own">A channel you write for. Its own rules are learned from its data.</div>
+          <div class="ac-say ac-lrn">Write in another channel's style. Spine learns it from that channel's popular videos.</div></div>
+        <div class="field"><div class="label">Name</div><input type="text" id="acName" placeholder="As it should show in the menu"></div>
+        <div class="field"><div class="label">YouTube channel link</div><input type="text" id="acYt" placeholder="youtube.com/@…"></div>
+        <div class="ac-lrn">
+          <div class="field"><div class="label">Subscribers</div><input type="text" id="acSubs" inputmode="numeric" placeholder="For example 120000"></div>
+          <div class="field"><div class="label">Its videos to learn from</div><div class="seg" role="group" aria-label="Form" id="acForm"><button data-acform="long" class="on" aria-pressed="true">Long-form</button><button data-acform="shorts" aria-pressed="false">Shorts</button><button data-acform="both" aria-pressed="false">Both</button></div></div>
+          <div class="note">After adding it, get its videos in from its card in Settings, Channels.</div>
+        </div>
+        <div class="ac-own">
+        <div class="field"><div class="label">Instagram handle (optional)</div><input type="text" id="acIg" placeholder="@…"></div>
+        <div class="field"><div class="label">Studio Content export (optional, can be added later)</div><div class="filerow"><label class="btn sm">Choose the CSV<input type="file" accept=".csv,.zip" hidden id="acCsv"></label><span class="muted" id="acCsvName" style="font-size:12.5px"></span></div></div>
+        <div class="field"><div class="label">Transcripts (optional): .txt, .srt or .vtt, several files</div><div class="filerow"><label class="btn sm">Choose the files<input type="file" accept=".txt,.srt,.vtt" multiple hidden id="acTr"></label><span class="muted" id="acTrName" style="font-size:12.5px"></span></div><div class="note">Spine reads each file here to learn which language it is in, and keeps only the list of languages, never the text.</div></div>
+        <label class="fpick"><input type="checkbox" id="acCurves"> Let Claude pull its retention curves later</label>
+        <div class="note">It writes with the ground rules until its data is in. Its own rules come once its data is in.</div>
+        </div>
+        <div class="next"><button class="btn primary" id="acAdd">Add channel</button></div>
+      </div>
+    </aside>
+
+  </div>
+</div>
+
+<script src="core.js"></script>
+<script src="measure.js"></script>
+<script src="export.js"></script>
+<script src="engine-long-base.js"></script>
+<script src="engine-long.js"></script>
+<script src="engine-shorts.js"></script>
+<script src="screen-write-cards.js"></script>
+<script src="screen-write.js"></script>
+<script src="screen-final.js"></script>
+<script src="learn-read.js"></script>
+<script src="learn.js"></script>
+<script src="app-state.js"></script>
+<script src="app-ui.js"></script>
+<script src="app-scripts.js"></script>
+<script src="app-start.js"></script>
+<script src="app-structure.js"></script>
+<script src="app-shorts.js"></script>
+<script src="app-videos.js"></script>
+<script src="app-undo-final.js"></script>
+<script src="app-settings.js"></script>
+<script src="app-rules.js"></script>
+<script src="app-train.js"></script>
+<script src="app-boot.js"></script>
+<script>
+/* Temporary (showcase): F toggles full screen, unless typing in a field */
+document.addEventListener('keydown', e => {
+  if (e.key !== 'f' && e.key !== 'F') return;
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
+  const t = e.target;
+  if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
+  e.preventDefault();
+  const done = document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen();
+  if (done && done.catch) done.catch(() => {});
+});
+</script>
+</body>
+</html>

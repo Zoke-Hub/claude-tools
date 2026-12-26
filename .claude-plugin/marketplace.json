@@ -4,7 +4,7 @@
     "name": "Zoke"
   },
   "metadata": {
-    "description": "Folio, PulseWise and MarkRoom: three tools for Claude Code, by Zoke."
+    "description": "Folio, PulseWise, MarkRoom, RollCall and Spine: five tools for Claude, by Zoke."
   },
   "plugins": [
     {
@@ -21,6 +21,16 @@
       "name": "markroom",
       "source": "./plugins/markroom",
       "description": "MarkRoom — your review room: mark it, note it, and Claude changes it."
+    },
+    {
+      "name": "rollcall",
+      "source": "./plugins/rollcall",
+      "description": "RollCall — a shoot planner: plan the shots on a computer, run the day from an iPad or a phone."
+    },
+    {
+      "name": "spine",
+      "source": "./plugins/spine",
+      "description": "Spine — a script studio: from a topic to a checked script, for long videos, Shorts and reels."
     }
   ]
 }

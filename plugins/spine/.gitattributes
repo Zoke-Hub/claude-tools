@@ -1,0 +1,2 @@
+# Keep every byte as it is: the live page is compared with these files by checksum.
+* -text
