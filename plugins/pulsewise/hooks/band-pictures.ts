@@ -46,9 +46,9 @@ export const BAR_ROWS = MAIN_BAR_H / ROW_PX
 // line with the time left under it; its centre is this far down its row's picture.
 export const CORNER_SIZE = 18
 export const CORNER_CENTER_Y = 11
-// The row over the pulse ends its % this far from the band's right edge: the ×'s click square and a clear gap. The
-// same with no beat open and no × there, so opening a beat moves nothing.
-export const PCT_END = CORNER_SIZE + 12
+// With a beat open, the row over the pulse ends its % this far from the band's right edge: the ×'s click square and a
+// clear gap. With none open there is no ×, and the % ends at the edge itself.
+const CLOSE_ROOM = CORNER_SIZE + 12
 // How far down its picture a close-up's bar sits, under the hairline.
 export const DETAIL_TOP = 10
 // The pictures' text font. No embedded font (2026-12-05): the desktop draws a picture whose style embeds a font as a
@@ -232,16 +232,17 @@ function splitFit(line: string, room: number, titlePx: number, whatPx: number): 
 }
 
 /**
- * The row over the pulse, laid out the same whether a beat is open or not: a point's number and name (bright), what it
- * does (dimmer), and a % with its time left. With a beat open it is the readout (that beat's, with its own % and the ×
- * in the room kept at the right end); else the now line, with the whole list's %.
+ * The row over the pulse, the same whether a beat is open or not: a point's number and name (bright), what it does
+ * (dimmer), and at the right end a % with its time left. With a beat open it is the readout (that beat's, its own %,
+ * moved over for the ×: `hasClose`); else the now line, with the whole list's %.
  */
-export function headerPicture(line: string, pct: string, width: number): { source: string; height: number } {
-  const room = width - pctWidth(pct) - 12 - PCT_END
+export function headerPicture(line: string, pct: string, width: number, hasClose: boolean): { source: string; height: number } {
+  const end = width - (hasClose ? CLOSE_ROOM : 0)
+  const room = end - pctWidth(pct) - 12
   const [shownTitle, shownWhat] = splitFit(line, room, 7.2, 6.6)
   const body = [
     `<text x="0" y="15" font-size="13"><tspan class="t1" font-weight="500">${esc(shownTitle)}</tspan><tspan class="t2">${esc(shownWhat)}</tspan></text>`,
-    `<text x="${pc(width - PCT_END, width)}" y="15" text-anchor="end" font-size="13">${pctMarkup(pct)}</text>`,
+    `<text x="${pc(end, width)}" y="15" text-anchor="end" font-size="13">${pctMarkup(pct)}</text>`,
   ].join('')
   return { source: svgDoc(22, body), height: 22 }
 }

@@ -31,7 +31,7 @@ test('the readout shows only for a beat you open, and its \u00d7 closes it', asy
   await ui.unmount()
 })
 
-test('opening a beat moves nothing: the row over the pulse, its % and the beats stay where they are, and only the × is new', async ($, on) => {
+test('opening a beat moves only the %, over from the edge for the ×: the row over the pulse and the beats stay where they are', async ($, on) => {
   await countedChat($, on)
   await $.tool.call({ tool: ESTIMATE, heading: 'Pages', minutes: 8, points: [6, 2] })
   await $.tool.call({ tool: COUNT, point: 1, done: 3, total: 5, unit: 'edits' })
@@ -46,11 +46,14 @@ test('opening a beat moves nothing: the row over the pulse, its % and the beats 
   }
   const shut = await layout()
   expect(shut.row).toBe(true)
-  expect(shut.pct).toBeDefined()
+  // No × there: the % ends at the band's edge, with no gap.
+  expect(shut.pct).toBe('100.000')
   expect(shut.beats.length).toBe(2)
   expect(await ui.find({ key: 'close-detail' })).toBeUndefined()
   await ui.press({ key: 'open-p:0' })
-  expect(await layout()).toEqual(shut)
+  const open = await layout()
+  expect({ ...open, pct: shut.pct }).toEqual(shut)
+  expect((1 - Number(open.pct) / 100) * 90 * 8.8).toBeGreaterThanOrEqual(18 + 12 - 0.1)
   expect(await ui.find({ key: 'close-detail' })).toBeDefined()
   await ui.unmount()
 })

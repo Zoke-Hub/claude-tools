@@ -118,6 +118,20 @@ test('a new pulse starts with every beat folded, whatever was open before', asyn
   await ui.unmount()
 })
 
+test('a copy just loaded draws the band anew at once, so an update shows in a chat where nothing moves', async ($, on) => {
+  mock.clock(on, { now: Date.now() })
+  mock.env(on, { HOME: '/home/me', CLAUDE_CODE_HOST_SESSION_ID: 'local_x' })
+  let asked = 0
+  on('ui.invalidate', () => {
+    asked += 1
+    return { value: undefined }
+  })
+  inProject(on)
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  // The once-a-second check waits for the test's clock, so this draw is the load's.
+  expect(asked).toBeGreaterThan(0)
+})
+
 test('the end of Claude\'s turn asks the app to draw the band again', async ($, on) => {
   let asked = 0
   on('ui.invalidate', () => {

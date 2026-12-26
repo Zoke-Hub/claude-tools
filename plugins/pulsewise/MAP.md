@@ -38,7 +38,7 @@ other), and each file declares the state atoms it reads.
 | --- | --- | --- | --- | --- | --- |
 | band-opened.ts | 53 | the beat the person has opened: followed to the next point when it ends, closed again. | band-segments, model. | followKeys, pressCount, countPress, closeOpen, followOpenPoint. | band |
 | band-parts.tsx | 367 | the desktop band's pressed and hovered parts: click areas, hover boxes, chevron buttons, the credit lockup, the Other pulses rows. | band-opened, band-pictures, band-segments, chats, model. | clickArea, cornerButton, hoverArea, hoverBox, chevronButton, buttonTips, creditMark, otherPulses, scrollAnchor, steadyBand. | band |
-| band-pictures.ts | 473 | the desktop band's pictures (SVG): the pulse, the readout, the close-up, the tracks, other chats, the Done list, and their sizes. | band-segments, band-tracks, model, points. | mainPicture, headerPicture, detailPicture, miniBarsPicture, otherChatsPicture, donePicture, placeSegments, the px sizes. | band, band-segments |
+| band-pictures.ts | 474 | the desktop band's pictures (SVG): the pulse, the readout, the close-up, the tracks, other chats, the Done list, and their sizes. | band-segments, band-tracks, model, points. | mainPicture, headerPicture, detailPicture, miniBarsPicture, otherChatsPicture, donePicture, placeSegments, the px sizes. | band, band-segments |
 | band-segments.ts | 249 | what each bar is made of: the pulse's beats, an opened beat's parts, a job's steps, and whether the band shows. | model, points, tell-briefs, work-times. | mainSegs, detailSegs, stepSegs, taskSeg, overall, shares, isVisible, isBusy, COLOR. | band-segments |
 | band-tracks.ts | 133 | the now line and the tracks under the pulse, in words and rows. | band-segments, model, points, points-match, tell-briefs, work-times. | nowLine, lineItems, laneRows, Lane. | band, band-segments |
 | band.tsx | 483 | the whole band put together, on the desktop and as text in the terminal (one long draw, kept whole). | band-opened, band-parts, band-pictures, band-segments, band-tracks, chat, chats, list, list-timeleft, model, nudge, points, poll, work-times, writer. | drawBand. | band |
@@ -57,7 +57,7 @@ other), and each file declares the state atoms it reads.
 | points-match.ts | 325 | which point a piece of work belongs to: by its number, its name's words, its kind, or the point in progress. | model, tell-briefs. | pointFor, matchingPoint, kindPoint, noteStep, fileLateJobs, fileLeftovers, runningPoint, nameWords, workFit. | points-match |
 | points.ts | 407 | a point of the list in figures: its share of the bar, its count, its sub-tasks, its background job, how long it should take and has left. | model, points-match, tell-briefs, work-times. | pointWeight, subViews, subFraction, subForm, countJob, carriedFraction, pointLeft, hasOtherParts, mainLeft, workLeft, isStoppedByPerson, isWaitingForReply. | band-segments, list-counts |
 | poll.ts | 153 | the check that runs once a second: jobs, agents, processes and other chats read, then applied in one change. | band-opened, band-segments, chat, chats, helper, model, names, nudge, work-alive, work-jobs, work-tasks, writer. | poll, lastPollAt. | work-alive, work-jobs |
-| register.tsx | 279 | the registering of PulseWise's hooks (the module hooks.json names), and the clean slate at a reload. | band, band-opened, band-parts, chat, chats, helper, list-counts, list-layout, list-timelog, list-turnend, model, names, nudge, points, points-match, poll, secrets, tell-briefs, tell-tools, toolcalls, work-alive, work-jobs, work-tasks, writer. | register. | all |
+| register.tsx | 281 | the registering of PulseWise's hooks (the module hooks.json names), and the clean slate at a reload. | band, band-opened, band-parts, chat, chats, helper, list-counts, list-layout, list-timelog, list-turnend, model, names, nudge, points, points-match, poll, secrets, tell-briefs, tell-tools, toolcalls, work-alive, work-jobs, work-tasks, writer. | register. | all |
 | secrets.ts | 33 | what a password, key, token or code in a text looks like, and taking it out. | nothing of PulseWise's own. | scrubSecrets, holdsSecret. | list-layout |
 | tell-briefs.ts | 166 | what an agent is told: the progress lines in its brief, fresh ones after a follow-up, the points a brief names. | model. | agentProgressLines, freshAgentLines, briefPoints, handedPoints, markHanded, unlaidPoints, bareName. | agents |
 | tell-reminders.ts | 166 | what Claude is reminded of between its calls: a stale count, missing parts, a stalled part, a long foreground command. | list-layout, model, points, points-match, tell-tools, work-times. | progressReminder, longCommandNote. | tell |
@@ -74,9 +74,9 @@ other), and each file declares the state atoms it reads.
 | file | lines | holds |
 | --- | --- | --- |
 | agents.test.tsx | 715 | background agents: their lines and points, their own jobs, waiting, stopped, coming back. |
-| band-row.test.tsx | 88 | the row over the pulse: what runs now or the opened beat's readout, its % and time left, its × and hover note. |
+| band-row.test.tsx | 91 | the row over the pulse: what runs now or the opened beat's readout, its % and time left, its × and hover note. |
 | band-segments.test.tsx | 415 | the pulse's beats and an opened beat's parts: how full, how wide, which moves, which label shows. |
-| band.test.tsx | 736 | the band as drawn and pressed: when it shows, hover boxes, chevrons, folding, scrolling. |
+| band.test.tsx | 750 | the band as drawn and pressed: when it shows, hover boxes, chevrons, folding, scrolling. |
 | chats.test.tsx | 434 | the other chats: Other pulses, their titles from the app's records, seen and gone. |
 | helper.test.tsx | 104 | the progress helper put in place, and the note of an update not loaded. |
 | helpers.ts | 409 | what several test files share: the band's mount, the list tool, a chat with its files, agents, jobs and counts, all stubbed. |

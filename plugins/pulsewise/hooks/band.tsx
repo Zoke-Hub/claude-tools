@@ -28,7 +28,7 @@ import type { Point } from '../types'
 
 import { closeOpen, countPress, followKeys } from './band-opened'
 import { buttonTips, buttonWidth, chevronButton, chevronLabel, clickArea, cornerButton, creditMark, hoverArea, hoverBox, lockupH, lockupW, otherPulses, scrollAnchor, steadyBand, tipColumns, tipLeft } from './band-parts'
-import { BAR_ROWS, barText, chatState, closeUpSegs, CORNER_CENTER_Y, CORNER_SIZE, DETAIL_TOP, detailPicture, donePicture, fitLabel, FOLDED_CHEVRON_Y, foldedPicture, headerPicture, headingPicture, LANE_BAR, LANE_BAR_TOP, LANE_ROW, MAIN_BAR_TOP, mainLabel, mainLabels, mainPicture, miniBarsPicture, PCT_END, pctWidth, placeSegments, PX_PER_COLUMN, ROW_PX, sideLine, subListPicture, toColumns } from './band-pictures'
+import { BAR_ROWS, barText, chatState, closeUpSegs, CORNER_CENTER_Y, CORNER_SIZE, DETAIL_TOP, detailPicture, donePicture, fitLabel, FOLDED_CHEVRON_Y, foldedPicture, headerPicture, headingPicture, LANE_BAR, LANE_BAR_TOP, LANE_ROW, MAIN_BAR_TOP, mainLabel, mainLabels, mainPicture, miniBarsPicture, pctWidth, placeSegments, PX_PER_COLUMN, ROW_PX, sideLine, subListPicture, toColumns } from './band-pictures'
 import { detailSegs, isBusy, isOwnVisible, isVisible, mainSegs, overall, shares } from './band-segments'
 import { CAPTION_H, laneRows, LANES_CAPTION, lineItems, nowLine } from './band-tracks'
 import type { Lane } from './band-tracks'
@@ -296,21 +296,21 @@ export async function drawBand($: Api, e: Parameters<BandHook>[1], next: Paramet
   // A point not started yet has no time running down: it shows the estimate it was given ("estimate 3 min").
   const isUnstarted = openIndex >= 0 && !!m.points[openIndex] && !hasRun(m, m.points[openIndex]!, openIndex)
   const readRight = followed ? `${Math.round(Math.min(1, followed.fill) * 100)}%${openLeft !== null ? ` · ${openLeft === 'over' ? 'over the estimate' : isUnstarted ? estimateText(openLeft) : leftText(openLeft)}` : ''}` : ''
-  // The list's heading (what it is for) stays on its own line over the pulse the whole time. Under it, one row laid
-  // out the same with a beat open or not: the readout of the opened beat, else what runs now (nowLine) with the whole
+  // The list's heading (what it is for) stays on its own line over the pulse the whole time. Under it, one row,
+  // drawn the same with a beat open or not: the readout of the opened beat, else what runs now (nowLine) with the whole
   // list's % and time left.
   const headingPic = headingPicture(title, width)
   const nowText = followed ? '' : nowLine(m, now, e.props.isWorking)
   const rowLine = followed ? readLine : nowText
   const rowRight = followed ? readRight : hasList ? right : ''
-  const header = rowLine || rowRight ? headerPicture(rowLine, rowRight, width) : null
+  const header = rowLine || rowRight ? headerPicture(rowLine, rowRight, width, !!followed) : null
   // The whole list's % is read out with the pulse under it.
   const headerAlt = followed ? [readLine, readRight].filter(Boolean).join('. ') : nowText || rowRight
   // Over the list's time left: a hover note on where it comes from (etaNote), in the heading's row, short of the chevron.
   const etaText = !followed && rowRight.includes(' · ') ? etaNote(m, now) : ''
-  const etaLeft = width - PCT_END - pctWidth(rowRight)
+  const etaLeft = width - pctWidth(rowRight)
   const etaCols = tipColumns(etaText)
-  const etaTip = etaText ? hoverBox(ui, etaText, { top: -1, left: tipLeft(etaLeft / PX_PER_COLUMN, etaCols, Math.floor((width - PCT_END) / PX_PER_COLUMN)), cols: etaCols }) : null
+  const etaTip = etaText ? hoverBox(ui, etaText, { top: -1, left: tipLeft(etaLeft / PX_PER_COLUMN, etaCols, Math.floor((width - CORNER_SIZE) / PX_PER_COLUMN) - 1), cols: etaCols }) : null
   // The opened point's short sub-tasks, as a list under its close-up (sub-tasks drawn as a bar are the close-up).
   const subs = subList.length ? { pic: subListPicture(subList, width), alt: subList.map(s => `${s.name}${subValue(s) ? ` ${subValue(s)}` : ''}`).join('; ') } : null
   const opened = openSeg && detail.length ? detailPicture(detail, width) : null

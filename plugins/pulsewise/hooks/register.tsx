@@ -94,6 +94,8 @@ export const register: Register = (on, options) => {
     $.clock.every(1000, () => {
       void poll($)
     })
+    // Loaded again after an update, in a chat where nothing moves: the band is drawn anew by this copy, not at the next change.
+    redraw($, Date.now())
     return started
   })
 
