@@ -28,7 +28,7 @@ import type { Point } from '../types'
 
 import { closeOpen, countPress, followKeys } from './band-opened'
 import { buttonTips, buttonWidth, chevronButton, chevronLabel, clickArea, cornerButton, creditMark, hoverArea, hoverBox, lockupH, lockupW, otherPulses, scrollAnchor, steadyBand, tipColumns, tipLeft } from './band-parts'
-import { BAR_ROWS, barText, chatState, closeUpSegs, CORNER_CENTER_Y, CORNER_SIZE, DETAIL_TOP, detailPicture, donePicture, fitLabel, FOLDED_CHEVRON_Y, foldedPicture, headerPicture, headingPicture, LANE_BAR, LANE_BAR_TOP, LANE_ROW, MAIN_BAR_TOP, mainLabel, mainLabels, mainPicture, miniBarsPicture, pctWidth, placeSegments, PX_PER_COLUMN, ROW_PX, sideLine, subListPicture, toColumns } from './band-pictures'
+import { BAR_ROWS, barText, chatState, closeUpSegs, CORNER_CENTER_Y, CORNER_SIZE, DETAIL_TOP, detailPicture, donePicture, fitLabel, FOLDED_CHEVRON_Y, foldedPicture, headerPicture, headingPicture, LANE_BAR, LANE_BAR_TOP, LANE_ROW, MAIN_BAR_TOP, mainLabel, mainLabels, mainPicture, miniBarsPicture, pctWidth, placeSegments, pulseWidth, PX_PER_COLUMN, ROW_PX, sideLine, subListPicture, toColumns } from './band-pictures'
 import { detailSegs, isBusy, isOwnVisible, isVisible, mainSegs, overall, shares } from './band-segments'
 import { CAPTION_H, laneRows, LANES_CAPTION, lineItems, nowLine } from './band-tracks'
 import type { Lane } from './band-tracks'
@@ -274,10 +274,14 @@ export async function drawBand($: Api, e: Parameters<BandHook>[1], next: Paramet
       </Box>
     )
   }
-  const spots = placeSegments(share, width)
-  const main = mainPicture(segs, share, openKey, width)
+  // With no time left to show, the whole list's % stands at the pulse's right end, a beat open or not (so opening one
+  // moves no beat); with one, both stand in the row over it (rowRight).
+  const pulseRight = /^\d+%$/.test(right) ? right : ''
+  const pulseEnd = pulseWidth(width, pulseRight)
+  const spots = placeSegments(share, pulseEnd)
+  const main = mainPicture(segs, share, openKey, width, pulseRight)
   // The labels as the pulse lays them out (mainLabels): a hover box only where one is cut.
-  const laidLabels = mainLabels(segs, spots, width, openKey)
+  const laidLabels = mainLabels(segs, spots, pulseEnd, openKey)
   // With a beat open, the readout follows it: its number and name, its status and its own %, and a close mark.
   const followed = openKey ? segs.find(s => s.key === openKey) : undefined
   const detailSpots = placeSegments(shares(detail), width)
@@ -298,11 +302,11 @@ export async function drawBand($: Api, e: Parameters<BandHook>[1], next: Paramet
   const readRight = followed ? `${Math.round(Math.min(1, followed.fill) * 100)}%${openLeft !== null ? ` · ${openLeft === 'over' ? 'over the estimate' : isUnstarted ? estimateText(openLeft) : leftText(openLeft)}` : ''}` : ''
   // The list's heading (what it is for) stays on its own line over the pulse the whole time. Under it, one row,
   // drawn the same with a beat open or not: the readout of the opened beat, else what runs now (nowLine) with the whole
-  // list's % and time left.
+  // list's % and time left (no time left: its % is beside the pulse, pulseRight).
   const headingPic = headingPicture(title, width)
   const nowText = followed ? '' : nowLine(m, now, e.props.isWorking)
   const rowLine = followed ? readLine : nowText
-  const rowRight = followed ? readRight : hasList ? right : ''
+  const rowRight = followed ? readRight : hasList && !pulseRight ? right : ''
   const header = rowLine || rowRight ? headerPicture(rowLine, rowRight, width, !!followed) : null
   // The whole list's % is read out with the pulse under it.
   const headerAlt = followed ? [readLine, readRight].filter(Boolean).join('. ') : nowText || rowRight

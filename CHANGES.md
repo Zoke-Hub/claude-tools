@@ -3,6 +3,10 @@
 Newest first, each entry dated. A version number can stay the same from one entry to the next, so an update goes by the
 date: the entries after the date a tool's copy was installed on a computer are new there.
 
+## 2026-12-26 (g) · PulseWise: the % beside the bar
+
+- **PulseWise:** when there is no time left to show, the % stands beside the bar, at its right end. With one, both stay in the row over it.
+
 ## 2026-12-26 (f) · RollCall and Spine join the tools
 
 - **RollCall:** new here. A shoot planner: plan the shots on a computer, run the day from an iPad or a phone.

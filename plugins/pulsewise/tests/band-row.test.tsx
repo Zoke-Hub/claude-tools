@@ -15,7 +15,7 @@ test('the readout shows only for a beat you open, and its \u00d7 closes it', asy
   await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
   await $.tool.call({ tool: PLAN, scope: 'first_task', items: [{ content: 'Plan the cut', status: 'completed' }, { content: 'Build the timeline', status: 'in_progress' }, { content: 'Send it', status: 'pending' }] })
   const ui = await $.ui.mount({ ...BAND, surface: 'desktop', isWorking: true } as never)
-  // Nothing opened: no readout (no ×), only the line saying what runs now, and the whole list's % at the row's right end.
+  // Nothing opened: no readout (no ×), only the line saying what runs now (the whole list's %, with no time left to show, is beside the pulse).
   expect(await drawnText(ui)).toContain('"alt":"2. Build the timeline')
   expect(await ui.find({ key: 'close-detail' })).toBeUndefined()
   await ui.press({ key: 'open-p:0' })
@@ -87,5 +87,40 @@ test("hovering the pulse's time left shows its note alone (no button, so no high
   const fold = JSON.stringify(drawn)
   expect(fold).toContain('Fold the bar to one row')
   expect(fold).toMatch(/"height":0\.9,"alignItems":"center","paddingX":1/)
+  await ui.unmount()
+})
+
+test('with no time left to show, the % stands at the right end of the pulse, a beat open or not; with one, in the row over it', async ($, on) => {
+  await countedChat($, on)
+  await $.tool.call({ tool: COUNT, point: 1, done: 3, total: 5, unit: 'edits' })
+  const ui = await $.ui.mount({ ...BAND, surface: 'desktop' })
+  const layout = async () => {
+    const drawn = await drawnText(ui)
+    const beats = [...drawn.matchAll(/<rect id=\\"m\d+\\" x=\\"([\d.]+)%\\" y=\\"\d+\\" width=\\"([\d.]+)%/g)].map(b => [Number(b[1]), Number(b[2])] as const)
+    return {
+      beside: /x=\\"100%\\" y=\\"10\\" text-anchor=\\"end\\"[^>]*>(\d+%)</.exec(drawn)?.[1],
+      row: /y=\\"15\\" text-anchor=\\"end\\" font-size=\\"13\\"><tspan[^>]*>([^<]*)</.exec(drawn)?.[1],
+      beats,
+      end: (beats.at(-1)?.[0] ?? 0) + (beats.at(-1)?.[1] ?? 0),
+    }
+  }
+  const shut = await layout()
+  expect(shut.beside).toMatch(/^\d+%$/)
+  expect(shut.row).toBe('')
+  // The pulse ends short of the %, with a clear gap: three characters (about 21 px) and 16 px.
+  expect((1 - shut.end / 100) * 90 * 8.8).toBeGreaterThanOrEqual(21 + 16 - 0.1)
+  await ui.press({ key: 'open-p:0' })
+  const open = await layout()
+  // The opened beat's own % is in its readout; the list's stays, and no beat moves.
+  expect(open.row).toBe('60%')
+  expect(open.beside).toBe(shut.beside)
+  expect(open.beats).toEqual(shut.beats)
+  await ui.press({ key: 'close-detail' })
+  // An estimate gives a time left: both go to the row, and the pulse is as wide as the band again.
+  await $.tool.call({ tool: ESTIMATE, heading: 'Pages', minutes: 8, points: [6, 2] })
+  const timed = await layout()
+  expect(timed.beside).toBeUndefined()
+  expect(timed.row).toMatch(/^\d+%$/)
+  expect(timed.end).toBeGreaterThan(99.9)
   await ui.unmount()
 })

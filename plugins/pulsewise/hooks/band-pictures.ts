@@ -195,10 +195,20 @@ export function mainLabels(segs: Seg[], spots: { x: number; w: number }[], width
   return laid
 }
 
-/** The pulse, with each beat's number and name under it (cut to fit); the opened one brighter. */
-export function mainPicture(segs: Seg[], share: number[], open: string | null, width: number): { source: string; height: number } {
-  const spots = placeSegments(share, width)
-  const laid = mainLabels(segs, spots, width, open)
+/**
+ * How wide the pulse is with this % at its right end ('' for none: the band's whole width). Room for three characters
+ * at least, so the beats stay put from 1% to 99%.
+ */
+export const pulseWidth = (width: number, right: string) => (right ? width - Math.max(3, right.length) * 7 - 16 : width)
+
+/**
+ * The pulse, with each beat's number and name under it (cut to fit); the opened one brighter. `right`: the whole list's
+ * % at the pulse's right end, where the list has no time left to show.
+ */
+export function mainPicture(segs: Seg[], share: number[], open: string | null, width: number, right = ''): { source: string; height: number } {
+  const end = pulseWidth(width, right)
+  const spots = placeSegments(share, end)
+  const laid = mainLabels(segs, spots, end, open)
   const labels = segs
     .map((s, i) => {
       const { x, text } = laid[i] ?? { x: 0, text: '' }
@@ -206,7 +216,8 @@ export function mainPicture(segs: Seg[], share: number[], open: string | null, w
       return text ? `<text class="${isBright ? 't1' : 't3'}" x="${pc(x, width)}" y="25" font-size="11"${isBright ? ' font-weight="500"' : ''}>${esc(text)}</text>` : ''
     })
     .join('')
-  return { source: svgDoc(30, barMarkup(segs, spots, width, MAIN_BAR_TOP, MAIN_BAR_H, open, 'm') + labels), height: 30 }
+  const value = right ? `<text class="t1" x="100%" y="10" text-anchor="end" font-size="12.5" font-weight="500">${esc(right)}</text>` : ''
+  return { source: svgDoc(30, barMarkup(segs, spots, width, MAIN_BAR_TOP, MAIN_BAR_H, open, 'm') + labels + value), height: 30 }
 }
 
 /** A "% · time left" text as two tspans: the % bright, what follows its first " · " dimmer (the row over the pulse). */
@@ -234,7 +245,8 @@ function splitFit(line: string, room: number, titlePx: number, whatPx: number): 
 /**
  * The row over the pulse, the same whether a beat is open or not: a point's number and name (bright), what it does
  * (dimmer), and at the right end a % with its time left. With a beat open it is the readout (that beat's, its own %,
- * moved over for the ×: `hasClose`); else the now line, with the whole list's %.
+ * moved over for the ×: `hasClose`); else the now line, with the whole list's % and time left (a % with no time left
+ * stands beside the pulse instead: mainPicture).
  */
 export function headerPicture(line: string, pct: string, width: number, hasClose: boolean): { source: string; height: number } {
   const end = width - (hasClose ? CLOSE_ROOM : 0)
