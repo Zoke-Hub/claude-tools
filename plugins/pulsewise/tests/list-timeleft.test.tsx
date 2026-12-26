@@ -188,14 +188,19 @@ test('the time left fits beside the % in a narrow band, in the theme colours, "o
     const drawn = await drawnText(ui)
     await ui.unmount()
     const { width, beats } = pulseLayout(drawn, 60)
-    const pct = /font-weight=\\"500\\">(\d+%)<\/tspan>/.exec(drawn)?.[1] ?? ''
+    // The row over the pulse: what runs now on its left, the list's % and time left at its right end.
+    const row = /<text x=\\"0\\" y=\\"15\\" font-size=\\"13\\"><tspan class=\\"t1\\" font-weight=\\"500\\">([^<]*)<\/tspan><tspan class=\\"t2\\">([^<]*)<\/tspan><\/text><text x=\\"([\d.]+)%\\"[^>]*>(.*?)<\/text>/.exec(drawn)
+    const [line, end] = [(row?.[1] ?? '') + (row?.[2] ?? ''), (Number(row?.[3]) / 100) * width]
+    const pct = /font-weight=\\"500\\">(\d+%)<\/tspan>/.exec(row?.[4] ?? '')?.[1] ?? ''
     // The time is drawn in the dimmer theme class (t2: light and dark each have their own fill), after the bright %.
-    const after = /<tspan class=\\"t2\\">([^<]*)<\/tspan><\/text>/.exec(drawn)?.[1] ?? ''
+    const after = /<tspan class=\\"t2\\">([^<]*)<\/tspan>$/.exec(row?.[4] ?? '')?.[1] ?? ''
     expect(pct).toMatch(/^\d+%$/)
     expect(after).toMatch(words)
-    // The beats end before the text starts (about 7 px a character at 12.5 px).
+    // What runs now ends before the % starts (about 7 px a character at 13 px), and the beats take the whole width.
+    expect(line).toContain('1. Edit the pages')
+    expect(line.length * 6.6).toBeLessThanOrEqual(end - (pct + after).length * 7)
     const last = beats.at(-1)
-    expect((last?.x ?? 0) + (last?.w ?? 0)).toBeLessThanOrEqual(width - (pct + after).length * 7)
+    expect(Math.round((last?.x ?? 0) + (last?.w ?? 0))).toBe(Math.round(width))
   }
 })
 
@@ -217,7 +222,7 @@ test("the time left's hover note says where it comes from, and by how much past 
   expect(etaNote(refreshed as never, 1000)).toBe('Claude said 5 min; estimates run long: 1.3 min')
   const plainRefresh = { ...list(8, null), list: { ...list(8, null).list, eta: { min: 3, at: 0, held: 0, said: 3 } } }
   expect(etaNote(plainRefresh as never, 1000)).toBe('From Claude’s estimate: 3 min')
-  // Short enough to show whole above the pulse's right end, the longest minutes included.
+  // Short enough to show whole above the time left, the longest minutes included.
   expect(etaNote(list(120, 45) as never, 1000).length).toBeLessThanOrEqual(50)
 })
 

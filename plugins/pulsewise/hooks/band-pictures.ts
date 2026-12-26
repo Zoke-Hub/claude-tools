@@ -46,8 +46,9 @@ export const BAR_ROWS = MAIN_BAR_H / ROW_PX
 // line with the time left under it; its centre is this far down its row's picture.
 export const CORNER_SIZE = 18
 export const CORNER_CENTER_Y = 11
-// The readout's % stands this far left of the ×'s click square.
-const PCT_GAP = 12
+// The row over the pulse ends its % this far from the band's right edge: the ×'s click square and a clear gap. The
+// same with no beat open and no × there, so opening a beat moves nothing.
+export const PCT_END = CORNER_SIZE + 12
 // How far down its picture a close-up's bar sits, under the hairline.
 export const DETAIL_TOP = 10
 // The pictures' text font. No embedded font (2026-12-05): the desktop draws a picture whose style embeds a font as a
@@ -78,9 +79,9 @@ export const svgDoc = (height: number, body: string) =>
 // lying on that edge, and only there.
 const EDGE_INSET = 1
 
-/** Where each segment sits, in px of the estimated width: shares, 4 px gaps, room kept on the right. */
-export function placeSegments(share: number[], width: number, right: number): { x: number; w: number }[] {
-  const usable = Math.max(10, width - EDGE_INSET - right - GAP * Math.max(0, share.length - 1))
+/** Where each segment sits, in px of the estimated width: shares, 4 px gaps. */
+export function placeSegments(share: number[], width: number): { x: number; w: number }[] {
+  const usable = Math.max(10, width - EDGE_INSET - GAP * Math.max(0, share.length - 1))
   // Edges move in steps of 4 px, not every redraw: a box that shifts under a resting pointer confuses the app's hover.
   const STEP = 4
   let x = EDGE_INSET
@@ -167,20 +168,19 @@ const LABEL_GAP = 8
  * Every beat's label under the pulse. Each starts under its own beat's left edge, and runs on past the beat's end only
  * where no other label is shown: up to the next shown label's start, less LABEL_GAP, cut there with "…" (or the number
  * alone). The lead beat's label (the opened one, else the first running one) comes first and is whole, cut only at the
- * pulse's right room; the labels of the beats it runs over are left out. A beat too narrow for anything shows none, so
+ * pulse's end; the labels of the beats it runs over are left out. A beat too narrow for anything shows none, so
  * the label before it runs on over it. Each with its full text, for the hover box.
  */
-export function mainLabels(segs: Seg[], spots: { x: number; w: number }[], width: number, right: string, open: string | null = null): { x: number; full: string; text: string }[] {
-  const roomEnd = width - pulseRightRoom(right)
+export function mainLabels(segs: Seg[], spots: { x: number; w: number }[], width: number, open: string | null = null): { x: number; full: string; text: string }[] {
   const at = (i: number) => spots[i] ?? { x: 0, w: 0 }
   const leadKey = open ?? segs.find(s => s.state === 'running')?.key ?? null
   const lead = segs.findIndex(s => s.key === leadKey)
   const laid = segs.map((s, i) => ({ x: at(i).x, full: mainLabel(s, 0).full, text: '' }))
   const leadLaid = laid[lead]
-  if (leadLaid) leadLaid.text = mainLabel(segs[lead]!, roomEnd - leadLaid.x).text
+  if (leadLaid) leadLaid.text = mainLabel(segs[lead]!, width - leadLaid.x).text
   const leadEnd = leadLaid?.text ? leadLaid.x + leadLaid.text.length * 6.1 + LABEL_GAP : -Infinity
   // Right to left: each label's room ends where the next shown one starts.
-  let nextStart = roomEnd + LABEL_GAP
+  let nextStart = width + LABEL_GAP
   for (let i = segs.length - 1; i >= 0; i--) {
     const one = laid[i]!
     if (i === lead) {
@@ -196,9 +196,9 @@ export function mainLabels(segs: Seg[], spots: { x: number; w: number }[], width
 }
 
 /** The pulse, with each beat's number and name under it (cut to fit); the opened one brighter. */
-export function mainPicture(segs: Seg[], share: number[], open: string | null, width: number, right = ''): { source: string; height: number } {
-  const spots = placeSegments(share, width, pulseRightRoom(right))
-  const laid = mainLabels(segs, spots, width, right, open)
+export function mainPicture(segs: Seg[], share: number[], open: string | null, width: number): { source: string; height: number } {
+  const spots = placeSegments(share, width)
+  const laid = mainLabels(segs, spots, width, open)
   const labels = segs
     .map((s, i) => {
       const { x, text } = laid[i] ?? { x: 0, text: '' }
@@ -206,23 +206,21 @@ export function mainPicture(segs: Seg[], share: number[], open: string | null, w
       return text ? `<text class="${isBright ? 't1' : 't3'}" x="${pc(x, width)}" y="25" font-size="11"${isBright ? ' font-weight="500"' : ''}>${esc(text)}</text>` : ''
     })
     .join('')
-  // With nothing opened, the whole list's % (bright) and time left (dimmer) sit at the pulse's right end.
-  const value = right ? `<text x="100%" y="10" text-anchor="end" font-size="12.5">${pctMarkup(right)}</text>` : ''
-  return { source: svgDoc(30, barMarkup(segs, spots, width, MAIN_BAR_TOP, MAIN_BAR_H, open, 'm') + labels + value), height: 30 }
+  return { source: svgDoc(30, barMarkup(segs, spots, width, MAIN_BAR_TOP, MAIN_BAR_H, open, 'm') + labels), height: 30 }
 }
 
-/** A "% · time left" text as two tspans: the % bright, what follows its first " · " dimmer (the pulse, the readout). */
+/** A "% · time left" text as two tspans: the % bright, what follows its first " · " dimmer (the row over the pulse). */
 function pctMarkup(text: string): string {
   const [pct = '', ...rest] = text.split(' · ')
   const after = rest.length ? ` · ${rest.join(' · ')}` : ''
   return `<tspan class="t1" font-weight="500">${esc(pct)}</tspan><tspan class="t2">${esc(after)}</tspan>`
 }
 
-/** Room in px the pulse keeps on its right for the list's % and time left (12.5 px, about 7 px a character). */
-export const pulseRightRoom = (right: string) => (right ? Math.ceil(right.length * 7) + 16 : 0)
+/** About how wide the row over the pulse draws its % and time left, in px (13 px text, about 7 px a character). */
+export const pctWidth = (right: string) => Math.ceil(right.length * 7)
 
 /**
- * A "title: what" line as the readout and the now line draw it, cut to `room` px: the title (`titlePx` a character),
+ * A "title: what" line as the row over the pulse draws it, cut to `room` px: the title (`titlePx` a character),
  * then " · what" (`whatPx` a character) only when the whole title fits.
  */
 function splitFit(line: string, room: number, titlePx: number, whatPx: number): [string, string] {
@@ -234,25 +232,23 @@ function splitFit(line: string, room: number, titlePx: number, whatPx: number): 
 }
 
 /**
- * The readout, shown while a beat is open: that beat's number and name (bright), its status (dimmer), its own %, with
- * room kept at the right end for the close button.
+ * The row over the pulse, laid out the same whether a beat is open or not: a point's number and name (bright), what it
+ * does (dimmer), and a % with its time left. With a beat open it is the readout (that beat's, with its own % and the ×
+ * in the room kept at the right end); else the now line, with the whole list's %.
  */
 export function headerPicture(line: string, pct: string, width: number): { source: string; height: number } {
-  // The % keeps a clear gap from the ×'s click square (its highlight), not only from the × itself.
-  const closeW = CORNER_SIZE + PCT_GAP
-  const room = width - Math.ceil(pct.length * 7) - 12 - closeW
+  const room = width - pctWidth(pct) - 12 - PCT_END
   const [shownTitle, shownWhat] = splitFit(line, room, 7.2, 6.6)
   const body = [
     `<text x="0" y="15" font-size="13"><tspan class="t1" font-weight="500">${esc(shownTitle)}</tspan><tspan class="t2">${esc(shownWhat)}</tspan></text>`,
-    // The % bright, its time left dimmer, as at the pulse's right end.
-    `<text x="${pc(width - closeW, width)}" y="15" text-anchor="end" font-size="13">${pctMarkup(pct)}</text>`,
+    `<text x="${pc(width - PCT_END, width)}" y="15" text-anchor="end" font-size="13">${pctMarkup(pct)}</text>`,
   ].join('')
   return { source: svgDoc(22, body), height: 22 }
 }
 
 /** A beat's close-up: its own bar and a label with each part's status (its name, % and close mark are in the readout). */
 export function detailPicture(segs: Seg[], width: number): { source: string; height: number } {
-  const spots = placeSegments(shares(segs), width, 0)
+  const spots = placeSegments(shares(segs), width)
   const labels = segs
     .map((s, i) => {
       const spot = spots[i] ?? { x: 0, w: 0 }
@@ -313,7 +309,7 @@ export function miniBarsPicture(rows: Lane[], width: number, id: string, caption
   const body = rows
     .map((row, n) => {
       const top = offset + n * LANE_ROW
-      const spots = placeSegments(shares(row.segs), width, 0)
+      const spots = placeSegments(shares(row.segs), width)
       return [
         `<text x="${indent}" y="${top + 13}" font-size="12.5"><tspan class="t1">${esc(fitLabel(row.title, width - 40 - rightRoom - row.right.length * 7 - (row.kind ? 50 : 0), 6.8))}</tspan>${row.kind ? `<tspan class="t3"> · ${esc(row.kind)}</tspan>` : ''}</text>`,
         rightMarkup(row, top, rightRoom ? pc(width - rightRoom, width) : '100%'),
@@ -428,12 +424,6 @@ export function subListPicture(subs: SubTask[], width: number): { source: string
 export function headingPicture(text: string, width: number): { source: string; height: number } {
   const body = `<text class="t1" x="0" y="15" font-size="13" font-weight="500">${esc(fitLabel(text, width - CHEVRON_ROOM, 7.2))}</text>`
   return { source: svgDoc(22, body), height: 22 }
-}
-
-/** The line under the heading while no beat is open (nowLine): the running point bright, what it does dimmer. */
-export function nowPicture(line: string, width: number): { source: string; height: number } {
-  const [shownTitle, shownWhat] = splitFit(line, width, 6.8, 6.4)
-  return { source: svgDoc(20, `<text x="0" y="14" font-size="12.5"><tspan class="t2">${esc(shownTitle)}</tspan><tspan class="t3">${esc(shownWhat)}</tspan></text>`), height: 20 }
 }
 
 /** What runs in another chat, after its project folder's name when that is not this chat's. */

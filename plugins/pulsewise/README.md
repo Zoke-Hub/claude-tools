@@ -71,7 +71,7 @@ only if you turn that on in its menu.
 | heading | what the task list is for, in a few words, on its own line over the pulse the whole time (the chat's name when a list has none) |
 | chevron | the arrow at the heading's right end: it folds the band down to one row and, pointing up, brings the whole band back |
 | folded band | this chat's pulse as one row, the way another chat's shows under "Other pulses": the heading, the %, a thin bar of the points and what runs now. Its bar unfolds it too |
-| now line | the line under the heading while no beat is open: the point Claude is on and the part it is doing ("2. Work the notes into r03 · Note 2: photo entrance · 1 / 2 changes") |
+| now line | the line under the heading while no beat is open: the point Claude is on and the part it is doing ("2. Work the notes into r03 · Note 2: photo entrance · 1 / 2 changes"), with the whole list's % and time left at its right end |
 | readout | the now line's place while a beat is open: that beat's name, status and %, with a × to close it |
 | sub-tasks | a point's parts, in its opened beat's close-up: its bar, a list with their counts, or their names |
 | track | a background job's bar, under "Tracks" |

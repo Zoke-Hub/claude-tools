@@ -67,13 +67,15 @@ const chatWrites = (on: On) => {
   })
   return () => written.filter(text => /nudge/i.test(text))
 }
+// True while a test presses Nudge: a quiet answer waits until every press is in, however long they take.
+let isPressing = false
 // Claude's quiet answers to Nudge ($.model.fork), and what it was asked.
 const quietAnswers = (on: On, answer: () => string | null) => {
   const asked: string[] = []
   on('model.fork', async (_, e) => {
     asked.push(String((e as unknown as { prompt: string }).prompt))
-    // Slow enough for a second press to come while the first is out.
-    await new Promise<void>(resolve => setTimeout(resolve, 60))
+    do await new Promise<void>(resolve => setTimeout(resolve, 60))
+    while (isPressing)
     const text = answer()
     return { value: text === null ? { isAnswered: false, reason: 'nothing-to-fork' } : { isAnswered: true, text, usage: { input_tokens: 10, output_tokens: 10 } } } as never
   })
@@ -86,7 +88,9 @@ const until = async (isThere: () => boolean | Promise<boolean>) => {
 /** Presses Nudge and gives the band as drawn after: once it holds `answer`, or after a short while when there is none. */
 const pressNudge = async ($: Engine, isWorking: boolean, times = 1, answer = '') => {
   const ui = await $.ui.mount({ ...BAND, surface: 'desktop', props: { ...BAND.props, isWorking } })
+  isPressing = true
   for (let i = 0; i < times; i += 1) await ui.press({ key: 'nudge' })
+  isPressing = false
   if (answer) await until(async () => (await drawnText(ui)).includes(answer))
   else await new Promise<void>(resolve => setTimeout(resolve, 120))
   const drawn = await drawnText(ui)
