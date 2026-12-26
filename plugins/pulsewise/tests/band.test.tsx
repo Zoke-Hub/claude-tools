@@ -772,3 +772,18 @@ test("with only other chats' pulses to show, the desktop's band opens with that 
   expect(JSON.stringify(((await ui.drawn()) as { children?: unknown[] }).children?.[0])).toContain('"isInteractive":true')
   await ui.unmount()
 })
+
+test('the band\u2019s least height changes with its content, by less than a row, so a clicked band keeps its place when it scrolls', async ($, on) => {
+  const { clock } = await countedChat($, on)
+  const ui = await $.ui.mount({ ...BAND, surface: 'desktop' })
+  const least = async () => Number(/"minHeight":([\d.]+)/.exec(await drawnText(ui))?.[1])
+  const heights = [await least()]
+  for (const done of [1, 2, 3]) {
+    await $.tool.call({ tool: COUNT, point: 1, done, total: 9, unit: 'pages' })
+    await clock.advance(1100)
+    heights.push(await least())
+  }
+  for (const height of heights) expect(height >= 0 && height < 0.5).toBe(true)
+  expect(new Set(heights).size).toBe(4)
+  await ui.unmount()
+})

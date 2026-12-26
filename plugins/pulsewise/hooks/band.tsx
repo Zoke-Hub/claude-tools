@@ -27,7 +27,7 @@ import type { MatchedHook } from 'claude-code'
 import type { Point } from '../types'
 
 import { closeOpen, countPress, followKeys } from './band-opened'
-import { buttonTips, buttonWidth, chevronButton, chevronLabel, clickArea, creditMark, hoverArea, hoverBox, lockupH, lockupW, otherPulses, scrollAnchor, tipColumns, tipLeft } from './band-parts'
+import { buttonTips, buttonWidth, chevronButton, chevronLabel, clickArea, creditMark, hoverArea, hoverBox, lockupH, lockupW, otherPulses, scrollAnchor, steadyBand, tipColumns, tipLeft } from './band-parts'
 import { BAR_ROWS, barText, chatState, closeUpSegs, CORNER_CENTER_Y, CORNER_INSET, CORNER_SIZE, DETAIL_TOP, detailPicture, donePicture, fitLabel, FOLDED_CHEVRON_Y, foldedPicture, headerPicture, headingPicture, LANE_BAR, LANE_BAR_TOP, LANE_ROW, MAIN_BAR_TOP, mainLabel, mainLabels, mainPicture, miniBarsPicture, nowPicture, placeSegments, pulseRightRoom, PX_PER_COLUMN, ROW_PX, sideLine, subListPicture, toColumns } from './band-pictures'
 import { detailSegs, isBusy, isOwnVisible, isVisible, mainSegs, overall, shares } from './band-segments'
 import { CAPTION_H, laneRows, LANES_CAPTION, lineItems, nowLine } from './band-tracks'
@@ -118,7 +118,7 @@ export async function drawBand($: Api, e: Parameters<BandHook>[1], next: Paramet
     // (the band's edge would cut off a box above a band of one row); the lockup is drawn first, so the box lies over it.
     const room = Math.floor(width / PX_PER_COLUMN)
     const sideCols = Math.ceil(buttonWidth(sideLabel) / PX_PER_COLUMN) + 1
-    return (
+    return steadyBand(
       <Box flexDirection="column" rowGap={1}>
         {scrollAnchor(ui)}
         <Box flexDirection="row" alignItems="center" minHeight={lockupH() / ROW_PX}>
@@ -365,7 +365,7 @@ export async function drawBand($: Api, e: Parameters<BandHook>[1], next: Paramet
   const rowTips = buttonTips(ui, rowLabels, width, lockupW() + PX_PER_COLUMN)
   const rowTip = (label: string, text: string) => rowTips(rowLabels.indexOf(label), text)
 
-  return (
+  return steadyBand(
     <Box flexDirection="column" rowGap={1}>
       {scrollAnchor(ui)}
       <Box flexDirection="column" width={band}>
@@ -482,6 +482,6 @@ export async function drawBand($: Api, e: Parameters<BandHook>[1], next: Paramet
         </Box>
       )}
       {isSideOpen && m.side.length > 0 && otherPulses(ui, $, m.side, width, now)}
-    </Box>
+    </Box>,
   )
 }

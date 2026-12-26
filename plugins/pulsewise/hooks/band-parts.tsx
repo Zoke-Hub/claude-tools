@@ -3,7 +3,7 @@
 
 // Holds: the desktop band's pressed and hovered parts: click areas, hover boxes, chevron buttons, the credit lockup, the Other pulses rows.
 // Needs: band-opened, band-pictures, band-segments, chats, model.
-// Gives: clickArea, hoverArea, hoverBox, chevronButton, buttonTips, creditMark, otherPulses, scrollAnchor.
+// Gives: clickArea, hoverArea, hoverBox, chevronButton, buttonTips, creditMark, otherPulses, scrollAnchor, steadyBand.
 
 import type { RenderChildren } from 'claude-code'
 
@@ -149,6 +149,24 @@ export function scrollAnchor({ Box, Svg }: Ui) {
       <Svg source={ANCHOR_SVG} alt="" width={1} height={1} isInteractive />
     </Box>
   )
+}
+
+/**
+ * The band as drawn, its outer box given a least height of under a row that goes by what the band holds: too little to
+ * see, and another one whenever the content changes.
+ *
+ * Changed in place (scrollAnchor), the new content goes in above the old, which is taken out after it. Taking out the
+ * clicked button makes the app measure the page while both are there: the browser follows what the window showed, now
+ * pushed down by the new content's height, and once the old is gone the window is left at the band's end. A browser
+ * doesn't follow content whose surrounding box has just changed size, so this small change keeps the window where it
+ * is. A draw that changes nothing keeps its height, so the app sees that nothing changed.
+ */
+export function steadyBand<T extends object>(band: T): T {
+  const text = JSON.stringify(band)
+  let sum = 7
+  for (let i = 0; i < text.length; i += 1) sum = (sum * 31 + text.charCodeAt(i)) % 1_000_003
+  const { props } = band as { props?: Record<string, unknown> }
+  return { ...band, props: { ...props, minHeight: (sum % 499) / 1000 } }
 }
 
 // How many more spaces than NBSP_PX's count a click area's label gets (clickArea): never fewer than before, when it
