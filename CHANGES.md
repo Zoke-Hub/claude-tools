@@ -3,6 +3,11 @@
 Newest first, each entry dated. A version number can stay the same from one entry to the next, so an update goes by the
 date: the entries after the date a tool's copy was installed on a computer are new there.
 
+## 2026-12-26 (e) · The logos' font file is out
+
+- **Folio, PulseWise and MarkRoom:** the font of the tools' names (Bespoke Sans) no longer ships, as its licence asks. MarkRoom's name is now
+  a drawn shape, as the other two's already were. Everything looks the same.
+
 ## 2026-12-26 (d) · Folio: Claude remembers what you said after a fold; secrets stay hidden
 
 - **Folio:** a fold is no longer lost to a picture. When the newest work held a picture, Claude Code turned Folio's fold down and summed

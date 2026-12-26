@@ -17,6 +17,13 @@ test("the template carries the credit and is a whole document", () => {
   assert.doesNotThrow(() => checkDocument(TEMPLATE, "template"));
 });
 
+test("the name is a drawn shape: no font file or font face of it ships", () => {
+  assert.ok(!fs.readdirSync(path.join(SKILL, "assets", "fonts")).some((f) => /bespoke/i.test(f)));
+  const html = fillTemplate(TEMPLATE, { title: "x", key: "k", images: [] }, { title: "x", firstSrc: null });
+  assert.ok(!/font-family:\s*"?[^";]*bespoke/i.test(html));
+  assert.match(html, /\.brand \.nm \{[^}]*data:image\/svg\+xml/);
+});
+
 test("the template's own config holds only fields the page reads", () => {
   const cfg = cfgOf(TEMPLATE);
   assert.deepEqual(Object.keys(cfg).sort(), ["images", "key", "title"]);

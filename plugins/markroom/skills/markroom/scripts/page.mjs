@@ -52,8 +52,8 @@ export function checkTemplate(html) {
     throw new Error("The page template (assets/board.html, assets/board/markup.html) has lost its \"MarkRoom · by Zoke\" credit or its licence notice; the licence (see LICENSE) requires both.");
   checkDocument(html, "The page template (assets/board.html)");
 }
-// The lockup's two fonts (Bespoke Sans 800 for the name, Hubot Sans 400 for "by Zoke") ship in assets/fonts/ with their
-// licences beside them, and go into every built page as data URIs where the template has /*LOCKUP-FONTS*/: a published
+// The lockup's font for "by Zoke" (Hubot Sans 400; the name is a shape in styles.css) ships in assets/fonts/ with its
+// licence beside it, and goes into every built page as a data URI where the template has /*LOCKUP-FONTS*/: a published
 // board is one page, and no font is offered as a loose file. Used for the lockup only; the system font is the fallback.
 // The interface fonts go in the same way where the template has /*UI-FONTS*/: IBM Plex Sans and JetBrains Mono, each one
 // latin variable file (weights 400-600 and 400-500 used) with its SIL OFL licence beside it.
@@ -62,7 +62,7 @@ const face = (family, weight, file) => `@font-face { font-family: "${family}"; f
   + `src: url(data:font/woff2;base64,${fs.readFileSync(path.join(FONTS, file)).toString("base64")}) format("woff2"); }`;
 let lockupFonts = null, uiFonts = null;
 function lockupFontFaces() {
-  return lockupFonts ??= face("MarkRoom Bespoke Sans", 800, "BespokeSans-800.woff2") + "\n" + face("MarkRoom Hubot Sans", 400, "HubotSans-400.woff2");
+  return lockupFonts ??= face("MarkRoom Hubot Sans", 400, "HubotSans-400.woff2");
 }
 function uiFontFaces() {
   return uiFonts ??= face("IBM Plex Sans", "400 600", "IBMPlexSans.woff2") + "\n" + face("JetBrains Mono", "400 500", "JetBrainsMono.woff2");

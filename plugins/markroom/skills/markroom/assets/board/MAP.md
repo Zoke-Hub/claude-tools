@@ -25,7 +25,7 @@ All of it is tested together, on the built page: `tests/board`, `tests/input`, `
 
 | Part | Lines | Holds | Needs |
 |---|---|---|---|
-| styles.css | 460 | Every style of the page: header, tabs, viewer, marks, notes panel, windows of every size. | - |
+| styles.css | 463 | Every style of the page: header, tabs, viewer, marks, notes panel, windows of every size. | - |
 | markup.html | 167 | The page's elements. | - |
 | core.js | 203 | The page's setup, video times, the state every part shares, and the geometry and view (pan and zoom). | files, tabs, marks, notes, attachments, saving, send, start |
 | files.js | 130 | Which file is on screen: opening one, switching versions, and the place each browser keeps. | core, tabs, marks, notes, cards, saving, send, video |
