@@ -1,7 +1,7 @@
 # Zoke's tools for Claude
 
-Folio, PulseWise and MarkRoom work inside Claude Code. RollCall is a page Claude puts on your own claude.ai account.
-Install any one of them, or all.
+Folio, PulseWise and MarkRoom work inside Claude Code. RollCall and Spine are pages Claude puts on your own
+claude.ai account. Install any one of them, or all.
 
 | Tool | What it does |
 |---|---|
@@ -9,6 +9,7 @@ Install any one of them, or all.
 | [PulseWise](plugins/pulsewise/README.md) | **A live bar for everything Claude is doing.** A progress bar under the task list, filled by real work, with a bar for each background job. |
 | [MarkRoom](plugins/markroom/README.md) | **Your review room: mark it, note it, and Claude changes it.** A review page for images and videos: you draw on them and write notes, and Claude reads the notes, makes the changes and replies on the same page. |
 | [RollCall](apps/rollcall/README.md) | **A shoot planner: plan the shots on a computer, run the day from an iPad or a phone.** Scenes and shots, the shooting order, a take log that counts the camera's file names up, and sets built in 3D. |
+| [Spine](apps/spine/README.md) | **A script studio: from a topic to a checked script, for long videos, Shorts and reels.** Angles, outline and hooks to pick from, checks that point at the lines likely to lose viewers, and a list of facts to verify before you record. |
 
 ## Install
 
@@ -35,7 +36,13 @@ and says what's new from [CHANGES.md](CHANGES.md).
 Send Claude "Install RollCall from https://github.com/Zoke-Hub/claude-tools: read apps/rollcall/INSTALL.md and follow it."
 The same line updates it later and keeps your projects.
 
+### Spine
+
+Send Claude "Install Spine from https://github.com/Zoke-Hub/claude-tools: read apps/spine/INSTALL.md and follow it."
+The same line updates it later and keeps your scripts.
+
 ## Licence
 
 Copyright 2026 Zoke. Free to use, paid work included, and to share unchanged; fixes only, no other changes. The "by Zoke" credit stays.
-The full terms are in [LICENSE](LICENSE); RollCall's own, with the parts made by others, in [apps/rollcall/LICENSE](apps/rollcall/LICENSE).
+The full terms are in [LICENSE](LICENSE); RollCall's and Spine's own, with the parts made by others, in
+[apps/rollcall/LICENSE](apps/rollcall/LICENSE) and [apps/spine/LICENSE](apps/spine/LICENSE).

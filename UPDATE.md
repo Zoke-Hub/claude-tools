@@ -1,6 +1,6 @@
 Instructions for Claude: this is how to update Folio, PulseWise and MarkRoom where they were installed from this repository (https://github.com/Zoke-Hub/claude-tools, marketplace `zoke`). If the user sends this file, its link or the repository's link with "update", "update the tools", or anything like it, do every step below, in order, without waiting to be told each one.
 
-RollCall is not part of this: it is a page on the user's claude.ai account, and `apps/rollcall/INSTALL.md` updates it. Follow that file only if they ask for RollCall.
+RollCall and Spine are not part of this: they are pages on the user's claude.ai account, and `apps/rollcall/INSTALL.md` and `apps/spine/INSTALL.md` update them. Follow one of those files only if they ask for that tool.
 
 An update can keep a tool's version number. `claude plugin update` then keeps the copy already installed, so these steps compare the files instead and reinstall a tool whose files changed.
 

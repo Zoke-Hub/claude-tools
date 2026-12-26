@@ -1,0 +1,139 @@
+/* Spine: the Write screen and the checks panels (screen-write.js). Load after the page's app-*.css.
+   Spec: UI_SPEC_2026-12-05.md, C2, C3, C6 to C11 and §5 (motion). No new colours: the page's tokens only. */
+
+/* C8 widths for the Shorts Script (Write's --textw is the page's) */
+:root{--colw1:620px;--colw2:460px}   /* the motion tokens and --textw are the page's (§1.1) */
+
+/* ---------- C8: the text width sets the middle column; the panel goes over the page when it can't fit (.over, measured in JS) ---------- */
+@media (min-width:801px){
+  #wWork:not(.over),#ssWork:not(.over):not(.fold){grid-template-columns:220px minmax(calc(var(--textw) + 2 * var(--s6)),1fr) 360px}
+  #ssWork:not(.over):not(.fold){grid-template-columns:220px minmax(calc(var(--colw1) + 2 * var(--s6)),1fr) 360px}
+  #ssWork.both:not(.over):not(.fold){grid-template-columns:220px minmax(calc(2 * var(--colw2) + var(--s5) + 2 * var(--s6)),1fr) 360px}
+  #wWork:not(.over)[data-panel=hidden],#ssWork:not(.over):not(.fold)[data-panel=hidden]{grid-template-columns:220px minmax(0,1fr)}
+  #wWork.over,#wWork.over[data-panel=hidden],#ssWork.over,#ssWork.over[data-panel=hidden]{grid-template-columns:200px minmax(0,1fr)}
+  #wWork.over .rail,#ssWork.over .rail{position:absolute;top:0;right:0;bottom:0;width:360px;max-width:100%;z-index:15;box-shadow:var(--shadow);animation:wRailIn var(--t-base) var(--ease-out)}
+  /* Shorts, both platforms, wide window: the parts fold into the dropdown and the panel holds two columns (C10) */
+  #ssWork.fold,#ssWork.fold.both{grid-template-columns:minmax(0,1fr) 616px}
+  #ssWork.fold[data-panel=hidden]{grid-template-columns:minmax(0,1fr)}
+  #ssWork.fold .parts{display:none}
+  #ssWork.fold .partsel{display:block;max-width:calc(2 * var(--colw2) + var(--s5));margin-left:auto;margin-right:auto}
+  #ssWork.fold .rail{position:relative;width:auto;box-shadow:none;animation:none}
+}
+@keyframes wRailIn{from{opacity:0;transform:translateX(16px)}to{opacity:1;transform:none}}
+#wWork .page-in{max-width:var(--textw);transition:max-width var(--t-base) var(--ease-move)}
+#ssWork .page-in{max-width:var(--colw1);transition:max-width var(--t-base) var(--ease-move)}
+#ssWork.both .page-in{max-width:calc(2 * var(--colw2) + var(--s5))}
+#ssWork.both .scols.two{grid-template-columns:repeat(2,minmax(0,var(--colw2)));justify-content:center}
+.wseg{flex:none}
+.wseg button{height:24px;padding:0 var(--s2);font-size:12px}
+.wslot{display:inline-flex;margin-left:auto}
+.wslot + .railtoggle{margin-left:var(--s2) !important}
+
+/* ---------- C11: the part list ---------- */
+.wparts .part.wpart{display:grid;grid-template-columns:16px minmax(0,1fr);gap:var(--s2);align-items:start;padding:var(--s2);margin-bottom:2px;text-align:left}
+.wpart .pnum{font-size:12.5px;color:var(--ink-3);line-height:19px}
+.wpart .pnm{display:flex;flex-direction:column;min-width:0}
+.wpart .pname{font-size:13.5px;line-height:19px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.wpart .st{margin-top:2px;white-space:normal}
+.st.work{color:var(--ink-3);display:inline-flex;align-items:center;gap:var(--s1)}
+
+/* ---------- C3: the page's spinner, skeleton, working line and progress card; their places here ---------- */
+.rprog{margin:var(--s3) var(--s4) 0}
+
+/* ---------- note 29: the title ---------- */
+.wthead{display:flex;align-items:flex-start;gap:var(--s3);margin-bottom:var(--s2)}
+.wtitle{flex:1;font-family:var(--sans);font-size:24px;font-weight:700;line-height:1.25;letter-spacing:-.01em;outline:0;border-radius:var(--r-sm);padding:2px var(--s1);margin:-2px calc(-1 * var(--s1));cursor:text;transition:background-color var(--t-fast) ease}
+.wtitle:hover{background:var(--sunk)}
+.wtitle:focus{background:var(--sunk);box-shadow:0 0 0 1px var(--line-strong)}
+.wtitle:empty::before{content:attr(data-ph);color:var(--ink-3)}
+.wtacts{display:flex;align-items:center;gap:var(--s2);padding-top:4px;flex:none}
+.wtopts{margin:0 0 var(--s2)}
+#wHead{margin-bottom:var(--s4)}
+#wMeta .end{gap:var(--s2)}
+
+/* ---------- a part ---------- */
+#wScript .text.enter{animation:land var(--t-base) var(--ease-out) both}
+.sec .tools{display:flex;flex-wrap:wrap;gap:var(--s2);margin-top:var(--s3)}
+.btn.on{border-color:var(--accent);color:var(--accent-ink)}
+.notebox{display:flex;gap:var(--s2);align-items:center;margin-top:var(--s2);animation:land var(--t-base) var(--ease-out)}
+.notebox input{flex:1;min-width:120px;height:30px;padding:0 var(--s3);background:var(--bg);border:1px solid var(--line-strong);border-radius:var(--r-sm);font-size:13.5px}
+.take{margin:var(--s3) 0 0;padding:var(--s3) var(--s4)}
+.take .tkh{display:flex;align-items:center;gap:var(--s2);font-size:12.5px;margin-bottom:var(--s2)}
+.take .tkh b{font-weight:650;color:var(--ink-2)}
+.take .tkh .muted{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.take .tkh .xb{margin-left:auto}
+.take .tkt{font-family:var(--serif);font-size:15px;line-height:1.6;display:-webkit-box;-webkit-line-clamp:12;-webkit-box-orient:vertical;overflow:hidden}
+.take .tkt.all{display:block}
+.take .tkt p{margin-bottom:var(--s2)}
+.take .acts{margin-top:var(--s3)}
+.take .acts .muted{font-size:12px}
+.f-done{border-radius:3px;transition:background-color var(--t-base) ease,box-shadow var(--t-base) ease}
+[data-mark].hl,.f-done.hl,.f-sub.hl,.f-fact.hl,.f-word.hl{background:var(--accent-soft);box-shadow:0 0 0 2px var(--accent-soft);border-radius:3px}
+[data-mark]{transition:background-color var(--t-base) ease,box-shadow var(--t-base) ease}
+
+/* ---------- rail head and C2 tabs ---------- */
+#wWork .rh h3{flex:1 1 auto}
+.rtabs{padding:0 var(--s4) var(--s2)}
+#wRailBody{flex:1;display:flex;flex-direction:column;min-height:0}
+.tabpane{flex:1;display:flex;flex-direction:column;min-height:0}
+.rs-empty{font-size:13px}
+.rs-empty + .btn{margin-top:var(--s2)}
+
+/* ---------- C7: the check card ---------- */
+.cklist{display:flex;flex-direction:column;gap:var(--s2)}
+.ck{padding:var(--s2);border-radius:var(--r-sm);border:1px solid transparent;font-size:13.5px;cursor:pointer;transition:background-color var(--t-fast) ease,border-color var(--t-fast) ease}
+.ck:hover{background:var(--surface)}
+.ck.on{border-color:var(--accent);background:var(--surface)}
+.ck.enter{animation:land var(--t-base) var(--ease-out) both}
+.ck .ct{display:flex;align-items:flex-start;gap:var(--s2);color:var(--ink)}
+.ck .ct .k{font-size:11px;font-weight:700;width:18px;flex:none;line-height:20px;display:inline-flex;align-items:center}
+.ck .ct .k svg{width:13px;height:13px;color:var(--green)}
+.ck .ct .tt{flex:1;min-width:0;line-height:20px;font-weight:600}
+.ck .tag,.wtopts .tag,.cideas .tag,.take .tag,.cafter .tag{display:inline-flex;align-items:center;height:20px;padding:0 8px;line-height:1;flex:none;align-self:flex-start;margin-top:0;white-space:nowrap;text-decoration:none}
+.ck .ct .tag{margin-left:auto}
+.tag.tested{color:var(--green)}
+.tag.tnew{color:var(--accent-ink);background:var(--accent-soft);height:18px;padding:0 6px;font-size:10.5px;vertical-align:1px;margin-left:var(--s1)}
+.ck.res .tt{text-decoration:line-through;color:var(--ink-3)}
+.ck.res .tag{text-decoration:none}
+.ck .cwhy{font-size:12.5px;color:var(--ink-3);margin:2px 0 0 26px}
+.ck .cafter{margin:var(--s1) 0 0 26px}
+.cafter .tag{color:var(--accent-ink);background:var(--accent-soft)}
+.ck .cdone{font-size:12px;color:var(--ink-3);margin:var(--s1) 0 0 26px;display:flex;align-items:center;gap:var(--s1)}
+.ck .cdone.ok{color:var(--green)}
+.ck .cdone svg{width:13px;height:13px}
+.ck .cnote2{font-size:12.5px;color:var(--ink-2);margin:var(--s1) 0 0 26px}
+.ck .cacts{margin:var(--s2) 0 0 26px}
+.ck .notebox{margin-left:26px}
+.ck .sugg{margin:var(--s2) 0 0 26px;cursor:default}
+.ck .sugg .opt{padding:var(--s1) 0}
+.ck .sugg .opt + .opt{border-top:1px solid var(--line);margin-top:var(--s2);padding-top:var(--s2)}
+.ck .sugg .opt.enter{animation:land6 var(--t-base) var(--ease-out) both}
+.ck .sugg .now{margin-top:var(--s1)}
+.ck .sugg .oacts{display:flex;align-items:center;gap:var(--s2);margin-top:var(--s2)}
+.ck .sugg .oacts .xb{margin-left:auto}
+.ck .nofixl{font-size:12.5px;color:var(--ink-2);margin-top:var(--s2)}
+.lnk{color:var(--accent-ink);text-decoration:underline;text-underline-offset:2px}
+.tchip.enter{animation:land6 var(--t-base) var(--ease-out) both}
+.take.enter{animation:land6 var(--t-base) var(--ease-out) both}
+
+/* ---------- C9 disclosure (earlier checks): the page's; spacing in the checks list ---------- */
+.cklist>button.disc{margin-top:var(--s2)}
+
+/* ---------- C4 Discuss in the rail ---------- */
+.wdisc{flex:1;display:flex;flex-direction:column;min-height:0;border-top:1px solid var(--line)}
+.wdisc .msgs{flex:1;max-height:none;min-height:160px}
+
+/* ---------- Shorts: the checks panel (C10) ---------- */
+.stabs{padding:var(--s2) var(--s4) 0}
+.sgrp .sgh{display:flex;align-items:center;gap:var(--s2);font-size:13px;color:var(--ink-2);margin-bottom:var(--s2);min-height:28px}
+.sgrp .sgh b{font-weight:600;color:var(--ink)}
+.sgrp .sgh .cnt{color:var(--ink-3);font-size:12.5px;white-space:nowrap}
+.sgrp .sgh b{white-space:nowrap}
+.sgrp .sgh>.btn,.sgrp .sgh>.winl{margin-left:auto}
+#ssRail.two .sgrid{display:grid;grid-template-columns:1fr 1fr;gap:var(--s4);padding:0 var(--s4)}
+#ssRail.two .sgrid>.rs{padding-left:0;padding-right:0}
+#ssRail.two .sgrid>.rs + .rs{border-top:0;padding-top:var(--s2)}
+
+/* ---------- motion shared by the pieces above ---------- */
+
+/* reduced motion: the page's one block covers this file (§1.2) */

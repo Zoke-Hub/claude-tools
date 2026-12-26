@@ -1,0 +1,44 @@
+Spine
+Copyright 2026 Zoke. All rights reserved, except as this licence allows.
+
+Use and Share Licence 1.0
+
+This licence covers Spine's own files. It does not cover the third-party
+parts listed at the end.
+
+1. Use. You may install and use Spine on any number of computers and
+   accounts, for any purpose, including paid work. Selling Spine itself is
+   not allowed (see section 2).
+
+2. Share. You may give copies of Spine to others, as long as each copy is
+   whole and unchanged, keeps this licence and the copyright line above, and
+   is given free of charge.
+
+3. No changes. You may not change Spine, make new works from it, or copy
+   any part of it into other tools, except as section 4 allows.
+
+4. Fixes. You may fix Spine where it does not work on your computer: a
+   path, a version, an error, or its own settings. A fix must not add
+   features, change the design, rewrite the tool, or change or remove its
+   credit. Keep fixed copies on your own computers. To share a fix, send it to
+   Zoke (an issue or a pull request on this repository), not a changed copy.
+
+5. Credit. Every copy keeps the copyright line, this licence, and the
+   "by Zoke" credit Spine shows.
+
+6. Your work. What you make with Spine is yours. It puts no credit or mark
+   on it.
+
+7. No warranty. Spine is provided as it is, without warranty of any kind.
+   Zoke is not liable for any loss or damage that comes from using it.
+
+8. Ending. If you break these terms, your permission to use and share Spine
+   ends.
+
+Third-party parts, under their own licences, not this one:
+
+- The fonts in app/fonts/ (IBM Plex Sans and Hubot Sans): SIL Open Font
+  License, beside them. The logo font, Bespoke Sans, is not in this
+  repository; it comes from Fontshare under the ITF Free Font License.
+- jsPDF and JSZip, which Spine loads from cdnjs when you export and which are
+  not in this repository: each has its own licence there.

@@ -1,0 +1,78 @@
+/* Spine: Learn wording rules (learn.js), in a channel's settings card and in Rules, To review. Uses the app's tokens only. */
+
+.ln.sgroup{margin-top:var(--s2)}   /* the card belongs to the channel above it, so it sits closer than the next channel (16 px) */
+.ln .srowx .lbl b .i{color:var(--accent-ink)}
+.ln-say{margin:0;padding:0 var(--s4) var(--s3);font-size:13px;line-height:1.5;color:var(--ink-2);border-bottom:1px solid var(--line)}
+.ln-msg{margin:0;padding:var(--s2) var(--s4);border-bottom:1px solid var(--line)}
+.ln-off{opacity:.45;pointer-events:none}
+
+/* which video each transcript is: one row per transcript, its select on the right */
+.ln-match{padding:var(--s3) var(--s4);border-bottom:1px solid var(--line);display:flex;flex-direction:column;gap:var(--s2)}
+.ln-match .label{margin-bottom:0}
+.ln-row{display:flex;align-items:center;gap:var(--s3);min-width:0}
+.ln-f{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.ln-n{font-size:13.5px;color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ln-f .muted{font-size:12px}
+.ln-row select{flex:0 1 280px;min-width:0;height:28px;padding:0 var(--s2);border:1px solid var(--line-strong);border-radius:var(--r-sm);background:var(--bg);font-size:12.5px;color:var(--ink);text-overflow:ellipsis}
+.ln-row select:disabled{opacity:.6;cursor:not-allowed}
+
+/* the start row, the progress card and the result */
+.ln-go .lbl span,.ln-done .lbl span{font-size:12.5px;color:var(--ink-3)}
+.ln .progwrap{padding:0 var(--s4)}
+.ln .prog{margin:var(--s3) 0}
+.ln-pad{padding:0 var(--s4)}
+
+/* the approved rules, with a × each */
+.ln-rules ul{list-style:none;margin:var(--s2) 0 0;padding:0;display:flex;flex-direction:column;gap:var(--s1)}
+.ln-rules li{display:flex;align-items:center;gap:var(--s2);font-size:13px}
+.ln-rules li > span{flex:1;min-width:0}
+.ln-rules li b{font-weight:550;color:var(--ink)}
+
+/* Rules, To review: a learned proposal's extra lines */
+.ln-ev{font-size:12px;color:var(--ink-3)}
+
+/* Learn from a channel (a learned channel's card) */
+.lx-drop-wrap{padding:var(--s3) var(--s4);border-bottom:1px solid var(--line)}
+.lx-drop{display:flex;align-items:center;gap:var(--s3);padding:var(--s4);border:1.5px dashed var(--line-strong);border-radius:var(--r);cursor:pointer;color:var(--ink-2);transition:border-color .15s ease-out,background-color .15s ease-out}
+.lx-drop:hover,.lx-drop.over{border-color:var(--accent);background:var(--sunk)}
+.lx-drop.has{border-style:solid}
+.lx-drop > .i{width:18px;height:18px;color:var(--accent-ink);flex:none}
+.lx-drop > span{display:flex;flex-direction:column;gap:2px;font-size:12.5px;color:var(--ink-3)}
+.lx-drop b{font-size:13.5px;font-weight:600;color:var(--ink)}
+.lx-man > .btn{margin-top:var(--s2)}
+.lx-hint{margin:var(--s2) 0 0;font-size:12.5px;color:var(--ink-3)}
+.lx-tab{margin-top:var(--s3);display:flex;flex-direction:column;gap:var(--s1)}
+.lx-tr{display:grid;grid-template-columns:minmax(0,1fr) 110px 150px 28px;align-items:center;gap:var(--s2)}
+.lx-th{font-size:11.5px;font-weight:600;color:var(--ink-3)}
+.lx-tr input{height:28px;min-width:0;padding:0 var(--s2);border:1px solid var(--line-strong);border-radius:var(--r-sm);background:var(--bg);font-size:12.5px}
+.lx-voice{margin:var(--s1) 0 0;padding-left:18px;display:flex;flex-direction:column;gap:2px;font-size:13px;color:var(--ink-2)}
+
+/* To review: editing a learned proposal before approving it */
+.lx-edit{display:flex;flex-direction:column;gap:var(--s1)}
+.lx-edit .label{margin:var(--s2) 0 0}
+.lx-edit .label:first-child{margin-top:0}
+.lx-edit input,.lx-edit textarea{width:100%;padding:6px var(--s3);border:1px solid var(--line-strong);border-radius:var(--r-sm);background:var(--bg);font-size:13.5px;line-height:1.45;resize:vertical}
+.lx-edit input{height:34px}
+
+/* Add a channel: the two kinds */
+.ac-kind{margin-bottom:var(--s4)}
+.acf .ac-lrn > .field:first-child,.acf .ac-own > .field:first-child{margin-top:var(--s4)}
+.acf[data-kind="own"] .ac-lrn,.acf[data-kind="learned"] .ac-own{display:none}
+.ac-say{font-size:12.5px;color:var(--ink-3);margin-top:var(--s2);line-height:1.5}
+.tag.lrn{margin-left:var(--s2);height:18px;font-size:10.5px;background:var(--sunk);color:var(--ink-3)}
+
+/* Settings, Rules: a rule's actions (Make a ground rule, Remove) */
+.rule .racts{display:flex;align-items:center;gap:var(--s2);margin-top:var(--s2);font-size:12px}
+.rule .racts .btn{margin-left:auto}
+.rule .racts .muted + .btn{margin-left:auto}
+
+@media (max-width:640px){
+  .lx-tr{grid-template-columns:minmax(0,1fr) 28px}
+  .lx-tr input{grid-column:1 / 2}
+  .lx-th{display:none}
+}
+
+@media (max-width:640px){
+  .ln-row{flex-direction:column;align-items:stretch;gap:var(--s1)}
+  .ln-row select{flex:none;width:100%}
+}
