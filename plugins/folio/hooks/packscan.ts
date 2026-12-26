@@ -3,7 +3,7 @@
 
 // The look through the project that fills the FolioPack form: its files, those shell commands made, the rules used and the chats Folio kept.
 // Needs: categories, chunks, debug, held, packgroups, packnames, paths, pool, record, shell, store, storefiles, storeread.
-// Gives: walk, projectRoot, projectFolder, SavedChat, projectChats, summaryBytes, originalBytes, chatTitle, stage, scanProject.
+// Gives: LINK_DEPTH, walk, projectRoot, projectFolder, SavedChat, projectChats, summaryBytes, originalBytes, chatTitle, stage, scanProject.
 
 import type { EngineInterface } from 'claude-code'
 
@@ -27,7 +27,10 @@ import { readView } from './held'
 // The scan stops after this many entries; a project bigger than that is
 // listed as far as it got.
 const SCAN_LIMIT = 30_000
-const SCAN_DEPTH = 8
+// How many folders down it goes, as far as a pack's files are put in place
+// (place.ts); past a linked folder only this far, as a link can lead back up.
+const SCAN_DEPTH = 40
+export const LINK_DEPTH = 8
 // Folders listed at once by the scan, and parts' words read at once for their
 // shell commands.
 const WALK_AT_ONCE = 8
@@ -56,20 +59,22 @@ class ScanStopped extends Error {
   }
 }
 
-// The project's files and cache folders, down to SCAN_DEPTH and up to SCAN_LIMIT
-// entries (`isCut` when it stopped there). Folders whose names `skip` matches
-// are not gone into.
+// The project's files and cache folders, down to `depth` and up to SCAN_LIMIT
+// entries (`isCut` when it stopped there, `isDeep` when folders below `depth`
+// were left out). Folders whose names `skip` matches are not gone into.
 export async function walk(
   $: EngineInterface,
   root: string,
   {
     skip,
+    depth: most = SCAN_DEPTH,
     isStopped = () => false,
     // Told the number of files found so far, as each is found.
     onFound = () => {},
-  }: { skip?: RegExp; isStopped?: () => boolean; onFound?: (files: number) => void } = {},
-): Promise<{ files: Found[]; caches: Found[]; isCut: boolean }> {
+  }: { skip?: RegExp; depth?: number; isStopped?: () => boolean; onFound?: (files: number) => void } = {},
+): Promise<{ files: Found[]; caches: Found[]; isCut: boolean; isDeep: boolean }> {
   let filesFound = 0
+  let isDeep = false
   const copyFolders = new Set([`${root}/work/folio`, `${root}/work/backup/folio`, `${root}/backup/folio`].map(p => p.toLowerCase()))
   // Where packs go by default: an earlier pack is never packed again. Compared
   // in small letters, as the copies' folders are, whatever the project's name.
@@ -82,9 +87,14 @@ export async function walk(
   const engine = gate(WALK_AT_ONCE)
   type Walked = { files: Found[]; caches: Found[] }
   type Entry = { file: Found } | { cache: Found } | { inside: Promise<Walked> }
-  const visit = async (dir: string, depth: number): Promise<Walked> => {
+  const visit = async (dir: string, depth: number, isLinked: boolean): Promise<Walked> => {
     const out: Walked = { files: [], caches: [] }
-    if (depth > SCAN_DEPTH || isStopped()) return out
+    if (depth > (isLinked ? Math.min(most, LINK_DEPTH) : most)) {
+      isDeep ||= !isLinked
+
+      return out
+    }
+    if (isStopped()) return out
     let entries: Awaited<ReturnType<EngineInterface['fs']['list']>>
     try {
       entries = await engine(() => $.fs.list(dir))
@@ -118,7 +128,7 @@ export async function walk(
       if (kind === 'dir' && copyFolders.has(dir.toLowerCase()) && CHAT_ID.test(entry.name)) continue
       if (kind === 'dir' && path.toLowerCase() === packsFolder) continue
       if (kind === 'dir' && CACHE_DIR.test(entry.name)) found.push({ cache: { path, bytes: 0, mtimeMs: 0 } })
-      else if (kind === 'dir' && skip?.test(entry.name) !== true) found.push({ inside: visit(path, depth + 1) })
+      else if (kind === 'dir' && skip?.test(entry.name) !== true) found.push({ inside: visit(path, depth + 1, isLinked || entry.kind === 'other') })
       else if (kind === 'file') {
         found.push({ file: { path, bytes: size, mtimeMs } })
         onFound(++filesFound)
@@ -136,9 +146,9 @@ export async function walk(
 
     return out
   }
-  const { files, caches } = await visit(root, 0)
+  const { files, caches } = await visit(root, 0, false)
 
-  return { files, caches, isCut: seen > SCAN_LIMIT }
+  return { files, caches, isCut: seen > SCAN_LIMIT, isDeep }
 }
 
 // The project folder: where the chat's files sit together under the session's
@@ -409,7 +419,7 @@ export async function scanProject(
   const touched = new Set(v.chunks.flatMap(c => c.paths.map(slash)))
   goOn()
   await begin('files')
-  const { files, caches } = await stage($, 'pack-scan', 'files', () => walk($, root, { isStopped, onFound: counted('files') }), r => ({ files: r.files.length, caches: r.caches.length }))
+  const { files, caches, isCut, isDeep } = await stage($, 'pack-scan', 'files', () => walk($, root, { isStopped, onFound: counted('files') }), r => ({ files: r.files.length, caches: r.caches.length, cut: r.isCut || r.isDeep }))
   await end('files', files.length)
   goOn()
   // What the chat's shell commands made or used counts as touched too; the
@@ -471,6 +481,7 @@ export async function scanProject(
     saveTo,
     defaultFolder: packs,
     ...(last === null ? {} : { lastPacked: last.made }),
+    ...(isCut || isDeep ? { isCut: true as const } : {}),
   }
 }
 

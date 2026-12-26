@@ -81,6 +81,8 @@ type StubOptions = {
   env?: Record<string, string>
   // An answer of its own to whether a path is there.
   exists?: (path: string) => boolean
+  // Files that are there but can't be read just now.
+  locked?: ReadonlySet<string>
   // The chat, as the session holds it.
   messages?: SessionMessage[]
   // The light model's answer to a prompt; null for none.
@@ -152,6 +154,7 @@ export function stubEngine(on: On, o: StubOptions = {}) {
   on('fs.read', (_, e) => {
     const key = keyOf(e.path)
     if (!files.has(key)) throw new Error(`no file ${e.path}`)
+    if (o.locked?.has(key) === true) throw new Error(`${e.path} is locked`)
 
     return { value: files.get(key)! }
   })

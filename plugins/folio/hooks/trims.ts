@@ -379,14 +379,31 @@ export async function trimInputs($: EngineInterface, home: string, cwd: string, 
 
 const appliedPath = (home: string) => `${folioDir(home)}/suggestions/applied.json`
 
-async function readApplied($: EngineInterface, home: string): Promise<Applied[]> {
+// To show them, a list that can't be read is an empty one; to write it again
+// (`isToWrite`), a list that is there but can't be read stops the change.
+async function readApplied($: EngineInterface, home: string, isToWrite = false): Promise<Applied[]> {
+  const text = await readThere($, appliedPath(home)).catch(err => {
+    if (isToWrite) throw err
+
+    return ''
+  })
   try {
-    const list = JSON.parse(await $.fs.read(appliedPath(home))) as unknown
+    const list = JSON.parse(text) as unknown
 
     return Array.isArray(list) ? (list as Applied[]) : []
   } catch {
     return []
   }
+}
+
+// A file's text, '' when there is none. One that is there but can't be read
+// (locked, half written) is no empty one: written over, it would be lost.
+async function readThere($: EngineInterface, path: string): Promise<string> {
+  return $.fs.read(path).catch(async err => {
+    if (await $.fs.exists(path)) throw err
+
+    return ''
+  })
 }
 
 // Looking, Do it and Undo take turns, so a slow look never writes over what a
@@ -449,7 +466,8 @@ async function doIt($: EngineInterface, v: PickerView, id: string): Promise<stri
   const now = await $.clock.now()
   let said: string
   try {
-    const text = await $.fs.read(row.where).catch(() => '')
+    const text = await readThere($, row.where)
+    const others = (await readApplied($, home, true)).filter(a => a.id !== id)
     const backup = `${folioDir(home)}/suggestions/backups/${stamp(now)}-${row.where.split('/').pop()}`
     let next: string | null
     let hadList: boolean | undefined
@@ -466,8 +484,7 @@ async function doIt($: EngineInterface, v: PickerView, id: string): Promise<stri
       await $.fs.write(backup, text)
       await $.fs.write(row.where, next)
       const entry: Applied = { id, kind: row.kind, title: row.title, file: row.where, backup, changes: row.changes, at: now, ...(row.server === undefined ? {} : { server: row.server }), ...(hadList === undefined ? {} : { hadList }) }
-      const applied = [...(await readApplied($, home)).filter(a => a.id !== id), entry]
-      await $.fs.write(appliedPath(home), JSON.stringify(applied, null, 2))
+      await $.fs.write(appliedPath(home), JSON.stringify([...others, entry], null, 2))
       said = `${row.title}: ${row.where} changed (from the next chat). Undo is on its row in Suggestions; a backup is at ${backup}.`
     }
   } catch (err) {

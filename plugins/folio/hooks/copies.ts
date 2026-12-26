@@ -27,7 +27,8 @@ export function copiesIn(folders: { folio: string; backup: string }, chat: strin
 // Where a stored file's copy goes, by its path inside the chat's store
 // ("log/<date>.jsonl" for the chat's log); null for one never copied.
 function copyPath(c: Copies, rel: string): string | null {
-  if (rel === 'private.json') return null
+  // Under any folder: a damaged one is kept aside under its own name.
+  if (rel.slice(rel.lastIndexOf('/') + 1) === 'private.json') return null
 
   return /^(originals|outputs|log)\//.test(rel) ? `${c.backup}/${rel}` : `${c.work}/${rel}`
 }

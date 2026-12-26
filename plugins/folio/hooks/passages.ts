@@ -139,17 +139,25 @@ function textsOf(original: Original): string[] {
   return starts.map((s, i) => original.text.slice(s, i + 1 < starts.length ? starts[i + 1]! - 1 : original.text.length))
 }
 
-// Each part's messages as last cut, with the size of the original they came
-// from: an original that grew (the newest part) is cut again.
-const cut = new Map<string, { size: number; texts: string[]; messages: Message[] }>()
+// Each part's messages as last cut, with when its first one came, and which
+// writing of its original they came from (`write`, store.ts writesOf): an
+// original written again (the newest part) is read and cut again.
+type Cut = { write: number; texts: string[]; messages: Message[]; at: number | null }
+const cut = new Map<string, Cut>()
 
-export function messagesOf(id: string, original: Original): { texts: string[]; messages: Message[] } {
+// A part's messages as cut before, while its original is as it was then.
+export function messagesKept(id: string, write: number): Cut | undefined {
   const hit = cut.get(id)
-  if (hit !== undefined && hit.size === original.text.length) return hit
+
+  return hit?.write === write ? hit : undefined
+}
+
+export function messagesOf(id: string, original: Original, write = 0): Cut {
   const results = resultsOf(original)
   const texts = textsOf(original)
   const messages = texts.flatMap((text, n): Message[] => (text === '' ? [] : [{ n, lower: text.toLowerCase(), pieces: piecesOf(text, results, original.rows?.[n]?.types) }]))
-  const done = { size: original.text.length, texts, messages }
+  const at = original.rows?.[0]?.at
+  const done = { write, texts, messages, at: typeof at === 'number' ? at : null }
   cut.set(id, done)
 
   return done
@@ -170,9 +178,10 @@ export type Want = { terms: string[]; types: ReadonlySet<RowType> | null; boost:
 export type Searched = { chunk: ChunkRecord; texts: string[]; messages: Message[] }
 
 // A message the search found: its part, its number there, its score, the
-// pieces that matched (only those of the types asked for), and how it holds
-// the query as a phrase (`tier`): WHOLE, IN_ORDER or 0.
-export type Found = { chunk: ChunkRecord; n: number; score: number; pieces: Piece[]; at: number; tier?: number }
+// pieces that matched (only those of the types asked for), how it holds
+// the query as a phrase (`tier`): WHOLE, IN_ORDER or 0, and the share of the
+// query's words, by weight, it holds close together (`held`).
+export type Found = { chunk: ChunkRecord; n: number; score: number; pieces: Piece[]; at: number; tier?: number; held?: number }
 
 // A piece that is the query and nothing else, its speaker's label aside
 // ("User: Fix them all"), or one that holds the query's words in their order,
@@ -182,7 +191,7 @@ export type Found = { chunk: ChunkRecord; n: number; score: number; pieces: Piec
 const WHOLE = 2
 const IN_ORDER = 1
 const LABEL = `(?:${[SAID, REPLY, RESULT].map(l => escapeRegExp(l.toLowerCase())).join('|')})?`
-const NOT_WORD = '[^\\p{L}\\p{N}]'
+const NOT_WORD = '[^\\p{L}\\p{M}\\p{N}]'
 
 // A phrase: the query's words it holds (a piece without one of them can't
 // hold it), its longest word (for a phrase of small words only), the longest
@@ -198,7 +207,7 @@ function phraseOf(words: readonly string[], terms: readonly string[]): Phrase {
     most: words.join(' ').length * 3 + 40,
     whole: new RegExp(`^${LABEL}${NOT_WORD}*${body}${NOT_WORD}*$`, 'u'),
     // One word in its place says no more than the word itself.
-    inside: words.length < 2 ? null : new RegExp(`(?<![\\p{L}\\p{N}])${body}(?![\\p{L}\\p{N}])`, 'u'),
+    inside: words.length < 2 ? null : new RegExp(`(?<![\\p{L}\\p{M}\\p{N}])${body}(?![\\p{L}\\p{M}\\p{N}])`, 'u'),
   }
 }
 
@@ -321,13 +330,14 @@ export function search(parts: readonly Searched[], want: Want, partWeight: (c: C
     const score = (near * (near / all) + WHOLE_SHARE * whole) * (want.boost[r.p.type] ?? 1) * (r.p.isSummary ? SUMMARY_WEIGHT : 1) * partWeight(r.part.chunk)
     const key = `${r.part.chunk.id}:${r.m.n}`
     const was = byMessage.get(key)
-    if (was === undefined) byMessage.set(key, { chunk: r.part.chunk, n: r.m.n, score, pieces: [r.p], at: r.p.start, tier: r.tier })
+    if (was === undefined) byMessage.set(key, { chunk: r.part.chunk, n: r.m.n, score, pieces: [r.p], at: r.p.start, tier: r.tier, held: near / all })
     else {
       // A message counts its best piece whole and the others a little.
       const best = Math.max(was.score, score)
       was.score = best + 0.2 * Math.min(was.score, score)
       if (score > best - 1e-9) was.at = r.p.start
       was.tier = Math.max(was.tier ?? 0, r.tier)
+      was.held = Math.max(was.held ?? 0, near / all)
       was.pieces.push(r.p)
     }
   }

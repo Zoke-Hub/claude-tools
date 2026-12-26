@@ -3,14 +3,14 @@
 
 // A fold worked out and built: which chunks may go, which stay, how much that frees, and the chat's messages with them folded or stripped.
 // Needs: chunks, images, measure, private, settings, store, strip.
-// Gives: RECALL_TOOL, NAME_NOTE, OTHER_CHATS, FoldPlan, noPlan, chunksIn, protectedIds, recentFrom, freedOf, hasWork, stillAsked, planFold, FOLD_GAP, waitReason, partNo, partRef, sectionLetter, outlineText, runs, partNos, HISTORY_BLOCK, PICTURE_NOTE, buildFolded, isPaired.
+// Gives: RECALL_TOOL, NAME_NOTE, OTHER_CHATS, FoldPlan, noPlan, chunksIn, protectedIds, freedOf, hasWork, stillAsked, planFold, FOLD_GAP, waitReason, partNo, partRef, sectionLetter, outlineText, runs, partNos, HISTORY_BLOCK, PICTURE_NOTE, buildFolded, isPaired.
 
 import type { EngineInterface, SessionMessage } from 'claude-code'
 
 import type { ChunkRecord, PickerView } from '../types'
 import { FOLD_LINE, chunksOf, estimateTokens, foldLineIn, isInChat, resultImageTokens, splitChunks, withLine } from './chunks'
 import type { SavedPart } from './chunks'
-import { apiPictures, imageTokensOf, keptPictureContent } from './images'
+import { imageTokensOf } from './images'
 import { compactPoint, hasHistory, ratioOf, realOf, summaryTokens } from './measure'
 import { reveal } from './private'
 import { privateVault, readOriginal } from './store'
@@ -48,9 +48,8 @@ export type FoldPlan = {
   // What of foldSaves comes from parts the record had folded already, back in
   // the chat in a copy (carry.ts): folded again, their saving not counted twice.
   refoldSaves?: number
-  // The pictures in the tool results the fold keeps from before the newest
-  // work: it rebuilds every message of results, and those go back as text,
-  // which leaves them out (PICTURE_NOTE); the newest work keeps its pictures.
+  // The pictures in the tool results the fold keeps: it rebuilds every message
+  // of results, and those go back as text, which leaves them out (PICTURE_NOTE).
   pictureSaves?: number
 }
 
@@ -88,21 +87,6 @@ export function protectedIds(messages: readonly SessionMessage[], v: PickerView)
   }
 
   return out
-}
-
-// Where the newest work starts, by message: the messages from there to the
-// end fit in about `keepRecent` real tokens (as protectedIds measures). A fold
-// keeps the pictures in the results it keeps there (buildFolded), and only
-// those before it go (PICTURE_NOTE).
-export function recentFrom(messages: readonly SessionMessage[], v: PickerView): number {
-  const keepRecent = keepRecentCount(v)
-  let recent = 0
-  for (let i = messages.length - 1; i >= 0; i--) {
-    recent += estimateTokens(messages[i]!)
-    if (recent > keepRecent) return i + 1
-  }
-
-  return 0
 }
 
 // What a plan frees, in real tokens.
@@ -223,14 +207,12 @@ export function planFold(messages: readonly SessionMessage[], v: PickerView, con
     plan.trimIds = plan.trimIds.filter(id => id !== slice.id)
     excess -= saves
   }
-  // A fold also takes the pictures out of the results it keeps from before
-  // the newest work (the newest work keeps its own).
+  // A fold also takes the pictures out of the results it keeps (PICTURE_NOTE).
   if (hasWork(plan)) {
-    const recent = recentFrom(messages, v)
     let pictures = 0
     for (const s of slices) {
       if (plan.foldIds.includes(s.id)) continue
-      for (let i = s.start; i < Math.min(s.end, recent); i++) pictures += resultImageTokens(messages[i]!)
+      for (let i = s.start; i < s.end; i++) pictures += resultImageTokens(messages[i]!)
     }
     if (pictures > 0) plan.pictureSaves = pictures
   }
@@ -356,9 +338,10 @@ type Built = {
 // back rebuilt, with no handle: the engine then writes it after the row before
 // it, its own call's (relink.ts mends chats folded before this).
 //
-// A rebuilt result is its text, so a picture in one is left out, with this
-// note in its place; but in the newest work (recentFrom) a result with
-// pictures goes back as its blocks, pictures and all (keptPictures).
+// A rebuilt result is its text and nothing else: Claude Code refuses the whole
+// fold when a result's text is anything but a string, and compacts by itself
+// (from 2026-12-08 to 2026-12-26 a picture kept in the newest work did that).
+// So a picture in one is left out, with this note in its place.
 export const PICTURE_NOTE = '[A picture was here. Folio folded the chat and rewrote this result as text, which leaves pictures out: read the file again to see it.]'
 
 // Whether a tool's stored record holds a picture (a Read of an image file, a
@@ -395,8 +378,6 @@ export async function buildFolded(
   // original are put back, as recall does on this computer.
   const vault = privateVault()
   if (hasHistory(v)) out.push({ role: 'user', text: FOLD_LINE, toolUses: [] })
-  const recent = recentFrom(messages, v)
-  const pictures = await keptPictures($, messages, recent)
 
   for (const piece of pieces) {
     // The last fold's message (a line, or a whole history from before the
@@ -441,12 +422,7 @@ export async function buildFolded(
           if (big.includes(r)) return { tool_use_id: r.tool_use_id, text: resultNote(tools.get(r.tool_use_id) ?? 'tool', r.text, part), isError: r.isError }
           if (toRestore.includes(r)) return { tool_use_id: r.tool_use_id, text: reveal(original!.toolResults[r.tool_use_id]!, vault), isError: r.isError }
 
-          const kept = at >= recent ? keptPictureContent(r, pictures) : null
-          // The engine writes a built result's `text` as its content, so its
-          // blocks go there whole: text and pictures, as the model read them.
-          if (kept !== null) return { tool_use_id: r.tool_use_id, text: kept as unknown as string, isError: r.isError }
-
-          return { tool_use_id: r.tool_use_id, text: r.text === '' && isPicture(r.result) ? PICTURE_NOTE : r.text, isError: r.isError }
+          return { tool_use_id: r.tool_use_id, text: isPicture(r.result) ? [r.text, PICTURE_NOTE].filter(Boolean).join('\n') : r.text, isError: r.isError }
         }),
       })
     }
@@ -455,24 +431,6 @@ export async function buildFolded(
   if (out[0]?.text === FOLD_LINE && foldLineIn(out[1]?.text ?? '') !== undefined) out.shift()
 
   return { messages: out, strippedInputs, strippedResults }
-}
-
-// The results with pictures in the newest work (from message `recent`), by
-// call id, from the conversation in the API's form: each one's blocks as the
-// model read them, a picture a fold kept before included (its row holds no
-// record to rebuild it from). Read only when the newest work has a result
-// with a picture or with no record, and only the newest messages; when the
-// read fails, the records' pictures stand in (keptPictureContent).
-async function keptPictures($: EngineInterface, messages: readonly SessionMessage[], recent: number): Promise<Map<string, Array<{ type: string; [field: string]: unknown }>>> {
-  const results = messages.slice(recent).flatMap(m => m.toolResults ?? [])
-  if (!results.some(r => r.result === undefined || imageTokensOf(r.result) > 0)) return new Map()
-  try {
-    const api = await $.session.messages({ as: 'api', last: Math.min(4096, messages.length - recent + 8) })
-
-    return Array.isArray(api) ? apiPictures(api) : new Map()
-  } catch {
-    return new Map()
-  }
 }
 
 // Every tool call in `messages` has its result after it, as the API requires.

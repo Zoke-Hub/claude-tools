@@ -3,7 +3,7 @@
 
 // The light model's work: a chunk's summary with its card, and the one call every other file asks it through.
 // Needs: debug, ledger, rereads, saving.
-// Gives: PartSummary, NumberedMessage, parseJsonObject, partsOf, complete, summariseChunk, digestTask.
+// Gives: PartSummary, NumberedMessage, parseJsonObject, partsOf, complete, summariseChunk, DIGEST_PARTS, digestTask.
 
 import type { EngineInterface, ModelEffort } from 'claude-code'
 
@@ -64,7 +64,7 @@ const CHANGE_RULES = `Changes only, for the ledger. Never repeat an item already
   decisions: choices made and settled, each {"text": "...", "replaces": null}.
   terms: names or words specific to this work, with what they mean, each {"text": "...", "replaces": null}.`
 
-const TASK_RULES = `opened: work this chunk left unfinished or waiting on the person, one line each, not already an open to-do.
+const TASK_RULES = `opened: work this chunk left unfinished or waiting on the person, one line each, not already an open to-do. Leave out what only waits for a job or an agent already running.
 - closed: to-dos this chunk finished, each {"id": "O7", "evidence": "a few words from the chunk or Claude's recap that show it done"}. None without evidence.
 - worked: ids of to-dos this chunk worked on without finishing.
 - dropped: ids of open rules, decisions, terms or values no longer in force, with nothing new in their place.
@@ -351,26 +351,29 @@ function answerOf(json: Record<string, unknown>, sections: Section[], items: Pic
 }
 
 const DIGEST_SYSTEM = `You write the digest of one task in a working chat between a person and Claude, so Claude can see at a glance what it was once its chunks are folded away. You get the task's chunks, oldest first, and Claude's newest recap when there is one. Answer with JSON only:
-{"digest": "...", "stands": "..."}
+{"title": "...", "digest": "...", "stands": "...", "closed": []}
 
+- title: 2 to 6 words naming the whole task as it is now, its main subject first. Keep the title it has when that still says what the work is about; give a new one when the work has moved on to something else.
 - digest: two sentences: what the task is, and what it came to.
-- stands: one sentence: where it stands now, and what is left, if anything.`
+- stands: one sentence: where it stands now, and what is left, if anything.
+- closed: of the open to-dos given, those a LATER chunk or the recap shows are finished, overtaken or no longer wanted (a job said to be running that has since ended, an answer waited for that has come), each {"id": "O7", "evidence": "a few words copied from that chunk's line that show it"}. Leave out any you are not sure of.`
 
 // The most parts one digest reads: the newest.
-const DIGEST_PARTS = 30
+export const DIGEST_PARTS = 30
 
 // A task's digest from its parts' summaries (C8); null when Haiku doesn't answer.
 export async function digestTask(
   $: EngineInterface,
   task: Pick<Task, 'id' | 'title' | 'status'>,
   parts: ReadonlyArray<{ n: number; title: string; summary: string; recap?: string }>,
-): Promise<{ digest: string; stands: string } | null> {
+  todos: ReadonlyArray<{ id: string; text: string; from: number | null }> = [],
+): Promise<{ title: string; digest: string; stands: string; closed: LedgerChanges['closed'] } | null> {
   const shown = parts.slice(-DIGEST_PARTS)
   const recap = [...parts].reverse().find(p => p.recap !== undefined)?.recap
-  const prompt = `Task ${task.id}: ${task.title} (${task.status}).${parts.length > shown.length ? ` The newest ${shown.length} of its ${parts.length} chunks:` : ' Its chunks:'}\n${shown.map(p => `${p.n}. ${p.title}: ${p.summary}`).join('\n')}${recap ? `\n\nClaude's newest recap: ${recap}` : ''}`
-  const json = await complete($, 'digest', DIGEST_SYSTEM, prompt, 1000)
+  const prompt = `Task ${task.id}: ${task.title} (${task.status}).${parts.length > shown.length ? ` The newest ${shown.length} of its ${parts.length} chunks:` : ' Its chunks:'}\n${shown.map(p => `${p.n}. ${p.title}: ${p.summary}`).join('\n')}${recap ? `\n\nClaude's newest recap: ${recap}` : ''}${todos.length === 0 ? '' : `\n\nIts open to-dos, each with the chunk it came from:\n${todos.map(x => `${x.id}${x.from === null ? '' : ` (chunk ${x.from + 1})`} ${x.text}`).join('\n')}`}`
+  const json = await complete($, 'digest', DIGEST_SYSTEM, prompt, 3000)
   if (json === null) return null
   const digest = text(json.digest, '')
 
-  return digest === '' ? null : { digest, stands: text(json.stands, '') }
+  return digest === '' ? null : { title: text(json.title, ''), digest, stands: text(json.stands, ''), closed: closedOf(json.closed) }
 }

@@ -7,7 +7,7 @@ import type { FsEntry } from 'claude-code'
 
 import { packFolder } from '../hooks/packnames'
 import { projectFolder } from '../hooks/packscan'
-import { entry, HOME, mountPanel, stubEngine, start, test } from './engine'
+import { entry, HOME, mountPanel, savedView, stubEngine, start, test } from './engine'
 import type { Engine, On } from './engine'
 
 // The panel wide enough for FolioPack's rows.
@@ -103,5 +103,19 @@ test('two presses of Pack up before the panel redraws make one pack', async ($, 
   await ui.press({ key: 'folio-pack' })
   await Promise.all([ui.press({ key: 'pack-up' }), ui.press({ key: 'pack-up' })])
   expect(packs).toBe(1)
+  await ui.unmount()
+})
+
+test('a tick taken off just before Pack up counts, though the panel had not redrawn', async ($, on) => {
+  const { files } = stubEngine(on, { tree: { '/w': [entry('plan.md', 'file', 10), entry('secret.md', 'file', 10)] }, files: savedView({ settings: { mode: 'watch', strategy: 'balanced' }, chunks: [{ id: 'a', order: 0, title: 'a', topic: 'a', summary: 'a', tokens: 100, isSummarised: true, status: 'live', paths: ['/w/plan.md', '/w/secret.md'] }] }, new Map([['/w/plan.md', 'plan'], ['/w/secret.md', 'secret']])) })
+  on('prompt.submit', (_, e) => ({ text: e.text }))
+  await start($)
+  const ui = await panel($)
+  await ui.press({ key: 'folio-pack' })
+  await ui.press({ key: 'open-always' })
+  await ui.press({ key: 'name-texts' })
+  await Promise.all([ui.press({ key: 'box-secret.md' }), ui.press({ key: 'pack-up' })])
+  const packed = [...files.keys()].filter(p => p.includes('/files/')).map(p => p.split('/files/')[1])
+  expect(packed).toEqual(['plan.md'])
   await ui.unmount()
 })

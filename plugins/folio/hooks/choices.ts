@@ -55,7 +55,8 @@ export function isUndoable(c: Pick<ChunkRecord, 'status' | 'decision'>): boolean
 
 // Undo a fold or a trim: the chunk is kept word for word from now on, and the
 // chat is rebuilt so Claude reads it again. A chunk restored before is left as
-// it is, so its saving is never given back twice. Says whether any came back.
+// it is, so its saving is never given back twice, and one a FolioPack brought
+// saved this chat nothing. Says whether any came back.
 export async function undo($: EngineInterface, chunkIds: string[]): Promise<boolean> {
   let restored: string[] = []
   await change($, v => {
@@ -69,7 +70,7 @@ export async function undo($: EngineInterface, chunkIds: string[]): Promise<bool
     let back = 0
     for (const id of restored) {
       const c = chunkOf(next, id)!
-      back += c.status === 'folded' ? c.tokens - summaryTokens(c) : 0
+      back += c.status === 'folded' && c.pack === undefined ? c.tokens - summaryTokens(c) : 0
       next = patchChunk(next, id, { decision: 'keep', keptAtFold: next.folds })
     }
 
@@ -106,9 +107,16 @@ export async function undoEntry($: EngineInterface, activityId: string) {
 export async function summariseNow($: EngineInterface, chunkId: string) {
   const c = chunkOf(await readView(), chunkId)
   if (c === undefined) return
+  // Looked at and changed in one write, so a second press at once adds nothing.
+  await change($, v => {
+    const now = chunkOf(v, chunkId)
+    if (now?.status !== 'folded' || now.decision !== 'keep') return v
+    const saves = now.pack === undefined ? realOf(v, now.tokens - summaryTokens(now)) : 0
+
+    return { ...patchChunk(v, chunkId, { decision: 'fold' }), savedTokens: Math.max(0, v.savedTokens + saves) }
+  })
   await decide($, chunkId, 'fold')
   if (c.status === 'folded') {
-    if (c.decision === 'keep') await change($, v => ({ ...v, savedTokens: Math.max(0, v.savedTokens + realOf(v, c.tokens - summaryTokens(c))) }))
     await compactNow($, REBUILD_ASK)
   } else {
     await change($, v => ({ ...v, foldAsked: [...new Set([...v.foldAsked, chunkId])] }))

@@ -50,14 +50,14 @@ test('a Read of an image, a screenshot in a tool’s blocks and a pasted image a
   expect(estimateTokens(resultWith(null, 'plain'))).toBe(2)
 })
 
-test('a fold’s plan counts no picture in the newest work, which keeps its pictures (pictures-kept.test.ts)', () => {
+test('a fold’s plan counts the pictures of the newest work, which go back as a note (pictures-kept.test.ts)', () => {
   const messages = talk(40)
-  // A screenshot in the newest turn: the fold keeps it, so the plan frees nothing for it.
+  // A screenshot in the newest turn: the fold keeps its result as text, so the plan frees the picture.
   messages.splice(messages.length - 1, 0, { role: 'assistant', text: '', toolUses: [{ tool_use_id: 'shot1', tool: 'Screenshot', input: {} }] }, resultWith([{ type: 'image', source: { type: 'base64', media_type: 'image/png', data: png(1280, 720) } }]))
   const index = saved(seed(messages, 'auto'))
   const v = { ...EMPTY_VIEW, ...index, chunks: index.chunks.map(normaliseChunk), real: { ...EMPTY_REAL, ratio: 1 } }
   const plan = planFold(messages, v, 400_000)
   expect(plan.foldIds.length + plan.trimIds.length).toBeGreaterThan(0)
-  expect(plan.pictureSaves).toBeUndefined()
-  expect(freedOf(v, plan)).toBe(plan.foldSaves + plan.trimSaves)
+  expect(plan.pictureSaves).toBe(Math.ceil((1280 * 720) / 750))
+  expect(freedOf(v, plan)).toBe(plan.foldSaves + plan.trimSaves + plan.pictureSaves!)
 })

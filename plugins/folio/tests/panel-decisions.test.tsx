@@ -8,6 +8,7 @@ import { dropsFromLog, REREADS_VERSION } from '../hooks/rereads'
 import { EMPTY_VIEW } from '../hooks/storeshape'
 import type { FoldDrop, PickerView } from '../types'
 import { entry, HOME, openPanel, request, saved, savedView, start, stubEngine, test } from './engine'
+import type { Engine, On } from './engine'
 
 // Zoke's decisions on the review fixes (2026-12-08): the line under the
 // strategies says what the whole context comes to when a fold starts, and the
@@ -128,5 +129,40 @@ test('a chat with no logs gets no fold drops and writes nothing for them', async
   expect(saved(files).foldDrops).toBeUndefined()
   const ui = await openPanel($, { columns: 100, rows: 60 })
   expect(await ui.find({ key: 'folio-rereads' })).toBeFalsy()
+  await ui.unmount()
+})
+
+// The chunk `q`'s card open in the panel, in a chat that saved 50,000 tokens so far.
+async function cardOf($: Engine, on: On, q: object) {
+  const files = savedView({ settings: { mode: 'watch', strategy: 'balanced' }, nextPart: 2, savedTokens: 50_000, chunks: [chunk(0), { ...chunk(1), id: 'q', status: 'folded', tokens: 30_000, ...q }] })
+  const { clock } = stubEngine(on, { files })
+  await start($)
+  await clock.advance(1000)
+  const ui = await openPanel($, { columns: 110, rows: 120 })
+  await ui.press({ key: 'open-chunks' })
+  await ui.press({ key: (await ui.findAll({ type: 'Button' })).find(b => b.key?.startsWith('task-'))!.key! })
+  await ui.press({ key: 'chunk-q' })
+
+  return { files, clock, ui }
+}
+
+test('a chunk a FolioPack brought saved this chat nothing, so restoring it, and folding it again, leaves saved so far alone', async ($, on) => {
+  const { files, clock, ui } = await cardOf($, on, { pack: 'one' })
+  await ui.press({ key: 'restore-q' })
+  await clock.advance(3000)
+  expect(saved(files).chunks.find(c => c.id === 'q')?.decision).toBe('keep')
+  expect(saved(files).savedTokens).toBe(50_000)
+  await ui.press({ key: 'fold-chunk-q' })
+  await clock.advance(3000)
+  expect(saved(files).savedTokens).toBe(50_000)
+  await ui.unmount()
+})
+
+test('Fine to fold pressed twice at once on a restored chunk counts its saving once', async ($, on) => {
+  const { files, clock, ui } = await cardOf($, on, { decision: 'keep', keptAtFold: 0 })
+  await Promise.all([ui.press({ key: 'fold-chunk-q' }), ui.press({ key: 'fold-chunk-q' })])
+  await clock.advance(3000)
+  const { savedTokens } = saved(files)
+  expect(savedTokens > 70_000 && savedTokens <= 80_000).toBe(true)
   await ui.unmount()
 })

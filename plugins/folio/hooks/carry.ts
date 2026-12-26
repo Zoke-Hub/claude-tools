@@ -5,6 +5,7 @@ import type { EngineInterface, SessionMessage } from 'claude-code'
 
 import type { ChunkRecord, Ledger, PickerView, TaskList } from '../types'
 import { escapeRegExp } from './chunks'
+import { nextMark } from './private'
 import type { Vault } from './private'
 import { importLedger, emptyLedger } from './ledger'
 import { emptyTasks } from './tasks'
@@ -63,7 +64,8 @@ async function matchOf($: EngineInterface, home: string, own: string, calls: rea
   const dirs = (await $.fs.list(sessionsDir(home)).catch(() => [])).filter(e => e.kind === 'dir' && e.name !== own).sort((a, b) => b.mtimeMs - a.mtimeMs)
   for (const d of dirs) {
     const index = await readJson<Partial<PickerView>>($, `${dirOf(home, d.name)}/index.json`)
-    if (index !== null && index.carriedTo === undefined && holds(index, calls)) return { id: d.name, index }
+    // One carried from this chat (a fork) goes its own way.
+    if (index !== null && index.carriedTo === undefined && index.carriedFrom !== own && holds(index, calls)) return { id: d.name, index }
   }
 
   return null
@@ -111,7 +113,7 @@ function marksOf(older: Vault, newer: Vault): { vault: Vault; marks: Map<string,
   const marks = new Map<string, string>()
   for (const [mark, item] of Object.entries(newer)) {
     const known = Object.entries(vault).find(([, x]) => x.value === item.value)?.[0]
-    const to = known ?? `[private:${item.kind} ${Object.keys(vault).length + 1}]`
+    const to = known ?? nextMark(vault, item.kind)
     vault[to] = item
     if (to !== mark) marks.set(mark, to)
   }

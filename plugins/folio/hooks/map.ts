@@ -4,7 +4,7 @@
 import type { EngineInterface } from 'claude-code'
 
 import type { ChunkRecord, LedgerItem, MapRebuild, MapState, PickerView, Task } from '../types'
-import { cappedBrief, topicBrief } from './brief'
+import { cappedBrief, topicBrief, WISHES_CHARS, wishesOf } from './brief'
 import type { Elsewhere } from './brief'
 import { FOLD_MARK } from './chunks'
 import { NAME_NOTE, OTHER_CHATS, partNo, RECALL_TOOL, runs, sectionLetter } from './fold'
@@ -14,7 +14,7 @@ import { isSmallWindow, SMALL_PART_SHARE } from './settings'
 import { isShown } from './storeshape'
 import { statusWord } from './tasks'
 
-// The map (3.2, section 7): what Claude reads for every folded part, in the
+// The map (3.2, section 7): what Claude reads for every part that left the chat, in the
 // history's context block, built by rule with no model call (F7). Stable
 // first, changing last, so that if a mod can ever place a cache mark, the top
 // can be read back:
@@ -36,8 +36,9 @@ import { statusWord } from './tasks'
 // "part" (2026-12-07), so an older chat's map is built again in the new words
 // at its next fold. 4: empty chunks (no messages) leave the task lines and
 // headings, and the recall lines name kind "todo" (2026-12-08). 5: the brief
-// goes by topic, and the recall lines name kind "term" (2026-12-24).
-const MAP_VERSION = 5
+// goes by topic, and the recall lines name kind "term" (2026-12-24). 6: the
+// wishes said for the work at hand, and kind "rule" (2026-12-26).
+const MAP_VERSION = 6
 export const END_MARK = '[folio: end of folded history]'
 
 // About 38k real tokens, of which the values take up to 8,000 characters (brief.ts).
@@ -88,15 +89,20 @@ function twoSentences(text: string): string {
   return cut(text.replace(/\s+/g, ' ').trim().split(/(?<=[.!?])\s+/).slice(0, 2).join(' '), DIGEST_CHARS)
 }
 
-// The parts the map lists: folded, no copy of another, not a side turn, not
-// empty (no messages: recall still reads it by number).
+// Whether a part has left the chat: folded, or taken out by Claude Code's own
+// compaction. Its summary stands for the second kind only until it folds in
+// its turn; recall holds every word of both, and nothing else says they exist.
+const hasLeft = (c: ChunkRecord) => isInHistory(c) || (c.status === 'compacted' && c.copyOf === undefined)
+
+// The parts the map lists: out of the chat, no copy of another, not a side
+// turn, not empty (no messages: recall still reads it by number).
 function mapParts(v: Pick<PickerView, 'chunks'>): ChunkRecord[] {
-  return v.chunks.filter(c => isInHistory(c) && c.isSide !== true && isShown(c)).sort((a, b) => a.order - b.order)
+  return v.chunks.filter(c => hasLeft(c) && c.isSide !== true && isShown(c)).sort((a, b) => a.order - b.order)
 }
 
 // Side turns folded: they get no line, only a count.
 function sideCount(v: Pick<PickerView, 'chunks'>): number {
-  return v.chunks.filter(c => isInHistory(c) && c.isSide === true).length
+  return v.chunks.filter(c => hasLeft(c) && c.isSide === true).length
 }
 
 // A side turn's number belongs to no task: no run of numbers goes over it.
@@ -173,7 +179,7 @@ function headerText(): string {
     FOLD_MARK,
     `Earlier chunks of this chat were folded by Folio to keep the context small. Their originals are kept word for word; the recall tool (${RECALL_TOOL}) reads them at once, with no model unless you ask.`,
     `- By chunk or task: chunks are numbered in chat order (1 is the oldest). chunk "32" gives chunk 32's card (summary, outline, values, what it ran, its files); "31-33", "32.B" and "T9" (a task) likewise. Add depth "full" for the words themselves, or a query for the best passages inside. Each task below lists its chunks' numbers. (Older notes say "part": the same thing, and recall still takes it.)`,
-    `- By kind: kind "command" finds what was run, "said" the person's own words, "reply", "output" or "file" that type alone; "decision", "term", "value" and "todo" list the brief's items, and "task" the tasks with their status and chunks (and the to-dos).`,
+    `- By kind: kind "command" finds what was run, "said" the person's own words, "reply", "output" or "file" that type alone; "rule", "decision", "term", "value" and "todo" list the brief's items, and "task" the tasks with their status and chunks (and the to-dos).`,
     `- By words: a query returns the best passages word for word, whole messages; amount "small", "medium" or "large" sets how much; ask: true has a light model answer (slow); asks: [...] takes several at once. Where chunks disagree, the higher number is the current state.`,
     `- ${OTHER_CHATS}`,
     NAME_NOTE,
@@ -252,6 +258,7 @@ function sinceStretch(v: PickerView, parts: readonly ChunkRecord[], fresh: reado
 
 // How many of the newest chunks say which topics are at hand.
 const HAND_CHUNKS = 12
+const WISHES_HEAD = 'Asked for one piece of work (each holds whenever that piece is worked on; where two disagree, the newer chunk wins)'
 const ELSEWHERE_HEAD = 'Other topics, one line each (recall with the topic as chunk, "T9", and kind "decision", "term", "value" or "file" lists them)'
 
 type Tail = { values: string[][]; brief: Array<{ label: string; items: string[]; more: number }>; parked: number; state: string[]; side: number }
@@ -285,6 +292,16 @@ function tailOf(v: PickerView, stated: Readonly<Record<string, string>>): Tail {
       ['To-dos', b.openTasks, b.more.task ?? 0],
     ] as const
   ).map(([label, items, more]) => ({ label, items: items.map(item), more }))
+  // What was asked for one piece of work holds as long as the work does, and a
+  // task runs for a hundred chunks: those from the chunks no longer in the
+  // chat, the topics at hand first.
+  const isAtHand = (c: ChunkRecord) => c.task !== undefined && hand.includes(c.task)
+  const wishes = wishesOf(v.chunks, c => c.status !== 'live').sort((a, b) => Number(isAtHand(b.chunk)) - Number(isAtHand(a.chunk)))
+  if (wishes.length > 0) {
+    let room = isSmall ? WISHES_CHARS / 3 : WISHES_CHARS
+    const lines = wishes.map(x => `- chunk ${partNo(x.chunk)}${x.chunk.task === undefined ? '' : ` (${x.chunk.task})`}: ${cut(x.text, itemChars)}`).filter(l => (room -= l.length + 1) >= 0)
+    brief.splice(1, 0, { label: WISHES_HEAD, items: lines, more: wishes.length - lines.length })
+  }
   if (topics !== null) {
     const counted = (x: Elsewhere) => (['decision', 'term', 'value', 'file'] as const).flatMap(k => (x[k] === 0 ? [] : [`${x[k]} ${k}${x[k] === 1 ? '' : 's'}`])).join(', ')
     const line = (x: Elsewhere) => `- ${x.task === null ? 'From before tasks (list with the kind alone, no chunk)' : taskName({ key: x.task, task: titles.get(x.task) })}: ${counted(x)}`

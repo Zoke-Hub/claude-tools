@@ -3,7 +3,7 @@
 
 // Automatic's own folds: the look after each reply, the cold fold and its idle timer, and what each kind of fold plans to take.
 // Needs: actions, chunks, debug, fold, folders, foldhistory, held, measure, settings, store.
-// Gives: resetAuto, afterTurn, holdAutoAsk, clearAutoAsk, coldOverOf, armIdle, coldFold, isDeepFold, planFor.
+// Gives: resetAuto, afterTurn, holdAutoAsk, clearAutoAsk, holdAfterRefusal, coldOverOf, armIdle, coldFold, isDeepFold, planFor.
 
 import type { EngineInterface, SessionMessage } from 'claude-code'
 
@@ -22,7 +22,7 @@ import { readView } from './held'
 
 // Automatic's part of a new session (resetActions).
 export function resetAuto() {
-  autoAsked = null
+  clearAutoAsk()
   idleTimer?.cancel()
   idleTimer = null
 }
@@ -53,6 +53,7 @@ export async function afterTurn($: EngineInterface, withProjects = true) {
   // ends here too, and must not ask once more.
   if (!hasWork(plan)) return
   if (autoAsked !== null && Math.abs(context - autoAsked.at) <= autoAsked.step) return
+  if (refusedAt !== null && v.real.requests <= refusedAt) return
   // A fold that can't pay for itself waits; one the person asked for doesn't.
   const wait = why === 'asked' ? null : waitReason(v, plan, context)
   if (wait !== null) {
@@ -80,6 +81,15 @@ export function holdAutoAsk(context: number) {
 // A fold is done: Automatic may ask again.
 export function clearAutoAsk() {
   autoAsked = null
+  refusedAt = null
+}
+
+// How many requests the chat had made when Claude Code last refused a fold:
+// the ask's own turn ends right after it with none made since, and asking there
+// again would spend every try at once.
+let refusedAt: number | null = null
+export function holdAfterRefusal(requests: number) {
+  refusedAt = requests
 }
 
 // A cold fold: once the chat has sat idle past the cache's life, the next

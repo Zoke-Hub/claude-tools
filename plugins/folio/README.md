@@ -69,13 +69,14 @@ original stays on your computer word for word, and Claude can bring any of it ba
   folded; a task opens to its chunks (the other tasks step aside until you go back), and a chunk to its card, where you
   can keep it word for word. Empty chunks (a compaction's own marks, with no messages) are left out of the lists.
 - **The brief.** The rules, decisions, terms, files and to-dos from every chunk. In the folded
-  history every rule stays in view; decisions, terms, files and values are those of the topics worked on last, and every
+  history every rule stays in view, and what you asked for in the work at hand; decisions, terms, files and values are those of the topics worked on last, and every
   other topic is one line that says how much it holds, for recall to open.
 - **Recall.** Claude calls `recall` to look up anything folded, stripped or compacted. With no model, at once, it
   returns the best passages word for word (whole messages), only one kind of content when asked (the commands that
   were run, your own messages, Claude's replies, outputs, files), a chunk's card by its number ("32", "31-33", "32.B")
-  or a task's ("T9"), or the brief's decisions, terms, values and to-dos, and the chat's tasks, with their status. Asked to, Haiku answers from the
-  passages, with checked quotes. Several asks can go in one call, and a passage Claude already has in view is not
+  or a task's ("T9"), or the brief's rules, decisions, terms, values and to-dos, and the chat's tasks, with their status. Asked to, Haiku answers from the
+  passages, with checked quotes. It says so when words asked for are nowhere in the chat, and which newer chunks speak
+  of the same thing. Several asks can go in one call, and a passage Claude already has in view is not
   given twice. It works after Claude Code's own compaction too, and in subagents: each brief Claude writes gets a line
   about recall. Each answer ends with the chunks that share its files or terms. Another chat's history stays in that
   chat: Claude asks it there with a message.
@@ -170,8 +171,9 @@ keeps the copy you have when an update keeps the version number; the repository'
   folder at its top, a copy of the same files goes in `Work/Folio/<chat id>/` and `Work/Backup/Folio/<chat id>/`; the
   private file is never copied.
 - Private items (keys, tokens, passwords, card and phone numbers, email addresses) are swapped for placeholders before
-  anything is saved. The real values stay in that chat's private file, and only recall on the same computer reads them
-  back. Summaries and packs hold the placeholders only.
+  anything is saved. Summaries, recall's answers and packs hold the placeholders. The real values stay in that chat's
+  private file on this computer: recall reads email addresses and phone numbers back from it, but never a key, token,
+  password, code or card number; a chunk you restore word for word gets all of them back.
 - Long shell outputs Folio shortened are kept whole in that chat's `outputs/` folder, private items swapped out the same
   way.
 - A log of what Folio did, sizes and times only (never the chat's words), is in

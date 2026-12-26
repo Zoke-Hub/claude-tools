@@ -3,6 +3,26 @@
 Newest first, each entry dated. A version number can stay the same from one entry to the next, so an update goes by the
 date: the entries after the date a tool's copy was installed on a computer are new there.
 
+## 2026-12-26 (d) · Folio: Claude remembers what you said after a fold; secrets stay hidden
+
+- **Folio:** a fold is no longer lost to a picture. When the newest work held a picture, Claude Code turned Folio's fold down and summed
+  the whole chat up itself, newest work and all, without a word. Pictures now leave a short note in their place, and if a fold is ever
+  turned down again, the chat stays whole, the record goes back to before it, and Folio tries again after a later reply.
+- **Folio:** what you asked for in one piece of work ("never cut long lines") stays in front of Claude after a fold, for as long as that
+  work goes on, not only what you asked for every time. A long task is named by what it is about now.
+- **Folio's recall:** it finds more of what was said, in other forms of a word and in any alphabet, says when something never came up in
+  the chat, and says which newer chunks speak of the same. The rest of a message shown in part can be asked for.
+- **Folio's to-dos:** one that later work finished is closed, by the words that show it; one asked for again since stays open.
+- **Folio:** recall never shows a password, key, code, token or card number again: it says one stood there, and Claude asks you if it needs
+  it. Email addresses and phone numbers come back as before. More forms of a secret are recognised (in JSON, in settings files, inside a web address, a card with its date), and
+  ordinary program text is no longer taken for one. Secrets in the list of commands a chunk ran are hidden too, older ones included.
+- **Folio:** its files are safer: one it can't read for a moment (another program holds it) is never written over, a chunk too big
+  for one file no longer stops the rest of the chat from being saved, and a chat's fork never comes back into it.
+- **FolioPack:** a file unticked after a pack that failed never goes into the next one. "Whole project" lists files however deep they sit,
+  and says so when a project is too big to list whole. A pack's name is cleaned of what Windows or a Mac can't take in a file name. Opening a pack never writes
+  over a file whose name only spells an accent another way, and names the files on its list that never arrived. Projects named in another
+  alphabet each keep their own folder structure, and pack on Windows too.
+
 ## 2026-12-26 (c) · PulseWise: a truer time left, odd moments put right
 
 - **PulseWise:** the time left follows the pace the list really goes at. Checked all through

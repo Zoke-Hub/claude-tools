@@ -5,9 +5,11 @@ import type { EngineInterface } from 'claude-code'
 
 import type { ChunkRecord, Ledger, LedgerKind } from '../types'
 import { BOARD_RULE } from './boards'
+import { fileNameOf } from './packnames'
 import { base, safeName, slash } from './paths'
+import { joinPieces, pieceList, piecesOf, readWhole } from './pieces'
 import { inTurns } from './pool'
-import { folioDir, parsed, readJson } from './storefiles'
+import { folioDir, parsed } from './storefiles'
 
 // The record of a project's FolioPacks: for the last one made or opened here,
 // when, on which computer, by which Folio, each chat's part ids, its brief's
@@ -61,6 +63,8 @@ export const knows = (r: PackRecord, key: string) => packKey(r) === key || r.his
 // Lines a file list holds in one file, so each stays under the engine's 4 MiB a write.
 const LIST_LINES = 10_000
 const ENDED_MOST = 3000
+// The removed files a record names, the newest: its first file holds them whole.
+const GONE_MOST = 10_000
 
 const listText = (files: readonly RecordedFile[], withTimes: boolean) => files.map(f => [f.sha === '' ? '-' : f.sha, f.bytes, ...(withTimes ? [f.mtimeMs] : []), f.path].join('\t')).join('\n')
 
@@ -87,15 +91,21 @@ export function filesIn(text: string, withTimes = false): RecordedFile[] {
 
 // The project's folder as a file name, with a mark of the whole path: two
 // folders named in another alphabet, or apart only by a space, would share one.
-function recordPath(home: string, root: string): string {
+export function folderKey(root: string): string {
   const at = slash(root).normalize('NFC').toLowerCase()
 
-  return `${folioDir(home)}/packs/${safeName(at).slice(-80)}-${mark(at)}`
+  return `${safeName(at).slice(-80)}-${mark(at)}`
 }
+
+const recordPath = (home: string, root: string) => `${folioDir(home)}/packs/${folderKey(root)}`
+
+// A record's files: its brief's items, which grow with every chat, in pieces
+// (pieces.ts) once they are many; one from before pieces reads the same way.
+export const recordFiles = (path: string, record: Readonly<Record<string, unknown>>, textOf?: (x: unknown) => string) => piecesOf(path, record, 'items', textOf)
 
 export async function readRecord($: EngineInterface, home: string, root: string): Promise<KeptRecord | null> {
   const at = recordPath(home, root)
-  const r = await readJson<KeptRecord>($, `${at}.json`)
+  const r = await readWhole<KeptRecord>($, `${at}.json`, 'items')
   if (r === null || r.version !== 1 || !Array.isArray(r.parts)) return null
   const pages = await Promise.all(Array.from({ length: r.fileLists ?? 0 }, (_, i) => $.fs.read(`${at}.files-${i + 1}.tsv`).catch(() => '')))
 
@@ -106,7 +116,7 @@ export async function writeRecord($: EngineInterface, home: string, root: string
   const at = recordPath(home, root)
   const pages = listPages(r.list, true)
   for (const [i, text] of pages.entries()) await $.fs.write(`${at}.files-${i + 1}.tsv`, text)
-  await $.fs.write(`${at}.json`, JSON.stringify({ ...r, list: [], fileLists: pages.length }))
+  for (const [path, text] of recordFiles(`${at}.json`, { ...r, list: [], fileLists: pages.length })) await $.fs.write(path, text)
 }
 
 // ---- SHA-256 ----
@@ -174,13 +184,16 @@ export async function hashFiles($: EngineInterface, list: ReadonlyArray<{ path: 
 export async function standing($: EngineInterface, root: string, paths: readonly string[]): Promise<Map<string, { path: string; bytes: number; mtimeMs: number }>> {
   const folders = [...new Set(paths.map(p => p.slice(0, Math.max(0, p.lastIndexOf('/')))))]
   const lists = new Map(await inTurns(folders, 8, async f => [f, await $.fs.list(f === '' ? root : `${root}/${f}`).catch(() => [])] as const))
+  // Windows and a Mac's disks don't tell letters' cases apart, and a Mac's
+  // takes an accent spelled either way (é, or e and its accent) as one name.
+  const loose = (name: string) => name.normalize('NFC').toLowerCase()
+  const byName = new Map([...lists].map(([f, list]) => [f, new Map([...list.map(x => [loose(x.name), x] as const).reverse(), ...list.map(x => [`/${x.name}`, x] as const)])] as const))
   const out = new Map<string, { path: string; bytes: number; mtimeMs: number }>()
   for (const p of paths) {
     const folder = p.slice(0, Math.max(0, p.lastIndexOf('/')))
     const name = p.slice(folder === '' ? 0 : folder.length + 1)
-    const list = lists.get(folder) ?? []
-    // Windows and a Mac's disks don't tell letters' cases apart.
-    const e = list.find(x => x.name === name) ?? list.find(x => x.name.toLowerCase() === name.toLowerCase())
+    // By its exact name first (kept after a slash, which no name holds).
+    const e = byName.get(folder)?.get(`/${name}`) ?? byName.get(folder)?.get(loose(name))
     if (e === undefined) continue
     if (e.kind === 'file') out.set(p, { path: folder === '' ? e.name : `${folder}/${e.name}`, bytes: e.size, mtimeMs: e.mtimeMs })
     // A link, by what it leads to.
@@ -256,7 +269,7 @@ export function joinHistory(...lists: ReadonlyArray<readonly PackDigest[]>): Pac
 
 // The files gone from the project by two records, each once.
 export function joinGone(a: readonly GoneFile[], b: readonly GoneFile[]): GoneFile[] {
-  return [...new Map([...a, ...b].map(g => [g.path, g])).values()]
+  return [...new Map([...a, ...b].map(g => [g.path, g])).values()].slice(-GONE_MOST)
 }
 
 // ---- What is new since the last pack ----
@@ -422,11 +435,13 @@ const NAMED = / - \d{4}-\d{2}-\d{2}(?: \((\d+)\))?$/
 
 // The text of one file inside a pack's zip; null when it can't be read.
 // Windows' own tar and a Mac's read zips; Linux has unzip.
-async function readInZip($: EngineInterface, zip: string, inside: string, isWin: boolean): Promise<string | null> {
+// Run in the zip's folder: Windows' tar can't open a path in another alphabet.
+type Zip = { folder: string; file: string }
+async function readInZip($: EngineInterface, zip: Zip, inside: string, isWin: boolean): Promise<string | null> {
   const tar = isWin ? 'C:/Windows/System32/tar.exe' : '/usr/bin/tar'
-  const tries = [[tar, '-xOf', zip, inside], ...(isWin ? [] : [['unzip', '-p', zip, inside]])]
+  const tries = [[tar, '-xOf', zip.file, inside], ...(isWin ? [] : [['unzip', '-p', zip.file, inside]])]
   for (const argv of tries) {
-    const ran = await $.process.run(argv, { timeoutMs: 60_000 }).catch(() => null)
+    const ran = await $.process.run(argv, { cwd: zip.folder, timeoutMs: 60_000 }).catch(() => null)
     if (ran !== null && ran.exitCode === 0 && ran.stdout !== '') return ran.stdout
   }
 
@@ -434,10 +449,10 @@ async function readInZip($: EngineInterface, zip: string, inside: string, isWin:
 }
 
 // The names of what is in a pack's zip under `folder`, without it.
-async function namesInZip($: EngineInterface, zip: string, folder: string, isWin: boolean): Promise<string[]> {
-  const tries = isWin ? [['C:/Windows/System32/tar.exe', '-tf', zip]] : [['/usr/bin/tar', '-tf', zip], ['unzip', '-Z1', zip]]
+async function namesInZip($: EngineInterface, zip: Zip, folder: string, isWin: boolean): Promise<string[]> {
+  const tries = isWin ? [['C:/Windows/System32/tar.exe', '-tf', zip.file]] : [['/usr/bin/tar', '-tf', zip.file], ['unzip', '-Z1', zip.file]]
   for (const argv of tries) {
-    const ran = await $.process.run(argv, { timeoutMs: 60_000 }).catch(() => null)
+    const ran = await $.process.run(argv, { cwd: zip.folder, timeoutMs: 60_000 }).catch(() => null)
     if (ran !== null && ran.exitCode === 0) return ran.stdout.split(/\r?\n/).map(slash).filter(n => n.startsWith(`${folder}/`) && !n.endsWith('/')).map(n => n.slice(folder.length + 1))
   }
 
@@ -448,18 +463,20 @@ type OldPack = { made?: string; chats?: Array<{ id?: string; dir?: string; parts
 
 // The newest FolioPack of this name in the Saves to folder, as a record.
 export async function newestPack($: EngineInterface, folder: string, name: string, isWin: boolean, notZip?: string): Promise<(PackRecord & { list: RecordedFile[] }) | null> {
-  const start = `FolioPack - ${name}`
-  const zips = (await $.fs.list(folder).catch(() => [])).filter(e => e.kind === 'file' && e.name.startsWith(start) && e.name.endsWith('.zip') && NAMED.test(e.name.slice(0, -4)) && e.name.slice(0, -4).replace(NAMED, '') === start)
+  const start = 'FolioPack - '
+  // Compared as file names, so a pack from before names were cleaned is found too.
+  const zips = (await $.fs.list(folder).catch(() => [])).filter(e => e.kind === 'file' && e.name.startsWith(start) && e.name.endsWith('.zip') && NAMED.test(e.name.slice(0, -4)) && fileNameOf(e.name.slice(start.length, -4).replace(NAMED, '')) === fileNameOf(name))
   const newest = zips.sort((a, b) => b.mtimeMs - a.mtimeMs)[0]
   if (newest === undefined) return null
   const zip = newest.name.slice(0, -4)
   if (zip === notZip) return null
-  const at = `${folder}/${newest.name}`
+  const at = { folder, file: newest.name }
   const read = async (inside: string) => readInZip($, at, `${zip}/${inside}`, isWin)
   const raw = parsed<OldPack>((await read('folio.json')) ?? '')
   if (raw === null || typeof raw.made !== 'string') return null
-  const record = parsed<PackRecord & { fileLists?: number }>((await read('record/record.json')) ?? '')
-  if (record !== null && record.version === 1) {
+  const first = parsed<PackRecord & { fileLists?: number }>((await read('record/record.json')) ?? '')
+  if (first !== null && first.version === 1) {
+    const record = await joinPieces('record/record.json', first, 'items', async p => pieceList((await read(p)) ?? '', 'items'))
     const pages = []
     for (let i = 1; i <= (record.fileLists ?? 0); i++) pages.push((await read(`record/files-${i}.tsv`)) ?? '')
 

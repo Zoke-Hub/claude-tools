@@ -178,9 +178,12 @@ export function dueDigests(tasks: TaskList): Task[] {
   })
 }
 
-// Haiku's digest of task `id`, written from `seen` of its parts.
-export function setDigest(tasks: TaskList, id: string, digest: { digest: string; stands: string }, seen: number): TaskList {
-  return { ...tasks, tasks: tasks.tasks.map(t => (t.id === id ? { ...t, ...digest, digestBy: 'haiku' as const, digestAt: seen } : t)) }
+// Haiku's digest of task `id`, written from `seen` of its parts, and the name
+// it goes by now: a task that ran on into other work kept its first chunk's
+// name, which then said nothing of what is in it. Its `topic` stays, as later
+// chunks are matched by it.
+export function setDigest(tasks: TaskList, id: string, digest: { title?: string; digest: string; stands: string }, seen: number): TaskList {
+  return { ...tasks, tasks: tasks.tasks.map(t => (t.id === id ? { ...t, title: digest.title || t.title, digest: digest.digest, stands: digest.stands, digestBy: 'haiku' as const, digestAt: seen } : t)) }
 }
 
 // Tasks for parts saved before tasks (5.1), or brought in from a FolioPack:

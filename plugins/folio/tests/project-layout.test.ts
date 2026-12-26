@@ -196,3 +196,23 @@ test("the scan says when it stopped at its limit, so a layout read from part of 
   expect((await walk(engineWith(30_001), '/w')).isCut).toBe(true)
   expect((await walk(engineWith(3), '/w')).isCut).toBe(false)
 })
+
+test('the scan goes as far down as a project does, says when it stopped short, and a link back up never fills it', async () => {
+  // Every folder holds a file and one more folder; `link`: each also holds a link to itself.
+  const engine = (levels: number, link = false) => {
+    const list = async (path: string) => {
+      const at = path.split('/').length - 2
+      const kinds = [...(at < levels ? [['d', 'dir']] : []), ...(link ? [['up', 'other']] : []), ['f.bin', 'file']]
+
+      return kinds.map(([name, kind]) => ({ name, kind, size: 1, mtimeMs: 0, isLink: kind === 'other' }))
+    }
+
+    return { fs: { list, stat: async () => ({ kind: 'dir', size: 0, mtimeMs: 0, isLink: true }) } } as never
+  }
+  const nine = await walk(engine(12), '/w')
+  expect([nine.files.length, nine.isCut, nine.isDeep]).toEqual([13, false, false])
+  expect((await walk(engine(50), '/w')).isDeep).toBe(true)
+  const linked = await walk(engine(12, true), '/w')
+  expect([linked.isCut, linked.isDeep]).toEqual([false, false])
+  expect(linked.files.some(f => f.path === `/w${'/d'.repeat(12)}/f.bin`)).toBe(true)
+})

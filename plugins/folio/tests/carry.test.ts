@@ -189,3 +189,17 @@ test('a record sharing no calls with another is left alone', async ($, on) => {
   expect(v.carriedFrom).toBeUndefined()
   expect(JSON.parse(files.get(`${OLD}/index.json`)!).carriedTo).toBeUndefined()
 })
+
+test('a chat carried from this one, a fork, is never joined back into it, though this record lost its mark', async ($, on) => {
+  const messages = chat(8)
+  const files = new Map<string, string>()
+  record(files, DIR, messages.slice(0, 24), { saved: 1000, folds: 1, lastAt: 20 })
+  record(files, OLD, messages, { saved: 500, folds: 1, lastAt: 10 })
+  files.set(`${OLD}/index.json`, JSON.stringify({ ...JSON.parse(files.get(`${OLD}/index.json`)!), carriedFrom: 'test-session' }))
+  const engine = engineOn(on, files, messages.slice(0, 24))
+  await start($)
+  await engine.clock.advance(1000)
+  expect(saved(files).chunks.length).toBe(6)
+  expect(saved(files).savedTokens).toBe(1000)
+  expect(saved(files).carriedFrom).toBeUndefined()
+})

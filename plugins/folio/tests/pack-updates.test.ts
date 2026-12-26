@@ -8,7 +8,7 @@ import { emptyLedger, endItems, importLedger } from '../hooks/ledger'
 import { chatFiles } from '../hooks/pack'
 import { packName } from '../hooks/packnames'
 import { besideName } from '../hooks/place'
-import { filesIn, hashFiles, itemsOf, listPages, partsOf, sinceLast, whatsNewText } from '../hooks/record'
+import { filesIn, hashFiles, itemsOf, listPages, partsOf, readRecord, recordFiles, sinceLast, whatsNewText, writeRecord } from '../hooks/record'
 import type { PackRecord, RecordedFile } from '../hooks/record'
 import { cardName, cardOf, normaliseChunk } from '../hooks/storeshape'
 import type { ChunkRecord, Ledger, LedgerItem, TaskList } from '../types'
@@ -27,8 +27,12 @@ const shaOf = (text: string) => [...text].map(c => c.charCodeAt(0).toString(16).
 function disk(on: On, files: Map<string, string>, tar: (argv: readonly string[]) => string | undefined = () => undefined, env: Record<string, string> = {}) {
   const times = new Map<string, number>()
   const hashed: string[] = []
+  // The files copied, by where from; and folders whose listing fails now.
+  const copied: string[] = []
+  const unlisted = new Set<string>()
   const tree = new Proxy({} as Record<string, FsEntry[]>, {
     get: (_, dir) => {
+      if (unlisted.has(String(dir))) return []
       const at = `${String(dir)}/`
       const names = new Map<string, FsEntry>()
       for (const [path, text] of files) {
@@ -52,7 +56,14 @@ function disk(on: On, files: Map<string, string>, tar: (argv: readonly string[])
     return { value: { exitCode: 0, stdout: paths.filter(p => files.has(p)).map(p => `${shaOf(files.get(p)!)}  ${p}`).join('\n'), stderr: '' } } as never
   })
   on('fs.copy', (_, e) => {
-    files.set(plain(e.to), files.get(plain(e.from))!)
+    copied.push(plain(e.from))
+    // A test of a Windows computer keeps the drive letter, as its writes do.
+    files.set(env.OS === undefined ? plain(e.to) : e.to.replace(/\\/g, '/'), files.get(plain(e.from))!)
+
+    return { value: undefined }
+  })
+  on('fs.remove', (_, e) => {
+    if (!files.delete(plain(e.path))) throw new Error('ENOENT')
 
     return { value: undefined }
   })
@@ -60,10 +71,11 @@ function disk(on: On, files: Map<string, string>, tar: (argv: readonly string[])
     const path = plain(e.path)
     if (!files.has(path)) throw new Error('ENOENT')
 
-    return { value: { kind: 'file', size: files.get(path)!.length, mtimeMs: times.get(path) ?? 1, isLink: false, version: 1 } } as never
+    // A letter read as U+FFFD is one byte on the disk (a file not kept as UTF-8).
+    return { value: { kind: 'file', size: files.get(path)!.length,mtimeMs: times.get(path) ?? 1, isLink: false, version: 1 } } as never
   })
 
-  return { ...engine, times, hashed }
+  return { ...engine, times, hashed, copied, unlisted }
 }
 
 const chunk = (id: string, order: number, more: Partial<ChunkRecord> = {}): ChunkRecord => normaliseChunk({ id, order, title: `part ${id}`, topic: 'maps', summary: `about ${id}`, tokens: 100, isSummarised: true, status: 'live', ...more })
@@ -413,4 +425,193 @@ test("a pack by an older Folio, with no record: the next one still says when it 
   expect(whatsNew.chunks.new.map(c => c.id)).toEqual(['b'])
   expect(whatsNew.files.removed).toEqual([{ path: 'clips/gone.mp4' }])
   expect(whatsNew.brief.ended).toEqual([{ kind: 'rule', text: 'Number every render' }])
+})
+
+// Pack up pressed in an open form, and the folder its prompt names.
+async function pressPack(ui: Awaited<ReturnType<typeof openPanel<'desktop'>>>, engine: ReturnType<typeof disk>): Promise<string> {
+  await ui.press({ key: 'pack-up' })
+  await engine.clock.advance(1000)
+
+  return /FolioPack in `([^`]+)`/.exec(asks.at(-1)!)![1]!
+}
+
+// FolioPack open over the project on that disk.
+async function form($: Engine, on: On, files: Map<string, string>, chunks: ChunkRecord[], env: Record<string, string> = {}) {
+  noteAsks(on)
+  seedChat(files, chunks, emptyLedger())
+  const engine = disk(on, files, undefined, env)
+  await start($)
+  await engine.clock.advance(1000)
+  const ui = await openPanel($, { columns: 110, rows: 90 })
+  await ui.press({ key: 'folio-pack' })
+  await engine.clock.advance(1000)
+
+  return { engine, ui }
+}
+
+test('a file and a rule unticked after a try that made no zip stay out of the next one', async ($, on) => {
+  const files = project()
+  const rule = `${HOME}/.claude/house/spacing.md`
+  files.set('/w/notes/secret-plan.md', 'do not send')
+  files.set(rule, 'my own rule')
+  const paths = ['/w/notes/plan.md', '/w/notes/secret-plan.md', rule]
+  const { engine, ui } = await form($, on, files, [chunk('a', 0, { paths }), chunk('b', 1, { paths }), chunk('c', 2, { paths })])
+  const first = await pressPack(ui, engine)
+  expect(files.has(`${first}/files/notes/secret-plan.md`) && files.has(`${first}/rules/spacing.md`)).toBe(true)
+  // Esc: the packing turn ends with no zip.
+  await $.turn.start({ text: asks.at(-1)!, turnId: 'z1' })
+  await $.turn.complete({ reason: 'answer', answer: '', durationMs: 1, isAborted: true, turnId: 'z1' })
+  await ui.press({ key: 'open-always' })
+  await ui.press({ key: 'name-texts' })
+  await ui.press({ key: 'box-notes/secret-plan.md' })
+  await ui.press({ key: `box-rule-${rule}` })
+  const second = await pressPack(ui, engine)
+  expect(second).toBe(first)
+  expect([...files.keys()].filter(p => /secret-plan|spacing/.test(p) && p.startsWith(second))).toEqual([])
+  expect(files.get(`${second}/files/notes/plan.md`)).toBe('plan one')
+  // The project's own files are never touched.
+  expect(files.get('/w/notes/secret-plan.md')).toBe('do not send')
+  await ui.unmount()
+})
+
+test("a try's folder is used again only where it was saved: another chat's of the same name is left as it is", async ($, on) => {
+  const files = project()
+  const theirs = `/else/${packName('w')}/START-HERE.md`
+  files.set(theirs, 'theirs')
+  const { engine, ui } = await form($, on, files, [chunk('a', 0)])
+  await pressPack(ui, engine)
+  await $.turn.start({ text: asks.at(-1)!, turnId: 'z1' })
+  await $.turn.complete({ reason: 'answer', answer: '', durationMs: 1, isAborted: true, turnId: 'z1' })
+  await ui.input({ key: 'pack-save-to', text: '/else' })
+  expect(await pressPack(ui, engine)).toBe(`/else/${packName('w', 2)}`)
+  expect(files.get(theirs)).toBe('theirs')
+  await ui.unmount()
+})
+
+test('two skills used often, and two rules of one name, each keep a file in the pack', async ($, on) => {
+  const files = project()
+  const at = ['skills/alpha/SKILL.md', 'skills/beta/SKILL.md', 'house/notes.md', 'rules/notes.md'].map(p => `${HOME}/.claude/${p}`)
+  at.forEach((p, i) => files.set(p, `rule ${i}`))
+  const { engine, ui } = await form($, on, files, ['a', 'b', 'c'].map((id, i) => chunk(id, i, { paths: at })))
+  const dir = await pressPack(ui, engine)
+  const rules = Object.fromEntries([...files].filter(([p]) => p.startsWith(`${dir}/rules/`)).map(([p, text]) => [p.slice(dir.length + 7), text]))
+  expect(rules).toEqual({ 'alpha-SKILL.md': 'rule 0', 'beta-SKILL.md': 'rule 1', 'notes.md': 'rule 2', 'notes (2).md': 'rule 3' })
+  await ui.unmount()
+})
+
+test("a name no file can have is cleaned: one folder, a number of its own, and Packed only once it is zipped", async ($, on) => {
+  const { engine, ui } = await form($, on, project(), [chunk('a', 0)])
+  await ui.input({ key: 'pack-name', text: 'Shop/Site: why?' })
+  const first = await pressPack(ui, engine)
+  expect(first).toBe(`${PACKS}/${packName('Shop Site why')}`)
+  await $.turn.start({ text: asks.at(-1)!, turnId: 'z1' })
+  engine.files.set(`${first}.zip`, 'the first zip')
+  await $.turn.complete({ reason: 'answer', answer: 'zipped', durationMs: 1, isAborted: false, turnId: 'z1' })
+  await ui.unmount()
+  const again = await openPanel($, { columns: 110, rows: 90 })
+  const second = await pressPack(again, engine)
+  expect(second).toBe(`${PACKS}/${packName('Shop Site why', 2)}`)
+  // Another reply ends before Claude zips it.
+  await $.turn.start({ text: 'hello', turnId: 'other' })
+  await $.turn.complete({ reason: 'answer', answer: 'hi', durationMs: 1, isAborted: false, turnId: 'other' })
+  expect(await again.find({ type: 'Button', text: 'Packing…' })).toBeTruthy()
+  await again.unmount()
+})
+
+test("on Windows, FolioFiles saved in a folder of another alphabet is zipped by Folio's own script", async ($, on) => {
+  const files = project()
+  files.set('/\u041f\u0440\u043e\u0435\u043a\u0442/x.txt', 'x')
+  const { engine, ui } = await form($, on, files, [chunk('a', 0)], { HOME, OS: 'Windows_NT' })
+  await ui.press({ key: 'scope-project' })
+  for (const b of await ui.findAll({ type: 'Button' })) if (b.key?.startsWith('box-cat:folder:')) await ui.press({ key: b.key })
+  await ui.input({ key: 'pack-save-to', text: '/\u041f\u0440\u043e\u0435\u043a\u0442' })
+  await pressPack(ui, engine)
+  expect(asks.at(-1)).toMatch(/\.ps1" -Zip "[^"]*FolioFiles[^"]*\.zip" -List "/)
+  await ui.unmount()
+})
+
+test('a text not kept as UTF-8 goes as its own bytes, or is said to be left out when it holds something private', async ($, on) => {
+  const files = project()
+  const secret = 'sk-ant-api03-' + 'Ab1'.repeat(30)
+  // As the engine reads them: a lost letter as U+FFFD, UTF-16 with a zero after each letter.
+  files.set('/w/notes/old.csv', 'caf\ufffd;1')
+  files.set('/w/notes/wide.txt', `\ufffd\ufffd${[...`key ${secret}`].map(c => `${c}\0`).join('')}`)
+  const { engine, ui } = await form($, on, files, [chunk('a', 0, { paths: ['/w/notes/old.csv', '/w/notes/wide.txt', '/w/notes/plan.md'] })])
+  const dir = await pressPack(ui, engine)
+  expect([...files.keys()].filter(p => p.startsWith(`${dir}/files/`)).map(p => p.slice(dir.length)).sort()).toEqual(['/files/notes/old.csv', '/files/notes/plan.md'])
+  expect(engine.copied).toContain('/w/notes/old.csv')
+  expect(asks.at(-1)).toContain("this file is not in the pack, as Folio couldn't read or check it: notes/wide.txt.")
+  await ui.unmount()
+})
+
+// A pack opened from a folder: its record's list, and the files that came.
+const openable = (files: Map<string, string>, listed: Array<[string, string]>) => {
+  files.set('/one/folio.json', JSON.stringify({ folio: 3, name: 'one', made: '2026-01-02T10:00:00.000Z', chats: [] }))
+  files.set('/one/record/record.json', JSON.stringify({ version: 1, zip: 'one', made: '2026-01-02T10:00:00.000Z', computer: '', folio: '', chats: 0, chunks: 0, files: listed.length, folders: [], parts: [], items: [], ended: [], history: [], gone: [], fileLists: 1 }))
+  files.set('/one/record/files-1.tsv', listed.map(([path, text]) => `${shaOf(text)}\t${text.length}\t${path}`).join('\n'))
+}
+
+test("a file changed here is never written over, however its accents are spelled, nor one the folder's listing leaves out", async ($, on) => {
+  const files = project()
+  seedChat(files, [chunk('a', 0)], emptyLedger())
+  const [one, two] = ['r\u00e9sum\u00e9.md', 're\u0301sume\u0301.md']
+  openable(files, [[one, 'from the pack'], ['hidden/a.md', 'from the pack']])
+  files.set(`/one/files/${one}`, 'from the pack')
+  files.set('/one/files/hidden/a.md', 'from the pack')
+  files.set(`/b/${two}`, 'my own work')
+  files.set('/b/hidden/a.md', 'my own work too')
+  const engine = disk(on, files)
+  engine.unlisted.add('/b/hidden')
+  await start($)
+  await engine.clock.advance(1000)
+  const says = await opened($, { path: '/one', files: 'none', project: '/b' })
+  expect(says).toContain('0 added, 0 replaced, 0 the same already, 2 kept as changed here')
+  expect(files.get(`/b/${two}`)).toBe('my own work')
+  expect(files.has(`/b/${one}`)).toBe(false)
+  expect(files.get('/b/hidden/a.md')).toBe('my own work too')
+})
+
+test('files on the pack\'s list that never arrived are said, and the unzipped folder is kept', async ($, on) => {
+  const files = project()
+  seedChat(files, [chunk('a', 0)], emptyLedger())
+  openable(files, [['clips/ok.mp4', 'clip'], ['clips/Take 1: intro.mp4', 'take']])
+  files.set('/unzipped/1/clips/ok.mp4', 'clip')
+  const engine = disk(on, files)
+  await start($)
+  await engine.clock.advance(1000)
+  const says = await opened($, { path: '/one', files: '/unzipped/1', project: '/b' })
+  expect(says).toContain('Missing (1)')
+  expect(says).toContain('- clips/Take 1: intro.mp4')
+  expect(says).not.toContain('to the bin')
+  expect(await opened($, { path: '/one', files: 'none', project: '/c' })).toContain('Not brought in (2)')
+})
+
+test('a record of many brief items is kept in pieces, each far under 4 MiB, and one from before pieces still reads', async () => {
+  const items = Array.from({ length: 26_000 }, (_, i) => ({ chat: `chat-${i % 40}`, kind: 'decision' as const, text: `${i} ${'x'.repeat(150)}`, isOpen: true, isDone: false }))
+  const record = { version: 1 as const, zip: 'one', made: '2026-01-02T10:00:00.000Z', computer: '', folio: '', chats: 0, chunks: 0, files: 0, folders: [], parts: [], items, ended: [], gone: [], history: [], isMadeHere: true, filesOf: '', list: [] }
+  const files = new Map<string, string>()
+  const $ = { fs: { write: async (path: string, text: string) => void files.set(path, text), read: async (path: string) => files.get(path) ?? Promise.reject(new Error('ENOENT')) } } as unknown as EngineInterface
+  await writeRecord($, HOME, '/w', record)
+  expect(files.size).toBeGreaterThan(1)
+  expect(Math.max(...[...files.values()].map(text => text.length))).toBeLessThan(2 * 1024 * 1024)
+  expect((await readRecord($, HOME, '/w'))?.items).toEqual(items)
+  // As Folio wrote it before: one file.
+  const [path] = [...files.keys()]
+  files.clear()
+  files.set(path!, JSON.stringify({ ...record, items: items.slice(0, 6000), fileLists: 0 }))
+  expect((await readRecord($, HOME, '/w'))?.items).toHaveLength(6000)
+})
+
+test('a pack made with its items in pieces opens whole', async ($, on) => {
+  const files = project()
+  seedChat(files, [chunk('a', 0)], emptyLedger())
+  openable(files, [])
+  const items = Array.from({ length: 5001 }, (_, i) => ({ chat: 'x', kind: 'rule', text: `rule ${i}`, isOpen: true, isDone: false }))
+  for (const [path, text] of recordFiles('/one/record/record.json', { ...JSON.parse(files.get('/one/record/record.json')!), items })) files.set(path, text)
+  const engine = disk(on, files)
+  await start($)
+  await engine.clock.advance(1000)
+  await opened($, { path: '/one' })
+  const kept = [...files].filter(([p]) => p.includes('/folio/packs/') && p.endsWith('.json')).flatMap(([, text]) => (JSON.parse(text) as { items: unknown[] }).items)
+  expect(kept).toHaveLength(5001)
 })

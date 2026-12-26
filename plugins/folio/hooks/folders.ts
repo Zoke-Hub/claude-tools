@@ -3,7 +3,7 @@
 
 import type { EngineInterface } from 'claude-code'
 
-import { isProject, layoutKey } from './layout'
+import { isProject, layoutKey, oldLayoutKey } from './layout'
 import { slash } from './paths'
 import { DEFAULT_BLOCKS, EMPTY_LINE, PROJECTS_BLOCK, TIDY_LINE, WORK_LINE } from './projects'
 import { RECALL_BLOCK } from './recallask'
@@ -22,8 +22,8 @@ import { folioDir, homeDir, readJson } from './storefiles'
 export type Folder = { path: string; holds: string }
 export type Structure = { folders: Folder[]; rule: string; at: number }
 type Scope = 'all' | 'project'
-// The saved setting: the default, each project's own, and what each last replaced (null: Folio's own rule).
-type Saved = { default?: Structure; projects: Record<string, Structure>; before: { default?: Structure | null; projects: Record<string, Structure | null> } }
+// The saved setting: the default, each project's own (null: set back to none), and what each last replaced (null: Folio's own rule).
+type Saved = { default?: Structure; projects: Record<string, Structure | null>; before: { default?: Structure | null; projects: Record<string, Structure | null> } }
 
 const EMPTY: Saved = { projects: {}, before: { projects: {} } }
 
@@ -44,8 +44,14 @@ async function savedPath($: EngineInterface): Promise<string> {
 
 async function readSaved($: EngineInterface): Promise<Saved> {
   const s = await readJson<Partial<Saved>>($, await savedPath($))
+  const saved: Saved = { ...EMPTY, ...s, projects: s?.projects ?? {}, before: { projects: {}, ...s?.before } }
+  // One saved under this project's older key is its own until it has one under
+  // its new key; the older one stays, as another project may share it.
+  const [key, old] = [layoutKey(root), oldLayoutKey(root)]
+  if (root !== '' && !(key in saved.projects) && old in saved.projects) saved.projects[key] = saved.projects[old]!
+  if (root !== '' && !(key in saved.before.projects) && old in saved.before.projects) saved.before.projects[key] = saved.before.projects[old]!
 
-  return { ...EMPTY, ...s, projects: s?.projects ?? {}, before: { projects: {}, ...s?.before } }
+  return saved
 }
 
 // Written beside it and moved over it in one step, so a reader never finds it part written.
@@ -58,8 +64,8 @@ async function writeSaved($: EngineInterface, saved: Saved): Promise<void> {
 /** The structure this chat's project follows: its own, else the default; null for Folio's own rule. */
 export async function currentStructure($: EngineInterface): Promise<{ structure: Structure; isOwn: boolean } | null> {
   const saved = await readSaved($).catch(() => EMPTY)
-  const own = root === '' ? undefined : saved.projects[layoutKey(root)]
-  if (own !== undefined) return { structure: own, isOwn: true }
+  const own = root === '' ? null : (saved.projects[layoutKey(root)] ?? null)
+  if (own !== null) return { structure: own, isOwn: true }
 
   return saved.default === undefined ? null : { structure: saved.default, isOwn: false }
 }
@@ -151,14 +157,14 @@ export async function foldersCall($: EngineInterface, input: Record<string, unkn
     return `The draft keeps the rules. Nothing is saved yet. Show the person this proposal for ${scopeWords(scope)} in chat, as it is, and ask for a yes:\n\`\`\`\n${treeOf(folders)}\nWork/: as it is now (Folio keeps it)\n\`\`\`\n${rule}\nOn their yes, call folder_structure with step "save" and the same scope.`
   }
   const saved = await readSaved($)
-  const current = scope === 'all' ? saved.default : saved.projects[key]
+  const current = scope === 'all' ? saved.default : (saved.projects[key] ?? undefined)
   const put = (s: Structure | undefined, before: Structure | null | undefined) => {
     if (scope === 'all') {
       saved.default = s
       saved.before.default = before
     } else {
-      if (s === undefined) delete saved.projects[key]
-      else saved.projects[key] = s
+      // Kept as none, so one under the older key doesn't come back.
+      saved.projects[key] = s ?? null
       saved.before.projects[key] = before ?? null
     }
   }

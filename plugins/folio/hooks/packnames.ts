@@ -3,7 +3,7 @@
 
 // A FolioPack's folder, name and number: where it saves to, whether that folder can be reached, and the names a pack is made under.
 // Needs: paths, settings, work.
-// Gives: PACK_PREFIX, FILES_PREFIX, isWindows, packFolder, folderState, defaultFolder, readSaveTo, writeSaveTo, shortFolder, projectFolderText, today, packName, filesName, nextNumber, namesNow, setPackNames, packTitle.
+// Gives: PACK_PREFIX, FILES_PREFIX, isWindows, packFolder, folderState, defaultFolder, readSaveTo, writeSaveTo, shortFolder, projectFolderText, today, fileNameOf, packName, filesName, nextNumber, namesNow, setPackNames, packTitle.
 
 import type { EngineInterface } from 'claude-code'
 
@@ -88,36 +88,48 @@ export function today(): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 }
 
+// A pack's name as part of a file's name on any computer: what Windows refuses
+// in one ("Why sleep?" from a Mac would not unzip there), and a slash, which
+// would make folders, become a space; a very long name is cut.
+const NAME_CHARS = 70
+export function fileNameOf(name: string): string {
+  const plain = name.replace(/\s*[\\/:*?"<>|\u0000-\u001f]+\s*/g, ' ').trim()
+
+  return [...plain].slice(0, NAME_CHARS).join('').trim() || 'Project'
+}
+
 // `nth`: which pack of its name this is today; the second on carries it.
 export function packName(name: string, nth = 1): string {
-  return `${PACK_PREFIX} - ${name} - ${today()}${nth > 1 ? ` (${nth})` : ''}`
+  return `${PACK_PREFIX} - ${fileNameOf(name)} - ${today()}${nth > 1 ? ` (${nth})` : ''}`
 }
 
 export function filesName(name: string, nth = 1): string {
-  return `${FILES_PREFIX} - ${name} - ${today()}${nth > 1 ? ` (${nth})` : ''}`
+  return `${FILES_PREFIX} - ${fileNameOf(name)} - ${today()}${nth > 1 ? ` (${nth})` : ''}`
 }
 
 // Which pack of this name today's next one is in `folder`: past every zip of
 // today's there, and every pack folder another chat is still zipping, so no two
-// take one name. The folder this chat's last try left is used again.
+// take one name. The folder this chat's last try left there is used again (pack.ts empties it first).
 export async function nextNumber($: EngineInterface, folder: string, name: string): Promise<number> {
   const entries = await $.fs.list(folder).catch(() => [])
   const here = new Set(entries.map(e => e.name.toLowerCase()))
-  const isTaken = (pack: string, files: string) => here.has(`${pack}.zip`.toLowerCase()) || here.has(`${files}.zip`.toLowerCase()) || (pack !== packNames?.pack && here.has(pack.toLowerCase()))
+  const isOwn = (pack: string) => pack === packNames?.pack && folder === packNames.folder
+  const isTaken = (pack: string, files: string) => here.has(`${pack}.zip`.toLowerCase()) || here.has(`${files}.zip`.toLowerCase()) || (!isOwn(pack) && here.has(pack.toLowerCase()))
   let nth = 1
   while (isTaken(packName(name, nth), filesName(name, nth))) nth += 1
 
   return nth
 }
 
-// The names of the pack under way, or made last, for the panel.
-let packNames: { pack: string; files: string } | null = null
+// The names of the pack under way, or made last, for the panel, and the folder it is saved in.
+type PackNames = { pack: string; files: string; folder: string }
+let packNames: PackNames | null = null
 
-export function namesNow(): { pack: string; files: string } | null {
+export function namesNow(): PackNames | null {
   return packNames
 }
 
-export function setPackNames(names: { pack: string; files: string } | null) {
+export function setPackNames(names: PackNames | null) {
   packNames = names
 }
 

@@ -5,7 +5,7 @@ import { expect } from 'claude-code/testing'
 
 import type { FsEntry } from 'claude-code'
 
-import { packFolder } from '../hooks/packnames'
+import { fileNameOf, packFolder } from '../hooks/packnames'
 import { projectFolder } from '../hooks/packscan'
 import { entry, HOME, openPanel, savedView, stubEngine, start, test } from './engine'
 import type { Engine, On } from './engine'
@@ -300,4 +300,34 @@ test("FolioPack's ticks and zip lines: pictures where the surface draws them, te
     await ui.press({ key: 'pack-close' })
     await ui.unmount()
   }
+})
+
+test("a pack's name is one every computer can keep, whatever the project is called", () => {
+  expect(['Why sleep?', 'Take 1: intro', 'A/B\\C', 'My  Maps', '\u0420\u0435\u043a\u0430', '???'].map(fileNameOf)).toEqual(['Why sleep', 'Take 1 intro', 'A B C', 'My  Maps', '\u0420\u0435\u043a\u0430', 'Project'])
+  expect([...fileNameOf('\u092e'.repeat(300))]).toHaveLength(70)
+})
+
+test('a project too big to list whole says so in the form', async ($, on) => {
+  const deep: Record<string, FsEntry[]> = {}
+  let at = '/w'
+  for (let i = 0; i < 42; i++, at += '/d') deep[at] = [entry('d', 'dir'), entry('f.bin', 'file', 10)]
+  stubEngine(on, { tree: deep, exists: () => false })
+  await start($)
+  const ui = await panel($)
+  await ui.press({ key: 'folio-pack' })
+  await ui.press({ key: 'scope-project' })
+  expect(await ui.find({ type: 'Text', text: 'This project is too big to list whole, so some of its files are missing here.' })).toBeTruthy()
+  expect(await ui.find({ type: 'Text', text: /^Every file in/ })).toBeFalsy()
+  await ui.unmount()
+})
+
+test('a project listed whole says nothing of the kind', async ($, on) => {
+  stubEngine(on, { tree, exists: () => false })
+  await start($)
+  const ui = await panel($)
+  await ui.press({ key: 'folio-pack' })
+  await ui.press({ key: 'scope-project' })
+  expect(await ui.find({ type: 'Text', text: /^Every file in \/w/ })).toBeTruthy()
+  expect(await ui.find({ type: 'Text', text: /too big to list whole/ })).toBeFalsy()
+  await ui.unmount()
 })

@@ -13,10 +13,11 @@
 import type { EngineInterface } from 'claude-code'
 
 import { RENDER_DIR, ROUND } from './packgroups'
-import { walk } from './packscan'
+import { LINK_DEPTH, walk } from './packscan'
 import { AUDIO_EXT, VIDEO_EXT } from './categories'
 import type { Found } from './packgroups'
 import { relative, slash } from './paths'
+import { folderKey } from './record'
 import { folioDir, homeDir, readJson } from './storefiles'
 import { errorText, note } from './debug'
 
@@ -227,8 +228,10 @@ function savedPlaces(saved: { places?: unknown } | null): Places | null {
 // folder read, and the places it found. Null before any chat started.
 let reading: { root: string; places: Promise<Places | null> } | null = null
 
-/** A project's key in Folio's per-project files (layouts/, folders.json). */
-export const layoutKey = (root: string) => root.replace(/[^A-Za-z0-9]/g, '-')
+/** A project's key in Folio's per-project files (layouts/, folders.json), its own whatever alphabet its path is in. */
+export const layoutKey = folderKey
+/** The key Folio used before, which projects in another alphabet could share. */
+export const oldLayoutKey = (root: string) => root.replace(/[^A-Za-z0-9]/g, '-')
 const savedPath = (home: string, root: string) => `${folioDir(home)}/layouts/${layoutKey(root)}.json`
 
 // A folder a chat works in as a project: not the home folder, a drive's top or
@@ -245,7 +248,7 @@ export function readLayout($: EngineInterface, cwd: string): void {
     if (!isProject(root, home)) return null
     // Folders set aside are not gone into; a read cut short by the scan's limit
     // could take a part of the project for its layout, so it gives no note.
-    const { files, isCut } = await walk($, root, { skip: ASIDE_DIR })
+    const { files, isCut } = await walk($, root, { skip: ASIDE_DIR, depth: LINK_DEPTH })
     const made = isCut ? null : placesIn(files, root)
     await $.fs.write(savedPath(home, root), `${JSON.stringify({ places: made, at: Date.now() })}\n`).catch(() => undefined)
 

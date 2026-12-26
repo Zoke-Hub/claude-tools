@@ -17,13 +17,13 @@ import { errorText, logEvent } from './debug'
 import { outlineText } from './fold'
 import type { BriefLists } from './measure'
 import { bytesOf, groupsOf, isPackable, tickedFiles, tickOf } from './packgroups'
-import { filesName, folderState, isWindows, nextNumber, packFolder, packName, packTitle, setPackNames, shortFolder, today } from './packnames'
+import { filesName, folderState, isWindows, namesNow, nextNumber, packFolder, packName, packTitle, setPackNames, shortFolder, today } from './packnames'
 import { chatTitle, originalBytes, projectChats, stage, summaryBytes } from './packscan'
 import type { SavedChat } from './packscan'
 import { base, relative } from './paths'
 import { filesUnder } from './place'
 import { countByKind, redact } from './private'
-import { computerName, foldersOf, folioVersion, hashFiles, itemsOf, joinHistory, lastPack, listPages, packKey, partsOf, sinceLast, standing, whatsNewData, whatsNewText, writeRecord } from './record'
+import { computerName, foldersOf, folioVersion, hashFiles, itemsOf, joinHistory, lastPack, listPages, packKey, partsOf, recordFiles, sinceLast, standing, whatsNewData, whatsNewText, writeRecord } from './record'
 import type { KeptRecord, RecordedFile } from './record'
 import { change, privateVault, readOriginal, savePrivate, sessionEpoch } from './store'
 import { homeDir, sessionsDir } from './storefiles'
@@ -232,6 +232,8 @@ export function chatFiles(chats: readonly SavedChat[], root: string, clean: (tex
 // after PACK_WAIT_MS between replies, so Pack up is never stuck.
 const PACK_ASK = 'Folio prepared a FolioPack in'
 const PACK_WAIT_MS = 5 * 60_000
+// How many files left out of a pack the prompt names.
+const LEFT_OUT_SHOWN = 20
 type PackRun =
   | { kind: 'idle' }
   | { kind: 'writing' }
@@ -430,6 +432,37 @@ async function recordOf(
   return { record, whatsNew: since?.whatsNew ?? null, kept: [...hashed, ...(last?.list ?? []).filter(f => !isCarried.has(f.path) && nowHere.has(f.path))] }
 }
 
+// Removes the files a try of this chat left in a folder Folio made for it.
+// Whether none is left.
+async function emptyFolder($: EngineInterface, folder: string): Promise<boolean> {
+  if (!(await $.fs.exists(folder).catch(() => true))) return true
+  try {
+    for (const f of await filesUnder($, folder)) await $.fs.remove(f.from)
+
+    return true
+  } catch {
+    return false
+  }
+}
+
+// Each ticked rule's file name in the pack, by its path: a skill's SKILL.md
+// goes by its folder's name, and two of one name are numbered, so none is
+// written over another.
+function ruleNames(paths: readonly string[]): Map<string, string> {
+  const taken = new Set<string>()
+  const out = new Map<string, string>()
+  for (const path of paths) {
+    const name = base(path)
+    const own = name === 'SKILL.md' ? `${base(path.slice(0, -name.length))}-${name}` : name
+    let free = own
+    for (let nth = 2; taken.has(free.toLowerCase()); nth++) free = own.replace(/(\.[^.]*)?$/, ` (${nth})$1`)
+    taken.add(free.toLowerCase())
+    out.set(path, free)
+  }
+
+  return out
+}
+
 async function writePack($: EngineInterface, draft: PackDraft, epoch: number): Promise<void> {
   // Every waiting summary first (C7): the pack carries them.
   await catchUp($).catch(() => {})
@@ -441,9 +474,17 @@ async function writePack($: EngineInterface, draft: PackDraft, epoch: number): P
   // A drive that isn't connected stops the pack before anything is written.
   if ((await folderState($, outDir, draft.saveTo === '' ? draft.root : undefined)) === 'missing') throw new Error(`Folio can't reach ${outDir}. Connect the drive, or change Saves to.`)
   const where = shortFolder(outDir, home)
-  const nth = await nextNumber($, outDir, name)
+  let nth = await nextNumber($, outDir, name)
+  // What this chat's last try left there goes first, so a file or rule unticked
+  // since never travels; where it can't, the pack takes the next number.
+  const last = namesNow()
+  const isAgain = last !== null && last.folder === outDir && last.pack === packName(name, nth)
+  if (isAgain && !((await emptyFolder($, `${outDir}/${last.pack}`)) && (await emptyFolder($, `${outDir}/${last.files} (boards)`)))) {
+    setPackNames(null)
+    nth = await nextNumber($, outDir, name)
+  }
   const title = packName(name, nth)
-  setPackNames({ pack: title, files: filesName(name, nth) })
+  setPackNames({ pack: title, files: filesName(name, nth), folder: outDir })
   const dir = `${outDir}/${title}`
   const others = draft.scope === 'project' ? await projectChats($, draft.root, await $.session.id()) : []
   // Everything the pack holds goes through the private check once more: a
@@ -462,9 +503,9 @@ async function writePack($: EngineInterface, draft: PackDraft, epoch: number): P
       if (original) await $.fs.write(`${dir}/originals/${c.id}.md`, clean(`# ${c.title || c.id}\n\n${original.text}\n`))
     }
   }
-  for (const r of draft.rules.filter(x => x.isChecked)) {
+  for (const [path, file] of ruleNames(draft.rules.filter(x => x.isChecked).map(x => x.path))) {
     try {
-      await $.fs.write(`${dir}/rules/${base(r.path)}`, clean(await $.fs.read(r.path)))
+      await $.fs.write(`${dir}/rules/${file}`, clean(await $.fs.read(path)))
     } catch {
       // A rule file that moved is left out.
     }
@@ -477,19 +518,38 @@ async function writePack($: EngineInterface, draft: PackDraft, epoch: number): P
   // The project's files the pack carries: each path, the copy that goes (its own file, or one Folio wrote), and its size.
   const carried: Array<{ path: string; from: string; bytes: number; isOwn: boolean }> = []
   // The form names each file by its path in the project.
+  const leftOut: string[] = []
   for (const { path } of tickedFiles(groups, 'pack')) {
+    const own = `${draft.root}/${path}`
+    const into = `${dir}/files/${path}`
     try {
-      const text = await $.fs.read(`${draft.root}/${path}`)
+      const text = await $.fs.read(own)
       const copy = await boards.copyOf(path, text)
       // A board's live doc is left out.
       if (copy === 'left-out') continue
       if (copy !== 'as-is') boardsInPack.add(copy.folder)
       const packedText = clean(copy === 'as-is' ? text : copy.text)
-      await $.fs.write(`${dir}/files/${path}`, packedText)
       const bytes = new TextEncoder().encode(packedText).length
-      carried.push(packedText === text ? { path, from: `${draft.root}/${path}`, bytes, isOwn: true } : { path, from: `${dir}/files/${path}`, bytes, isOwn: false })
+      // A file not kept as UTF-8 reads with its other letters lost, and UTF-16
+      // with a zero after each plain one: checked again without them, it goes
+      // as it is (its bytes copied) or not at all, never as the damaged text.
+      const plain = packedText.replace(/[\u0000\ufffd]/g, '')
+      const isLossy = plain !== packedText && new TextEncoder().encode(text).length !== (await $.fs.stat(own)).size
+      if (plain !== packedText && ((isLossy && packedText !== text) || clean(plain) !== plain)) throw new Error('private values in a text that is not UTF-8')
+      if (packedText === text) {
+        await $.fs.copy(own, into).catch(err => {
+          if (isLossy) throw err
+
+          return $.fs.write(into, text)
+        })
+        carried.push({ path, from: own, bytes, isOwn: true })
+      } else {
+        await $.fs.write(into, packedText)
+        carried.push({ path, from: into, bytes, isOwn: false })
+      }
     } catch {
-      // Unreadable as text: left out.
+      // Unreadable, or not to be cleaned safely: left out, and said in the prompt.
+      leftOut.push(path)
     }
   }
   // The FolioFiles zip: a board's board.json and page as copies Folio writes
@@ -540,7 +600,7 @@ async function writePack($: EngineInterface, draft: PackDraft, epoch: number): P
   const names = record.list.map(f => f.path).join('\n')
   const pages = listPages(clean(names) === names ? record.list : record.list.filter(f => clean(f.path) === f.path))
   const { list: _, isMadeHere: __, filesOf: ___, ...told } = record
-  await $.fs.write(`${dir}/record/record.json`, cleanJson({ ...told, fileLists: pages.length }, clean))
+  for (const [path, text] of recordFiles(`${dir}/record/record.json`, { ...told, fileLists: pages.length }, x => cleanJson(x, clean))) await $.fs.write(path, text)
   for (const [i, text] of pages.entries()) await $.fs.write(`${dir}/record/files-${i + 1}.tsv`, text)
   for (const [path, text] of [['folio.json', cleanJson(exported, clean)] as [string, string], ...chatFiles(chats, draft.root, clean)]) await $.fs.write(`${dir}/${path}`, text)
   // Every board the pack holds, from the FolioPack's files and the zip's.
@@ -548,7 +608,8 @@ async function writePack($: EngineInterface, draft: PackDraft, epoch: number): P
   await savePrivate($)
   // Windows' tar reads "-C" on a line of its own in the list as a change of folder.
   const listLines = [...listed, ...(isWin && staged.length > 0 ? ['-C', boardsDir, ...staged] : [])]
-  const isListBeyond = isWin && files !== null && isBeyondTar(listLines)
+  // tar can't open a zip or a list in a folder of another alphabet either.
+  const isListBeyond = isWin && files !== null && isBeyondTar([...listLines, zipPath, listPath])
   const isPackBeyond = isWin && isBeyondTar([title, ...(await filesUnder($, dir).catch(() => [])).map(f => f.path)])
   const script = isListBeyond || isPackBeyond ? `${outDir}/${filesTitle}.ps1` : null
   if (files) await $.fs.write(listPath, listLines.join('\n'))
@@ -573,7 +634,8 @@ async function writePack($: EngineInterface, draft: PackDraft, epoch: number): P
   packRun = { kind: 'awaiting', zips: [`${dir}.zip`, ...(files ? [zipPath] : [])], folder: title, id: packCount }
   packedRecord = { home, root: draft.root, record: { ...record, list: kept } }
   watchPack($, packCount)
+  const unsent = leftOut.length === 0 ? '' : ` Tell me too that ${leftOut.length === 1 ? 'this file is' : 'these files are'} not in the pack, as Folio couldn't read or check ${leftOut.length === 1 ? 'it' : 'them'}: ${clean(leftOut.slice(0, LEFT_OUT_SHOWN).join(', '))}${leftOut.length > LEFT_OUT_SHOWN ? ` and ${leftOut.length - LEFT_OUT_SHOWN} more` : ''}.`
   await $.prompt.submit({
-    text: `${PACK_ASK} \`${dir}\`. Please finish it:\n1. Zip that folder into \`${dir}.zip\` (\`cd "${outDir}" && ${zipPack}\`). Check the zip opens, then move the folder${script !== null && !files ? ' and the .ps1 script beside it' : ''} to the ${isWin ? 'Recycle Bin' : 'Trash'}: only the zip is kept.${zipFiles}\n${files ? '3' : '2'}. Tell me each zip's size and where they are. Don't change anything else.`,
+    text: `${PACK_ASK} \`${dir}\`. Please finish it:\n1. Zip that folder into \`${dir}.zip\` (\`cd "${outDir}" && ${zipPack}\`). Check the zip opens, then move the folder${script !== null && !files ? ' and the .ps1 script beside it' : ''} to the ${isWin ? 'Recycle Bin' : 'Trash'}: only the zip is kept.${zipFiles}\n${files ? '3' : '2'}. Tell me each zip's size and where they are.${unsent} Don't change anything else.`,
   })
 }

@@ -185,7 +185,7 @@ function isSameCard(a: ChunkRecord, b: ChunkRecord): boolean {
 // The record a pack carries (record/), or what can be told of one from before
 // records: its name and time, with no files known.
 async function recordIn($: EngineInterface, dir: string, raw: RawPack, chats: readonly SavedChat[]): Promise<PackRecord & { list: RecordedFile[] }> {
-  const r = await readJson<PackRecord & { fileLists?: number }>($, `${dir}/record/record.json`)
+  const r = await readWhole<PackRecord & { fileLists?: number }>($, `${dir}/record/record.json`, 'items')
   if (r !== null && r.version === 1 && Array.isArray(r.parts)) {
     const pages = await Promise.all(Array.from({ length: Math.min(r.fileLists ?? 0, 1000) }, (_, i) => $.fs.read(`${dir}/record/files-${i + 1}.tsv`).catch(() => '')))
 
@@ -307,7 +307,7 @@ async function bringFiles($: EngineInterface, o: { dir: string; files: string; h
   const placed = await placeFiles($, { home, project, dir: o.dir, filesDir, isWin: await isWindows($, home), record: o.record })
   if (typeof placed === 'string') return placed
 
-  return `${placedText(placed, project)}\n\n${filesDir === null ? '' : `Then move ${filesDir} to the bin: its files are copied. `}Keep the pack's folder.`
+  return `${placedText(placed, project, filesDir !== null)}\n\n${filesDir === null ? '' : placed.missing.length > 0 ? `Keep ${filesDir} until the person has said what to do about the missing files. ` : `Then move ${filesDir} to the bin: its files are copied. `}Keep the pack's folder.`
 }
 
 export const IMPORT_DESCRIPTION =

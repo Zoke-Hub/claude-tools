@@ -350,10 +350,15 @@ export async function packSection(
         <Text size="caption" dimColor>
           {draft.scope === 'chat'
             ? `This chat and the files it touched, in ${draft.root}`
-            : `Every file in ${draft.root}${draft.chats.length > 0 ? `, and ${draft.chats.length} other chat${draft.chats.length === 1 ? '' : 's'} Folio kept there` : ''}`}
+            : `${draft.isCut === true ? 'The files' : 'Every file'} in ${draft.root}${draft.chats.length > 0 ? `, and ${draft.chats.length} other chat${draft.chats.length === 1 ? '' : 's'} Folio kept there` : ''}`}
         </Text>
         <Button key="pack-rescan" plain dimColor label="Look again" onPress={() => void rescan($)} />
       </Box>
+      {draft.isCut === true && (
+        <Text size="caption" color={WARN}>
+          This project is too big to list whole, so some of its files are missing here.
+        </Text>
+      )}
       <Box flexDirection="column" gap="xs" marginTop="lg">
         {heading(
           <Box flexDirection="row" gap="xs" alignItems="center">
@@ -509,7 +514,9 @@ export async function packSection(
           onPress={() => {
             // A second press before the panel redraws finds the pack under way.
             if (packedState !== null || isPackBusy()) return
-            const packing = packUp($, { ...draft, name })
+            // The form as it stands: a tick or a name changed since this was drawn counts.
+            const now = formNow() ?? draft
+            const packing = packUp($, { ...now, name: packTitle(now) })
             void update($, packed, () => 'packing' as const)
             packing.catch((err: unknown) => {
               void update($, packed, () => null)

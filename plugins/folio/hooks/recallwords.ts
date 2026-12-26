@@ -3,7 +3,7 @@
 
 // How a query's words are read: which count and how much, where in the chat they point, and the chunk, section or task a number names.
 // Needs: fold, passages, recallask, shorten, store, storeshape.
-// Gives: words, weightsOf, spot, squash, ASKS_FIRST, ABOUT_A_MESSAGE, unquoted, REFERENCE, LEADING_CHUNK_WORD, TASK_REF, queryKind, titleOf, byReference, ROW_OF, wantOf, partWeight, Target, targetOf, partLabel.
+// Gives: stem, words, weightsOf, spot, squash, ASKS_FIRST, ABOUT_A_MESSAGE, unquoted, REFERENCE, LEADING_CHUNK_WORD, TASK_REF, queryKind, titleOf, byReference, ROW_OF, wantOf, shares, partWeight, Target, targetOf, partLabel.
 
 import type { EngineInterface } from 'claude-code'
 
@@ -23,15 +23,29 @@ const WINDOW_CHARS = 1200
 // The most places of one word `spot` looks at.
 const SPOT_HITS = 400
 
+// The small words, and the ones a question is asked with: they say nothing of
+// what it is about.
 const STOP = new Set(
-  'the a an and or of to in on for with what which how why is are was were did do does we i you it this that from about at by as be been has have had its into there their them they then than so if any all some one used use using'.split(' '),
+  ('the a an and or of to in on for with what which how why is are was were did do does we i you it this that from about at by as be been has have had its into there their them they then than so if any all some one used use using ' +
+    'me my our us your yours who whom whose when where can could would should shall will may might must please want wants wanted need needs tell remind ask asked asking said say says told thing things something anything ever still yet just now again also not no yes ' +
+    'get got gets getting give gave make made makes making go going went come came put let lets look like liked really actually exactly currently moment decide decided settle settled agree agreed happen happened happens').split(' '),
 )
 
-// The query's words, and its symbols (↓, →, ✓) as words of their own.
-export function words(text: string): string[] {
-  const plain = text.toLowerCase().split(/[^a-z0-9_./-]+/).map(w => w.replace(/^[./-]+|[./-]+$/g, '')).filter(w => w.length > 1 && !STOP.has(w))
+// A word without its ending ("colours", "folded", "rendering"), so it finds
+// its other forms: a search looks for it inside words.
+export function stem(word: string): string {
+  if (!/^[a-z]+$/.test(word)) return word
+  const cut = /[^s]s$/.test(word) ? word.slice(0, -1) : word
+  const bare = cut.replace(/(?:ing|ed)$/, '')
 
-  return [...plain, ...(text.match(/[^\x00-\x7F\s\p{L}\p{N}]/gu) ?? [])]
+  return bare.length >= 4 ? bare : cut.length >= 3 ? cut : word
+}
+
+// The query's words, in any alphabet, and its symbols (↓, →, ✓) as words of their own.
+export function words(text: string): string[] {
+  const plain = text.toLowerCase().split(/[^\p{L}\p{M}\p{N}_./-]+/u).map(w => w.replace(/^[./-]+|[./-]+$/g, '')).filter(w => w.length > 1 && !STOP.has(w)).map(stem)
+
+  return [...plain, ...(text.match(/[^\x00-\x7F\s\p{L}\p{M}\p{N}]/gu) ?? [])]
 }
 
 // A query about what the person said, or about how something was run: the
@@ -39,6 +53,9 @@ export function words(text: string): string[] {
 const ABOUT_PERSON = /\b(?:person|user|i|my|me|asked|wrote|said|typed|picked|chose|told|message|words)\b/i
 const ABOUT_RUNNING = /\b(?:command|commands|script|scripts|code|ran|run|function|jsx|python|bash|shell|ffmpeg|exact|how (?:was|were|did|is))\b/i
 const PERSON_BOOST = 2
+// What was settled stands in what was said, by the person or by Claude; a
+// call and what a tool gave back hold many of the same words by the way.
+const TALK_BOOST: Want['boost'] = { said: 1.5, reply: 1.4, call: 0.8, output: 0.6 }
 const RUNNING_BOOST = 1.5
 
 // A section's words: its heading, what it says and its points.
@@ -81,6 +98,9 @@ export const ABOUT_A_MESSAGE = /\b(?:message|asked?|said|wrote|prompt|question|r
 // quoted from a script asks nothing about the first message.
 export const unquoted = (query: string) => query.replace(/"[^"]*"|“[^”]*”/g, ' ')
 
+// A newer chunk counts a little more: what was settled may have changed since.
+const NEWER_LIFT = 0.15
+
 // How much a chunk's place in the chat lifts its score: up to 2.5 times for
 // the oldest (or newest) part when the question asks for it.
 function placeBoost(rank: number, count: number, query: string): number {
@@ -88,7 +108,7 @@ function placeBoost(rank: number, count: number, query: string): number {
   if (ASKS_FIRST.test(unquoted(query))) return 1 + 1.5 * (1 - age)
   if (ASKS_LATEST.test(unquoted(query))) return 1 + 1.5 * age
 
-  return 1
+  return 1 + NEWER_LIFT * age
 }
 
 // The word for a chunk in a query: "chunk", or the older "part", one or many.
@@ -164,7 +184,7 @@ export const ROW_OF: Partial<Record<Kind, RowType>> = { said: 'said', reply: 're
 // The query as phrases: all its words in order, the small ones too, and each
 // part of it in quotes ("the message where I said “Fix them all”").
 function phrasesOf(query: string): string[][] {
-  const split = (text: string) => text.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean)
+  const split = (text: string) => text.toLowerCase().split(/[^\p{L}\p{M}\p{N}]+/u).filter(Boolean)
   const quoted = [...query.matchAll(/"([^"]+)"|“([^”]+)”/g)].map(m => split(m[1] ?? m[2] ?? ''))
 
   return [split(query), ...quoted].filter(p => p.length > 0)
@@ -178,18 +198,42 @@ export function wantOf(query: string, kind: Kind | undefined): Want {
   const pairs: Array<[string, string]> = ordered.slice(1).map((b, i) => [ordered[i]!, b])
   const row = kind === undefined ? undefined : ROW_OF[kind]
   const plain = unquoted(query)
-  const boost: Want['boost'] = row !== undefined ? {} : { ...(ABOUT_PERSON.test(plain) ? { said: PERSON_BOOST } : {}), ...(ABOUT_RUNNING.test(plain) ? { call: RUNNING_BOOST } : {}) }
+  const boost: Want['boost'] = row !== undefined ? {} : { ...TALK_BOOST, ...(ABOUT_PERSON.test(plain) ? { said: PERSON_BOOST } : {}), ...(ABOUT_RUNNING.test(plain) ? { call: RUNNING_BOOST, output: 1 } : {}) }
 
   return { terms, types: row === undefined ? null : new Set([row]), boost, pairs, phrases: phrasesOf(query) }
 }
 
-// How much a part counts for this query: its age for "first" or "latest", and
-// a part the query names.
-export function partWeight(v: PickerView, query: string): (c: ChunkRecord) => number {
-  const byAge = [...v.chunks].sort((a, b) => a.order - b.order).map(c => c.id)
-  const named = new Set([...query.matchAll(NAMED_PART)].map(m => Number(m[1])))
+// How well each text holds the query's words, rarer words counting more: the
+// share of their weight it holds, 0 to 1. With no words, every text holds all.
+export function shares(texts: readonly string[], query: string): number[] {
+  const terms = [...new Set(words(query))]
+  if (terms.length === 0) return texts.map(() => 1)
+  const lower = texts.map(t => t.toLowerCase())
+  const weights = weightsOf(terms, lower)
+  const all = terms.reduce((n, t) => n + weights.get(t)!, 0)
 
-  return c => placeBoost(byAge.indexOf(c.id), byAge.length, query) * (named.has(partNo(c)) ? NAMED_BOOST : 1) * (c.copyOf === undefined ? 1 : 0.9)
+  return lower.map(t => terms.reduce((n, term) => n + (t.includes(term) ? weights.get(term)! : 0), 0) / all)
+}
+
+// How much a chunk whose card is about the query's words is lifted.
+const CARD_LIFT = 0.5
+
+// How much a part counts for this query: what its card and its items in the
+// brief's lists say it is about, its age for "first" or "latest", and a part
+// the query names.
+export function partWeight(v: PickerView, query: string): (c: ChunkRecord) => number {
+  const inOrder = [...v.chunks].sort((a, b) => a.order - b.order)
+  const rank = new Map(inOrder.map((c, i) => [c.id, i]))
+  const named = new Set([...query.matchAll(NAMED_PART)].map(m => Number(m[1])))
+  const items = new Map<number, string>()
+  for (const x of v.ledger.items) if (x.from !== null) items.set(x.from, `${items.get(x.from) ?? ''} ${x.text}`)
+  const about = shares(inOrder.map(c => `${c.title} ${c.summary} ${c.sections.map(sectionWords).join(' ')} ${items.get(c.order) ?? ''}`), query)
+
+  return c => {
+    const i = rank.get(c.id) ?? 0
+
+    return placeBoost(i, inOrder.length, query) * (1 + CARD_LIFT * (about[i] ?? 0)) * (named.has(partNo(c)) ? NAMED_BOOST : 1) * (c.copyOf === undefined ? 1 : 0.9)
+  }
 }
 
 export type Target = { label: string; chunks: ChunkRecord[]; section?: { chunk: ChunkRecord; index: number; s: Section }; task?: Task }

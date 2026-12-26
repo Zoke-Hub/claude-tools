@@ -595,15 +595,16 @@ export function planOf(calls: readonly Call[]): TurnPlan | undefined {
 
 // What a part did, by rule (S3): each command it ran, by its first 200
 // characters, and each file it wrote or edited, in order, a repeat of the line
-// before it said once.
-export function didOf(calls: readonly Call[]): string[] {
+// before it said once. `clean` sets private items apart (private.ts), before the
+// cut, so a secret it would cut in two is still seen as one.
+export function didOf(calls: readonly Call[], clean: (text: string) => string = t => t): string[] {
   const out: string[] = []
   for (const c of calls) {
     const command = c.input.command
     const path = c.input.file_path ?? c.input.notebook_path
     const line =
       typeof command === 'string' && command.trim() !== ''
-        ? `ran: ${command.trim().slice(0, COMMAND_CHARS)}`
+        ? `ran: ${clean(command.trim().slice(0, 3 * COMMAND_CHARS)).slice(0, COMMAND_CHARS)}`
         : WRITE_TOOLS.test(c.tool) && typeof path === 'string'
           ? `${c.tool === 'Write' ? 'wrote' : 'edited'}: ${path}`
           : null

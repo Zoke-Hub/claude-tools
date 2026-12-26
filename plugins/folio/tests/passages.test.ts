@@ -261,7 +261,7 @@ test('a section gives its card, and with depth "full" its own messages word for 
 
 test('a wrong value for a parameter is said, with the ones that work', async ($, on) => {
   await opened($, on)
-  expect(await ask($, { query: 'stills', kind: 'commands' })).toContain('`kind` "commands" is not one of: said, reply, command, output, file, decision, term, value, todo, task.')
+  expect(await ask($, { query: 'stills', kind: 'commands' })).toContain('`kind` "commands" is not one of: said, reply, command, output, file, rule, decision, term, value, todo, task.')
   expect(await ask($, {})).toContain('Give `query`')
   expect(await ask($, { part: '9' })).toContain('There is no chunk 9')
 })
@@ -299,9 +299,9 @@ const firstPart = (text: string) => /\[chunk (\d+)/.exec(text)?.[1]
 
 test("the query's words close together in a short command beat the same words spread over a long text", async ($, on) => {
   await rankedChat($, on)
-  expect(firstPart(await ask($, { query: 'ffmpeg render the trailer cut crf 18', agentId: 'x' }))).toBe('3')
-  // A part the query names counts more.
-  expect(firstPart(await ask($, { query: 'part 4 ffmpeg render the trailer cut crf 18', agentId: 'y' }))).toBe('4')
+  expect(firstPart(await ask($, { query: 'ffmpeg render the trailer cut crf 18', agentId: 'x' }))).toBe('4')
+  // Chunks 3 and 4 hold the same short command: the newer comes first, unless the query names the other.
+  expect(firstPart(await ask($, { query: 'part 3 ffmpeg render the trailer cut crf 18', agentId: 'y' }))).toBe('3')
 })
 
 test("the query's words close together beat the same words spread apart, even when spread ones come more often", async ($, on) => {
@@ -315,7 +315,7 @@ test("the query's words close together beat the same words spread apart, even wh
 
 test('a "first" inside a quote does not ask for the oldest part', async ($, on) => {
   await rankedChat($, on)
-  expect(firstPart(await ask($, { query: 'the command that ran "the first thing" render ffmpeg trailer cut crf 18', kind: 'command' }))).toBe('3')
+  expect(firstPart(await ask($, { query: 'the command that ran "the first thing" render ffmpeg trailer cut crf 18', kind: 'command' }))).toBe('4')
   // Asked for the first thing with kind "command", the answer is commands only, not the oldest message.
   const heads = (await ask($, { query: 'the first thing I asked to render with ffmpeg', kind: 'command', agentId: 'other' })).split('\n').filter(l => l.startsWith('[chunk '))
   expect(heads.length).toBeGreaterThan(0)
@@ -440,7 +440,7 @@ test("a task's parts read as the map gives them: a run goes on over a copy's num
   expect(blocks.find(b => b.name === 'folio-history')?.text).toContain('T1 Task T1 · chunks 1–7')
 })
 
-test('kind "file" makes one line in Recent activity, and a question with no answer reads each original once', async ($, on) => {
+test('kind "file" makes one line in Recent activity, and a question with no answer reads only the originals not read yet', async ($, on) => {
   let reads = 0
   class Counted extends Map<string, string> {
     override get(path: string) {
@@ -461,5 +461,10 @@ test('kind "file" makes one line in Recent activity, and a question with no answ
   expect(lines).toEqual(['Recall · files'])
   reads = 0
   await ask($, { query: 'which snapshot command made the stills', ask: true })
-  expect(reads).toBe(parts.length)
+  // The files' answer read chunk 3's; the search reads the others, once each,
+  // and the next one none.
+  expect(reads).toBeLessThanOrEqual(parts.length)
+  reads = 0
+  await ask($, { query: 'which snapshot command made the stills', agentId: 'z' })
+  expect(reads).toBe(0)
 })

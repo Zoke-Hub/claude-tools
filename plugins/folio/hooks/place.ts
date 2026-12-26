@@ -58,6 +58,8 @@ export type Placed = {
   // Removed from the project, still on this computer; whether changed here too.
   removed: Array<GoneFile & { isChangedHere: boolean }>
   failed: string[]
+  // On the pack's own list, but in neither folder it came in.
+  missing: string[]
 }
 
 // The files of the pack in `dir` (its files/, and `filesDir`, where its
@@ -106,7 +108,10 @@ export async function placeFiles(
   const olds = await hashFiles($, look.filter(p => known(p) === '').map(p => ({ path: `${project}/${here.get(p)!.path}`, bytes: here.get(p)!.bytes })), o.isWin, PLACE_HASH_MS)
   const shaHere = (p: string) => known(p) || (olds.get(`${project}/${here.get(p)!.path}`) ?? '')
 
-  const out: Placed = { added: [], replaced: [], same: [], kept: [], left: [], deleted: [], removed: [], failed: [] }
+  // Compared as a Mac may spell an accent either way.
+  const arrived = new Set(paths.map(p => p.normalize('NFC')))
+  const missing = record.list.map(f => f.path).filter(p => !arrived.has(p.normalize('NFC')))
+  const out: Placed = { added: [], replaced: [], same: [], kept: [], left: [], deleted: [], removed: [], failed: [], missing }
   const copy = async (path: string, to: string, list: string[]) => {
     try {
       await $.fs.copy(came.get(path)!.from, `${project}/${to}`)
@@ -127,12 +132,15 @@ export async function placeFiles(
       out.deleted.push(p)
       continue
     }
-    if (!here.has(p)) {
+    // One the listing didn't show but the disk has is changed here for all
+    // Folio knows: never written over.
+    const isUnlisted = !here.has(p) && (await $.fs.exists(`${project}/${p}`).catch(() => false))
+    if (!here.has(p) && !isUnlisted) {
       await copy(p, p, out.added)
       continue
     }
-    const mine = shaHere(p)
-    const was = had.get(p)?.sha ?? ''
+    const mine = isUnlisted ? '' : shaHere(p)
+    const was = isUnlisted ? '' : (had.get(p)?.sha ?? '')
     if (mine !== '' && mine === sha) out.same.push(p)
     else if (was !== '' && was === sha) out.left.push(p)
     else if (was !== '' && was === mine) await copy(p, here.get(p)!.path, out.replaced)
@@ -155,7 +163,7 @@ export async function placeFiles(
   const list = [...new Map([...(last?.list ?? []).map(f => [f.path, f] as const), ...paths.filter(p => !failed.has(p)).map(p => [p, { path: p, bytes: came.get(p)!.bytes, sha: shas.get(p) ?? '', mtimeMs: isMine.has(p) ? 0 : (now.get(p)?.mtimeMs ?? 0) }] as const)]).values()]
   const goneNow = joinGone(last?.gone ?? [], record.gone).filter(g => !now.has(g.path))
   await writeRecord($, o.home, project, { ...record, gone: goneNow, history: joinHistory(record.history, last?.history ?? [], last === null ? [] : [last]).filter(d => packKey(d) !== key), isMadeHere: false, filesOf: key, list })
-  void logEvent($, 'pack-files', { added: out.added.length, replaced: out.replaced.length, same: out.same.length, kept: out.kept.length, left: out.left.length, deleted: out.deleted.length, removed: out.removed.length, failed: out.failed.length, isNext })
+  void logEvent($, 'pack-files', { added: out.added.length, replaced: out.replaced.length, same: out.same.length, kept: out.kept.length, left: out.left.length, deleted: out.deleted.length, removed: out.removed.length, failed: out.failed.length, missing: out.missing.length, isNext })
 
   return out
 }
@@ -174,8 +182,8 @@ async function besideFor($: EngineInterface, project: string, path: string, sha:
 
 const MOST = 60
 
-// What went where, for Claude to tell the person.
-export function placedText(p: Placed, project: string): string {
+// What went where, for Claude to tell the person. `hasFiles`: its FolioFiles was given.
+export function placedText(p: Placed, project: string, hasFiles: boolean): string {
   const n = (list: readonly unknown[], word: string) => `${list.length} ${word}`
   const list = (title: string, items: readonly string[]) => (items.length === 0 ? '' : `\n\n${title}\n${items.slice(0, MOST).map(x => `- ${x}`).join('\n')}${items.length > MOST ? `\n- + ${items.length - MOST} more` : ''}`)
   const folders = (paths: readonly string[]) => byFolder(paths).map(([f, x]) => `${f}: ${x.length}`)
@@ -189,5 +197,11 @@ export function placedText(p: Placed, project: string): string {
     list('Deleted on this computer, so not copied back. Ask the person, and copy the ones they want from the unzipped files:', p.deleted),
     list('Removed from the project since. Ask the person before deleting any (a yes moves them to the bin):', p.removed.map(g => `${g.path}${g.now === undefined ? '' : ` (now ${g.now})`}${g.isChangedHere ? ' (may hold changes made here)' : ''}`)),
     list("Couldn't be copied; try the call again:", p.failed),
+    list(
+      hasFiles
+        ? `Missing (${p.missing.length}): the pack lists these, but they weren't in what was unzipped. Windows can't unzip a name with : ? * " < > or |. Tell the person, and take them out of the zip under a name Windows takes:`
+        : `Not brought in (${p.missing.length}): these are in the FolioFiles zip, which wasn't given, or couldn't be unzipped with the pack. Tell the person:`,
+      p.missing,
+    ),
   ].join('')
 }

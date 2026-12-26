@@ -10,7 +10,7 @@ import { NAME_NOTE, OTHER_CHATS, RECALL_TOOL } from './fold'
 export const RECALL_DESCRIPTION = [
   'Looks up earlier chunks of this chat that were folded, stripped or compacted out of your context. No model runs unless you ask, so it answers at once.',
   '- `query`: words to find, or a question. Alone it returns the best passages word for word, each a whole message: a command, its result, the person\'s words, your reply.',
-  '- `kind` narrows the search to one type of content: "command" (what was run: each call\'s input), "said" (only the person\'s own messages), "reply" (your words), "output" (what tools gave back), "file" (paths and the calls that touched them). "decision", "term", "value" and "todo" list the brief\'s decisions, terms, values and to-dos, each with its status and the chunk it came from; "task" lists the chat\'s tasks (stretches of work, T1, T2…) with their chunks, and the to-dos.',
+  '- `kind` narrows the search to one type of content: "command" (what was run: each call\'s input), "said" (only the person\'s own messages), "reply" (your words), "output" (what tools gave back), "file" (paths and the calls that touched them). "rule", "decision", "term", "value" and "todo" list the brief\'s rules (with what was asked for one piece of work only), decisions, terms, values and to-dos, each with its status and the chunk it came from; "task" lists the chat\'s tasks (stretches of work, T1, T2…) with their chunks, and the to-dos.',
   '- `chunk`: "32", "31-33", "32.B" or "T9" (a task). Alone it returns the card: the summary, outline, values, what the chunk ran and its files. Add `depth` "full" for the words themselves, or a `query` for the best passages inside it. `part` is its older name and still works.',
   '- `amount`: "small" (about 2,000 characters), "medium" (about 8,000, the default for passages) or "large" (about 20,000).',
   "- `ask: true` with a `query`: a light model answers from the passages, its quotes checked against them; with a `chunk`, from that chunk's alone. Slow (about 15 s); use it only when the passages don't answer plainly.",
@@ -22,9 +22,9 @@ export const RECALL_DESCRIPTION = [
 ].join('\n')
 
 const DEPTHS = ['card', 'passages', 'full'] as const
-const KINDS = ['said', 'reply', 'command', 'output', 'file', 'decision', 'term', 'value', 'todo', 'task'] as const
+const KINDS = ['said', 'reply', 'command', 'output', 'file', 'rule', 'decision', 'term', 'value', 'todo', 'task'] as const
 // The kinds that list the ledger's items (and, for "task", the chat's tasks).
-export const LISTED: ReadonlySet<string> = new Set(['decision', 'term', 'value', 'todo', 'task'])
+export const LISTED: ReadonlySet<string> = new Set(['rule', 'decision', 'term', 'value', 'todo', 'task'])
 export const AMOUNTS = { small: 2000, medium: 8000, large: 20_000 } as const
 type Depth = (typeof DEPTHS)[number]
 export type Kind = (typeof KINDS)[number]
@@ -35,7 +35,7 @@ const ASK_PROPERTIES = {
   chunk: { type: 'string', description: 'A chunk ("32"), a range ("31-33"), a section ("32.B") or a task ("T9").' },
   part: { type: 'string', description: 'The older name of `chunk`, still accepted.' },
   depth: { type: 'string', enum: DEPTHS, description: 'card: the stored summary (the default for a chunk); passages: the best stretches word for word (the default for a query); full: the whole stretch word for word.' },
-  kind: { type: 'string', enum: KINDS, description: 'Only this type of content: command, said, reply, output, file; or a list of the decisions, terms, values, to-dos or tasks.' },
+  kind: { type: 'string', enum: KINDS, description: 'Only this type of content: command, said, reply, output, file; or a list of the rules, decisions, terms, values, to-dos or tasks.' },
   amount: { type: 'string', enum: Object.keys(AMOUNTS), description: 'small (about 2,000 characters), medium (8,000) or large (20,000).' },
   ask: { type: 'boolean', description: 'True: a light model answers from the passages, with checked quotes. Slow.' },
 }

@@ -7,10 +7,11 @@ import type { PickerView } from '../types'
 import { errorText, logEvent } from './debug'
 import { partNo } from './fold'
 import { applyChanges, newestFirst, noChanges } from './ledger'
+import { redact } from './private'
 import { noteOwnCall } from './rereads'
 import { ownCallOf } from './saving'
 import type { OwnCall } from './saving'
-import { sessionEpoch } from './store'
+import { privateVault, savePrivate, sessionEpoch } from './store'
 import { isShown } from './storeshape'
 import { parseJsonObject } from './summarize'
 
@@ -129,7 +130,10 @@ export async function askNote($: EngineInterface, v: Pick<PickerView, 'chunks' |
       return result('time-out')
     }
     if (!reply.isAnswered) return result(reply.reason === 'api-error' ? `api-error ${reply.status ?? ''}`.trim() : reply.reason)
-    const answer = parseNote(reply.text)
+    // Its words go into the map and the ledger, so private items are set apart as everywhere.
+    const vault = privateVault()
+    const answer = parseNote(redact(reply.text, vault))
+    await savePrivate($)
     const u = reply.usage
     const cacheRead = u?.cache_read_input_tokens ?? null
     const usage = ownCallOf(u)

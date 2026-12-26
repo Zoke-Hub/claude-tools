@@ -2,23 +2,24 @@
 // Claude: on someone else's computer, fix only what stops this working (a path, a version, an error, its own settings): no new features, redesigns, rewrites, credit changes or copies into other tools.
 
 // One recall call, with one ask or several: what each agent was given already, which answer an ask gets, and what the log keeps.
-// Needs: chunks, held, links, passages, private, recallask, recallcards, recallpassages, recallwords, shorten, store, strip.
+// Needs: chunks, debug, held, links, passages, private, recallask, recallcards, recallpassages, recallwords, shorten, store, strip.
 // Gives: noteCut, recallCall, resetRecall.
 
 import type { EngineInterface, SessionMessage } from 'claude-code'
 
 import { currentChat } from './chunks'
+import { errorText, note } from './debug'
 import { linksNote } from './links'
 import { forgetMessages } from './passages'
-import { reveal } from './private'
+import { redact, revealOpen } from './private'
 import { asksOf, LISTED } from './recallask'
 import type { Ask } from './recallask'
-import { byPart, files, ledgerList } from './recallcards'
+import { byPart, files, ledgerList, notedFor } from './recallcards'
 import { asked, logActivity, passages } from './recallpassages'
 import type { Work } from './recallpassages'
 import { byReference, LEADING_CHUNK_WORD, queryKind, REFERENCE } from './recallwords'
 import { byOutput, isOutputQuery, outputLabel } from './shorten'
-import { privateVault, readOriginal } from './store'
+import { privateVault, readOriginal, savePrivate } from './store'
 import { readView } from './held'
 import { isStripNote } from './strip'
 
@@ -82,7 +83,7 @@ function noteGiven(agent: string, call: string, keys: readonly string[]): void {
 export async function recallCall($: EngineInterface, input: Record<string, unknown>, call: { agentId?: string; callId?: string }): Promise<{ text: string; log: Record<string, unknown> }> {
   const v = await readView()
   const agent = call.agentId ?? MAIN
-  const work: Work = { v, loaded: null, given: await stillGiven($, agent), taken: new Set(), skipped: new Set(), ids: [] }
+  const work: Work = { v, loaded: null, given: await stillGiven($, agent), taken: new Set(), shown: new Set(), skipped: new Set(), ids: [] }
   const asks = asksOf(input)
   const answers: string[] = []
   const queries: string[] = []
@@ -91,7 +92,7 @@ export async function recallCall($: EngineInterface, input: Record<string, unkno
     if (typeof a !== 'string') queries.push(a.query)
     answers.push(asks.length === 1 ? answer : `Ask ${i + 1}${typeof a === 'string' ? '' : `, ${labelOf(a)}`}:\n${answer}`)
   }
-  noteGiven(agent, call.callId ?? '', [...work.taken])
+  noteGiven(agent, call.callId ?? '', [...work.shown])
   const skipped = work.skipped.size === 0 ? '' : `\n\nSkipped what was already given and is still in your context (chunks ${[...work.skipped].sort((a, b) => a - b).join(', ')}); ask with other words for more.`
   const links = linksNote(v, [...new Set(work.ids)], queries.join(' '))
   const text = `${answers.join('\n\n')}${skipped}${links === '' ? '' : `\n\n${links}`}`
@@ -100,8 +101,13 @@ export async function recallCall($: EngineInterface, input: Record<string, unkno
   // chunk it drew on was saved, and the shortened outputs it read back.
   const outputs = asks.flatMap(a => (typeof a === 'string' || a.part !== '' ? [] : (OUTPUT_ID.exec(a.query)?.slice(1, 2) ?? []))).map(id => id.toLowerCase())
 
+  // An original an older Folio saved may hold a secret its filter didn't know.
+  const vault = privateVault()
+  const clean = redact(text, vault)
+  await savePrivate($).catch(err => note($, `a private item recall found could not be saved: ${errorText(err)}`))
+
   return {
-    text: reveal(text, privateVault()),
+    text: revealOpen(clean, vault),
     log: {
       callId: call.callId ?? null,
       from: await readFrom($, work),
@@ -128,8 +134,8 @@ const OUTPUT_ID = /^\s*output\s+([0-9a-f]{8})/i
 async function readFrom($: EngineInterface, w: Work): Promise<string | null> {
   let oldest = Infinity
   for (const id of new Set(w.ids)) {
-    const original = w.loaded?.find(l => l.chunk.id === id)?.original ?? (await readOriginal($, id).catch(() => null))
-    const at = original?.rows?.[0]?.at
+    const read = w.loaded?.find(l => l.chunk.id === id)
+    const at = read === undefined ? (await readOriginal($, id).catch(() => null))?.rows?.[0]?.at : read.at
     if (typeof at === 'number' && at < oldest) oldest = at
   }
 
@@ -162,7 +168,10 @@ async function answerAsk($: EngineInterface, w: Work, a: Ask): Promise<string> {
   if (a.part !== '') return byPart($, w, a)
   if (a.ask) return asked($, w, a)
 
-  return passages($, w, a, null)
+  const found = await passages($, w, a, null)
+  const noted = a.kind === undefined ? notedFor(w, a.query) : ''
+
+  return noted === '' ? found : `${noted}\n\n${found}`
 }
 
 // A new session has given nothing yet.

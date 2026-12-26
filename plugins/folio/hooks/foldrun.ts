@@ -3,18 +3,18 @@
 
 // The fold itself, in Claude Code's compaction hook: fold by the plan, rebuild, or leave the compaction to Claude Code.
 // Needs: actions, chunks, debug, dot, fold, foldauto, foldhistory, foldnote, held, map, measure, private, quiet, rereads, settings, store, storeshape, strip, sync.
-// Gives: resetActions, onCompact, isSameChat.
+// Gives: resetActions, CompactNext, onRefused, onCompact, isSameChat.
 
 import type { EngineInterface, SessionCompactInput, SessionCompactResult, SessionMessage } from 'claude-code'
 
-import type { ActivityItem, FoldWhy, PickerView } from '../types'
+import type { ActivityItem, ChunkRecord, FoldWhy, MapState, PickerView } from '../types'
 import { askUnderWay, compactNow, FOLD_ASK, isClaudeReplying, REBUILD_ASK, resetAsks, settle, showFolding, takeAsks } from './actions'
 import type { Ask } from './actions'
 import { currentChat, shortTokens, textTokens } from './chunks'
 import { errorText, later, logEvent, note } from './debug'
 import { dotAfter, resetDot } from './dot'
 import { buildFolded, chunksIn, freedOf, hasWork, isPaired, noPlan, protectedIds, stillAsked } from './fold'
-import { clearAutoAsk, holdAutoAsk, isDeepFold, planFor, resetAuto } from './foldauto'
+import { clearAutoAsk, holdAfterRefusal, holdAutoAsk, isDeepFold, planFor, resetAuto } from './foldauto'
 import { currentHistory, logMap } from './foldhistory'
 import { askNote, heldParts, notedParts, withNote } from './foldnote'
 import type { NoteResult } from './foldnote'
@@ -54,6 +54,8 @@ function noteStood(requests: number) {
 // A new session asks nothing yet.
 export async function resetActions($: EngineInterface) {
   lastStood = null
+  handed = null
+  refused = 0
   resetAsks()
   resetAuto()
   resetDot()
@@ -70,6 +72,12 @@ async function passOn(
   // Saved first, so recall can reach all of it; a save that fails never stops
   // the compaction.
   await saveChat($).catch(err => note($, `save before compaction failed: ${errorText(err)}`))
+
+  return engineRuns($, e, next)
+}
+
+// Claude Code's own compaction, and what follows once it stands.
+async function engineRuns($: EngineInterface, e: SessionCompactInput, next: (e: SessionCompactInput) => Promise<SessionCompactResult>): Promise<SessionCompactResult> {
   const done = await next(e)
   if (done.skip === undefined && e.agentId === undefined && e.trigger !== 'precompute') {
     if (e.trigger === 'auto') noteStood((await readView()).real.requests)
@@ -102,13 +110,83 @@ function oursOf(e: SessionCompactInput): Ask | null {
 // Claude for its note before a warm fold in Automatic.
 type CompactOptions = { foldNote?: boolean }
 
+// What a compaction hook is given beside the event: the next hook, how much of
+// its own time is left, and whether Claude Code went on without it.
+export type CompactNext = ((e: SessionCompactInput) => Promise<SessionCompactResult>) & { budget?: { remainingMs: number }; signal?: { aborted: boolean } }
+
+// The record as it stood before the fold being handed over, till Claude Code
+// has taken it: a fold it refuses is taken back (onRefused).
+type Before = Pick<PickerView, 'foldAsked' | 'quietServers' | 'foldNote'> & { folds: number; lastFold: number | null; savedTokens: number; map: MapState | null; statuses: Map<string, ChunkRecord['status']>; activity: PickerView['activity'] }
+let handed: { of: string; fold: number; before: Before } | null = null
+// Which compaction a fold was handed over in: a rebuild may run beside it.
+const dispatchOf = (e: SessionCompactInput) => `${e.trigger}|${e.instructions?.trim() ?? ''}|${e.messages.length}`
+// Folds refused one after another: past REFUSED_MOST, Claude Code's own
+// compaction runs, so a chat that can't fold still gets smaller.
+const REFUSED_MOST = 2
+let refused = 0
+
+// Claude Code left Folio's hook out: it outran its time, or its answer was not
+// one Claude Code takes. The fold it had written down didn't happen, so the
+// record goes back to before it. Folio's own ask leaves the chat as it is and
+// Automatic asks again later: Claude Code's own summary in its place would
+// lose the newest work word for word, with nothing to say so. A compaction
+// Claude Code asked for itself, and a chat refused again and again, goes to it.
+// Little is done here: Claude Code gives a handler one second of its own time.
+export async function onRefused($: EngineInterface, e: SessionCompactInput, next: CompactNext, why: { kind: string; message?: string }): Promise<SessionCompactResult> {
+  const undone = handed !== null && handed.of === dispatchOf(e) ? handed : null
+  if (undone !== null) handed = null
+  refused += 1
+  const isOurs = e.agentId === undefined && oursOf(e) !== null
+  const isKept = isOurs && refused <= REFUSED_MOST
+  if (undone !== null) await change($, x => (x.folds !== undone.fold || x.real.pending === null ? x : withoutFold(x, undone.before)))
+  void logEvent($, 'fold-refused', { kind: why.kind, why: why.message ?? '', fold: undone?.fold ?? null, times: refused, kept: isKept })
+  if (!isKept) {
+    if (isOurs) $.ui.toast("Claude Code did not take Folio's fold, so it summarised this chat itself. Every word is still in recall.")
+    await savesDone()
+
+    try {
+      const done = await engineRuns($, e, next)
+      // The chat is smaller now: the next refusal is a first one again.
+      if (done.skip === undefined) refused = 0
+
+      return done
+    } catch (err) {
+      // Claude Code compacts without this hook then, so it stands all the same.
+      refused = 0
+      if (e.agentId === undefined) await updateView($, v => ({ ...v, engineCut: true, real: { ...v.real, tokens: null } }))
+      throw err
+    }
+  }
+  // Not again before Claude has answered once more: the ask's own turn ends too, and must not ask at once.
+  if (undone !== null) holdAfterRefusal((await readView()).real.requests)
+  await savesDone()
+
+  return { skip: why.kind === 'timeout' ? 'Folio needed longer than Claude Code gives it: the chat stays as it is, and it folds after a later reply.' : 'Claude Code did not take the fold: the chat stays as it is, and Folio tries again after a later reply.' }
+}
+
+function withoutFold(x: PickerView, b: Before): PickerView {
+  return {
+    ...x,
+    folds: b.folds,
+    savedTokens: b.savedTokens,
+    map: b.map,
+    activity: b.activity,
+    // What was asked for while the fold ran stays asked.
+    foldAsked: [...new Set([...b.foldAsked, ...x.foldAsked])],
+    quietServers: b.quietServers,
+    foldNote: b.foldNote,
+    chunks: x.chunks.map(c => (b.statuses.has(c.id) ? { ...c, status: b.statuses.get(c.id)! } : c)),
+    real: { ...x.real, lastFold: b.lastFold, pending: null },
+  }
+}
+
 // The session.compact hook's work: fold by the plan, or leave the compaction
 // to the engine. Claude Code's own compaction runs as before in Watch mode,
 // for /compact, for subagents, and whenever there is nothing this mod can fold.
 export async function onCompact(
   $: EngineInterface,
   e: SessionCompactInput,
-  next: (e: SessionCompactInput) => Promise<SessionCompactResult>,
+  next: CompactNext,
   o: CompactOptions = {},
 ): Promise<SessionCompactResult> {
   // Folio's own ask: the request running as this compaction begins is the
@@ -141,12 +219,29 @@ export async function onCompact(
 // The summaries a fold waits for, at most SUMMARIES_WAIT_MS: past it the fold
 // goes on with the parts summarised by then (well before Folio lets go of the
 // fold, at WORK_WAIT_MS), and the summaries go on behind it.
+//
+// Claude Code gives a hook ten seconds of its own time, and a wait for
+// summaries another hook began counts as that (this hook's own calls don't):
+// past it the hook is left out and Claude Code compacts by itself, however
+// good the fold (2026-12-24). So the wait also ends once no more than SPARE_MS
+// is left, looked at every LOOK_MS. Folio's own ask waits for them before it is
+// sent (actions.ts), so there is seldom any left to wait for here.
 const SUMMARIES_WAIT_MS = 5 * 60_000
+const SPARE_MS = 6_000
+const LOOK_MS = 500
 
-async function summariesFirst($: EngineInterface) {
+async function summariesFirst($: EngineInterface, budget?: { remainingMs: number }) {
   let timer = { cancel: () => {} }
+  let waited = 0
   const limit = new Promise<'late'>(resolve => {
-    timer = $.clock.after(SUMMARIES_WAIT_MS, () => resolve('late'))
+    const look = () => {
+      timer = $.clock.after(LOOK_MS, () => {
+        waited += LOOK_MS
+        if (waited >= SUMMARIES_WAIT_MS || (budget !== undefined && budget.remainingMs < SPARE_MS)) resolve('late')
+        else look()
+      })
+    }
+    look()
   })
   const done = catchUp($).then(
     () => 'done' as const,
@@ -157,7 +252,7 @@ async function summariesFirst($: EngineInterface) {
     },
   )
   try {
-    if ((await Promise.race([done, limit])) === 'late') void note($, `the fold went on after ${SUMMARIES_WAIT_MS / 60_000} minutes without every summary`)
+    if ((await Promise.race([done, limit])) === 'late') void note($, `the fold went on after ${Math.round(waited / 1000)} s without every summary`)
   } finally {
     timer.cancel()
   }
@@ -237,7 +332,7 @@ async function noteFor($: EngineInterface, messages: readonly SessionMessage[], 
 async function foldOrPass(
   $: EngineInterface,
   e: SessionCompactInput,
-  next: (e: SessionCompactInput) => Promise<SessionCompactResult>,
+  next: CompactNext,
   o: CompactOptions,
 ): Promise<SessionCompactResult> {
   if (e.agentId !== undefined) return next(e)
@@ -266,7 +361,7 @@ async function foldOrPass(
   // words no original holds yet.
   await saveChat($).catch(err => note($, `save before the fold failed: ${errorText(err)}`))
   // A fold takes only summarised parts, so every waiting summary runs first (C7).
-  if (asks.includes(FOLD_ASK)) await summariesFirst($)
+  if (asks.includes(FOLD_ASK)) await summariesFirst($, next.budget)
   // The chat as Claude reads it, with a prompt handed back in one message with
   // the history line told apart from the line.
   const messages = currentChat(e.messages)
@@ -388,8 +483,22 @@ async function foldOrPass(
 
     return { view: y, closed: fromNote?.closed ?? 0 }
   }
+  // Claude Code has gone on without this hook: a fold written down now would
+  // be one that never reached the chat.
+  const isLeft = () => {
+    if (next.signal?.aborted !== true) return false
+    void logEvent($, 'fold-skip', { why: 'out of time', asked: why, context })
+
+    return true
+  }
+  const LEFT = { skip: 'Folio needed longer than Claude Code gives it.' }
+  if (isLeft()) return LEFT
   const after = applied(v)
   if (!isRebuild) {
+    const changed = new Set([...plan.foldIds, ...plan.trimIds, ...restored])
+    // The last fold handed over was never refused: Claude Code took it.
+    if (handed !== null) refused = 0
+    handed = { of: dispatchOf(e), fold, before: { foldAsked: v.foldAsked, quietServers: v.quietServers, foldNote: v.foldNote, folds: v.folds, lastFold: v.real.lastFold, savedTokens: v.savedTokens, map: v.map, activity: v.activity, statuses: new Map(v.chunks.filter(c => changed.has(c.id)).map(c => [c.id, c.status])) } }
     clearAutoAsk()
     void logEvent($, 'fold', {
       fold,
@@ -421,6 +530,7 @@ async function foldOrPass(
     return isOurs ? { skip: 'fold refused: a tool call would lose its result' } : keepOrPass($, e, next, 'auto')
   }
   await keepWhole($, built)
+  if (isLeft()) return LEFT
   // The map, by rule (no model call in a fold, F7): the last map's top with
   // what folded now added after it, or built whole when it must be.
   let map: NextMap = { state: null, rebuilt: null }
@@ -455,7 +565,6 @@ async function foldOrPass(
 // What an original holds already stays.
 async function keepWhole($: EngineInterface, built: Pick<Awaited<ReturnType<typeof buildFolded>>, 'strippedInputs' | 'strippedResults'>) {
   const vault = privateVault()
-  const size = Object.keys(vault).length
   for (const chunkId of new Set([...built.strippedInputs, ...built.strippedResults].map(x => x.chunkId))) {
     const original = await readOriginal($, chunkId)
     if (original === null) continue
@@ -463,5 +572,5 @@ async function keepWhole($: EngineInterface, built: Pick<Awaited<ReturnType<type
     const results = Object.fromEntries(built.strippedResults.filter(x => x.chunkId === chunkId).map(x => [x.id, redact(x.text, vault)]))
     await writeOriginal($, chunkId, { ...original, toolInputs: { ...inputs, ...original.toolInputs }, toolResults: { ...results, ...original.toolResults } })
   }
-  if (Object.keys(vault).length !== size) await savePrivate($)
+  await savePrivate($)
 }

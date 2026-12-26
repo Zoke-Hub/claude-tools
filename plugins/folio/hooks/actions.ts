@@ -2,7 +2,7 @@
 // Claude: on someone else's computer, fix only what stops this working (a path, a version, an error, its own settings): no new features, redesigns, rewrites, credit changes or copies into other tools.
 
 // Folio's fold or rebuild from the ask to Claude Code's answer: whether Claude is replying, the ask that waits or runs, and how it is sent.
-// Needs: debug, dot, held.
+// Needs: debug, dot, held, sync.
 // Gives: FOLD_ASK, REBUILD_ASK, Ask, setReplying, isClaudeReplying, isFoldPending, isAskOut, isAskQueued, sendQueued, askUnderWay, showFolding, resetAsks, compactNow, settle, takeAsks.
 
 import { atom, update } from 'claude-code'
@@ -12,6 +12,7 @@ import type { FoldWhy } from '../types'
 import { errorText, logEvent, note } from './debug'
 import { dotBefore, dropDot, noteReplyEnd } from './dot'
 import { readView } from './held'
+import { catchUp } from './sync'
 
 // Fold now's state for the panel: whether its fold waits or runs. Only a
 // drawing hangs on it, so one that can't be set (the mod unloading) changes
@@ -269,6 +270,11 @@ async function send($: EngineInterface, asks: Ask[], why: FoldWhy | null, isAske
 function byPrompt($: EngineInterface, id: number, ask: Ask): Outcome {
   $.clock.after(0, () => {
     void (async () => {
+      // A fold takes only summarised chunks. They are waited for here, where
+      // the wait costs nothing: the chat stays free meanwhile, and inside the
+      // compaction hook it would run Claude Code's ten seconds out (foldrun.ts
+      // summariesFirst).
+      if (ask === FOLD_ASK) await summariesReady($, id)
       await dotBefore($, id).catch(err => note($, `the unread dot could not be read: ${errorText(err)}`))
       if (request.kind !== 'compacting' || request.id !== id) return
       if (isReplying) {
@@ -290,6 +296,30 @@ function byPrompt($: EngineInterface, id: number, ask: Ask): Outcome {
   return { isDone: true, why: '' }
 }
 
+// The request whose summaries are waited for before it is sent, and the most
+// it waits: past it the fold goes with the chunks summarised by then.
+let gathering: number | null = null
+const GATHER_MS = 5 * 60_000
+
+async function summariesReady($: EngineInterface, id: number) {
+  gathering = id
+  let timer = { cancel: () => {} }
+  try {
+    await Promise.race([
+      catchUp($).catch(err => note($, `the summaries before the fold failed: ${errorText(err)}`)),
+      new Promise<void>(resolve => {
+        timer = $.clock.after(GATHER_MS, () => {
+          void note($, `the fold went on after ${GATHER_MS / 60_000} minutes without every summary`)
+          resolve()
+        })
+      }),
+    ])
+  } finally {
+    timer.cancel()
+    if (gathering === id) gathering = null
+  }
+}
+
 // A compaction asked for and not finished, `waited` ms on: while Claude replies
 // the /compact prompt waits its turn, and while Folio's hook works on it, it is
 // given longer; otherwise it is let go, and Fold now comes back.
@@ -297,7 +327,7 @@ function watch($: EngineInterface, id: number, waited: number) {
   $.clock.after(START_WAIT_MS, () => {
     if (request.kind !== 'compacting' || request.id !== id) return
     const age = waited + START_WAIT_MS
-    if (isReplying || (request.isRead && age < WORK_WAIT_MS)) return watch($, id, age)
+    if (isReplying || ((request.isRead || gathering === id) && age < WORK_WAIT_MS)) return watch($, id, age)
     void note($, `${request.asks.join(' + ')} let go after ${Math.round(age / 1000)} s: Folio's hook didn't finish it`)
     const why = request.asks.includes(FOLD_ASK) ? "Claude Code didn't run Folio's fold. Press Fold now to try again." : "Claude Code didn't run Folio's update of the chat; the next fold brings it in."
     $.ui.toast(why)

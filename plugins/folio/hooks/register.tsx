@@ -11,7 +11,7 @@ import type { EngineInterface, Register } from 'claude-code'
 import { compactNow, FOLD_ASK, REBUILD_ASK, setReplying, showFolding } from './actions'
 import { afterTurn, armIdle, coldFold } from './foldauto'
 import { currentHistory } from './foldhistory'
-import { isSameChat, onCompact, resetActions } from './foldrun'
+import { isSameChat, onCompact, onRefused, resetActions } from './foldrun'
 import { carryOn } from './carry'
 import { currentChat, shortTokens } from './chunks'
 import { noteRequest, refreshContext, setDueTokens } from './measure'
@@ -442,7 +442,7 @@ export const register: Register = (on, options) => {
     if (e.agentId === undefined && e.trigger !== 'precompute' && done.skip === undefined && !isSameChat(e, done)) cancelWarm()
 
     return done
-  })
+  }).catch(($, e, next) => onRefused($, e, next, next.error))
 
   // The recall line, the project-folders rule (unless the setting is off), and
   // once parts have folded, their history. After a

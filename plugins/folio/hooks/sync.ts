@@ -8,23 +8,24 @@ import { callsInText, callsOf, chunksOf, currentChat, didOf, estimateTokens, isI
 import type { Call, PartPlace } from './chunks'
 import { houseRules } from './house'
 import { followUpTest, personName } from './person'
-import { applyChanges, openItemsText, tidyLedger } from './ledger'
+import { applyChanges, closeShown, openItemsText, openTodosOf, tidyLedger } from './ledger'
 import type { Applied } from './ledger'
 import { stillAsked } from './fold'
 import { cardLinks } from './links'
 import { newestSummarised, ratioOf, realContext } from './measure'
 import { redact } from './private'
-import { change, privateVault, readOriginal, savePrivate, sessionEpoch, setWorking, writeOriginal } from './store'
+import type { Vault } from './private'
+import { change, originalToKeep, privateVault, readOriginal, savePrivate, sessionEpoch, setWorking, writeOriginal } from './store'
 import { settingsOf } from './settings'
 import { homeDir } from './storefiles'
 import { chunkOf, isEmptyOriginal, markEmpty, normaliseChunk, patchChunk } from './storeshape'
 import type { Original } from './storeshape'
 import type { NumberedMessage, PartSummary } from './summarize'
-import { digestTask, summariseChunk } from './summarize'
+import { DIGEST_PARTS, digestTask, summariseChunk } from './summarize'
 import { dueDigests, noteTaskPart, setDigest, settleTask, taskByRule, withParts } from './tasks'
 import { wholeOutputs } from './shorten'
 import { STRIP_MARK } from './strip'
-import { later, logEvent, note } from './debug'
+import { errorText, later, logEvent, note } from './debug'
 import { readView } from './held'
 
 // A sync saves, then summarises. Saving runs on every sync, one save after
@@ -42,8 +43,13 @@ let isMissed = false
 // of them, the waiting ones in a small Watch chat too.
 let isAllWanted = false
 
+// The chunks whose original could not be read or written last time: each save
+// tries them again, though the chunk itself has not changed since.
+const unwritten = new Set<string>()
+
 // A new session: nothing summarising for it yet.
 export function resetSync() {
+  unwritten.clear()
   summariser = null
   isMissed = false
   isAllWanted = false
@@ -100,17 +106,23 @@ function placeOf(slice: PartPlace, saved?: PartPlace): PartPlace {
 // What a part's tool calls say by rule, as its card keeps it: the files it
 // touched, the skills and servers it used, what it ran and wrote, and Claude's
 // own recap and plan for the turn.
-function byRule(messages: readonly SessionMessage[]) {
-  const calls = callsOf(messages)
-
-  return { ...toolRefs(messages), ...callFacts(calls) }
+// `saved`: its record where the part hasn't changed since, whose facts stand.
+function byRule(messages: readonly SessionMessage[], vault: Vault, saved?: ChunkRecord) {
+  return { ...toolRefs(messages), ...(saved?.did === undefined ? callFacts(callsOf(messages), vault) : factsOf(saved)) }
 }
 
-function callFacts(calls: readonly Call[]): Pick<ChunkRecord, 'did' | 'recap' | 'plan'> {
+const factsOf = (c: ChunkRecord): CallFacts => ({ did: c.did, ...(c.recap === undefined ? {} : { recap: c.recap }), ...(c.plan === undefined ? {} : { plan: c.plan }) })
+
+type CallFacts = Pick<ChunkRecord, 'did' | 'recap' | 'plan'>
+
+// Private items are set apart here as in the original: a card is saved, packed
+// and shown by recall just the same.
+function callFacts(calls: readonly Call[], vault: Vault): CallFacts {
+  const clean = (text: string) => redact(text, vault)
   const recap = recapOf(calls)
   const plan = planOf(calls)
 
-  return { did: didOf(calls), ...(recap === undefined ? {} : { recap }), ...(plan === undefined ? {} : { plan }) }
+  return { did: didOf(calls, clean), ...(recap === undefined ? {} : { recap: clean(recap) }), ...(plan === undefined ? {} : { plan: { ...plan, steps: plan.steps.map(clean) } }) }
 }
 
 // New parts' numbers as the view stands when they are added: numbers given
@@ -135,7 +147,6 @@ async function saveChunks($: EngineInterface, messages: readonly SessionMessage[
   let next = v.nextPart
   const now = await $.clock.now()
   const vault = privateVault()
-  const vaultSize = Object.keys(vault).length
   const fresh: ChunkRecord[] = []
   const refs = new Map<string, ReturnType<typeof byRule>>()
   // Whether each original written now holds any words (storeshape.ts isEmptyOriginal).
@@ -145,18 +156,27 @@ async function saveChunks($: EngineInterface, messages: readonly SessionMessage[
     if (sessionEpoch() !== epoch) return []
     const part = messages.slice(slice.start, slice.end)
     const record = known.get(slice.id)
-    refs.set(slice.id, byRule(part))
     // The newest chunk grows, so its original is written again; a closed one once.
-    if (record === undefined || i === slices.length - 1 || record.tokens !== slice.tokens) {
+    const isChanged = record === undefined || i === slices.length - 1 || record.tokens !== slice.tokens || unwritten.has(slice.id)
+    refs.set(slice.id, byRule(part, vault, isChanged ? undefined : record))
+    if (isChanged) {
       // Shortened outputs whole again: the original keeps every line.
       const whole = await wholeOutputs($, part)
       const texts = messageTexts(whole).map(t => redact(t, vault))
       const results = Object.fromEntries(Object.entries(toolResultsOf(whole)).map(([id, t]) => [id, redact(t, vault)]))
       const rows = whole.map(m => ({ types: rowTypes(m), at: now }))
       const found = { text: texts.filter(Boolean).join('\n'), messages: texts, toolResults: results, rows }
-      const written = record === undefined ? found : keepWords(await readOriginal($, slice.id), found)
-      await writeOriginal($, slice.id, written)
-      empties.set(slice.id, isEmptyOriginal(written))
+      const was = record === undefined ? null : await originalToKeep($, slice.id)
+      unwritten.add(slice.id)
+      if (was !== 'busy') {
+        const written = keepWords(was, found)
+        // One that can't be written (said in the panel) stops no other chunk; the next save tries it again.
+        await writeOriginal($, slice.id, written).then(
+          () => unwritten.delete(slice.id),
+          err => note($, `the words of ${slice.id} could not be saved: ${errorText(err)}`),
+        )
+        empties.set(slice.id, isEmptyOriginal(written))
+      }
     }
     if (record === undefined) {
       fresh.push(normaliseChunk({ id: slice.id, order: next, tokens: slice.tokens, ...placeOf(slice), ...refs.get(slice.id) }))
@@ -164,7 +184,7 @@ async function saveChunks($: EngineInterface, messages: readonly SessionMessage[
     }
   }
   if (sessionEpoch() !== epoch) return []
-  if (Object.keys(vault).length !== vaultSize) await savePrivate($)
+  await savePrivate($)
 
   const sizes = new Map(slices.map(s => [s.id, s]))
   // A chunk this mod did not fold that is gone from the chat was taken out by
@@ -337,7 +357,7 @@ async function summarisePending($: EngineInterface, messages: readonly SessionMe
     // A part read from its original takes what its calls say from there. A
     // stripped one is read there too: the chat holds Folio's notes in place
     // of its big inputs and results.
-    let facts: Pick<ChunkRecord, 'did' | 'recap' | 'plan'> = {}
+    let facts: CallFacts = {}
     if (slice && chunk.status !== 'trimmed') {
       numbered = messageTexts(part).map((t, i) => ({ n: i, text: redact(t, vault), tokens: estimateTokens(part[i]!) }))
     } else {
@@ -345,7 +365,7 @@ async function summarisePending($: EngineInterface, messages: readonly SessionMe
       if (original === null) continue
       const texts = original.messages.length > 0 ? original.messages : [original.text]
       numbered = texts.map((t, i) => ({ n: i, text: t, tokens: textTokens(t) }))
-      if (chunk.did === undefined) facts = callFacts(callsInText(original.text))
+      if (chunk.did === undefined) facts = callFacts(callsInText(original.text), vault)
     }
     const v = await readView()
     const saved = chunkOf(v, chunk.id)
@@ -388,7 +408,7 @@ function summarisedInto(
   v: PickerView,
   id: string,
   summary: PartSummary,
-  facts: Pick<ChunkRecord, 'did' | 'recap' | 'plan'>,
+  facts: CallFacts,
   words: string,
   isHouseRule: (rule: string) => boolean,
   isFollowUp: (text: string) => boolean = () => false,
@@ -444,12 +464,23 @@ async function writeDigests($: EngineInterface, isMine: () => boolean) {
     const v = await readView()
     const parts = task.parts.map(id => chunkOf(v, id)).filter((c): c is ChunkRecord => c?.isSummarised === true)
     if (parts.length === 0) continue
-    const digest = await digestTask($, task, parts.map(c => ({ n: c.order + 1, title: c.title, summary: c.summary, recap: c.recap })))
+    const newest = Math.max(...parts.map(c => c.order))
+    const todos = openTodosOf(v.ledger, task.id, newest)
+    const digest = await digestTask($, task, parts.map(c => ({ n: c.order + 1, title: c.title, summary: c.summary, recap: c.recap })), todos)
     if (!isMine()) return
     if (digest === null) {
       await note($, `no digest came back for ${task.id}`)
       continue
     }
-    await change($, x => ({ ...x, tasks: setDigest(x.tasks, task.id, digest, parts.length) }))
+    const notes = parts.slice(-DIGEST_PARTS).map(p => ({ order: p.order, text: `${p.title}\n${p.summary}\n${p.recap ?? ''}` }))
+    let closed = 0
+    // Checked against the ledger as it stands now: a to-do can be opened again while the call runs.
+    await change($, x => {
+      const done = closeShown(x.ledger, digest.closed, notes, newest)
+      closed = done.closed
+
+      return { ...x, tasks: setDigest(x.tasks, task.id, digest, parts.length), ledger: done.ledger }
+    })
+    if (digest.closed.length > 0) void logEvent($, 'todos-closed', { task: task.id, asked: digest.closed.length, closed, open: todos.length })
   }
 }

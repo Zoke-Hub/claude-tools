@@ -447,6 +447,9 @@ export type PickerView = {
   // The chunks saved before `isEmpty` was kept were checked once against their
   // originals (store.ts markEmpties). Absent is not yet.
   emptiesChecked?: boolean
+  // The cards saved before what their calls ran went through the private
+  // filter were put through it once (store.ts filteredCard). Absent is not yet.
+  cardsFiltered?: boolean
   real: RealSizes
   folds: number
   // Connectors whose tools this chat keeps behind ToolSearch, by server
@@ -528,6 +531,8 @@ export type PackDraft = {
   defaultFolder: string
   // When the project was last packed here or a pack of it opened, for the form's one line.
   lastPacked?: string
+  // The project was too big or too deep to list whole: some of its files are missing in the form.
+  isCut?: true
 }
 
 // Where the FolioPack form stands. The form itself (every file of the project,

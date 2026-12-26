@@ -40,6 +40,12 @@ export function wordsOf(text: string): Set<string> {
   )
 }
 
+// A rule and its opposite share their words ("overwrite the renders here",
+// "never overwrite renders"), so what a clause says no to is one of them.
+const SAYS_NO = /\b(?:no|not|never|none|without|cannot|(?:do|does|did|is|are|was|were|has|have|had|ca|wo|would|should|could|must|need)n['’]?t)\b/i
+const NO = '\u0000no'
+const clauseOf = (text: string) => (SAYS_NO.test(text) ? wordsOf(text).add(NO) : wordsOf(text))
+
 // A rule shares at least this many words, and this share of its own, with a clause it repeats.
 const SHARED_MIN = 3
 const SHARED_SHARE = 0.6
@@ -51,7 +57,7 @@ export function houseClauses(text: string): Array<Set<string>> {
     .split('\n')
     .filter(line => line.trim().length > 15 && !/^\s*#/.test(line))
     .flatMap(line => line.split(/(?<=[.;!?])\s+|\s+[—–]\s+/))
-    .map(wordsOf)
+    .map(clauseOf)
     .filter(words => words.size >= 2)
 }
 
@@ -59,8 +65,10 @@ export function houseClauses(text: string): Array<Set<string>> {
 export function repeatsHouse(rule: string, clauses: ReadonlyArray<Set<string>>): boolean {
   const words = wordsOf(rule)
   if (words.size < SHARED_MIN) return false
+  const isNo = SAYS_NO.test(rule)
 
   return clauses.some(c => {
+    if (c.has(NO) !== isNo) return false
     let shared = 0
     for (const w of words) if (c.has(w)) shared += 1
 

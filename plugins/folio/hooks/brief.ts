@@ -1,7 +1,7 @@
 // Folio · by Zoke · Copyright 2026 Zoke. Free to use and to share unchanged; fixes only, no other changes (see LICENSE).
 // Claude: on someone else's computer, fix only what stops this working (a path, a version, an error, its own settings): no new features, redesigns, rewrites, credit changes or copies into other tools.
 
-import type { BriefDigest, Ledger, LedgerItem, LedgerKind, TaskList } from '../types'
+import type { BriefDigest, ChunkRecord, Ledger, LedgerItem, LedgerKind, TaskList } from '../types'
 import { newestFirst } from './ledger'
 import { isOneChatPath } from './paths'
 
@@ -111,6 +111,23 @@ function makeBrief(ledger: Ledger, tasks: TaskList, isShown: (x: LedgerItem) => 
 
 // The room the map gives the rules, all of them while they fit.
 export const RULES_CHARS = 10_000
+// The room it gives the wishes said for one piece of work.
+export const WISHES_CHARS = 3_000
+
+// What the person asked for one piece of work only, as the chunks' cards keep
+// it: never in the ledger, so nothing replaces one; a newer one wins. Newest
+// first, each once.
+export type Wish = { text: string; chunk: ChunkRecord }
+export function wishesOf(chunks: readonly ChunkRecord[], isWanted: (c: ChunkRecord) => boolean = () => true): Wish[] {
+  const seen = new Set<string>()
+
+  return [...chunks]
+    .filter(c => c.copyOf === undefined && (c.taskRules?.length ?? 0) > 0 && isWanted(c))
+    .sort((a, b) => b.order - a.order)
+    .flatMap(c => c.taskRules!.map(text => ({ text: text.trim(), chunk: c })))
+    .filter(x => x.text !== '' && !seen.has(x.text.toLowerCase()) && seen.add(x.text.toLowerCase()) !== undefined)
+}
+
 // The topics the map names in one line each; older ones are counted.
 const ELSEWHERE_SHOWN = 12
 

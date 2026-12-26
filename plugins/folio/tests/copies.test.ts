@@ -36,10 +36,11 @@ function treeOf(files: Map<string, string>, root: string): Record<string, FsEntr
 
 // A chat with an earlier stretch saved, opened in /w, with `layout` files
 // already in the project; a second goes by for the copy to catch up.
-async function opened($: Engine, on: On, layout: string[], messages: SessionMessage[] = talk(4, 200)) {
-  const files = seed(messages, 'watch')
+async function opened($: Engine, on: On, layout: string[], messages: SessionMessage[] = talk(4, 200), files = seed(messages, 'watch')) {
   for (const path of layout) files.set(path, 'x')
-  const engine = stubEngine(on, { files, messages, tree: treeOf(files, DIR), model: () => null })
+  // Listed as they are when asked, so a file written meanwhile is there too.
+  const tree = new Proxy({} as Record<string, FsEntry[]>, { get: (_, dir: string) => treeOf(files, DIR)[dir] })
+  const engine = stubEngine(on, { files, messages, tree, model: () => null })
   await start($)
   await engine.clock.advance(1000)
   await engine.clock.advance(1000)
@@ -243,4 +244,14 @@ test("with a Renders folder, Haiku's guesses at renders elsewhere go back to the
   expect(groups).toEqual(['stills_r08 · 2', 'Drafts · 1'])
   expect(await ui.find({ type: 'Text', text: 'Animations/Style-kit/renders/stills_r08' })).toBeTruthy()
   await ui.unmount()
+})
+
+test('a private file kept aside as damaged is never copied into the project either', async ($, on) => {
+  const messages = talk(4, 200)
+  const files = seed(messages, 'watch')
+  files.set(`${DIR}/private.json`, '{"[private:API key 1]":{"kind":"API key","value":"FAKE-VALUE-123456"},"[pri')
+  await opened($, on, ['/w/Work/Backup/premiere/cut.zip'], messages, files)
+  const holds = [...files].filter(([, t]) => t.includes('FAKE-VALUE-123456')).map(([p]) => p)
+  expect(holds.some(p => p.includes('/damaged-'))).toBe(true)
+  expect(holds.every(p => p.startsWith(`${DIR}/`))).toBe(true)
 })

@@ -32,7 +32,7 @@ function fileKeys(entry: string): Key[] {
 
 // A term's name: what comes before its ":", "=" or "—".
 function termKey(entry: string): Key[] {
-  const name = /^\s*([^:=—]{2,40}?)\s*(?::|=|—| - )/.exec(entry)?.[1]?.trim() ?? ''
+  const name = /^([^:=—]{2,40}?)\s*(?::|=|—| - )/.exec(entry.trim().slice(0, 200))?.[1]?.trim() ?? ''
 
   return name === '' || name.split(/\s+/).length > 5 ? [] : [{ key: `term:${name.toLowerCase()}`, label: name }]
 }

@@ -186,7 +186,7 @@ kitTest('a text edit refuses a file whose line changed since, and puts lines bac
 })
 
 // The engine with the computer's files and a context whose tools include `fetch`.
-function engineWith(on: Parameters<typeof stubEngine>[0], extra: Record<string, string> = {}) {
+function engineWith(on: Parameters<typeof stubEngine>[0], extra: Record<string, string> = {}, locked: ReadonlySet<string> = new Set()) {
   const files = savedView({ chunks: [0, 1, 2].map(i => chunk(i)) })
   // Five recent chats on this computer, none of them using fetch or the browser pane.
   const chats = recentChats(5, ['mcp__other__go'])
@@ -194,7 +194,7 @@ function engineWith(on: Parameters<typeof stubEngine>[0], extra: Record<string, 
   files.set(`${HOME}/.claude.json`, JSON.stringify({ mcpServers: { fetch: { command: 'uvx' } } }))
   files.set(`${HOME}/.claude/settings.json`, '{\n  "env": {}\n}\n')
   for (const [k, t] of Object.entries(extra)) files.set(k, t)
-  const seen = stubEngine(on, { files, tree: chats.tree, model: () => '{"found": false}' })
+  const seen = stubEngine(on, { files, locked, tree: chats.tree, model: () => '{"found": false}' })
   const breakdown = {
     categories: [{ name: 'System prompt', tokens: 20_000, isDeferred: false }],
     totalTokens: 100_000,
@@ -282,5 +282,21 @@ test('Suggestions: the section counts every row; a row Folio cannot do says wher
   await ui.press({ key: 'open-trim:tools:claude_browser' })
   expect(await ui.find({ type: 'Text', text: 'Where: Claude app: Settings > Code' })).toBeTruthy()
   expect(await ui.find({ type: 'Text', text: /Nothing changes until Do it/ })).toBeFalsy()
+  await ui.unmount()
+})
+
+test('Suggestions: settings that can’t be read just now are left as they are, never written over', async ($, on) => {
+  const locked = new Set<string>()
+  const { files, toasts } = engineWith(on, {}, locked)
+  await start($)
+  await countDone()
+  const ui = await openPanel($, { columns: 80, rows: 60 })
+  await ui.press({ key: 'open-suggestions' })
+  await ui.press({ key: 'open-trim:tools:fetch' })
+  const settings = `${HOME}/.claude/settings.json`
+  locked.add(settings)
+  await ui.press({ key: 'do-tools:fetch' })
+  expect(files.get(settings)).toBe('{\n  "env": {}\n}\n')
+  expect(toasts.at(-1)).toContain('Nothing was changed')
   await ui.unmount()
 })

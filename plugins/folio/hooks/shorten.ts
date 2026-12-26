@@ -110,9 +110,8 @@ export async function shortenRow<E extends { origin: { kind: string; tool?: stri
       continue
     }
     const vault = privateVault()
-    const size = Object.keys(vault).length
     await writeOutput($, id, redact(text!, vault))
-    if (Object.keys(vault).length !== size) await savePrivate($)
+    await savePrivate($)
     saved += Math.max(0, textTokens(text!) - textTokens(short))
     isShortened = true
     void logEvent($, 'shorten', { id, chars: text!.length, shown: short.length })

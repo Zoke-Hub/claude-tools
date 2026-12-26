@@ -18,8 +18,16 @@ const KINDS = Object.keys(LETTER) as LedgerKind[]
 // A to-do nobody has touched for this many parts is parked: it leaves the
 // brief and stays in the ledger.
 export const PARK_AFTER = 40
-// Haiku is shown the newest open items of each kind, to close or replace by id.
+// One that only waits for something under way at the time ("the agents are
+// still running", "the retest runs after the reset tonight") is over long
+// before that, and seldom said to be: it is parked after this many.
+export const PARK_RUNNING_AFTER = 8
+const IS_RUNNING = /\b(?:still (?:running|working|building|rendering|downloading|uploading|in progress)|(?:results?|answers?|verdicts?|reports?) [^.;]{0,60}\bstill to come|(?:tonight|today) still to run)\b/i
+// Haiku is shown the newest open items of each kind, to close or replace by
+// id; of the to-dos every one, up to TODOS_SHOWN: one it isn't shown can never
+// be closed, and long chats hold two or three times 20 open.
 const SHOWN_TO_HAIKU = 20
+const TODOS_SHOWN = 80
 
 // The ledger's own version. 2 holds the values of parts saved before values
 // were kept, taken from their outline points by rule (withPointValues); 3
@@ -142,7 +150,8 @@ function touch(w: Work, item: LedgerItem, order: number) {
 function replace(w: Work, id: string | undefined, kind: LedgerKind, by: string | undefined, order: number): boolean {
   if (id === undefined) return false
   const old = itemOf(w, id)
-  if (old === undefined || old.kind !== kind || old.status !== 'open' || old.id === by) return false
+  // A chunk summarised late replaces nothing a newer one has said since.
+  if (old === undefined || old.kind !== kind || old.status !== 'open' || old.id === by || old.touched > order) return false
   put(w, { ...old, status: 'replaced', endedIn: order, ...(by === undefined ? {} : { replacedBy: by }) })
 
   return true
@@ -210,6 +219,8 @@ export function applyChanges(
     const text = valueText(v)
     // The same name with a new value takes the old one's place.
     const named = w.items.find(x => x.kind === 'value' && x.status === 'open' && valueName(x.text) === same(v.name) && same(x.text) !== same(text))
+    // One a newer chunk has given since stands: this chunk's stays on its card.
+    if (named !== undefined && named.touched > part.order) continue
     newItem('value', { text, replaces: v.replaces ?? named?.id })
   }
   for (const path of changes.files) {
@@ -218,7 +229,8 @@ export function applyChanges(
   for (const t of changes.opened) newItem('task', { text: t })
   for (const c of changes.closed) {
     const item = itemOf(w, c.id)
-    if (item === undefined || item.kind !== 'task' || item.status !== 'open') continue
+    // A chunk summarised late says nothing of a to-do a newer one has named since.
+    if (item === undefined || item.kind !== 'task' || item.status !== 'open' || item.touched > part.order) continue
     if (!isShown(c.evidence, words)) {
       out.unproven.push(item.id)
       continue
@@ -358,11 +370,12 @@ export function tidyLedger(
   return { ledger: { version: w.version, next: w.next, items }, replaced, closed, dropped: w.items.length - items.length, followUps }
 }
 
-// To-dos nobody has touched for PARK_AFTER parts, as of part `newest`, parked.
+// To-dos nobody has touched for PARK_AFTER parts (PARK_RUNNING_AFTER for one
+// that waited for something running), as of part `newest`, parked.
 function parkStale(ledger: Ledger, newest: number): { ledger: Ledger; count: number } {
   let count = 0
   const items = ledger.items.map(x => {
-    if (x.kind !== 'task' || x.status !== 'open' || newest - x.touched < PARK_AFTER) return x
+    if (x.kind !== 'task' || x.status !== 'open' || newest - x.touched < (IS_RUNNING.test(x.text) ? PARK_RUNNING_AFTER : PARK_AFTER)) return x
     count += 1
 
     return { ...x, status: 'parked' as const, endedIn: newest }
@@ -371,14 +384,37 @@ function parkStale(ledger: Ledger, newest: number): { ledger: Ledger; count: num
   return { ledger: count === 0 ? ledger : { ...ledger, items }, count }
 }
 
+// The open to-dos of a task opened before its chunk `newest`, for the look at
+// what the chunks since have finished (summarize.ts digestTask).
+export function openTodosOf(ledger: Ledger, task: string, newest: number): LedgerItem[] {
+  return ledger.items.filter(x => x.kind === 'task' && x.status === 'open' && x.task === task && (x.from ?? -Infinity) < newest).sort(newestFirst).slice(0, TODOS_SHOWN)
+}
+
+// To-dos that later chunks show finished or overtaken, closed: each with the
+// words that show it, which must stand in the notes of one chunk after the one
+// that last named the to-do: "sent" said before it was asked for again shows
+// nothing, and words gathered from many chunks show anything.
+export function closeShown(ledger: Ledger, closed: LedgerChanges['closed'], notes: ReadonlyArray<{ order: number; text: string }>, order: number): { ledger: Ledger; closed: number } {
+  const w = workOn(ledger)
+  let count = 0
+  for (const c of closed) {
+    const item = itemOf(w, c.id)
+    if (item === undefined || item.kind !== 'task' || item.status !== 'open' || !notes.some(n => n.order > item.touched && isShown(c.evidence, n.text))) continue
+    put(w, { ...item, status: 'done', endedIn: order, evidence: c.evidence.trim() })
+    count += 1
+  }
+
+  return { ledger: count === 0 ? ledger : done(w), closed: count }
+}
+
 // The open items Haiku answers against, by id: the newest 20 of each kind it
-// may close or replace (files come by rule, not from Haiku).
+// may close or replace, and every open to-do (files come by rule, not from Haiku).
 export function openItemsText(ledger: Ledger): string {
   const lines = KINDS.filter(k => k !== 'file').flatMap(kind =>
     ledger.items
       .filter(x => x.kind === kind && x.status === 'open')
       .sort(newestFirst)
-      .slice(0, SHOWN_TO_HAIKU)
+      .slice(0, kind === 'task' ? TODOS_SHOWN : SHOWN_TO_HAIKU)
       .map(x => `${x.id} ${x.text}`),
   )
 

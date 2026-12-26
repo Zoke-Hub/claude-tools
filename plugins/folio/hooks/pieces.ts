@@ -3,7 +3,7 @@
 
 // A saved file whose list grows with the chat (the index's chunks, the ledger's items), kept in pieces the engine can read and write.
 // Needs: storefiles.
-// Gives: FILE_LIMIT, PIECE_ITEMS, isPieced, pieceName, piecesOf, joinPieces, pieceList, morePieces, readWhole.
+// Gives: FILE_LIMIT, fitsFile, PIECE_ITEMS, isPieced, pieceName, piecesOf, joinPieces, pieceList, morePieces, readWhole.
 
 import type { EngineInterface } from 'claude-code'
 
@@ -11,6 +11,20 @@ import { isRecord, parsed, readJson } from './storefiles'
 
 // The engine reads and writes at most 4 MiB of a file at once.
 export const FILE_LIMIT = 4 * 1024 * 1024
+
+// Whether a text fits in one file, by its bytes: a letter of another alphabet takes two to four.
+export function fitsFile(text: string, limit = FILE_LIMIT): boolean {
+  if (text.length > limit) return false
+  if (text.length * 3 <= limit) return true
+  let bytes = 0
+  for (let i = 0; i < text.length; i++) {
+    const c = text.charCodeAt(i)
+    // Each half of a pair is two of its four bytes.
+    bytes += c < 0x80 ? 1 : c < 0x800 || (c >= 0xd800 && c < 0xe000) ? 2 : 3
+  }
+
+  return bytes <= limit
+}
 
 // The most items one file holds. A ledger item is about 190 characters and a
 // chunk in the index about 330, so a piece stays under 2 million characters. A

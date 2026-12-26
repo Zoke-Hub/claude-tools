@@ -3,6 +3,8 @@
 
 import { expect } from 'claude-code/testing'
 
+import { currentStructure, setFoldersRoot } from '../hooks/folders'
+import { layoutKey, oldLayoutKey } from '../hooks/layout'
 import { DEFAULT_BLOCKS, EMPTY_LINE, WORK_LINE } from '../hooks/projects'
 import { callTool, HOME, start, stubEngine, test } from './engine'
 import type { Engine, On } from './engine'
@@ -92,7 +94,7 @@ test('a save for just this project is kept under its key, and offers to reorgani
   expect(saved).toContain('symlinks')
   const setting = JSON.parse(files.get(SAVED)!)
   expect(setting.default).toBeUndefined()
-  expect(setting.projects['-w'].rule).toBe(GOOD.rule)
+  expect(setting.projects[layoutKey('/w')].rule).toBe(GOOD.rule)
   expect(await rule($)).toContain('for this project')
 })
 
@@ -152,4 +154,28 @@ test('with nothing saved, every chat carries the rule exactly as before', async 
 test('with the setting off, a saved structure is not sent either', { options: { projectLayout: false } }, async ($, on) => {
   await chatIn($, on, '/w', both())
   expect(await rule($)).toBeNull()
+})
+
+const [SUMMER, WINTER] = ['/p/\u041b\u0435\u0442\u043e', '/p/\u0417\u0438\u043c\u0430']
+
+test('two projects named in another alphabet each keep a structure of their own', async ($, on) => {
+  const { files } = await chatIn($, on, SUMMER)
+  await ask($, { step: 'draft', scope: 'project', ...GOOD })
+  await ask($, { step: 'save', scope: 'project' })
+  expect(Object.keys(JSON.parse(files.get(SAVED)!).projects)).toEqual([layoutKey(SUMMER)])
+  expect(layoutKey(WINTER)).not.toBe(layoutKey(SUMMER))
+  expect(await rule($)).toContain(GOOD.rule)
+  setFoldersRoot(WINTER)
+  expect(await currentStructure({ env: { get: async () => HOME }, fs: { read: async (p: string) => files.get(p)! } } as never)).toBeNull()
+})
+
+test("a structure saved under a project's older key is still its own, and a reset leaves the older one for another project that shares it", async ($, on) => {
+  const old = { folders: [{ path: 'Mine', holds: 'this one' }], rule: 'From an older Folio.', at: 2 }
+  const { files } = await chatIn($, on, SUMMER, new Map([[SAVED, JSON.stringify({ projects: { [oldLayoutKey(SUMMER)]: old }, before: { projects: {} } })]]))
+  expect(await rule($)).toContain('From an older Folio.')
+  expect(await ask($, { step: 'reset', scope: 'project' })).toContain("Back to Folio's own rule")
+  expect(await rule($)).toBe(defaultRule)
+  expect(JSON.parse(files.get(SAVED)!).projects[oldLayoutKey(SUMMER)]).toEqual(old)
+  await ask($, { step: 'undo', scope: 'project' })
+  expect(await rule($)).toContain('From an older Folio.')
 })

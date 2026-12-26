@@ -2,8 +2,8 @@
 // Claude: on someone else's computer, fix only what stops this working (a path, a version, an error, its own settings): no new features, redesigns, rewrites, credit changes or copies into other tools.
 
 // The chat's saved state, open and saved: which session the store is for, its load, each change's write, and the originals beside it.
-// Needs: copies, debug, held, house, ledger, pieces, private, settings, storefiles, storeread, storeshape, upgrade.
-// Gives: boundId, storeFailure, sessionEpoch, openStore, closeStore, savesDone, change, setWorking, privateVault, savePrivate, writeOriginal, writeOutput, readOutput, readOriginal, pickSettings.
+// Needs: copies, debug, held, house, ledger, pieces, private, settings, storefiles, storeread, storeshape, strip, upgrade.
+// Gives: boundId, storeFailure, sessionEpoch, openStore, closeStore, savesDone, change, setWorking, privateVault, savePrivate, writesOf, writeOriginal, writeOutput, readOutput, readOriginal, originalToKeep, pickSettings.
 
 import type { EngineInterface } from 'claude-code'
 
@@ -13,13 +13,15 @@ import { errorText, note } from './debug'
 import { claimView, isOwner, noteSave, readView, resetSaves, updateView } from './held'
 import { houseRules } from './house'
 import { withPointValues } from './ledger'
-import { FILE_LIMIT, joinPieces, morePieces } from './pieces'
+import { FILE_LIMIT, fitsFile, joinPieces, morePieces } from './pieces'
+import { isVaultChanged, noteVaultSaved, redact, vaultPast } from './private'
 import type { Vault } from './private'
 import { readPrefs, startSettings, writePrefs } from './settings'
 import { homeDir, isRecord, readJson, sessionsDir } from './storefiles'
 import { INDEX_COPIES, isDamaged, isIndex, isLedger, isTasks, ledgerPast, partsPast, readFound, readMap, tasksPast, withCards } from './storeread'
 import { cardName, EMPTY_VIEW, filesOf, INDEX_VERSION, isEmptyOriginal, markEmpty, normaliseView, PIECED_VERSION } from './storeshape'
 import type { Original } from './storeshape'
+import { mapStrings } from './strip'
 import { noUpgrade, upgradeView } from './upgrade'
 import type { Upgrade } from './upgrade'
 
@@ -141,7 +143,7 @@ async function loadStore($: EngineInterface, dir: string, home: string): Promise
   }
   const vault = await readFound($, `${dir}/private.json`, isRecord)
   if (isDamaged(vault)) await keepAside('private.json', vault.text!)
-  const found = { vault: (vault.value ?? {}) as Vault, damaged }
+  const found = { vault: (vault.value ?? (isDamaged(vault) ? vaultPast(vault.text!) : {})) as Vault, damaged }
   if (saved === null) return { ...found, view: null, written, upgrade: null, isOwed: false }
   let loaded = normaliseView(saved)
   loaded = { ...loaded, nextPart: Math.max(loaded.nextPart ?? 0, floor), ...(loaded.version === PIECED_VERSION ? { version: INDEX_VERSION } : {}) }
@@ -162,13 +164,20 @@ async function loadStore($: EngineInterface, dir: string, home: string): Promise
 
     return isChecked ? all : markEmpties($, dir, all)
   }
-  loaded = { ...loaded, emptiesChecked: true }
-  const [chunks, ledger, tasks, map] = await Promise.all([
+  const isFiltered = loaded.cardsFiltered === true
+  loaded = { ...loaded, emptiesChecked: true, cardsFiltered: true }
+  const [read, ledger, tasks, map] = await Promise.all([
     carded(),
     readFound($, `${dir}/ledger.json`, isLedger),
     readFound($, `${dir}/tasks.json`, isTasks),
     readMap($, dir),
   ])
+  // Once per chat: cards saved before what their calls ran went through the filter.
+  const chunks = isFiltered ? read : read.map(c => filteredCard(c, found.vault))
+  if (isVaultChanged(found.vault)) {
+    await $.fs.write(`${dir}/private.json`, JSON.stringify(found.vault))
+    noteVaultSaved(found.vault)
+  }
   // Damaged, a ledger's further files are kept aside with it, and no id they give is given twice.
   const more = isDamaged(ledger) ? await morePieces($, dir, 'ledger') : []
   if (isDamaged(ledger)) for (const [name, text] of [['ledger.json', ledger.text!] as const, ...more]) await keepAside(name, text)
@@ -179,6 +188,7 @@ async function loadStore($: EngineInterface, dir: string, home: string): Promise
   // What is on disk now, as a save would write it, so only a change writes
   // again; a card, the tasks or the ledger that was missing or damaged is
   // written at once.
+  chunks.forEach((c, i) => c === read[i] || missing.add(c.id))
   const gone = new Set([...missing].map(id => `${dir}/parts/${cardName(id)}`))
   if (ledger.value === null) gone.add(`${dir}/ledger.json`)
   if (tasks.value === null) gone.add(`${dir}/tasks.json`)
@@ -190,6 +200,15 @@ async function loadStore($: EngineInterface, dir: string, home: string): Promise
   const upgrade = valued.ledger.version === kept.version ? null : { ...noUpgrade(from), values: valued.added, valuesDropped: valued.dropped }
 
   return { ...found, view: { ...loaded, ledger: valued.ledger }, written, upgrade, isOwed: upgrade !== null || gone.size > 0 || cut.length > 0 }
+}
+
+// A card with the private items in what its part ran, its recap and its plan
+// set apart; the same card when it holds none.
+function filteredCard(c: ChunkRecord, vault: Vault): ChunkRecord {
+  const facts = { did: c.did, recap: c.recap, plan: c.plan }
+  const clean = mapStrings(facts, s => redact(s, vault))
+
+  return JSON.stringify(clean) === JSON.stringify(facts) ? c : { ...c, ...clean }
 }
 
 // What opening a store did, for the log: the upgrade, and the files kept aside as damaged.
@@ -316,22 +335,57 @@ export async function setWorking($: EngineInterface, working: string | null): Pr
   await updateView($, v => ({ ...v, working }))
 }
 
-// The session's private items; the caller saves it after adding to it. None
+// The session's private items; the caller has them saved after a redact
+// (savePrivate writes only what no file holds yet). None
 // while no store is open.
 export function privateVault(): Vault {
   return store.kind === 'open' ? store.vault : {}
 }
 
 export async function savePrivate($: EngineInterface): Promise<void> {
-  if (store.kind !== 'open') return
-  await writeWords($, `${store.dir}/private.json`, JSON.stringify(store.vault))
+  if (store.kind !== 'open' || !isVaultChanged(store.vault)) return
+  const { dir, vault } = store
+  noteVaultSaved(vault)
+  try {
+    await writeWords($, `${dir}/private.json`, JSON.stringify(vault))
+  } catch (err) {
+    noteVaultSaved(vault, false)
+    throw err
+  }
+}
+
+// How often each chunk's original was written since this copy of Folio loaded:
+// what was read of one stands until it is written again (recallpassages.ts).
+const writes = new Map<string, number>()
+export const writesOf = (id: string) => writes.get(id) ?? 0
+
+// An original as its file holds it. One past what a file takes leaves out what
+// it says twice: first its text (its messages joined: readOriginal joins them
+// again), then its biggest results by call, whose words its messages hold.
+function originalText(original: Original): string {
+  const whole = JSON.stringify({ ...original, version: ORIGINAL_VERSION })
+  if (original.messages.length === 0 || fitsFile(whole)) return whole
+  const { text: _, ...rest } = original
+  const toolResults = { ...original.toolResults }
+  const made = () => JSON.stringify({ ...rest, toolResults, version: ORIGINAL_VERSION })
+  let out = made()
+  const biggest = Object.keys(toolResults).sort((a, b) => toolResults[a]!.length - toolResults[b]!.length)
+  while (!fitsFile(out) && biggest.length > 0) {
+    // A tenth at a time, so a chunk of many results is written out few times.
+    for (const id of biggest.splice(-Math.ceil(biggest.length / 10))) delete toolResults[id]
+    out = made()
+  }
+
+  return out
 }
 
 export async function writeOriginal($: EngineInterface, id: string, original: Original) {
   const dir = openDir()
   if (dir === '') return
-  const text = JSON.stringify({ ...original, version: ORIGINAL_VERSION })
+  const text = originalText(original)
   await writeWords($, `${dir}/originals/${id}.json`, text)
+  // Counted once it has landed: what was read before that is read again.
+  writes.set(id, writesOf(id) + 1)
   await copyTo($, boundId() ?? '', `originals/${id}.json`, text)
 }
 
@@ -360,7 +414,22 @@ export async function readOriginal($: EngineInterface, id: string, chat = openDi
 
   return saved === null
     ? null
-    : { ...saved, version: saved.version ?? 1, text: saved.text ?? '', messages: saved.messages ?? [], toolResults: saved.toolResults ?? {}, toolInputs: saved.toolInputs ?? {}, rows: saved.rows ?? [] }
+    : { ...saved, version: saved.version ?? 1, text: saved.text ?? (saved.messages ?? []).filter(Boolean).join('\n'), messages: saved.messages ?? [], toolResults: saved.toolResults ?? {}, toolInputs: saved.toolInputs ?? {}, rows: saved.rows ?? [] }
+}
+
+// A chunk's original before it is written again: null when it has none yet,
+// 'busy' when it is there but can't be read now (locked, say), so it isn't
+// written over. One that is no longer what Folio wrote is kept aside first.
+export async function originalToKeep($: EngineInterface, id: string): Promise<Original | 'busy' | null> {
+  const saved = await readOriginal($, id)
+  const path = `${openDir()}/originals/${id}.json`
+  if (saved !== null || openDir() === '' || !(await $.fs.exists(path))) return saved
+  const text = await $.fs.read(path).catch(() => null)
+  if (text === null) return 'busy'
+  const stamp = new Date(await $.clock.now()).toISOString().replace(/[:.]/g, '-')
+  await $.fs.write(`${openDir()}/damaged-${stamp}/originals/${id}.json`, text)
+
+  return null
 }
 
 // Changes some settings, keeping the rest.

@@ -17,7 +17,8 @@ import { readOriginal } from './store'
 // File names, and ids: a letter, then letters and digits holding a digit,
 // joined by - or _ (A29, r10, a28-r19, seq_1100_2000).
 // A name may end a sentence: a full stop after it is not part of it.
-const FILE = new RegExp(`[\\w@+-]+(?:\\.[\\w@+-]+)*\\.(?:${EXTENSIONS})(?!\\w|\\.\\w)`, 'gi')
+// Begun only where a name begins, so a long line with no spaces is read once.
+const FILE = new RegExp(`(?<![\\w@+-])(?<![\\w@+-]\\.)[\\w@+-]{1,200}(?:\\.[\\w@+-]{1,200}){0,12}\\.(?:${EXTENSIONS})(?!\\w|\\.\\w)`, 'gi')
 const ID = /(?<![\w.@-])[A-Za-z][A-Za-z0-9]*\d[A-Za-z0-9]*(?:[-_][A-Za-z0-9]+)*(?![\w-])/g
 // Ids too common to point anywhere: file types, codecs, encodings, versions.
 const COMMON = new Set(
