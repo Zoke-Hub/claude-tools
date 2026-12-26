@@ -3,6 +3,12 @@
 Newest first, each entry dated. A version number can stay the same from one entry to the next, so an update goes by the
 date: the entries after the date a tool's copy was installed on a computer are new there.
 
+## 2026-12-26 (i) · PulseWise Live 0.9.4 for the Mac
+
+- **PulseWise Live:** 0.9.4 is built and checked on a Mac, and the finished app is in `apps/pulsewise-live/Releases`. A click on the very top line
+  of the screen opens the list again after it was tucked away. With the menu bar and the Dock hidden, a zoomed window leaves the pill in its place.
+- Its test groups no longer share one settings store, so a test no longer fails at random.
+
 ## 2026-12-26 (h) · PulseWise Live: the Mac app's code
 
 - **PulseWise Live:** the code of its Mac app is here now, in `apps/pulsewise-live`, with how it is built and checked. Installing it works as before.

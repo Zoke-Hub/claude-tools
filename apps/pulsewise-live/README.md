@@ -25,10 +25,11 @@ The Command Line Tools are enough. In `mac/`:
 
 If a check fails, fix it, run `python3 make_map.py` when a file's opening lines or length changed, and start again from step 1.
 
-### New in 0.9.4, written on Windows and not yet built
+### New in 0.9.4
+
+Built and checked on a Mac on 2026-12-26 (138 of 138 tests, and the checks on the screen). Not tried yet: sleep and wake, and a display unplugged.
 
 - The window and the tab reach 4 points past the top of the screen (`PillPanel.over`, `PillFace.over`, `NotchShape.up`), so a click on the
-  very top line lands inside them. Before, with 8 chats or more, such a click never reached the window after the list was tucked away. If it still
-  doesn't, compare `NSWindow.windowNumber(at:belowWindowWithWindowNumber:)` on that line and half a point lower, tucked away and just started.
+  very top line lands inside them. Before, with 8 chats or more, such a click never reached the window after the list was tucked away.
 - With the menu bar and the Dock hidden, a window covering the screen counts as full screen only for a game or a video player
   (`FullScreen.isGameOrPlayer`).

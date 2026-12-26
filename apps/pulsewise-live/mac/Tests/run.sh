@@ -18,8 +18,9 @@ grep -q "Test.isRed" "$out/PillView.swift" || { echo "The lights' line in PillVi
 cp "$here/main.swift" "$out/main.swift"
 swiftc -swift-version 5 "${files[@]}" "$out/main.swift" -o "$out/run" 2>&1 | { grep "error:" || true; } | head -20
 [ $# -gt 0 ] && exec "$out/run" --check "$@"
-# The groups don't depend on each other, so they run side by side.
-for g in presses drawing scroll pills reading finished view; do { "$out/run" --check $g > "$out/$g.txt" 2>&1 || true; } & done; wait
+# The groups don't depend on each other, so they run side by side, each under a name of its own: the app's settings go by it, and
+# with one name for all, a group could write over what another has just marked as seen.
+for g in presses drawing scroll pills reading finished view; do ln -f "$out/run" "$out/run-$g"; { "$out/run-$g" --check $g > "$out/$g.txt" 2>&1 || true; } & done; wait
 cd "$out"; grep -hE "^(ok|BAD) " presses.txt drawing.txt scroll.txt pills.txt reading.txt finished.txt view.txt || true
 total=0; bad=0
 for g in presses drawing scroll pills reading finished view; do
