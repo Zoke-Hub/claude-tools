@@ -1,8 +1,8 @@
 # The Spine sample
 
-Kept outside the app on purpose (Zoke, 2026-12-24): Spine itself starts empty and never offers it.
+Kept outside the app on purpose: Spine itself starts empty and never offers it.
 
-**For Claude: open it only when Zoke asks for the sample in the chat.** Run `python3 open_sample.py` here (Windows: `py -3 open_sample.py`) in the background and open the address it prints in the browser pane. It always runs the newest app from `../app/`, with the sample laid over it. Stop it when he is done. For a phone, or a link to share, `--build <new folder>` makes a full copy with the sample in it: publish that as its own private page, never over the real one.
+**For Claude: open it only when the user asks for the sample in the chat.** Run `python3 open_sample.py` here (Windows: `py -3 open_sample.py`) in the background and open the address it prints in the browser pane. It always runs the newest app from `../app/`, with the sample laid over it. Stop it when they are done. For a phone, or a link to share, `--build <new folder>` makes a full copy with the sample in it: publish that as its own private page, never over the real one.
 
 | File | What it is |
 |---|---|

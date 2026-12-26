@@ -51,13 +51,11 @@ It updates the page you have and keeps your scripts.
 
 Your scripts are kept in the artifact's own database on claude.ai. The page is private until you share it.
 
-## Try it on this computer
+## See a sample
 
-```
-python3 samples/open_sample.py
-```
+Your Spine starts empty. To look around first, ask Claude in a chat: **"Show me the Spine sample."** It opens a copy filled with made-up scripts at every stage, on your computer only. Your own Spine never shows it and stays as it is. The writing buttons need Claude, so in the sample they say so.
 
-Then open `http://127.0.0.1:8786/`. It shows sample scripts at every stage; the writing buttons need Claude, so they say so. On Windows, use `py -3` in place of `python3`.
+Without Claude: `python3 samples/open_sample.py` (Windows: `py -3`), then open `http://127.0.0.1:8786/`.
 
 ## Tests
 

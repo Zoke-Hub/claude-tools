@@ -7,6 +7,7 @@ Instructions for Claude: this is how to install RollCall on the user's claude.ai
 5. **Check it.** `list_files` must show every file with the same sha256 as here. Then ask the user to open the link: the side menu says **Synced** within a few seconds. After an update, every device that has RollCall open needs a reload.
 6. **Tell the user:**
    - the link, and that it is private;
+   - that it starts empty, and they can ask you in a chat for the RollCall sample to look around first (don't open it now);
    - to sign in to the same Claude account on the iPad and the phone; **Open on a device** in RollCall shows a code to scan;
    - that the phone camera opens in Safari or Chrome, not in the Claude app, and asks once to use the camera and motion;
    - that the phone tracking engine (XR Engine, Niantic Spatial, https://github.com/8thwall/engine/blob/main/LICENSE) is free to use, but not as the main thing in a product that is sold.

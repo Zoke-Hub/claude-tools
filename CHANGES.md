@@ -8,6 +8,7 @@ date: the entries after the date a tool's copy was installed on a computer are n
 - **RollCall:** new here. A shoot planner: plan the shots on a computer, run the day from an iPad or a phone.
 - **Spine:** new here. A script studio: from a topic to a checked script, for long videos, Shorts and reels.
 - Both install like the other tools. Ask Claude for one by name and it sets up your own private page.
+- Both start empty. To look around first, ask Claude "Show me the RollCall sample" or "Show me the Spine sample".
 
 ## 2026-12-26 · Folio folds however long a chat gets; PulseWise's Nudge renews the time left
 

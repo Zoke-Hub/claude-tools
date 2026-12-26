@@ -45,6 +45,10 @@ Open a new chat afterwards and say "open RollCall". The first time, Claude sets 
 **Update:** send Claude "Update my tools from https://github.com/Zoke-Hub/claude-tools: read its UPDATE.md and follow it."
 It updates the page you have and keeps your projects.
 
+## See a sample
+
+Your RollCall starts empty. To look around first, ask Claude in a chat: **"Show me the RollCall sample."** It opens a copy with a made-up café ad, shots, takes and two 3D sets included, on your computer only. Your own RollCall never shows it and stays as it is.
+
 ## What it needs
 
 - **Claude Code** with its artifact tools, and a claude.ai account whose artifacts can use a database, file uploads and the camera.

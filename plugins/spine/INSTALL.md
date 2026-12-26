@@ -8,4 +8,5 @@ Instructions for Claude: this is how to install Spine on the user's claude.ai ac
 6. **Tell the user:**
    - the link, and that it is private;
    - that it writes with their own Claude, so it counts towards their usage;
+   - that it starts empty, and they can ask you in a chat for the Spine sample to look around first (don't open it now);
    - that it starts with the ground rules, for any channel: Settings, Channels adds their own, and Spine learns its rules from their transcripts and retention.

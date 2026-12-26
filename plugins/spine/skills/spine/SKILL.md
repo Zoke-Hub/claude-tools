@@ -1,6 +1,6 @@
 ---
 name: spine
-description: Set up, open or update Spine, a script studio that runs as a private page on the user's claude.ai account and takes a topic to a checked script for long videos, Shorts and reels. Use whenever someone says Spine, asks to set it up, open it or update it, wants a studio to write video scripts in, or pastes a request Spine made (SPINE-TRAIN, or one asking to fetch a channel's videos or pull a retention curve for Spine).
+description: Set up, open or update Spine, a script studio that runs as a private page on the user's claude.ai account and takes a topic to a checked script for long videos, Shorts and reels. Use whenever someone says Spine, asks to set it up, open it or update it, asks to see a sample or example of it, wants a studio to write video scripts in, or pastes a request Spine made (SPINE-TRAIN, or one asking to fetch a channel's videos or pull a retention curve for Spine).
 ---
 
 <!--
@@ -16,3 +16,4 @@ Spine's files came with this plugin: its folder is `${CLAUDE_PLUGIN_ROOT}` (two 
 2. **None yet:** set it up now, by `INSTALL.md` in the plugin's folder, then give them the link. Don't ask first when they asked for Spine.
 3. **There is one:** give them the link. When they ask for an update, or its files differ from the plugin's, follow the Update step of `INSTALL.md`. Never touch its database: their scripts are in it.
 4. **A request Spine made,** pasted in the chat: `SPINE-TRAIN v1` follows `TRAINING.md` in the plugin's folder; one that runs `tools/fetch_channel.py` means the file in the plugin's `tools/`; any other says itself what to do and how to answer. The user pastes the answer back into Spine.
+5. **The sample:** only when the user asks for it in the chat ("show me the Spine sample"), open it as `samples/README.md` in the plugin's folder says. Never open it, offer it or put it in their Spine otherwise.
