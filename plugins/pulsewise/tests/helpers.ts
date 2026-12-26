@@ -70,11 +70,12 @@ export const notification = (id: string, status = 'completed') => ({
 /**
  * A file event's path as the test wrote it, on any system. The engine hands hooks the system's own form: on Windows,
  * backslashes, and a drive letter before a path that starts at the root, so "/home/me/x" arrives as "D:\home\me\x".
+ * Elsewhere "C:/Users/me/x" is no whole path, and arrives behind the current folder: "/tmp/t/C:/Users/me/x".
  */
 export const pathOf = (e: unknown) =>
   String((e as { path?: unknown }).path ?? '')
     .replace(/\\/g, '/')
-    .replace(/^[A-Za-z]:(?=\/)/, '')
+    .replace(/^(?:.*\/)?[A-Za-z]:(?=\/)/, '')
 
 /** A Bash call answered as a background command, each with its own task id. */
 export const backgroundBash = (on: On) => {

@@ -242,7 +242,7 @@ export function readMark($: Api) {
  * over "by Zoke" (Hubot Sans 400, 10.5 px, dim), the one lockup every tool of the set has. One picture, so its sizes are
  * exact. Kept light (fonts/outline-lockup.cjs, compact(): a 0.1 px grid, relative commands): the app turns every
  * picture into an image again on each click, and full-precision outlines made opening a beat slow (2026-12-05).
- * The two words are outlines of the fonts in fonts/ (with their licences; fonts/outline-lockup.cjs made them):
+ * The two words are outlines of their fonts (fonts/outline-lockup.cjs made them; only Hubot Sans is in fonts/):
  * px, y down, each baseline at y 0 and its pen at x 0, so the lockup never depends on a font the computer has.
  */
 const LOCKUP_NAME_D =

@@ -24,7 +24,7 @@
 import { atom, read, update } from 'claude-code'
 import type { MatchedHook } from 'claude-code'
 
-import type { Point } from '../types'
+import type { Model, Point } from '../types'
 
 import { closeOpen, countPress, followKeys } from './band-opened'
 import { buttonTips, buttonWidth, chevronButton, chevronLabel, clickArea, cornerButton, creditMark, hoverArea, hoverBox, lockupH, lockupW, otherPulses, scrollAnchor, steadyBand, tipColumns, tipLeft } from './band-parts'
@@ -56,6 +56,10 @@ const folded = atom({ plugin: 'pulsewise', key: 'folded' } as const, false)
 const TICKS_PER_LINE = 1
 
 type BandHook = MatchedHook<'ui.render', { component: 'AbovePrompt' }>
+
+/** How long the list took, or has taken so far; with no list, its jobs. */
+const tookMs = (m: Model, now: number) =>
+  (m.points.length ? Math.max(...m.points.map(p => p.ended ?? ownNow(m, now))) : Math.max(...m.tasks.map(t => t.ended ?? now))) - pulseStart(m, now)
 
 /** The whole band above the prompt, drawn for the desktop, or for the terminal as text. */
 export async function drawBand($: Api, e: Parameters<BandHook>[1], next: Parameters<BandHook>[2]): Promise<Awaited<ReturnType<BandHook>>> {
@@ -172,10 +176,9 @@ export async function drawBand($: Api, e: Parameters<BandHook>[1], next: Paramet
     // The terminal's status line: what runs now, one thing at a time; how long it all took once done.
     const items = lineItems(m, now, e.props.isWorking, allLanes.length > 0)
     const finished = !isBusy(m)
-    const totalMs = (m.points.length ? Math.max(...m.points.map(p => p.ended ?? ownNow(m, now))) : Math.max(...m.tasks.map(t => t.ended ?? now))) - pulseStart(m, now)
     const quiet = hasList ? 'Claude stopped here and is waiting for your reply' : ''
     const shownItem = finished ? undefined : items[Math.floor(tickNow / TICKS_PER_LINE) % Math.max(1, items.length)]
-    const line = finished ? `${isStoppedByPerson(m) ? 'Stopped' : 'Done'} · ${fmt(totalMs)}` : (shownItem?.text ?? quiet)
+    const line = finished ? `${isStoppedByPerson(m) ? 'Stopped' : 'Done'} · ${fmt(tookMs(m, now))}` : (shownItem?.text ?? quiet)
     return (
       <Box flexDirection="column">
         {m.list?.heading && <Text bold wrap="truncate-end">{m.list.heading}</Text>}
@@ -275,8 +278,11 @@ export async function drawBand($: Api, e: Parameters<BandHook>[1], next: Paramet
     )
   }
   // With no time left to show, the whole list's % stands at the pulse's right end, a beat open or not (so opening one
-  // moves no beat); with one, both stand in the row over it (rowRight).
-  const pulseRight = /^\d+%$/.test(right) ? right : ''
+  // moves no beat); with one, both stand in the row over it (rowRight). A list with no estimate keeps its % there while it
+  // waits or is stopped, with that word alone in the row; one with an estimate keeps both in the row, so no beat moves as
+  // Claude's turn ends.
+  const heldWord = m.list?.eta ? '' : (/^(waiting|stopped) · \d+%$/.exec(right)?.[1] ?? '')
+  const pulseRight = heldWord || /^\d+%$/.test(right) ? `${pct}%` : ''
   const pulseEnd = pulseWidth(width, pulseRight)
   const spots = placeSegments(share, pulseEnd)
   const main = mainPicture(segs, share, openKey, width, pulseRight)
@@ -302,19 +308,22 @@ export async function drawBand($: Api, e: Parameters<BandHook>[1], next: Paramet
   const readRight = followed ? `${Math.round(Math.min(1, followed.fill) * 100)}%${openLeft !== null ? ` · ${openLeft === 'over' ? 'over the estimate' : isUnstarted ? estimateText(openLeft) : leftText(openLeft)}` : ''}` : ''
   // The list's heading (what it is for) stays on its own line over the pulse the whole time. Under it, one row,
   // drawn the same with a beat open or not: the readout of the opened beat, else what runs now (nowLine) with the whole
-  // list's % and time left (no time left: its % is beside the pulse, pulseRight).
+  // list's % and time left (no time left: its % is beside the pulse, pulseRight). A list has the row even with nothing
+  // to say in it, so the beats stay where they are; a finished one says how long it took.
   const headingPic = headingPicture(title, width)
-  const nowText = followed ? '' : nowLine(m, now, e.props.isWorking)
+  const isOver = hasList && !e.props.isWorking && !isBusy(m) && m.points.every(p => p.state === 'done')
+  const nowText = followed ? '' : isOver ? `Done: ${fmt(tookMs(m, now))}` : nowLine(m, now, e.props.isWorking)
   const rowLine = followed ? readLine : nowText
-  const rowRight = followed ? readRight : hasList && !pulseRight ? right : ''
-  const header = rowLine || rowRight ? headerPicture(rowLine, rowRight, width, !!followed) : null
+  const rowRight = followed ? readRight : hasList && !pulseRight ? right : heldWord
+  const header = hasList || rowLine || rowRight ? headerPicture(rowLine, rowRight, width, !!followed) : null
   // The whole list's % is read out with the pulse under it.
-  const headerAlt = followed ? [readLine, readRight].filter(Boolean).join('. ') : nowText || rowRight
+  const headerAlt = followed ? [readLine, readRight].filter(Boolean).join('. ') : nowText || right
   // Over the list's time left: a hover note on where it comes from (etaNote), in the heading's row, short of the chevron.
-  const etaText = !followed && rowRight.includes(' · ') ? etaNote(m, now) : ''
+  const etaText = !followed && /^\d+% · /.test(rowRight) ? etaNote(m, now) : ''
   const etaLeft = width - pctWidth(rowRight)
-  const etaCols = tipColumns(etaText)
-  const etaTip = etaText ? hoverBox(ui, etaText, { top: -1, left: tipLeft(etaLeft / PX_PER_COLUMN, etaCols, Math.floor((width - CORNER_SIZE) / PX_PER_COLUMN) - 1), cols: etaCols }) : null
+  const etaRoom = Math.floor((width - CORNER_SIZE) / PX_PER_COLUMN) - 1
+  const etaCols = Math.min(tipColumns(etaText), etaRoom)
+  const etaTip = etaText ? hoverBox(ui, etaText, { top: -1, left: tipLeft(etaLeft / PX_PER_COLUMN, etaCols, etaRoom), cols: etaCols }) : null
   // The opened point's short sub-tasks, as a list under its close-up (sub-tasks drawn as a bar are the close-up).
   const subs = subList.length ? { pic: subListPicture(subList, width), alt: subList.map(s => `${s.name}${subValue(s) ? ` ${subValue(s)}` : ''}`).join('; ') } : null
   const opened = openSeg && detail.length ? detailPicture(detail, width) : null

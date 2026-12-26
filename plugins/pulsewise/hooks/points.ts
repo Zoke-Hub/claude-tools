@@ -365,7 +365,7 @@ export function mainLeft(m: Model, now: number): WorkLeft | null {
   return longest([...points, ...otherTasks(m).filter(one => one.state === 'running').map(t => workLeft(m, t, now, isSolidOnly))])
 }
 
-/** The pulse's right-hand text: its percentage, and its time left when known. */
+/** The whole list's percentage, and its time left when known. */
 export const mainRight = (pct: number, left: number | null) => (left !== null && pct < 100 ? `${pct}% · ${leftText(left)}` : `${pct}%`)
 
 export const otherTasks = (m: Model) => m.tasks.filter(t => t.point === -1 && !t.coveredBy && !t.owner && !t.service)

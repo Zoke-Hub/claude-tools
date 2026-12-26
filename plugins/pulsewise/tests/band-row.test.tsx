@@ -124,3 +124,75 @@ test('with no time left to show, the % stands at the right end of the pulse, a b
   expect(timed.end).toBeGreaterThan(99.9)
   await ui.unmount()
 })
+
+/** The row's right-hand words, the % beside the pulse, and where the beats are. */
+const placed = async (ui: { drawn: () => Promise<unknown> }) => {
+  const drawn = await drawnText(ui)
+  return {
+    row: /y=\\"15\\" text-anchor=\\"end\\" font-size=\\"13\\"><tspan[^>]*>([^<]*)<\/tspan><tspan[^>]*>([^<]*)</.exec(drawn)?.slice(1).join(''),
+    beside: /x=\\"100%\\" y=\\"10\\" text-anchor=\\"end\\"[^>]*>(\d+%)</.exec(drawn)?.[1],
+    beats: [...drawn.matchAll(/<rect id=\\"m\d+\\" x=\\"([\d.]+)%\\" y=\\"\d+\\" width=\\"([\d.]+)%/g)].map(b => b.slice(1).join(' ')),
+  }
+}
+const idle = { ...BAND, props: { ...BAND.props, isWorking: false }, surface: 'desktop' } as const
+const endTurn = ($: Parameters<typeof countedChat>[0], reason = 'answer') =>
+  $.turn.complete({ answer: 'Which pages?', durationMs: 1000, isAborted: reason !== 'answer', turnId: 't1', reason } as never)
+
+for (const isEstimated of [false, true])
+  test(`as Claude's turn ends on an open list, no beat moves (${isEstimated ? 'with an estimate' : 'with none'})`, async ($, on) => {
+    await countedChat($, on)
+    if (isEstimated) await $.tool.call({ tool: ESTIMATE, heading: 'Pages', minutes: 8, points: [6, 2] })
+    await $.tool.call({ tool: COUNT, point: 1, done: 3, total: 5, unit: 'edits' })
+    const working = await $.ui.mount({ ...BAND, surface: 'desktop' })
+    const before = await placed(working)
+    await working.unmount()
+    await $.tool.call({ tool: 'mcp__ccd_turn__wrap_up', recap: 'asked a question', ask: 'Which pages?' })
+    await endTurn($)
+    const ui = await $.ui.mount(idle)
+    const after = await placed(ui)
+    expect(after.beats).toEqual(before.beats)
+    // With no estimate the % keeps its place beside the pulse, and the row has the word alone.
+    expect(after.row).toMatch(isEstimated ? /^waiting \u00b7 \d+%$/ : /^waiting$/)
+    expect(after.beside).toBe(before.beside)
+    // Nothing counts down, so nothing says where a time left comes from.
+    expect(await drawnText(ui)).not.toContain('From Claude\u2019s estimate')
+    await ui.unmount()
+  })
+
+test('a finished list says how long it took, and opening a beat moves none', async ($, on) => {
+  await countedChat($, on)
+  for (const status of ['in_progress', 'completed'])
+    await $.tool.call({ tool: PLAN, scope: 'continuation', items: [{ content: 'Edit the pages', status: 'completed' }, { content: 'Report back', status }] })
+  // Every point ticked with Claude still at work: nothing to say yet, but the row keeps its place.
+  const working = await $.ui.mount({ ...BAND, surface: 'desktop' })
+  expect(await drawnText(working)).toContain('"alt":"100%"')
+  await working.unmount()
+  await endTurn($)
+  const ui = await $.ui.mount(idle)
+  expect(await drawnText(ui)).toMatch(/"alt":"Done: \d+s"/)
+  const shut = await placed(ui)
+  expect(shut.beside).toBe('100%')
+  await ui.press({ key: 'open-p:0' })
+  const open = await placed(ui)
+  expect(open.beats).toEqual(shut.beats)
+  await ui.unmount()
+})
+
+test("the time left's note stays short of the fold arrow, in a narrow band too", async ($, on) => {
+  await countedChat($, on)
+  await $.tool.call({ tool: ESTIMATE, heading: 'Pages', minutes: 8, points: [6, 2] })
+  type Node = { props?: Record<string, unknown>; children?: Node[] }
+  const flat = (node: Node): Node[] => [node, ...(node.children ?? []).flatMap(kid => (typeof kid === 'object' && kid ? flat(kid) : []))]
+  for (const bodyColumns of [24, 36, 90]) {
+    const ui = await $.ui.mount({ ...BAND, props: { ...BAND.props, bodyColumns }, surface: 'desktop' })
+    const note = flat((await ui.drawn()) as Node).find(node => node.props?.key === 'eta-note')
+    const box = note && flat(note).find(node => node.props?.position === 'absolute')
+    const { left, width } = (box?.props ?? {}) as { left: number; width: number }
+    const px = bodyColumns * 8.8
+    const row = /y=\\"15\\" text-anchor=\\"end\\" font-size=\\"13\\"><tspan[^>]*>([^<]*)<\/tspan><tspan[^>]*>([^<]*)</.exec(await drawnText(ui))
+    const start = (px - ((row?.[1] ?? '') + (row?.[2] ?? '')).length * 7) / 8.8 + left
+    expect(start).toBeGreaterThanOrEqual(-0.01)
+    expect((start + width) * 8.8).toBeLessThanOrEqual(px - 18)
+    await ui.unmount()
+  }
+})

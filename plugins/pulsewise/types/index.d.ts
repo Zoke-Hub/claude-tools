@@ -307,7 +307,7 @@ export type ListInfo = {
   estimateTold?: boolean
   /**
    * The time still to go for the whole list as Claude last gave it (an estimate, or a refresh since), for the
-   * total time left at the pulse's right end. A refresh moves only this: the time log keeps the estimates.
+   * total time left in the row over the pulse. A refresh moves only this: the time log keeps the estimates.
    */
   eta?: Eta | null
   /** Points were added or replaced since the last estimate: the next one is the grown list's own, not a refresh. */

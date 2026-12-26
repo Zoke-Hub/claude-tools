@@ -3,7 +3,7 @@
 
 // Holds: the desktop band's pictures (SVG): the pulse, the readout, the close-up, the tracks, other chats, the Done list, and their sizes.
 // Needs: band-segments, band-tracks, model, points.
-// Gives: mainPicture, headerPicture, detailPicture, miniBarsPicture, otherChatsPicture, donePicture, placeSegments, the px sizes.
+// Gives: mainPicture, headerPicture, detailPicture, miniBarsPicture, otherChatsPicture, donePicture, placeSegments, pulseWidth, the px sizes.
 
 import type { LogEntry, Model, Point, SideChat, SubTask } from '../types'
 

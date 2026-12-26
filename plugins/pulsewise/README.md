@@ -71,7 +71,7 @@ only if you turn that on in its menu.
 | heading | what the task list is for, in a few words, on its own line over the pulse the whole time (the chat's name when a list has none) |
 | chevron | the arrow at the heading's right end: it folds the band down to one row and, pointing up, brings the whole band back |
 | folded band | this chat's pulse as one row, the way another chat's shows under "Other pulses": the heading, the %, a thin bar of the points and what runs now. Its bar unfolds it too |
-| now line | the line under the heading while no beat is open: the point Claude is on and the part it is doing ("2. Work the notes into r03 · Note 2: photo entrance · 1 / 2 changes"), with the whole list's % and time left at its right end. With no time left to show, the % stands beside the pulse |
+| now line | the line under the heading while no beat is open: the point Claude is on and the part it is doing ("2. Work the notes into r03 · Note 2: photo entrance · 1 / 2 changes"), with the whole list's % and time left at its right end. With no time left to show, the % stands beside the pulse; once the list is done, the line says how long it took |
 | readout | the now line's place while a beat is open: that beat's name, status and %, with a × to close it |
 | sub-tasks | a point's parts, in its opened beat's close-up: its bar, a list with their counts, or their names |
 | track | a background job's bar, under "Tracks" |
@@ -175,7 +175,7 @@ same Claude model, once there are enough of them). The bar sizes each point not 
 corrected (as sent until there are enough on record), so the points ahead show the work they hold; a running point
 grows past its estimate once it takes longer. A point with no estimate takes the chat's typical point length.
 
-From the estimate, the pulse shows the whole list's time left beside its % ("6 min left"): what the open points still
+From the estimate, the row over the pulse shows the whole list's time left beside its % ("6 min left"): what the open points still
 hold of the corrected estimate, at the pace the list has really gone (waits for your replies left out). A list whose first
 points took longer than given shows more time for the rest, and one that goes faster shows less; a point running past
 its time still has a part of its length to go, so the time left never runs out with work still to do. Running work's own

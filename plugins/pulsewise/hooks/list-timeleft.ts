@@ -123,7 +123,7 @@ export function listTimeLeft(m: Model, now: number): { left: number | 'over' | n
 export const listLeft = (m: Model, now: number) => listTimeLeft(m, now).left
 
 /**
- * The pulse's right-hand text with the whole list's time left (listLeft): "40% · 6 min left", or "over the estimate"
+ * The whole list's % (in the row over the pulse, or beside it) with its time left (listLeft): "40% · 6 min left", or "over the estimate"
  * when Claude gave the open points nothing. A list with no estimate keeps its running work's time left alone, when that can tell (mainRight).
  * While the list waits on the person (isListWaiting) it says so, with no time left.
  */
@@ -140,9 +140,9 @@ export function listRight(m: Model, pct: number, now: number): string {
 const minWords = (min: number) => `${min < 10 ? Math.round(min * 10) / 10 : Math.round(min)} min`
 
 /**
- * Where the pulse's time left comes from, for its hover note: the running work's own counts, or Claude's estimate and,
+ * Where the list's time left comes from, for its hover note: the running work's own counts, or Claude's estimate and,
  * where its past estimates corrected it, by how much (so a time left far from what Claude said in the chat explains
- * itself). Empty when no time left shows. Short (50 characters at most), so the note shows whole above the pulse's
+ * itself). Empty when no time left shows. Short (50 characters at most), so the note shows whole at the row's
  * right end, where it is pulled in from the band's edge: a long one ran off the window's left.
  */
 export function etaNote(m: Model, now: number): string {

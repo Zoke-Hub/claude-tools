@@ -6,6 +6,7 @@ date: the entries after the date a tool's copy was installed on a computer are n
 ## 2026-12-26 (g) · PulseWise: the % beside the bar
 
 - **PulseWise:** when there is no time left to show, the % stands beside the bar, at its right end. With one, both stay in the row over it.
+  A finished list says how long it took, and no beat moves when you open one or when Claude's turn ends.
 
 ## 2026-12-26 (f) · RollCall and Spine join the tools
 
@@ -50,7 +51,7 @@ date: the entries after the date a tool's copy was installed on a computer are n
   wipe each other's kept times; two chats finishing at once both reach the time log; after a sleep, running jobs aren't marked stopped;
   a stopped timer leaves no ghost work; two points with one name keep their own counts.
 - **PulseWise:** after a click in its panel, scrolling no longer snaps to the bottom or shakes in place.
-- **PulseWise:** the % and time left stand in the row over the bar, a beat open or not, and the bar is always full width. An update shows
+- **PulseWise:** the % and time left stand in the row over the bar, a beat open or not. An update shows
   in open chats at once, in finished ones too. The fold arrow and the × sit in the middle of their highlight, one above the other.
 - **PulseWise on Windows:** a background PowerShell command shows once, `progress.py run -- npx …` starts, and files read by their name.
 - **PulseWise:** its helper is three files now (`progress.py` still the one to call).

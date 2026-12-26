@@ -731,6 +731,8 @@ test("with only other chats' pulses to show, the desktop's band opens with that 
   const ui = await $.ui.mount({ ...BAND, surface: 'desktop' })
   expect(await drawnText(ui)).toContain('Other pulses')
   expect(JSON.stringify(((await ui.drawn()) as { children?: unknown[] }).children?.[0])).toContain('"isInteractive":true')
+  // Its least height too, which keeps a clicked band in place as it scrolls (steadyBand).
+  expect(((await ui.drawn()) as { props?: { minHeight?: number } }).props?.minHeight).toBeGreaterThan(0)
   await ui.unmount()
 })
 
