@@ -3,18 +3,11 @@
 Folio, PulseWise and MarkRoom work inside Claude Code. RollCall is a page Claude puts on your own claude.ai account.
 Install any one of them, or all.
 
-## In Claude Code
-
 | Tool | What it does |
 |---|---|
 | [Folio](plugins/folio/README.md) | **A quiet archive that keeps long chats light.** It folds the older parts of a long chat into summaries and keeps every original on your computer, so Claude can recall any of it word for word. |
 | [PulseWise](plugins/pulsewise/README.md) | **A live bar for everything Claude is doing.** A progress bar under the task list, filled by real work, with a bar for each background job. |
 | [MarkRoom](plugins/markroom/README.md) | **Your review room: mark it, note it, and Claude changes it.** A review page for images and videos: you draw on them and write notes, and Claude reads the notes, makes the changes and replies on the same page. |
-
-## As a page on your account
-
-| Tool | What it does |
-|---|---|
 | [RollCall](apps/rollcall/README.md) | **A shoot planner: plan the shots on a computer, run the day from an iPad or a phone.** Scenes and shots, the shooting order, a take log that counts the camera's file names up, and sets built in 3D. |
 
 ## Install
