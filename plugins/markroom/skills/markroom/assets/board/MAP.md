@@ -29,7 +29,7 @@ All of it is tested together, on the built page: `tests/board`, `tests/input`, `
 | styles.css | 463 | Every style of the page: header, tabs, viewer, marks, notes panel, windows of every size. | - |
 | markup.html | 167 | The page's elements. | - |
 | core.js | 203 | The page's setup, video times, the state every part shares, and the geometry and view (pan and zoom). | files, tabs, marks, notes, attachments, saving, send, start |
-| keys.js | 54 | The keyboard shortcuts: which action a key press asks for, and how each action's keys are written on the page. | core, saving |
+| keys.js | 54 | The keyboard shortcuts: which action a key press asks for, and how each action's keys are written on the page. | core, saving, video |
 | files.js | 130 | Which file is on screen: opening one, switching versions, and the place each browser keeps. | core, keys, tabs, marks, notes, cards, saving, send, video |
 | tabs.js | 331 | The row of tabs: groups and versions, the Version list, closing and reopening, dragging into another order. | core, keys, files, cards, saving, input, send |
 | marks.js | 136 | Drawing the marks over the picture, and the minimap. | core |
@@ -40,5 +40,5 @@ All of it is tested together, on the built page: `tests/board`, `tests/input`, `
 | live.js | 257 | The live board: connecting to the store, its listeners, and rounds added without a republish. | core, files, tabs, notes, attachments, cards, saving, input, send, start |
 | input.js | 276 | Mouse, touch and wheel on the viewer, hover hints, the tool bar and the keys. | core, keys, files, tabs, marks, notes, cards, saving, send, video |
 | send.js | 194 | Copy all notes, and Send notes to Claude. | core, tabs, marks, saving, input |
-| video.js | 173 | The video's transport: playhead, timeline pins and ranges, speed, full screen. | core, keys, marks, notes, cards, saving, input |
+| video.js | 181 | The video's transport: playhead, timeline pins and ranges, speed, full screen. | core, keys, marks, notes, cards, saving, input |
 | start.js | 66 | The start: links to one file, the kept place, what opens first. | core, files, saving, live, send |

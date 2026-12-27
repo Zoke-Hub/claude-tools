@@ -1,6 +1,6 @@
 /* PART keys.js · MarkRoom · by Zoke · Copyright 2026 Zoke. Free to use and to share unchanged; fixes only, no other changes (see LICENSE).
    Holds: The keyboard shortcuts: which action a key press asks for, and how each action's keys are written on the page.
-   Needs: core, saving
+   Needs: core, saving, video
    Gives: actionOf, keysOf, keyHint, pairOf */
   // CFG.keys: { action: [key ids] }, put in at the build by scripts/shortcuts.mjs from assets/shortcuts.json and the user's own
   // file. The shortcuts are free to change (LICENSE, section 9): change them there, not in this code.

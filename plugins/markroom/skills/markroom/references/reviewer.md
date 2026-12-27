@@ -169,4 +169,4 @@ Shift + ←/→, the "All files" note filter and **Copy all notes** (which names
   Moving the playhead and marking again starts a new note.
 - **Full screen** (F, or the button at the end of the tool bar; images and videos alike): the frame and the notes panel take
   the screen, the slim header stays so the tabs still switch files, and switching tabs stays in full screen. Esc or the button exits.
-- Keys: Space or K play/pause · ←/→ one frame · Shift + ←/→ one second · I range in · N 2× and back · C or Enter type the note · F full screen.
+- Keys: Space or K play/pause · ←/→ one frame · Shift + ←/→ one second · I range in · N plays at 2×, and back to normal on N or a pause · C or Enter type the note · F full screen.

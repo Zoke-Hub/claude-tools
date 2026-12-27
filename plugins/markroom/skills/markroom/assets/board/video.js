@@ -1,7 +1,7 @@
 /* PART video.js · MarkRoom · by Zoke · Copyright 2026 Zoke. Free to use and to share unchanged; fixes only, no other changes (see LICENSE).
    Holds: The video's transport: playhead, timeline pins and ranges, speed, full screen.
    Needs: core, keys, marks, notes, cards, saving, input
-   Gives: togglePlay, setVideoTime, seekTo, scrubTo, setRange, toggleRange, buildTrack, renderPins, tickVideo, timed, speed, speedBack, setSpeed, setFull */
+   Gives: togglePlay, setVideoTime, seekTo, scrubTo, setRange, toggleRange, buildTrack, renderPins, tickVideo, timed, doubleSpeed, setFull */
   // ---------- video transport ----------
   const vtrack = $("#vtrack");
   function togglePlay() { if (!VID()) return; if (vid.paused) { if (vid.currentTime >= vdur() - 0.05) vid.currentTime = 0; vid.play().catch(() => {}); } else vid.pause(); }
@@ -143,14 +143,22 @@
   $("#vnext").addEventListener("click", () => { const t = shownT(), n = timed().find((m) => m.t > t + 0.02); if (n) { seekTo(n.t); openComment(n.id, false); } });
   $("#vsetin").addEventListener("click", toggleRange);
   // playback speed, kept for the whole visit (other video tabs and versions too). The default rate goes with it, because
-  // loading another file resets the rate to the default. Audio keeps its pitch. N goes to 2× and back to the speed before.
-  let speed = 1, speedBack = 1;                                // speedBack: the last speed that wasn't 2×, where N returns
+  // loading another file resets the rate to the default. Audio keeps its pitch. N is 2× only while the video plays: N again or
+  // a pause goes back to the speed before, and N on a paused video plays it at 2×. A 2× picked in the menu stays.
+  let speed = 1, speedBack = 1, isByKey = false;               // speedBack: the last speed that wasn't 2×, where N returns; isByKey: N set the 2×
   vid.preservesPitch = true;
   function setSpeed(r) {
     if (r !== 2) speedBack = r;
+    isByKey = false;
     speed = r; vid.defaultPlaybackRate = r; vid.playbackRate = r;
     $("#vspeedSel").value = String(r); $("#vspeedShort").textContent = r + "×";
   }
+  function doubleSpeed() {
+    const isStart = vid.paused, isFast = isStart || speed !== 2;
+    setSpeed(isFast ? 2 : speedBack); isByKey = isFast;
+    if (isStart) togglePlay();
+  }
+  vid.addEventListener("pause", () => { if (isByKey && vid.paused) setSpeed(speedBack); });
   $("#vspeedSel").addEventListener("change", (e) => { setSpeed(+e.target.value); e.target.blur(); });   // let go of the menu, so Space plays again
   // full screen, for image and video tabs: the frame and the notes panel take the whole screen (the status line steps aside;
   // the slim header stays, so the tabs still switch files without leaving full screen)

@@ -242,7 +242,7 @@
     tabMoveLeft: () => cur && moveTab(groupOf(cur), -1), tabMoveRight: () => cur && moveTab(groupOf(cur), 1),
     versionNewer: () => cur && stepVersion(1), versionOlder: () => cur && stepVersion(-1),
     play: () => togglePlay(), frameBack: byTime(() => -1 / fps()), frameForward: byTime(() => 1 / fps()), secondBack: byTime(() => -1), secondForward: byTime(() => 1),
-    range: () => toggleRange(), writeNote: () => { if (!RO) popText.focus(); }, doubleSpeed: () => setSpeed(speed === 2 ? speedBack : 2),
+    range: () => toggleRange(), writeNote: () => { if (!RO) popText.focus(); }, doubleSpeed: () => doubleSpeed(),
   };
   // what a saved copy leaves out: everything that marks, picks a tool or moves a tab
   const EDIT_KEYS = new Set(["move", "marker", "arrow", "box", "draw", "text", "red", "blue", "green", "black", "undo", "delete", "tabMoveLeft", "tabMoveRight"]);

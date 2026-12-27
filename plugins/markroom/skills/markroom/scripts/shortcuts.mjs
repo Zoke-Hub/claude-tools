@@ -32,7 +32,7 @@ export const ACTIONS = {
   imageTabLeft: ["Open the tab to the left, a second way", "image"], imageTabRight: ["Open the tab to the right, a second way", "image"],
   play: ["Play or pause", "video"], frameBack: ["Back one frame", "video"], frameForward: ["Forward one frame", "video"],
   secondBack: ["Back one second", "video"], secondForward: ["Forward one second", "video"],
-  range: ["Start a range", "video"], writeNote: ["Write the note", "video"], doubleSpeed: ["2× speed and back", "video"],
+  range: ["Start a range", "video"], writeNote: ["Write the note", "video"], doubleSpeed: ["2× speed while it plays, and back", "video"],
 };
 
 const MODS = { shift: "shift", alt: "alt", option: "alt", opt: "alt", mod: "mod", ctrl: "mod", control: "mod", cmd: "mod", command: "mod", meta: "mod", "⌘": "mod" };

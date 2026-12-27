@@ -155,6 +155,18 @@ test("video: Space plays and pauses, N doubles the speed, and marking pauses it"
   assert.deepEqual(p.errors, []);
 });
 
+test("video: N is 2× only while it plays: pausing goes back, N on a paused video plays it at 2×, a chosen 2× stays", { skip }, async () => {
+  await open("clip");
+  const rate = () => p.eval(`document.getElementById("vid").playbackRate`), paused = (is) => p.until(`document.getElementById("vid").paused === ${is}`);
+  const choose = (r) => p.eval(`(() => { const s = document.getElementById("vspeedSel"); s.value = "${r}"; s.dispatchEvent(new Event("change")); })()`);
+  await p.key("n"); assert.ok(await paused(false), "N on a paused video plays it"); assert.equal(await rate(), 2);
+  await p.key(" "); assert.ok(await paused(true)); assert.ok(await p.until(`document.getElementById("vid").playbackRate === 1`), "pausing goes back to normal");
+  await p.key(" "); assert.ok(await paused(false)); assert.equal(await rate(), 1, "Space plays at the normal speed");
+  await p.key("n"); assert.equal(await rate(), 2); await p.key("n"); assert.equal(await rate(), 1, "N again while playing: back");
+  await choose(2); await p.key(" "); assert.ok(await paused(true)); await p.sleep(100); assert.equal(await rate(), 2, "a 2× picked in the menu stays");
+  assert.deepEqual(p.errors, []);
+});
+
 // ---------- found on the full test of 2026-12-26 ----------
 test("a video at 23.976 or 29.97 fps shows whole-number timecodes that keep to the clock", { skip }, async () => {
   for (const [rate, base] of [["30000/1001", 30], ["24000/1001", 24]]) {
