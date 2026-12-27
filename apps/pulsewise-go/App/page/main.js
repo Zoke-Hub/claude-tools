@@ -2,7 +2,7 @@
 // The page: which computer it shows and what is open, the clock, the presses, and what is told back. draw.js draws it all.
 // Needs: computers.js, draw.js, notify.js, slide.js, theme.js (runs before).
 import { computers, HERE } from './computers.js';
-import { draw, LOOKS } from './draw.js';
+import { draw, fit, LOOKS } from './draw.js';
 import { notifications } from './notify.js';
 import { icon } from './pieces.js';
 import { slides } from './slide.js';
@@ -105,6 +105,7 @@ let later = 0;
 addEventListener('scroll', () => { clearTimeout(later); later = setTimeout(noticed, 200); }, { passive: true });
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') mine.keep(); noticed(); });
 addEventListener('pagehide', () => mine.keep());
+addEventListener('resize', () => fit(page));
 
 async function switchOn() {
   if (state.isSwitching) return;

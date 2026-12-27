@@ -3,6 +3,11 @@
 Newest first, each entry dated. A version number can stay the same from one entry to the next, so an update goes by the
 date: the entries after the date a tool's copy was installed on a computer are new there.
 
+## 2026-12-28 · PulseWise Go: one line on a small phone
+
+- **PulseWise Go:** on a small phone the logo and the computer's name now get smaller together, so the top bar stays on one line. A very long name is
+  cut, and "Live" stays in sight.
+
 ## 2026-12-28 · PulseWise Go: your pulses on your phone
 
 - **PulseWise Go (new, optional):** a page your own computer shows on your phone, with every working chat, its beats and its time left, and which one

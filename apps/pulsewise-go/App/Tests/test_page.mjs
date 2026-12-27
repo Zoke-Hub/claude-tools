@@ -24,7 +24,7 @@ const cases = {
   async 'words from a chat are never HTML'() {
     await say('html');
     for (const look of [1, 2, 3]) {
-      await goLook(look); await until(has('<img src=x'));
+      await goLook(look); await until(has('<img src=x')); await until(has('· Live'));
       same(await run('[document.querySelectorAll("#page img, #page b b, #page script, #page i i").length, document.title]'), [0, '(1) PulseWise Go']);
     }
     await say('usual');
@@ -185,6 +185,20 @@ const cases = {
     await sleep(4000); same(await toast(), null); same(await run('localStorage.getItem("quiet")'), '[]');
     // For the keys and a screen reader there is one bell, and it comes into sight.
     await run('document.querySelector(".slide .side:not([aria-hidden])").focus()'); await sleep(400); same(await seen(), [2, -1]);
+  },
+  async 'the top bar stays on one line on a small phone, and nothing in it touches'() {
+    await say('alone'); await go(keys().key); await until(has('Studio PC · Live'));
+    const name = words => run(`fetch('name', { method: 'POST', headers: { 'X-Key': '${keys().key}' }, body: JSON.stringify({ name: ${JSON.stringify(words)} }) }).then(() => 0)`);
+    // Whether it is one line with room between its parts, how large the logo is, whether the name is whole, and that "Live" can be seen.
+    const bar = () => run(`(() => { const box = s => document.querySelector(s).getBoundingClientRect(), all = ['.up', '.brand', '.link', '.gear'].map(box), who = document.querySelector('.who'), how = box('.how'), link = box('.link');
+      return { isLine: link.height < 24 && all.every((b, i) => !i || b.left >= all[i - 1].right - 1), logo: Math.round(all[1].width), isWhole: who.scrollWidth <= who.clientWidth + 1, isSaid: how.right <= link.right + 1, page: document.documentElement.scrollWidth }; })()`);
+    const seen = {};
+    for (const [width, words] of [[390, 'Studio PC'], [375, 'Workshop'], [320, 'Workshop'], [320, 'A computer with quite a long name']]) {
+      await size(width); await name(words); await until(has(words + ' · Live')); await sleep(150); const b = seen[`${width} ${words.length}`] = await bar();
+      same([b.isLine, b.isSaid, b.page, b.isWhole], [true, true, width, words.length < 20]);
+    }
+    same([seen['390 9'].logo > 145, seen['320 8'].logo < 130, seen['320 8'].logo > 105], [true, true, true]);
+    await size(390); await name('Studio PC'); await until(has('Studio PC · Live')); await sleep(150); same((await bar()).logo, seen['390 9'].logo); await say('mac');
   },
   async 'names, and a computer that left'() {
     await go(keys().key); await until(has('1 working')); await run('document.querySelector(".gear").click()'); await until(has('Computers'));

@@ -6,6 +6,7 @@
   --run: #4c8df6; --done: #3fb950; --fail: #f85149; --run-t: #7fb0ff; --done-t: #4cc95f; --warn-t: #e9ba47;
   --warn: #e9ba47; --on-warn: #1d1500; --on-warn-2: #3a2c05;
   --s1: .25rem; --s2: .5rem; --s3: .75rem; --s4: 1rem; --s6: 1.5rem; --s8: 2rem; --s12: 3rem;
+  --fit: 1;
   --edge: max(1rem, env(safe-area-inset-left), env(safe-area-inset-right));
   color-scheme: dark light;
 }
@@ -29,12 +30,23 @@ ul { list-style: none; }
 .head { position: sticky; top: 0; z-index: 1; padding-top: env(safe-area-inset-top); background: color-mix(in srgb, var(--bg) 72%, transparent); -webkit-backdrop-filter: blur(20px) saturate(180%); backdrop-filter: blur(20px) saturate(180%); }
 .bar { display: flex; align-items: center; justify-content: space-between; gap: var(--s4); padding: var(--s3) var(--edge); }
 @media (prefers-reduced-transparency: reduce) { .head { background: var(--bg); -webkit-backdrop-filter: none; backdrop-filter: none; } }
-.brand { display: flex; align-items: center; gap: var(--s2); font-size: 1.15rem; line-height: 1.5rem; font-weight: 700; flex: none; }
-.brand .mark { width: 1.5rem; height: 1.25rem; fill: none; stroke: var(--run); stroke-width: 24; stroke-linecap: round; stroke-linejoin: round; }
-.brand .name { width: 5.2rem; height: 1.175rem; fill: currentColor; }
+.brand { display: flex; align-items: center; gap: calc(var(--s2) * var(--fit)); font-size: calc(1.15rem * var(--fit)); line-height: 1.5rem; font-weight: 700; flex: none; }
+.brand .mark { width: calc(1.5rem * var(--fit)); height: calc(1.25rem * var(--fit)); fill: none; stroke: var(--run); stroke-width: 24; stroke-linecap: round; stroke-linejoin: round; }
+.brand .name { width: calc(5.2rem * var(--fit)); height: calc(1.175rem * var(--fit)); fill: currentColor; }
 .brand span { color: var(--run-t); }
-.link { display: flex; align-items: center; gap: var(--s2); min-width: 0; font-size: .875rem; color: var(--t2); overflow-wrap: anywhere; }
-.link i { width: .5rem; height: .5rem; border-radius: 50%; background: var(--done); flex: none; }
+.link { display: flex; align-items: center; gap: calc(var(--s2) * var(--fit)); min-width: 0; font-size: calc(.875rem * var(--fit)); color: var(--t2); white-space: nowrap; }
+.link i { width: calc(.5rem * var(--fit)); height: calc(.5rem * var(--fit)); border-radius: 50%; background: var(--t2); flex: none; }
+.link.live i { background: var(--done); }
+.link .words { min-width: 0; overflow: hidden; }
+.link .who { display: inline-block; overflow: hidden; text-overflow: ellipsis; vertical-align: bottom; }
+.is-cut .link .who { max-width: 100%; }
+.is-cut .link .who:not(:last-child) { max-width: calc(100% - 3em); }
+/* One line, also on a small phone (draw.js measures it and says how much smaller). */
+.is-tight .bar { gap: var(--s2); }
+.is-cut .link:not(.live) .who:not(:last-child) { max-width: calc(100% - 5.75em); }
+.is-measured > * { flex: none; }
+.is-measured .link .who.who.who { max-width: none; }
+.bar .back { white-space: nowrap; }
 
 .lost { display: flex; align-items: center; gap: var(--s3); margin: 0 var(--edge) var(--s3); padding: var(--s3) var(--s4); border-radius: 1.125rem; background: var(--t1); color: var(--bg); font-size: .9375rem; }
 .lost .icon { width: 1.5rem; height: 1.5rem; }
@@ -180,8 +192,8 @@ button.line { touch-action: manipulation; }
 .settings .by { color: var(--t2); font-size: .875rem; text-align: center; }
 
 /* all computers */
-.start { display: flex; align-items: center; min-width: 0; }
-.up { display: grid; place-items: center; width: 2.75rem; height: 2.75rem; margin: -.625rem .125rem -.625rem -.75rem; padding: 0; border: 0; background: none; color: var(--run-t); touch-action: manipulation; }
+.start { display: flex; align-items: center; flex: none; }
+.up { display: grid; place-items: center; flex: none; width: 2.75rem; height: 2.75rem; margin: -.625rem .125rem -.625rem -.75rem; padding: 0; border: 0; background: none; color: var(--run-t); touch-action: manipulation; }
 .up .icon { width: 1.5rem; height: 1.5rem; }
 .yours { padding: var(--s2) var(--edge) var(--s4); font-size: 1.375rem; line-height: 1.3; font-weight: 700; }
 .computers { display: grid; grid-template-columns: minmax(0, 1fr); padding: 0 var(--edge); }
