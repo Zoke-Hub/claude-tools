@@ -1,0 +1,77 @@
+<!doctype html>
+<!-- PulseWise Go, by Zoke. Copyright 2026 Zoke. See LICENSE. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark light">
+<title>PulseWise Go: the code</title>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="code.css">
+</head>
+<body>
+<main>
+  <header>
+    <p id="brand" role="img" aria-label="PulseWise Go"></p>
+    <p id="live"><i></i><span><span id="isOn">&nbsp;</span><small id="phones"></small></span></p>
+    <button type="button" id="switch" class="main" hidden>Turn on</button>
+  </header>
+
+  <section id="scan">
+    <div id="qr" role="img" aria-label="The code to scan"></div>
+    <div>
+      <h1>See your pulses on your phone</h1>
+      <p id="where"></p>
+      <ol id="how">
+        <li><b>Scan the code</b>Point the phone’s camera at it and open the link.</li>
+        <li><b>Add it to the Home Screen</b><span class="kinds"><span>iPhone</span><span>Share, then Add to Home Screen</span><span>Android</span><span>Chrome’s menu, then Add to Home screen</span></span></li>
+        <li><b>Open it from its icon</b><span id="last">Your pulses are there from then on.</span></li>
+      </ol>
+    </div>
+  </section>
+
+  <section>
+    <h2>This computer</h2>
+    <div class="group">
+      <div class="row">
+        <label for="name"><b>Name</b><small id="nameWords">Shown on your phone and in its notifications.</small></label>
+        <input type="text" id="name" maxlength="40" autocomplete="off" spellcheck="false">
+      </div>
+      <div class="row" id="address" hidden>
+        <div><b>Address</b><small id="addressIs"></small><small id="addressWords"></small></div>
+        <button type="button" id="rename" hidden>Use the name here too</button>
+      </div>
+      <div class="row" id="away">
+        <div>
+          <b>Away from home<span class="chip" id="awayIs"></span></b>
+          <small id="awayWords"></small>
+          <ol id="steps" hidden>
+            <li id="install">Get Tailscale<small></small></li>
+            <li id="signin">Sign in<small></small></li>
+            <li id="allow">Allow Funnel<small></small></li>
+            <li id="open">Switch it on<small></small></li>
+          </ol>
+        </div>
+        <button type="button" id="awayGo" hidden>Set it up</button>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <h2>The code</h2>
+    <div class="group">
+      <label class="row" id="homeOnly" hidden><span><b>Only for the home Wi-Fi</b><small>Keeps everything inside your home, without notifications.</small></span><input type="checkbox" role="switch" id="atHome"></label>
+      <label class="row" id="named"><span><b>Use this computer’s name in it</b><small>If the phone’s icon stops working after a while. Not every Android phone can find a name.</small></span><input type="checkbox" role="switch" id="byName"></label>
+      <div class="row">
+        <div><b>New code</b><small>Cuts off every phone that used the old one, for when someone else saw it.</small></div>
+        <button type="button" id="new">Make a new code</button>
+      </div>
+    </div>
+  </section>
+
+  <p id="said" role="status"></p>
+  <p id="by">PulseWise Go, by Zoke</p>
+</main>
+<script type="module" src="code.js"></script>
+</body>
+</html>

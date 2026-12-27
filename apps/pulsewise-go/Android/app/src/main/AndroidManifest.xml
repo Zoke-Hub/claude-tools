@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.VIBRATE" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.POST_PROMOTED_NOTIFICATIONS" />
+    <uses-permission android:name="com.google.android.c2dm.permission.RECEIVE" />
+    <queries><package android:name="com.google.android.gms" /></queries>
+
+    <!-- (No backup: what is kept here are keys, which belong to this phone only.) -->
+    <application android:label="PulseWise Go" android:icon="@mipmap/icon" android:theme="@style/App" android:allowBackup="false"
+        android:dataExtractionRules="@xml/nothing" android:fullBackupContent="false" android:usesCleartextTraffic="false" tools:targetApi="31">
+        <activity android:name=".Main" android:exported="true" android:launchMode="singleTask" android:windowSoftInputMode="adjustResize"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden|uiMode|density">
+            <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
+            <!-- "Open in the app" on the page: pulsewisego://pc.name.ts.net/#key -->
+            <intent-filter><action android:name="android.intent.action.VIEW" /><category android:name="android.intent.category.DEFAULT" /><category android:name="android.intent.category.BROWSABLE" /><data android:scheme="pulsewisego" /></intent-filter>
+        </activity>
+        <!-- Only Google Play services may send to this one. -->
+        <receiver android:name=".Arrivals" android:exported="true" android:permission="com.google.android.c2dm.permission.SEND">
+            <intent-filter><action android:name="com.google.android.c2dm.intent.RECEIVE" /><action android:name="com.google.android.c2dm.intent.REGISTRATION" /></intent-filter>
+        </receiver>
+        <receiver android:name=".Presses" android:exported="false" />
+    </application>
+</manifest>

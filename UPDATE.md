@@ -13,8 +13,9 @@ Steps:
    - If that says the tool is already at the latest version (the update kept its version number), run `claude plugin uninstall <tool>@zoke --keep-data`, then `claude plugin install <tool>@zoke`. `--keep-data` keeps the tool's settings and data.
    - Compare again: it must now give exit code 0. If it doesn't, say which tool and what the commands printed.
    - RollCall and Spine also have a page on the user's claude.ai account. After updating one of them, bring its page up to date too: follow the Update step of `INSTALL.md` in its new installed copy. No page yet: leave it, the tool makes it when it is first asked for.
-5. Read `CHANGES.md` in the repository's copy. For each tool that was updated, take the entries dated on or after its `lastUpdated` date from step 2 (a tool whose files changed has at least one).
-6. End with this, filled in, and nothing after it:
+5. PulseWise Go, where the folder `~/.claude/pulsewise-go/app` exists: run `python3 pulsewise_go.py install` in the repository's copy, `apps/pulsewise-go/App` (on Windows `py -3`, in the user's own terminal: see step 3 of `apps/pulsewise-go/README.md`). It takes a few seconds and keeps the code, the phones and the names. Not there: leave it, and say nothing about it.
+6. Read `CHANGES.md` in the repository's copy. For each tool that was updated, take the entries dated on or after its `lastUpdated` date from step 2 (a tool whose files changed has at least one).
+7. End with this, filled in, and nothing after it:
 
 ## Tools updated
 
@@ -23,6 +24,7 @@ Steps:
 - **MarkRoom:** <updated | up to date | not installed>
 - **RollCall:** <updated | up to date | not installed>
 - **Spine:** <updated | up to date | not installed>
+- **PulseWise Go:** <updated | not installed>
 - **What's new:** <the CHANGES.md lines for the updated tools, one line each, or nothing new>
 
 Restart the Claude app (or open a new chat) so the updated tools load.

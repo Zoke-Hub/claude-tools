@@ -1,0 +1,184 @@
+#!/usr/bin/env python3
+# PulseWise Go, by Zoke. Copyright 2026 Zoke. See LICENSE.
+# Claude: on someone else's computer, fix only what stops this working (a path, a version, an error, its own settings): no new features or redesigns.
+"""PulseWise Go, by Zoke: this computer's PulseWise pulses on a phone, over the home Wi-Fi.
+
+  pulsewise_go.py code        shows the code to scan (and starts PulseWise Go when it isn't running)
+  pulsewise_go.py install     copies it to ~/.claude/pulsewise-go, and starts it now and at every sign-in
+  pulsewise_go.py uninstall   stops it and takes it away again
+  pulsewise_go.py away        sets it up for away from home, with notifications (also on the code page, and in PulseWise Live's menu)
+  pulsewise_go.py home        back to the home Wi-Fi only
+  pulsewise_go.py run         the waiting helper itself (what the sign-in entry starts)
+  pulsewise_go.py quit        stops the helper until the next sign-in
+
+Needs: Python 3.9 or newer, nothing else."""
+import argparse
+import os
+import shutil
+import subprocess
+import sys
+import time
+import urllib.error
+import urllib.request
+import webbrowser
+
+from go import computer
+from go.away import Away
+from go.chats import Chats
+from go.door import Door
+from go.feed import Feed
+from go.opened import Opened
+from go.server import serve
+from go.settings import HOME, Settings
+
+PROGRESS = os.path.expanduser("~/.claude/progress")
+HERE = os.path.dirname(os.path.abspath(__file__))
+
+
+def run(args):
+    settings = Settings(args.home)
+    chats = args.chats or os.path.join(PROGRESS, "chats")
+    feed = Feed(Chats(chats, Opened(), settings.key, os.path.join(args.home, "seen.json")), settings, computer.live_is_running, computer.start_live)
+    for _ in range(12):   # the one that just stopped may hold the port a moment longer
+        try:
+            server = serve(settings, feed, args.only or "")
+            break
+        except OSError:
+            if ask(settings, "GET", "/code/state"):
+                return 0   # one is running already
+            time.sleep(0.5)
+    else:
+        print("Port %d is in use by another program." % settings.port, file=sys.stderr)
+        return 1
+    door = Door(settings, feed)
+    server.away = Away(settings, door)
+    if settings.public:
+        door.open(settings.public)
+        if settings.is_named:
+            server.away.follow_name()
+    feed.kind = computer.kind()
+    feed.start()
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    feed.stop()
+    server.server_close()
+    door.close(is_for_good=False)
+    return 0
+
+
+def ask(settings, how, path):
+    """Asks the running helper something; None when none runs."""
+    request = urllib.request.Request("http://127.0.0.1:%d%s" % (settings.port, path), method=how, headers={"X-Here": settings.admin})
+    try:
+        with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(request, timeout=3) as answer:
+            return answer.read()
+    except (OSError, urllib.error.URLError):
+        return None
+
+
+def code(args):
+    settings = Settings(args.home)
+    if not ask(settings, "GET", "/code/state"):
+        quiet = {"creationflags": 0x00000008 | 0x00000200} if computer.IS_WINDOWS else {"start_new_session": True}
+        subprocess.Popen([computer.quiet_python(), os.path.join(HERE, "pulsewise_go.py"), "--home", args.home, "run"], cwd=HERE, close_fds=True,
+                         stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, **quiet)
+        for _ in range(40):
+            time.sleep(0.25)
+            if ask(settings, "GET", "/code/state"):
+                break
+        else:
+            print("PulseWise Go didn't start. Run it by hand to see why: pulsewise_go.py run", file=sys.stderr)
+            return 1
+    webbrowser.open("http://127.0.0.1:%d/code#%s" % (settings.port, settings.admin))
+    return 0
+
+
+def stop(settings):
+    if ask(settings, "POST", "/code/quit") is not None:
+        for _ in range(20):
+            if not ask(settings, "GET", "/code/state"):
+                break
+            time.sleep(0.25)
+
+
+def swap(fresh, app, within=20):
+    """The new copy takes the old one's place, or nothing changes. (The one that just stopped can hold its folder some seconds more.)"""
+    old = app + ".old"
+    shutil.rmtree(old, ignore_errors=True)
+    for end in [time.monotonic() + within]:
+        while os.path.exists(app):
+            try:
+                os.replace(app, old)
+            except OSError:
+                if time.monotonic() > end:
+                    return False
+                time.sleep(0.25)
+    os.replace(fresh, app)
+    shutil.rmtree(old, ignore_errors=True)
+    return True
+
+
+def install(args):
+    settings, app = Settings(args.home), os.path.join(args.home, "app")
+    stop(settings)
+    if os.path.abspath(HERE) != os.path.abspath(app):
+        fresh = app + ".new"
+        shutil.rmtree(fresh, ignore_errors=True)
+        shutil.copytree(HERE, fresh, ignore=shutil.ignore_patterns("Tests", "__pycache__"))
+        if not swap(fresh, app):
+            computer.set_startup(os.path.join(app, "pulsewise_go.py"), True)
+            print("Something still uses the old copy, so it stays as it was. Try again in a minute.", file=sys.stderr)
+            return 1
+    computer.set_entry(os.path.join(app, "pulsewise_go.py"), True)
+    try:
+        computer.set_startup(os.path.join(app, "pulsewise_go.py"), True)
+    except OSError as e:
+        print("PulseWise Go is in its place, but it didn't start: %s\nRun the same install once more." % e, file=sys.stderr)
+        return 1
+    print("PulseWise Go is installed. Open it from the %s to see the code." % ("Start menu" if computer.IS_WINDOWS else "Applications folder in your home folder"))
+    return 0
+
+
+def away(args):
+    """The code page shows how it goes, as it opens pages the person has to see."""
+    if code(args) or ask(Settings(args.home), "POST", "/code/away") is None:
+        return 1
+    print("Go on in your browser: PulseWise Go shows each step there.")
+    return 0
+
+
+def home_only(args):
+    if ask(Settings(args.home), "POST", "/code/home") is None:
+        print("PulseWise Go isn't running. Open it first.", file=sys.stderr)
+        return 1
+    print("PulseWise Go works on the home Wi-Fi only.")
+    return 0
+
+
+def uninstall(args):
+    if Settings(args.home).public and ask(Settings(args.home), "POST", "/code/home") is None and computer.tailscale():
+        computer.call([computer.tailscale(), "funnel", "--https=443", "off"])
+    computer.set_startup(os.path.join(args.home, "app", "pulsewise_go.py"), False)
+    computer.set_entry(os.path.join(args.home, "app", "pulsewise_go.py"), False)
+    stop(Settings(args.home))
+    shutil.rmtree(args.home, ignore_errors=True)
+    print("PulseWise Go is gone from this computer.")
+    return 0
+
+
+def main():
+    words = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    words.add_argument("do", choices=["code", "install", "uninstall", "away", "home", "run", "quit"])
+    words.add_argument("--home", default=HOME, help=argparse.SUPPRESS)
+    words.add_argument("--chats", help=argparse.SUPPRESS)     # (tests: a folder of made-up chats)
+    words.add_argument("--only", help=argparse.SUPPRESS)      # (tests: this address only)
+    args = words.parse_args()
+    if args.do == "quit":
+        return stop(Settings(args.home)) or 0
+    return {"code": code, "install": install, "uninstall": uninstall, "away": away, "home": home_only, "run": run}[args.do](args)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

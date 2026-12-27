@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A pulse in a notification, where Android has no bar with beats of its own: its name and %, what it does now, and its beats. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal">
+        <TextView android:id="@+id/name" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:ellipsize="end" android:maxLines="1" android:textAppearance="@android:style/TextAppearance.Material.Notification.Title" />
+        <TextView android:id="@+id/far" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="8dp" android:maxLines="1" android:textAppearance="@android:style/TextAppearance.Material.Notification.Title" />
+    </LinearLayout>
+    <TextView android:id="@+id/now" android:layout_width="match_parent" android:layout_height="wrap_content" android:ellipsize="end" android:maxLines="1" android:textAppearance="@android:style/TextAppearance.Material.Notification" />
+    <ImageView android:id="@+id/beats" android:layout_width="match_parent" android:layout_height="8dp" android:layout_marginTop="6dp" android:importantForAccessibility="no" android:scaleType="fitXY" />
+</LinearLayout>

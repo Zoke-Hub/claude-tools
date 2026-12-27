@@ -62,6 +62,20 @@ Install PulseWise Live from https://github.com/Zoke-Hub/claude-setup: download t
 It isn't registered with Apple or Microsoft, so your computer may warn you the first time it opens. It opens at login
 only if you turn that on in its menu.
 
+## PulseWise Go (optional)
+
+PulseWise Go shows the same progress on your phone: which chats are working, how far each one is, and which one needs you, at home
+and, if you set that up, away from home with notifications. It is a page your own computer shows, for an iPhone or an Android phone; Android
+has an app of its own for it too. It works while PulseWise Live runs.
+
+**How to get it:** once PulseWise and PulseWise Live are installed, send Claude:
+
+```
+Install PulseWise Go from https://github.com/Zoke-Hub/claude-tools: read apps/pulsewise-go/README.md and follow its steps for Claude.
+```
+
+What it needs, how it keeps your chats private, and how to take it away: [its own page](../../apps/pulsewise-go/README.md).
+
 ## The parts
 
 | Name | What it is |
@@ -226,7 +240,7 @@ Claude's steps since, to lay the list out. Your message is kept in memory only, 
 Nudge while Claude is idle: the chat's own model reads a copy of the conversation (see "What it tells Claude").
 
 - `jobs/`: one small status file per job. Finished ones are removed after a day.
-- `chats/`: each chat's progress, which the other local chats read for "Other pulses". A file nobody has
+- `chats/`: each chat's progress, its points and their parts, which the other local chats read for "Other pulses", and PulseWise Live and PulseWise Go for theirs. A file nobody has
   touched for two days is removed. `chats/.seen.json` remembers which stopped chats you have already seen.
 - `nudges/`: presses on Nudge from outside a chat. PulseWise Live leaves a small note here for each chat, which that
   chat answers once, as if its own Nudge button had been pressed. Only notes under a minute old count, and nothing but

@@ -1,0 +1,21 @@
+plugins { id 'com.android.application' }
+
+android {
+    namespace 'app.pulsewise.go'
+    // (Android 16's bar with beats is asked for by name in LiveBar.java until its platform, 36, is on this computer.)
+    compileSdk 35
+    defaultConfig {
+        applicationId 'app.pulsewise.go'
+        minSdk 26
+        targetSdk 35
+        versionCode 5
+        versionName '0.5'
+    }
+    // (Signed with the key of the computer that builds it, so the app updates over earlier ones; without the debug switch.)
+    buildTypes { release { signingConfig signingConfigs.debug } }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_11; targetCompatibility JavaVersion.VERSION_11 }
+    // (Lint's own files aren't on this computer: `gradle lintDebug` fetches them.)
+    buildFeatures { buildConfig true }
+    lint { abortOnError false; checkReleaseBuilds false }
+}
+// No libraries on purpose: the app stays small, and nothing but Android's own code sees the messages.

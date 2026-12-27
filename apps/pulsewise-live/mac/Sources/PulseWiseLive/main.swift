@@ -10,6 +10,7 @@ import ServiceManagement
     private var pills: [PillPanel] = []
     private var isShown = true { didSet { pills.forEach { $0.isEnabled = isShown } } }
     private var item: NSStatusItem!
+    private var phone: PhoneMenu!
     private let shownKey = "showPill"
 
     func applicationDidFinishLaunching(_ note: Notification) {
@@ -18,6 +19,7 @@ import ServiceManagement
             ?? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".claude/progress/chats")
         UserDefaults.standard.register(defaults: [shownKey: true])
         store = ChatStore(folder: folder)
+        phone = PhoneMenu(chats: folder)
         pills = [.desktops, .fullScreen].map { PillPanel(store: store, home: $0) { [weak self] in self?.makeMenu() ?? NSMenu() } }
         isShown = UserDefaults.standard.bool(forKey: shownKey)
         if Check.isOn {
@@ -53,9 +55,12 @@ import ServiceManagement
             menu.items.last?.representedObject = chat.session
         }
         menu.addItem(.separator())
+        phone.add(to: menu)
         add("Show the pill", #selector(togglePill), on: isShown)
         add("Open at login", #selector(toggleLogin), on: SMAppService.mainApp.status == .enabled)
         menu.addItem(.separator())
+        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String
+        menu.addItem(withTitle: "PulseWise Live\(version.map { " " + $0 } ?? ""), by Zoke", action: nil, keyEquivalent: "")
         add("Quit PulseWise Live", #selector(quit))
     }
 

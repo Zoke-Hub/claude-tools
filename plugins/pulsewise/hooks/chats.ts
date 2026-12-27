@@ -7,13 +7,13 @@
 
 import type { Model, SideChat } from '../types'
 
-import { isBusy, mainSegs, overall } from './band-segments'
+import { detailSegs, isBusy, mainSegs, overall } from './band-segments'
 import { lineItems } from './band-tracks'
 import { appData, chatTitle, focusedAt, folderName, home, host, localAppData, project, session, setOwnRecord } from './chat'
 import { listLeft } from './list-timeleft'
 import type { Api } from './model'
 import { hasNudge } from './nudge'
-import { isStoppedByPerson, isWaitingForReply, isWaitingOnPerson } from './points'
+import { countText, isStoppedByPerson, isSubDone, isWaitingForReply, isWaitingOnPerson, subValue, subViewFraction, subViews } from './points'
 import { readChanged } from './work-jobs'
 
 let lastRecordCheck = 0
@@ -136,6 +136,28 @@ export async function readRecords($: Api, now: number) {
 const isOtherOpenedBetween = (id: string, from: number, to: number) =>
   [...records].some(([other, r]) => other !== id && r.focusedAt !== null && r.focusedAt > from && r.focusedAt <= to)
 
+const hundredths = (n: number) => Math.round(n * 100) / 100
+
+/**
+ * What an opened beat shows, for PulseWise Go on a phone: when it began and ended, its count, and its parts with theirs
+ * (its sub-tasks, else its jobs or their steps). Times are the moments themselves, so nothing here changes by itself.
+ */
+function beatDetails(m: Model, index: number, now: number) {
+  const p = m.points[index]
+  if (!p) return {}
+  const views = subViews(m, index)
+  const parts = views.length
+    ? views.map(v => {
+        const fill = subViewFraction(m, v)
+        const isDone = v.s ? isSubDone(v.s) : v.task?.state === 'done'
+        return { name: v.name, fill: hundredths(isDone ? 1 : fill), state: isDone ? 'done' : v.task?.state === 'failed' ? 'failed' : fill > 0 || v.task?.state === 'running' ? 'running' : 'pending', count: v.s ? subValue(v.s) : '' }
+      })
+    : detailSegs(m, `p:${index}`, now)
+        .filter(seg => !seg.key.startsWith('c:'))
+        .map(seg => ({ name: seg.name, fill: hundredths(seg.fill), state: seg.state, count: '' }))
+  return { began: p.started ?? p.seenAt ?? null, ended: p.state === 'done' ? (p.ended ?? null) : null, count: countText(p) ?? '', parts }
+}
+
 /** Writes this chat's progress where the other local chats can read it (every 3 s at most, only on change). */
 export async function publish($: Api, m: Model, now: number) {
   if (!session || now - lastPublishAt < 3000) return
@@ -170,7 +192,13 @@ export async function publish($: Api, m: Model, now: number) {
     focusedAt,
     // PulseWise Live presses Nudge only where a chat says it can (readNudgeNote).
     canNudge: hasNudge(m),
-    segs: segs.map(seg => ({ name: seg.name, fill: Math.round(seg.fill * 100) / 100, state: seg.state, weight: Math.round(seg.weight / 5000) * 5000 })),
+    segs: segs.map(seg => ({
+      name: seg.name,
+      fill: hundredths(seg.fill),
+      state: seg.state,
+      weight: Math.round(seg.weight / 5000) * 5000,
+      ...(seg.key.startsWith('p:') ? beatDetails(m, Number(seg.key.slice(2)), now) : {}),
+    })),
   }
   const text = JSON.stringify(summary)
   // Unchanged: write again only as a sign of life (every 30 s) while the chat is not done, so it is not taken as gone.

@@ -9,7 +9,7 @@ import type { On } from 'claude-code'
 import { expect, mock } from 'claude-code/testing'
 import type { Engine } from 'claude-code/testing'
 
-import { BAND, drawnText, inProject, pathOf, PLAN, test } from './helpers'
+import { BAND, COUNT, countedChat, drawnText, inProject, pathOf, PLAN, test } from './helpers'
 
 // The test runner has setTimeout; the type check knows only the engine's names.
 declare const setTimeout: (callback: (...args: never[]) => void, ms: number) => unknown
@@ -431,4 +431,32 @@ test("the app's chat records are found where the Store app keeps them: titles sh
   expect(drawn).toContain('Chat in another folder')
   expect(drawn).toContain('other · 2. Render: Frames')
   await ui.unmount()
+})
+
+test("this chat's file holds what an opened beat shows: its parts with their counts, and when it began and ended", async ($, on) => {
+  const { clock, stored } = await countedChat($, on)
+  const began = Date.now()
+  const beats = async () => {
+    await clock.advance(1100)
+    const file = [...stored].find(([path]) => path.endsWith('/chats/chat-1.json'))
+    return JSON.parse(file?.[1] ?? '{}').segs as { name: string; began: number | null; ended: number | null; count: string; parts: unknown[] }[]
+  }
+  await $.tool.call({ tool: COUNT, point: 1, subs: [{ name: 'Header', total: 4, done: 4, unit: 'edits' }, { name: 'Footer', total: 2, done: 1, unit: 'edits' }, { name: 'Links', total: 3 }] } as never)
+  await $.tool.call({ tool: COUNT, point: 2, done: 0, total: 5, unit: 'pages' } as never)
+  const [first, second] = await beats()
+  expect(first?.parts).toEqual([
+    { name: 'Header', fill: 1, state: 'done', count: '4 / 4 edits' },
+    { name: 'Footer', fill: 0.5, state: 'running', count: '1 / 2 edits' },
+    { name: 'Links', fill: 0, state: 'pending', count: '0 / 3' },
+  ])
+  expect(Math.abs((first?.began ?? 0) - began) < 60_000).toBe(true)
+  expect(first?.ended).toBe(null)
+  expect(second).toMatchObject({ began: null, ended: null, count: '0 / 5 pages', parts: [] })
+  await $.tool.call({ tool: COUNT, point: 1, subs: [{ name: 'Header', total: 4, done: 4, unit: 'edits' }, { name: 'Footer', total: 2, done: 2, unit: 'edits' }, { name: 'Links', total: 3, done: 3 }] } as never)
+  await $.tool.call({ tool: PLAN, scope: 'continuation', items: [{ content: 'Edit the pages', status: 'completed' }, { content: 'Report back', status: 'in_progress' }] })
+  // The file is written every 3 s at most, by the system's time (the mocked clock moves only the timers).
+  await new Promise<void>(resolve => setTimeout(resolve, 3100))
+  const after = await beats()
+  expect((after[0]?.ended ?? 0) >= (after[0]?.began ?? 1)).toBe(true)
+  expect(after[0]?.parts.length).toBe(3)
 })

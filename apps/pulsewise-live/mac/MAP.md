@@ -10,9 +10,10 @@ After any change: `Tests/run.sh`, then `./build.sh` and `./run.sh`.
 | FullScreen.swift | 142 | What the main screen is like: what its camera hides, its Spaces, and whether something is full screen on it (an app in macOS full screen, or a window covering the whole screen: a game, some video players). No permission is needed. | nothing outside itself. | Camera, Spaces, FullScreen. |
 | InView.swift | 105 | Which chat the person is looking at in the Claude app, and when they last opened each one. The app's log says at once which chat it shows; its record of each chat holds the time, a few seconds late. This only reads them. | nothing outside itself. | ClaudeApp (look, inView, openedAt, isPutAway). |
 | Panel.swift | 381 | The window a pill lives in, and the pointer on it: always on top, never takes the keyboard. It keeps one size, see-through around the pill (clicks there reach whatever is underneath), so the pill can grow and shrink without the window moving. | ChatStore (Chats.swift), PillFace and PillLayout (PillView.swift), Camera, Spaces and FullScreen (FullScreen.swift). | PillPanel, one for the desktops and one for the full-screen Spaces. |
+| PhoneMenu.swift | 109 | PulseWise Go's part of the menu: the code that shows the chats on a phone. PulseWise Go is a program of its own, and its helper on this computer makes the code; where it isn't installed, the menu has no such part. | nothing. | PhoneMenu (add). |
 | PillLayout.swift | 160 | Every size and place in the pill, its list and its tab, worked out from the text itself, so the window and the drawing always agree. | Chat, with the figure it shows (Chats.swift, PillView.swift). | PillLayout, Spot (where the pill lives) and PillMode. |
 | PillView.swift | 435 | The pill, the list it opens into and the tab it tucks into, drawn as one shape: the list grows out of the pill in one piece, in step with it. Colours are PulseWise's own (its dark set). | Chat (Chats.swift), PillLayout, Spot and PillMode (PillLayout.swift), openChat's Check (Check.swift). | PillFace (all of it at any moment). |
-| main.swift | 90 | PulseWise Live, by Zoke: PulseWise's progress as a live pill at the top of the Mac's screen. This file starts it and holds its menu (the menu bar icon, or a right-click on the pill). | every other file. | the app itself. |
+| main.swift | 95 | PulseWise Live, by Zoke: PulseWise's progress as a live pill at the top of the Mac's screen. This file starts it and holds its menu (the menu bar icon, or a right-click on the pill). | every other file. | the app itself. |
 | Tests/main.swift | 478 | The tests: reading the chat files, finished chats, the chat in view, presses, margins, the screen's edge, moves, and the two pills together. | every file of the app but main.swift (run.sh builds them with this one). | one line per test, and the exit code. |
 
 ## To change X, open Y
@@ -24,4 +25,5 @@ After any change: `Tests/run.sh`, then `./build.sh` and `./run.sh`.
 - hover, tucking away, when it comes and goes: Panel.swift
 - the notch and the island, desktops and full-screen Spaces: FullScreen.swift
 - a menu item: main.swift
+- the code for a phone, in the menu: PhoneMenu.swift
 - the version, the zip: Resources/Info.plist, build.sh --release

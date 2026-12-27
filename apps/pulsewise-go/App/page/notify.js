@@ -1,0 +1,123 @@
+// PulseWise Go, by Zoke. Copyright 2026 Zoke. See LICENSE.
+// Notifications on this phone: whether they can be on here, turning them on and off, and which ones.
+// Needs: worker.js, app.js. Gives: notifications({ key, kept, computers, changed }) -> { state, turn(isOn), want(name), by(how), mark(percent), meet(computer) }. `state`: can (yes, code: not
+// at this address; home: only from the Home Screen; blocked, no), isOn, isBusy, didFail, isApple, wants { needs, done, pct: an iPhone's
+// progress, elsewhere the live bar that stands there, marks: progress beside that bar, by: beats or pct, at: at which percentages, notSmall }. While the app is open it tells the computers so, which then only send what is done.
+// A phone takes messages made with one key only, that of the computer this page came from: the others have it too (around.py).
+import { inApp } from './app.js';
+
+export const MARKS = [20, 50, 75, 90];
+const STILL_HERE = 8000;
+// The browser's own part, or the Android app's.
+const app = inApp(), phone = app ?? {
+  get permission() { return Notification.permission; },
+  requestPermission: () => Notification.requestPermission(),
+  start: () => navigator.serviceWorker.register('worker.js').then(() => navigator.serviceWorker.ready)
+};
+const isApple = 'standalone' in navigator;
+const bytes = text => Uint8Array.from(atob(text.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
+
+function can() {
+  if (!isSecureContext) return 'code';
+  if (!app && !('serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window)) return isApple ? 'home' : 'no';
+  return phone.permission === 'denied' ? 'blocked' : 'yes';
+}
+
+export function notifications({ key, kept, computers, changed }) {
+  // An iPhone can't change a notification quietly, so there the % only comes at the marks picked. Elsewhere it has a bar that stands there
+  // and moves, and the marks are a wish of their own. Marks come only when asked for.
+  const state = { can: can(), isOn: false, isBusy: false, didFail: false, isApple, wants: { needs: true, done: true, pct: !isApple, marks: false, by: 'pct', at: MARKS, notSmall: true, ...kept.get('wants', {}) } };
+  let worker = null, sender = null, mine = null, isUnsaved = false, isSaving = false;
+
+  /// Where the computer this page came from is now. From another address than the page's it is told where the phone has that.
+  const home = () => computers.get(location.origin)?.at ?? location.origin;
+  const ask = async (path, what) => {
+    const answer = await fetch((home() === location.origin ? '/' : home() + '/') + path, { method: what ? 'POST' : 'GET', headers: { 'X-Key': key }, body: what && JSON.stringify(what), signal: AbortSignal.timeout?.(25000) });
+    if (!answer.ok) throw new Error(`${path}: ${answer.status}`);
+    return answer.json();
+  };
+  const others = () => computers.all.filter(c => c.address !== location.origin && c.phase === 'live');
+  const wish = () => { const { endpoint, keys } = mine.toJSON(); return { link: endpoint, key: keys.p256dh, secret: keys.auth, wants: state.wants, page: home() === location.origin ? '' : `${location.origin}/#${key}` }; };
+  const wishThere = () => ({ ...wish(), signer: kept.get('sender'), page: `${location.origin}/#${key}` });
+  const tell = async hello => {
+    if (!computers.get(location.origin)?.isQuiet) await ask('push/on', { ...wish(), hello });
+    others().forEach(meet);
+  };
+  /// A computer answers: it hears what this phone wants, or that it is a quiet one here. (One that doesn't know the key yet is told again with its next beginning.)
+  function meet(c) {
+    if (!state.isOn || !mine) return;
+    if (c.isQuiet) return computers.press(c.address, 'push/off', { link: mine.endpoint }).catch(() => { /* with its next beginning */ });
+    if (c.address === location.origin) return ask('push/on', wish()).then(here).catch(() => {});
+    computers.press(c.address, 'push/on', wishThere()).then(here).catch(() => { setTimeout(() => { if (c.phase === 'live' && state.isOn && !c.isQuiet) computers.press(c.address, 'push/on', wishThere()).catch(() => {}); }, 40000); });
+  }
+  /// (keepalive: it still goes out while the phone puts the page away.)
+  const say = isOpen => { for (const c of computers.all) if (c.phase !== 'cut' && !c.isQuiet) computers.press(c.address, 'push/here', { link: mine.endpoint, open: isOpen }, { keepalive: true }).catch(() => { /* said again soon */ }); };
+  function here() {
+    if (!state.isOn || !mine) return;
+    const isOpen = document.visibilityState === 'visible';
+    say(isOpen);
+    // The standing ones have nothing to add to the page itself.
+    if (isOpen) worker?.getNotifications().then(all => all.forEach(n => { if (n.tag.startsWith('going')) n.close(); })).catch(() => {});
+  }
+  document.addEventListener('visibilitychange', here);
+  addEventListener('pagehide', () => { if (state.isOn && mine) say(false); });
+  setInterval(() => { if (document.visibilityState === 'visible') here(); }, STILL_HERE);
+
+  /// Tells the computer what is wanted now. (Pressed again while it does: once more after.)
+  async function save() {
+    kept.set('wants', state.wants); state.didFail = false; changed();
+    isUnsaved = true;
+    if (isSaving || !mine) return;
+    isSaving = true;
+    while (isUnsaved) { isUnsaved = false; try { await tell(false); state.didFail = false; } catch { state.didFail = true; } }
+    isSaving = false; changed();
+  }
+  /// What was on stays on: the computer is told again, as a phone's push address can change by itself.
+  async function begin() {
+    worker = await phone.start();
+    mine = await worker.pushManager.getSubscription();
+    // (Known at once, so the others hear of it also while the computer this page came from is off.)
+    if (mine && phone.permission === 'granted' && kept.get('sender')) { state.isOn = true; others().forEach(meet); changed(); }
+    const its = (await ask('push/key')).key;
+    kept.set('sender', its); sender = bytes(its);
+    if (mine && phone.permission === 'granted') {
+      await tell(false);
+      if (mine) { state.isOn = true; here(); others().forEach(meet); changed(); }   // (it can have been turned off meanwhile)
+    }
+  }
+  // (Also where notifications can't be: the worker keeps the page for when the computer is off.)
+  if (isSecureContext && key) navigator.serviceWorker?.register('worker.js').catch(() => {});
+  const ready = state.can === 'yes' && key ? begin().catch(() => null) : Promise.resolve();
+
+  async function busy(what) {
+    if (state.isBusy) return;
+    state.isBusy = true; state.didFail = false; changed();
+    try { await what(); } catch { state.didFail = true; }
+    state.isBusy = false; state.can = can(); changed();
+  }
+  return {
+    state, meet,
+    turn: isOn => busy(async () => {
+      if (!isOn) {
+        // (What it told the computers at its start has to be there first.)
+        await Promise.race([ready, new Promise(r => setTimeout(r, 3000))]);
+        const link = mine?.endpoint;
+        await mine?.unsubscribe(); mine = null; state.isOn = false;
+        if (link) { others().forEach(c => computers.press(c.address, 'push/off', { link }).catch(() => {})); await ask('push/off', { link }); }
+        return;
+      }
+      // (Asked for first: the phone only allows the question right after a press.)
+      if (await phone.requestPermission() !== 'granted') return;
+      await ready; if (!sender) await begin();
+      mine = await worker.pushManager.getSubscription() ?? await worker.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: sender });
+      await tell(true); state.isOn = true; here(); others().forEach(meet);
+    }),
+    want(name) { state.wants[name] = !state.wants[name]; return save(); },
+    by(how) { state.wants.by = how; return save(); },
+    mark(percent) {
+      const { at } = state.wants;
+      state.wants.at = at.includes(percent) ? at.filter(p => p !== percent) : MARKS.filter(p => p === percent || at.includes(p));
+      return save();
+    }
+  };
+}

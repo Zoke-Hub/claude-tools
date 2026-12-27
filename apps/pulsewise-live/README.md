@@ -25,6 +25,11 @@ The Command Line Tools are enough. In `mac/`:
 
 If a check fails, fix it, run `python3 make_map.py` when a file's opening lines or length changed, and start again from step 1.
 
+### Since the 0.9.4 in `Releases/`
+
+- The menu has "Open PulseWise Go" with its code, where [PulseWise Go](../pulsewise-go/README.md) is installed (`PhoneMenu.swift`), the version and "by Zoke".
+  Built and used on one Mac on 2026-12-28; the finished app in `Releases/` is from before it.
+
 ### New in 0.9.4
 
 Built and checked on a Mac on 2026-12-26 (138 of 138 tests, and the checks on the screen). Not tried yet: sleep and wake, and a display unplugged.

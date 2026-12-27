@@ -1,0 +1,261 @@
+# PulseWise Go, by Zoke. Copyright 2026 Zoke. See LICENSE.
+"""What differs between Windows and the Mac, and what the computer knows about itself: its addresses, whether PulseWise Live runs,
+starting that, and starting PulseWise Go when the person signs in.
+Gives: trust, learn_certificates, own_name, plain, address, local_name, own_hosts, is_home, live_is_running, start_live, tailscale, as_command, call, tailnet, tailnet_state, public_name, quiet_python, set_startup, set_entry."""
+import ctypes
+import functools
+import ipaddress
+import json
+import os
+import plistlib
+import re
+import shlex
+import shutil
+import socket
+import ssl
+import subprocess
+import sys
+import time
+import unicodedata
+
+TASK = "PulseWise Go"
+AGENT = "com.zoke.pulsewisego"
+IS_WINDOWS = os.name == "nt"
+QUIET = 0x08000000 if IS_WINDOWS else 0   # (no console window)
+APPLE_CERTIFICATES = "/etc/ssl/cert.pem"
+LIVE = os.path.expanduser("~/.claude/apps/PulseWise Live/PulseWise Live.exe")
+
+
+def trust():
+    """Whom to believe on the internet: the certificates this computer has now."""
+    known = ssl.create_default_context()
+    # (Python from python.org knows none on a Mac until a script of its own is run: the Mac's own do.)
+    if sys.platform == "darwin" and not known.get_ca_certs() and os.path.exists(APPLE_CERTIFICATES):
+        known.load_verify_locations(APPLE_CERTIFICATES)
+    return known
+
+
+def learn_certificates(host):
+    """Windows gets a certificate it trusts only when one of its own programs first needs it, and Python doesn't ask it to: its curl
+    does, by visiting. Says whether that went well."""
+    if not IS_WINDOWS:
+        return False
+    try:
+        return subprocess.run([os.path.expandvars(r"%SystemRoot%\System32\curl.exe"), "-s", "-o", "NUL", "-m", "8", "https://%s/" % host],
+                              creationflags=0x08000000, stdin=subprocess.DEVNULL, capture_output=True).returncode == 0
+    except OSError:
+        return False
+
+
+@functools.lru_cache(maxsize=None)
+def own_name():
+    """The computer's name as the person knows it."""
+    if sys.platform == "darwin":
+        name = subprocess.run(["/usr/sbin/scutil", "--get", "ComputerName"], capture_output=True, text=True).stdout.strip()
+        if name:
+            return name
+    return socket.gethostname().split(".")[0]
+
+
+def plain(name):
+    """A name as Tailscale can use it: small letters, digits and lines between them."""
+    letters = unicodedata.normalize("NFKD", re.sub("['\u2019]", "", name)).encode("ascii", "ignore").decode().lower()
+    return re.sub("[^a-z0-9]+", "-", letters).strip("-")[:60].strip("-")
+
+
+def address():
+    """This computer's address on the home network: the one it would reach the rest of the world from. Nothing is sent."""
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+        try:
+            s.connect(("192.0.2.1", 9))   # an address kept for examples
+            return s.getsockname()[0]
+        except OSError:
+            return "127.0.0.1"
+
+
+def local_name():
+    """The name that stays the same when the address changes (not every phone finds it)."""
+    return socket.gethostname().split(".")[0].lower() + ".local"
+
+
+def own_hosts():
+    """What a request may call this computer: anything else is another website's name pointed here."""
+    plain = socket.gethostname().split(".")[0].lower()
+    return {"127.0.0.1", "localhost", address(), plain, plain + ".local"}
+
+
+def is_home(ip):
+    """On this computer or its own network, never from the internet."""
+    try:
+        a = ipaddress.ip_address(ip)
+    except ValueError:
+        return False
+    return a.is_loopback or a.is_link_local or (a.is_private and not a.is_unspecified)
+
+
+def live_is_running():
+    if IS_WINDOWS:
+        kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+        kernel.OpenMutexW.restype, kernel.CloseHandle.argtypes = ctypes.c_void_p, [ctypes.c_void_p]
+        handle = kernel.OpenMutexW(0x00100000, False, "Local\\PulseWise Live")
+        if handle:
+            kernel.CloseHandle(handle)
+        return bool(handle)
+    return subprocess.run(["/usr/bin/pgrep", "-x", "PulseWiseLive"], stdout=subprocess.DEVNULL).returncode == 0
+
+
+def start_live():
+    """Says whether PulseWise Live is here to start; it takes a moment to come up."""
+    if not IS_WINDOWS:
+        return subprocess.run(["/usr/bin/open", "-g", "-b", "com.zoke.pulsewiselive"], stderr=subprocess.DEVNULL).returncode == 0
+    if not os.path.exists(LIVE):
+        return False
+    # (Through Explorer, so it is a program of its own and stays when PulseWise Go stops.)
+    subprocess.Popen(["explorer.exe", os.path.normpath(LIVE)])
+    return True
+
+
+def tailscale():
+    """Tailscale's own program, or None."""
+    for path in (shutil.which("tailscale"), os.path.expandvars(r"%ProgramFiles%\Tailscale\tailscale.exe"), "/Applications/Tailscale.app/Contents/MacOS/Tailscale"):
+        if path and os.path.exists(path):
+            return path
+    return None
+
+
+def as_command():
+    """The surroundings for every call to Tailscale. On a Mac its command is the app itself: started by a helper, without a
+    terminal, it would try to open its window and answer nothing, unless this says that it is meant as a command."""
+    return dict(os.environ, TAILSCALE_BE_CLI="1")
+
+
+def call(command):
+    """Runs a command to its end, without a window: what it said, and how it ended."""
+    return subprocess.run(command, stdin=subprocess.DEVNULL, capture_output=True, encoding="utf-8", errors="replace", creationflags=QUIET, env=as_command())
+
+
+def _status(tool):
+    done = call([tool, "status", "--json"])
+    try:
+        said = json.loads(done.stdout)
+        return said if isinstance(said, dict) else {}
+    except ValueError:
+        return {}
+
+
+def tailnet_state(tool):
+    """What Tailscale says it is doing (Running, NeedsLogin, Stopped); "" while it doesn't answer."""
+    state = _status(tool).get("BackendState", "")
+    return "" if state in ("NoState", "Starting") else state
+
+
+def public_name(tool):
+    """This computer's name on the internet, by Tailscale; "" while it isn't signed in."""
+    said = _status(tool)
+    return ((said.get("Self") or {}).get("DNSName") or "").rstrip(".").lower() if said.get("BackendState") == "Running" else ""
+
+
+def tailnet():
+    """Who is signed in to Tailscale here, and this computer's name there, and that person's other computers: (name, address in their own network, is it online)."""
+    tool = tailscale()
+    said = _status(tool) if tool else {}
+    if said.get("BackendState") != "Running":
+        return None
+    me = said["Self"]["UserID"]
+    return {"login": (said.get("User") or {}).get(str(me), {}).get("LoginName", ""), "name": (said["Self"].get("DNSName") or "").rstrip(".").lower(),
+            "others": sorted((p["DNSName"].rstrip(".").lower(), p["TailscaleIPs"][0], p.get("Online") is True)
+                             for p in (said.get("Peer") or {}).values() if p.get("UserID") == me and p.get("DNSName") and p.get("TailscaleIPs"))}
+
+
+def kind():
+    """What it is, for its picture on the phone: "pc", "laptop" or "mini"."""
+    try:
+        if IS_WINDOWS:   # (What its maker says it is. A battery says less: a desktop with a UPS has one as well.)
+            return "laptop" if ctypes.windll.powrprof.PowerDeterminePlatformRoleEx(2) in (2, 8) else "pc"
+        return kind_of(subprocess.run(["/usr/sbin/system_profiler", "SPHardwareDataType"], capture_output=True, text=True, timeout=15).stdout)
+    except (OSError, AttributeError, subprocess.SubprocessError):
+        return "pc"
+
+
+def kind_of(words):
+    """The same from what a Mac says about itself."""
+    model = re.search(r"Model Name: *(.*)", words)
+    return "pc" if not model else "laptop" if "MacBook" in model[1] else "mini" if "mini" in model[1] else "pc"
+
+
+def quiet_python():
+    """Python without a console window."""
+    beside = os.path.join(os.path.dirname(sys.executable), "pythonw.exe")
+    return beside if IS_WINDOWS and os.path.exists(beside) else sys.executable
+
+
+def _powershell(*lines):
+    done = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", "; ".join(("$ErrorActionPreference='Stop'",) + lines)], capture_output=True, text=True, creationflags=0x08000000)
+    if done.returncode:
+        raise OSError(done.stderr.strip())
+
+
+def _quote(s):
+    return "'" + s.replace("'", "''") + "'"
+
+
+def set_entry(script, is_on):
+    """PulseWise Go in the Start menu, or in the person's Applications on a Mac: it opens the code page. Or no longer."""
+    if IS_WINDOWS:
+        link = "$link=Join-Path ([Environment]::GetFolderPath('Programs')) %s" % _quote(TASK + ".lnk")
+        if not is_on:
+            return _powershell(link, "if(Test-Path $link){Remove-Item $link}")
+        return _powershell(link, "$s=(New-Object -ComObject WScript.Shell).CreateShortcut($link)", "$s.TargetPath=%s" % _quote(quiet_python()),
+                           "$s.Arguments=%s" % _quote('"%s" code' % script), "$s.WorkingDirectory=%s" % _quote(os.path.dirname(script)),
+                           "$s.IconLocation=%s" % _quote(os.path.join(os.path.dirname(script), "page", "icon.ico")), "$s.Save()")
+    app = os.path.expanduser("~/Applications/%s.app" % TASK)
+    shutil.rmtree(app, ignore_errors=True)
+    if is_on:
+        os.makedirs(app + "/Contents/MacOS")
+        with open(app + "/Contents/Info.plist", "wb") as f:
+            plistlib.dump({"CFBundleIdentifier": AGENT + ".open", "CFBundleName": TASK, "CFBundleExecutable": "open", "CFBundlePackageType": "APPL", "LSUIElement": True}, f)
+        with open(app + "/Contents/MacOS/open", "w") as f:
+            f.write("#!/bin/sh\nexec %s %s code\n" % (shlex.quote(sys.executable), shlex.quote(script)))
+        os.chmod(app + "/Contents/MacOS/open", 0o755)
+
+
+def set_startup(script, is_on):
+    """Start the waiting helper at sign-in, or no longer. Raises OSError with the system's words when it can't."""
+    if IS_WINDOWS:
+        # (A sign-in task, not the Run key: on one computer Windows skipped that on every sign-in.)
+        lines = []
+        if is_on:
+            lines += ["$me=[Security.Principal.WindowsIdentity]::GetCurrent().Name",
+                      "$a=New-ScheduledTaskAction -Execute %s -Argument %s -WorkingDirectory %s" % (_quote(quiet_python()), _quote('"%s" run' % script), _quote(os.path.dirname(script))),
+                      "$t=New-ScheduledTaskTrigger -AtLogOn -User $me",
+                      "$s=New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit ([TimeSpan]::Zero) -MultipleInstances IgnoreNew -RestartCount 3 -RestartInterval (New-TimeSpan -Minutes 1)",
+                      "$p=New-ScheduledTaskPrincipal -UserId $me -LogonType Interactive -RunLevel Limited",
+                      "Register-ScheduledTask -TaskName %s -Action $a -Trigger $t -Settings $s -Principal $p -Force | Out-Null" % _quote(TASK),
+                      "Start-ScheduledTask -TaskName %s" % _quote(TASK)]
+        else:
+            lines += ["Get-ScheduledTask -TaskName %s -ErrorAction SilentlyContinue | Unregister-ScheduledTask -Confirm:$false" % _quote(TASK)]
+        return _powershell(*lines)
+    _set_agent(script, is_on)
+
+
+def _set_agent(script, is_on, run=subprocess.run, rest=time.sleep):
+    """The same on a Mac. launchctl says it took the old helper away a moment before it has, and refuses the new one until then."""
+    path, me = os.path.expanduser("~/Library/LaunchAgents/%s.plist" % AGENT), "gui/%d" % os.getuid()
+    run(["/bin/launchctl", "bootout", "%s/%s" % (me, AGENT)], capture_output=True)
+    for _ in range(40):
+        if run(["/bin/launchctl", "print", "%s/%s" % (me, AGENT)], capture_output=True).returncode:
+            break
+        rest(0.25)
+    if not is_on:
+        if os.path.exists(path):
+            os.remove(path)
+        return
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "wb") as f:
+        plistlib.dump({"Label": AGENT, "ProgramArguments": [sys.executable, script, "run"], "RunAtLoad": True, "KeepAlive": {"SuccessfulExit": False}, "ProcessType": "Background"}, f)
+    for wait in (1, 2, 3, 4, 0):
+        done = run(["/bin/launchctl", "bootstrap", me, path], capture_output=True, text=True)
+        if not done.returncode:
+            return
+        rest(wait)
+    raise OSError(done.stderr.strip())

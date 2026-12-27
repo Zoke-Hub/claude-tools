@@ -3,6 +3,16 @@
 Newest first, each entry dated. A version number can stay the same from one entry to the next, so an update goes by the
 date: the entries after the date a tool's copy was installed on a computer are new there.
 
+## 2026-12-28 · PulseWise Go: your pulses on your phone
+
+- **PulseWise Go (new, optional):** a page your own computer shows on your phone, with every working chat, its beats and its time left, and which one
+  needs you. Scan a code and it is there: on your Wi-Fi as it is, and away from home, with notifications, through a Tailscale account of your own.
+  On Android a live progress bar can stand on the lock screen, and there is an app for it. How to get it: `apps/pulsewise-go/README.md`.
+- **PulseWise:** each chat's progress file now also says what an opened beat holds (its parts with their counts, when it began and ended), which PulseWise
+  Go shows. The bar itself is as it was.
+- **PulseWise Live:** its menu has "Open PulseWise Go" with the code, where PulseWise Go is installed: on Windows from 0.9.5, in Zoke's setup pack.
+  The Mac's code here has it too; the finished Mac app is still 0.9.4 without it, so on a Mac open PulseWise Go from Applications.
+
 ## 2026-12-27 · MarkRoom: N plays at 2×
 
 - **MarkRoom:** N is 2× only while the video plays. Pausing, or N again, goes back to the speed before; N on a paused video plays it at 2×. A 2×

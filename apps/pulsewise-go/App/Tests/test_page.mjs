@@ -1,0 +1,390 @@
+// PulseWise Go, by Zoke. Copyright 2026 Zoke. See LICENSE.
+// The phone page's tests, in a hidden browser at phone size, against a made-up computer: node Tests/test_page.mjs
+// Needs: browser.mjs, play.py.
+import { createECDH } from 'node:crypto';
+import { open, sleep } from './browser.mjs';
+
+const { PORT, keys, say, cdp, run, go, until, text, has, faults, asked, events, size, dark, close } = await open(+(process.argv[3] ?? 47655));
+const goLook = async n => { await go(keys().key); await run(`localStorage.setItem('look', ${n})`); await go(keys().key); };
+const same = (a, b) => { if (JSON.stringify(a) !== JSON.stringify(b)) throw new Error(`${JSON.stringify(a)} is not ${JSON.stringify(b)}`); };
+
+/// The same once it is so, within 15 seconds: a busy computer takes longer.
+const becomes = async (ask, b) => { for (let i = 0; i < 150 && JSON.stringify(await ask()) !== JSON.stringify(b); i++) await sleep(100); same(await ask(), b); };
+
+const cases = {
+  async 'every look shows every chat, its state and the time left'() {
+    for (const look of [1, 2, 3]) {
+      await goLook(look); await until(has('Recipe cards')); await until(has('· Live'));
+      const words = await text();
+      for (const w of ['Travel photo sorter', 'Needs you', 'Coffee explainer video', 'Garden website', 'Invoice templates', 'Done', 'Studio PC · Live']) if (!words.includes(w)) throw new Error(`look ${look} misses "${w}"`);
+      if (!/\b[6-9]\s*min left/.test(words)) throw new Error(`look ${look} misses the time left`);
+      same(await run('document.documentElement.scrollWidth'), 390);
+    }
+  },
+  async 'words from a chat are never HTML'() {
+    await say('html');
+    for (const look of [1, 2, 3]) {
+      await goLook(look); await until(has('<img src=x'));
+      same(await run('[document.querySelectorAll("#page img, #page b b, #page script, #page i i").length, document.title]'), [0, '(1) PulseWise Go']);
+    }
+    await say('usual');
+  },
+  async 'a change shows within 2 seconds'() {
+    await go(keys().key); await until(has('Coffee')); await say('empty');
+    await until(has('No chat is working'), 2000); await say('usual'); await until(has('Coffee'), 2000);
+  },
+  async 'lost: dimmed, says how old, no time left; and back by itself'() {
+    await go(keys().key); await until(has('Coffee')); await say('stop');
+    await until(has('Not connected'), 9000);
+    const words = await text();
+    if (/min left/.test(words) || !words.includes('just now') || words.includes('Live')) throw new Error('old numbers look live: ' + words);
+    if (Number(await run('getComputedStyle(document.querySelector(".body")).opacity')) > .8) throw new Error('not dimmed');
+    await say('start'); await until(has('Studio PC · Live'), 8000);
+    same((await text()).includes('Not connected'), false);
+  },
+  async 'a new code cuts off the open page'() {
+    await go(keys().key); await until(has('Coffee')); const old = keys().key; await say('new');
+    await until(has('This code was replaced'), 2000);
+    same((await text()).includes('Coffee'), false);
+    await go(old); await until(has('This code was replaced')); await go(keys().key); await until(has('Coffee'));
+  },
+  async 'off, and turned on from the phone'() {
+    await say('off'); await go(keys().key); await until(has('PulseWise Live is off on Studio PC'));
+    same((await text()).includes('Coffee'), false);
+    await run('document.querySelector(".turn-on").click()'); await until(has('Coffee'), 2000);
+  },
+  async 'no code, and a computer that is not there'() {
+    await run('localStorage.clear()'); await go(''); await until(has('Scan the code first'));
+    await go(keys().key); await until(has('Coffee')); await say('stop'); await sleep(200);
+    await until(has('Not connected'), 9000); await say('start'); await until(has('· Live'), 8000);
+  },
+  async 'back from the background it asks at once'() {
+    await go(keys().key); await until(has('Coffee'));
+    // The page thinks 10 minutes went by while the phone slept.
+    await run('(() => { const real = Date.now; Date.now = () => real() + 600000; document.dispatchEvent(new Event("visibilitychange")); })()');
+    const words = await text(); if (!words.includes('Updating') || words.includes('· Live') || words.includes('min left')) throw new Error('old numbers still look live: ' + words);
+    await until(has('· Live'), 2000);
+  },
+  async 'a line cut in passing is mended without a word'() {
+    await go(keys().key); await until(has('Coffee'));
+    await run(`window.seen = []; new MutationObserver(() => { const w = document.getElementById('page').innerText; if (!w.includes('· Live') || w.includes('Not connected')) seen.push(w.slice(0, 80)); }).observe(document.getElementById('page'), { childList: true, subtree: true, characterData: true, attributes: true }); 1`);
+    await say('stop'); await sleep(2500); await say('start'); await sleep(200); await say('further'); await until(has('71%'), 8000); same(await run('seen'), []); await say('usual');
+  },
+  async 'long and strange chats keep to the page'() {
+    await say('long');
+    for (const look of [1, 2, 3]) for (const width of [390, 320]) {
+      await size(width);
+      await goLook(look); await until(has('Donaudampf'));
+      same([look, await run('document.documentElement.scrollWidth')], [look, width]);
+    }
+    await size(390);
+    await say('usual');
+  },
+  async 'every chat that waits is yellow, in every look'() {
+    await say('needs2');
+    for (const look of [1, 2, 3]) {
+      await goLook(look); await until(has('Coffee'));
+      // (The yellow of the light or the dark page, whichever this computer uses.)
+      same(await run('[...document.querySelectorAll(".is-needs:is(.chat, .hero)")].map(e => ["rgb(245, 198, 79)", "rgb(233, 186, 71)"].includes(getComputedStyle(e).backgroundColor))'), [true, true]);
+    }
+    await say('usual');
+  },
+  async 'a bar moves on in place: the same element, not a new one'() {
+    await goLook(1); await until(has('9 min left')); await run('window.bar = document.querySelectorAll(".chat")[1].querySelector(".beats span:nth-child(3) i"); 1');
+    await say('further'); await until(has('71%'));
+    same(await run('[bar.isConnected, bar.style.transform]'), [true, 'scaleX(0.8)']);
+    await say('usual');
+  },
+  async 'a short page does not scroll, off does not say Live'() {
+    await say('empty'); await go(keys().key); await until(has('No chat is working'));
+    same(await run('document.documentElement.scrollHeight - innerHeight'), 0);
+    await say('off'); await until(has('is off on')); same((await text()).includes('· Live'), false);
+    await say('on'); await say('usual');
+  },
+  async 'a press on a chat opens its details, in every look, and back closes them'() {
+    for (const look of [1, 2, 3]) {
+      await goLook(look); await until(has('Garden'));
+      await run('document.querySelector("[aria-label^=Coffee]").click()'); await until(has('2 of 4 done'));
+      const words = await text();
+      for (const w of ['58%', '9 min left', '1. Script', '6 min', '12 / 12 lines', '3. Render the draft', '0 of 3 parts done', '4 min so far', '5 / 12 scenes', '0 / 8 checks', 'Scene 7 of 12', 'Nudge'])
+        if (!words.includes(w)) throw new Error(`look ${look} misses "${w}": ${words}`);
+      if (words.includes('Garden') || words.includes('4 / 4 beats')) throw new Error('shows more than was opened');
+      await run('history.back()'); await until(has('Garden'));
+    }
+  },
+  async 'two computers with chats: it starts with both, and each has the way back'() {
+    await say('mac'); await go(keys().key); await until(has('1 working')); const words = await text();
+    for (const w of ['Studio PC', '1 waiting for you', '3 working · 1 done', 'MacBook', '1 working']) if (!words.includes(w)) throw new Error(`misses "${w}": ${words}`);
+    same(await run('[document.documentElement.scrollWidth, !!document.querySelector(".up")]'), [390, false]);
+    same(await run('[...document.querySelectorAll(".tile")].map(t => [t.querySelectorAll(".device rect").length, t.querySelector(".device rect").getAttribute("height"), !!t.querySelector(".dot")])'), [[1, '27', true], [1, '16', true]]);   // a screen, a Mac mini
+    await run('document.querySelector("[aria-label^=MacBook]").click()'); await until(has('MacBook · Live')); same((await text()).includes('Coffee'), false);
+    await run('document.querySelector("[aria-label^=Podcast]").click()'); await until(has('0 of 2 done')); await run('document.querySelector(".back").click()'); await until(has('MacBook · Live'));
+    await run('document.querySelector(".up").click()'); await until(has('1 waiting for you')); same(await run('!!document.querySelector(".up")'), false);
+    await run('document.querySelector("[aria-label^=Studio]").click()'); await until(has('Studio PC · Live')); await run('history.back()'); await until(has('1 working'));
+    for (const width of [320, 390]) { await size(width); await sleep(100); same(await run('document.documentElement.scrollWidth'), width); }
+  },
+  async 'one computer with chats: it starts there, and the others are one press away'() {
+    await say('macidle'); await go(keys().key); await until(has('Studio PC · Live')); await until(has('Coffee')); await run('document.querySelector(".up").click()'); await until(has('No chat is working'));
+    await run('document.querySelector("[aria-label^=MacBook]").click()'); await until(has('MacBook · Live')); await run('history.back()'); await until(has('1 waiting for you'));
+  },
+  async 'the computer the page came from is off: the app opens all the same, with the other'() {
+    await say('mac'); await go(keys().key); await until(has('1 working')); await until(`caches.open('page').then(c => c.match('/all.js')).then(x => !!x)`);
+    // What was last seen shows at once, and then that it is off. (Kept from here on: what each said.)
+    await say('stop'); await go(keys().key); await until(has('1 waiting for you'), 1000); await until(has('Not connected'), 12000); same((await text()).includes('1 working'), true);
+    await run('document.querySelector("[aria-label^=MacBook]").click()'); await until(has('MacBook · Live')); await until(has('Podcast notes')); await run('document.querySelector(".up").click()'); await until(has('Not connected'));
+    // A phone that kept nothing of either starts with the one that answers.
+    await run('localStorage.removeItem("last")'); await run('Storage.prototype.setItem = () => {}'); await go(keys().key); await until(has('MacBook · Live'), 9000);
+    await say('start'); await until(has('Podcast notes')); await run('document.querySelector(".up").click()'); await until(has('1 waiting for you'), 9000);
+  },
+  async 'it opens with what was last seen, before any computer answers'() {
+    await say('usual'); await say('mac'); await go(keys().key); await until(has('1 working')); await until(`caches.open('page').then(c => c.match('/slide.js')).then(x => !!x)`);
+    // The first words on the page, and all it says until the computers answer. (Asked before anything of the page runs.)
+    const { result: { identifier } } = await cdp('Page.addScriptToEvaluateOnNewDocument', { source: `window.seen = []; const real = window.fetch; window.fetch = async (...a) => { await new Promise(r => setTimeout(r, 1500)); return real(...a); };
+      new MutationObserver(() => { const w = document.getElementById('page')?.innerText; if (w && seen.at(-1)?.[1] !== w) seen.push([performance.now(), w]); }).observe(document, { childList: true, subtree: true, characterData: true });` });
+    await go(keys().key); await sleep(700); const [at, words] = await run('seen[0]');
+    same([at < 1500, words.includes('1 waiting for you'), words.includes('1 working'), words.includes('Looking'), await run('document.querySelectorAll(".tile .dot, .is-off").length')], [true, true, true, false, 0]);
+    await until('document.querySelectorAll(".tile .dot").length === 2');
+    // One has nothing to see any more: it goes to the other by itself, unless the person has touched the page.
+    await run('window.isOld = true'); await say('macidle'); await go(keys().key); await until(has('Studio PC · Updating'), 9000).catch(() => {}); await until(has('Studio PC · Live')); await say('mac'); await sleep(600);
+    await go(keys().key); await until(has('1 working')); await until('document.querySelectorAll(".tile .dot").length === 2'); await sleep(300); await say('macidle'); await go(keys().key); await until(has('Your computers'), 1200);
+    await run('document.getElementById("page").dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }))'); await until(has('No chat is working')); await sleep(400); same((await text()).includes('Your computers'), true);
+    await cdp('Page.removeScriptToEvaluateOnNewDocument', { identifier }); await say('alone'); await go(keys().key); await until(has('Studio PC · Live'));
+  },
+  async 'a newer page comes whole after the start, and then it opens with that'() {
+    await go(keys().key); await until(has('Coffee')); await until('!!navigator.serviceWorker.controller'); await until(`caches.open('page').then(c => c.match('/all.js')).then(x => !!x)`);
+    const put = "caches.open('page').then(async c => { const a = await c.match('/theme.js'); await c.put('/theme.js', new Response(await a.text() + ';window.isOlder = true;', { headers: a.headers })); })";
+    await run(put); await go(keys().key); await until(has('Coffee')); same(await run('window.isOlder ?? false'), true);   // from what is kept, as long as the computer has no newer one
+    await run('window.isOld = true'); await run('localStorage.setItem("page", JSON.stringify("older"))'); await until('!window.isOld && !window.isOlder && JSON.parse(localStorage.getItem("page")) !== "older"', 9000); await until(has('Coffee'));
+    await sleep(1500); same(await run('[window.isOlder ?? false, performance.now() > 1400]'), [false, true]);   // once, not over and over
+  },
+  async 'a computer with another address stays the same one, also in an app that was closed'() {
+    await say('mac'); await go(keys().key); await until(has('1 working')); await until(`caches.open('page').then(c => c.match('/slide.js')).then(x => !!x)`);
+    // Each card there ever was, while the address changes under the open page.
+    await run(`(() => { const seen = window.seen = new Set(), look = () => document.querySelectorAll('.computer').forEach((c, i, all) => seen.add(all.length + ' ' + c.querySelector('.title').textContent + (/Looking|reach|Not connected/.test(c.innerText) ? ' lost' : ''))); look(); new MutationObserver(look).observe(document.getElementById('page'), { childList: true, subtree: true, characterData: true }); })()`);
+    await say('move'); await until(`localStorage.getItem('at')?.includes(':${PORT + 4}')`, 9000); await say('further'); await until(has('1 waiting for you')); await sleep(3000);
+    same(await run('[...window.seen].sort()'), ['2 MacBook', '2 Studio PC']);
+    // Opened again: the page's own address is gone for good, and what is kept opens at once.
+    await go(keys().key); await until(has('1 working'), 9000); await until(has('1 waiting for you'), 9000); same(await run('document.querySelectorAll(".computer").length'), 2);
+    // A newer page comes from the new address, whole, and the app starts with it.
+    await run('window.isOld = true'); await run('localStorage.setItem("page", JSON.stringify("older"))'); await until('!window.isOld && JSON.parse(localStorage.getItem("page")) !== "older"', 9000); await until(has('1 working'), 9000);
+    // And its old name back.
+    await say('back'); await until(`localStorage.getItem('at') === JSON.stringify(location.origin)`, 15000); await until(has('1 waiting for you')); same(await run('document.querySelectorAll(".computer").length'), 2); await say('usual');
+  },
+  async 'a computer slides to a bell, which turns its notifications on this phone off and on'() {
+    await run('localStorage.removeItem("slid")'); await go(keys().key); await until(has('1 working')); await until(has('Slide a computer'));
+    const slide = async (n, far) => { const [x, y] = await run(`(() => { const r = document.querySelectorAll('.computer')[${n}].getBoundingClientRect(); return [r.x + r.width / 2, r.y + 30]; })()`); const touch = (type, to) => cdp('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x: to, y }] }); await touch('touchStart', x); for (let i = 1; i <= 10; i++) { await touch('touchMove', x + far * i / 10); await sleep(16); } await touch('touchEnd'); await sleep(600); };
+    const seen = () => run(`[...document.querySelectorAll('.slide')].map(s => [...s.children].findIndex(c => { const r = c.getBoundingClientRect(); return c.matches('.side') && r.left >= 0 && r.right <= innerWidth; }))`), toast = () => run('document.querySelector("#toast.is-up")?.innerText ?? null');
+    same(await seen(), [-1, -1]); same(await run('document.documentElement.scrollWidth'), 390);
+    await slide(1, -140); same(await seen(), [-1, 2]); await slide(0, 140); same(await seen(), [0, -1]);                          // to either side, one at a time
+    await run('document.querySelector("[aria-label^=MacBook].open").click()'); await sleep(450); same([await seen(), (await text()).includes('1 working')], [[-1, -1], true]);   // a press beside it only closes it
+    await slide(1, -140); await run('document.querySelectorAll(".slide")[1].lastElementChild.click()'); await until('!!document.querySelector("#toast.is-up")');
+    same(await toast(), 'Notifications from MacBook are off on this phone'); await sleep(500); same(await seen(), [-1, -1]);
+    same([(await text()).includes('1 working'), (await text()).includes('Slide a computer'), await run('document.querySelectorAll(".computer .title .icon").length')], [true, false, 1]);   // its chats stay
+    await go(keys().key); await until(has('1 working')); same(await run('[document.querySelectorAll(".computer .title .icon").length, document.querySelectorAll(".slide")[1].lastElementChild.ariaLabel]'), [1, 'Turn notifications from MacBook on on this phone']);
+    await slide(1, 140); await run('document.querySelectorAll(".slide")[1].firstElementChild.click()'); await until('!!document.querySelector("#toast.is-up")'); same(await toast(), 'MacBook may send notifications again. They are off in Settings.');
+    await sleep(4000); same(await toast(), null); same(await run('localStorage.getItem("quiet")'), '[]');
+    // For the keys and a screen reader there is one bell, and it comes into sight.
+    await run('document.querySelector(".slide .side:not([aria-hidden])").focus()'); await sleep(400); same(await seen(), [2, -1]);
+  },
+  async 'names, and a computer that left'() {
+    await go(keys().key); await until(has('1 working')); await run('document.querySelector(".gear").click()'); await until(has('Computers'));
+    same(/PulseWise Go \d+\.\d+\.\d+, by Zoke$/.test((await text()).trim()), true); same((await text()).includes('Live'), false);   // (they are for all computers)
+    await until('document.querySelectorAll(".naming input:enabled").length === 2'); same(await run('[...document.querySelectorAll(".naming input")].map(i => i.value)'), ['Studio PC', 'MacBook']);
+    await run(`(() => { const i = document.querySelectorAll('.naming input')[1]; i.focus(); i.value = 'Laptop'; i.dispatchEvent(new Event('change', { bubbles: true })); })()`); await sleep(500); same((await say('names')).slice(1, 3), ['Studio_PC', 'Laptop']);
+    await run('document.querySelector(".back").click()'); await until(has('Laptop')); await say('alone'); await until('!document.getElementById("page").innerText.includes("Laptop")', 9000); same(await run('localStorage.getItem("others")'), '[]');
+    // One computer has the page of all as well, with its menu.
+    await go(keys().key); await until(has('Studio PC · Live')); await run('document.querySelector(".up").click()'); await until(has('1 waiting for you')); same(await run('document.querySelectorAll(".slide").length'), 1);
+    await run('document.querySelector("[aria-label^=Studio].open").click()'); await until(has('Studio PC · Live'));
+  },
+  async 'a finished chat goes once it was seen, not from under who reads it'() {
+    await run('localStorage.setItem("look", 1)'); await cdp('Page.navigate', { url: 'about:blank' }); await size(390, 420); await say('empty'); await say('usual'); await go(keys().key); await until(has('Recipe cards')); await say('soon'); await sleep(1500); same((await text()).includes('Recipe cards'), true);   // below the edge of the screen: not seen yet
+    await run('document.querySelector(".chat.is-done").scrollIntoView()'); await until('!document.getElementById("page").innerText.includes("Recipe cards")', 6000);
+    await say('late'); await say('usual'); await until(has('Recipe cards')); await run('document.querySelector("[aria-label^=Recipe]").click()'); await until(has('2 of 2 done')); await say('soon'); await sleep(2500); same((await text()).includes('2 of 2 done'), true);
+    await run('document.querySelector(".back").click()'); await until('!document.getElementById("page").innerText.includes("Recipe cards")', 6000); await say('late'); await say('usual'); await until(has('Recipe cards')); await size(390);
+  },
+  async 'beats open and close, by their line and by the bar'() {
+    await run('document.querySelector("[aria-label^=Coffee]").click()'); await until(has('5 / 12 scenes'));
+    await run('document.querySelector("#beat-0 button").click()'); await until(has('4 / 4 beats'));
+    await run('document.querySelector("#beat-2 button").click()'); await until('!document.getElementById("page").innerText.includes("5 / 12 scenes")');
+    await run('(() => { const b = document.querySelectorAll(".bar-press span")[2].getBoundingClientRect(); document.querySelector(".bar-press").dispatchEvent(new MouseEvent("click", { bubbles: true, clientX: b.left + 5, clientY: b.top - 12 })); })()');
+    await until(has('5 / 12 scenes'));
+    // The bar closes it again too, and opens it once more.
+    const press = () => run('(() => { const b = document.querySelectorAll(".bar-press span")[2].getBoundingClientRect(); document.querySelector(".bar-press").dispatchEvent(new MouseEvent("click", { bubbles: true, clientX: b.left + 5, clientY: b.top })); })()');
+    await press(); await until('!document.getElementById("page").innerText.includes("5 / 12 scenes")'); await press(); await until(has('5 / 12 scenes'));
+    await say('further'); await until(has('71%')); same((await text()).includes('4 / 4 beats'), true); await say('usual');
+    // One with no parts, and one that has not begun, open too.
+    await run('document.querySelector("#beat-1 button").click()'); await until(has('took 14 min')); await run('document.querySelector("#beat-3 button").click()'); await until(has('Not started yet'));
+    // An open beat reaches past its words on both sides, and stays on the page.
+    same(await run('(() => { const b = document.getElementById("beat-3").getBoundingClientRect(), w = document.querySelector("#beat-3 .mark").getBoundingClientRect(); return [w.left - b.left >= 8, b.left >= 0, b.right <= innerWidth]; })()'), [true, true, true]);
+  },
+  async 'Nudge says so, only for a chat that works'() {
+    await until(has('58%')); await run('document.querySelector(".press").click()'); await until(has('Nudged')); await until('!document.getElementById("page").innerText.includes("Nudged")', 6000);
+    await run('document.querySelector(".back").click()'); await until(has('Garden'));
+    await run('document.querySelector("[aria-label^=Travel]").click()'); await until(has('Answer it in Claude')); same(await run('!!document.querySelector(".press")'), false);
+    await run('document.querySelector(".back").click()'); await until(has('Garden'));
+    await run('document.querySelector("[aria-label^=Recipe]").click()'); await until(has('2 of 2 done')); same(await run('!!document.querySelector(".press")'), false); await run('document.querySelector(".back").click()'); await until(has('Garden'));
+    await say('empty'); await until(has('No chat is working')); await say('usual');
+  },
+  async 'an open page loads itself anew after an update, and only then'() {
+    await go(keys().key); await until(has('Coffee')); await run('window.old = 1');
+    await say('stop'); await until(has('Not connected'), 9000); await say('start'); await until(has('· Live'), 8000); same(await run('window.old'), 1);
+    await say('stop'); await until(has('Not connected'), 9000); await run('caches.delete("page")'); await say('newer'); await until('window.old === undefined', 12000); await until(has('Coffee'));   // (also with nothing of the page kept yet)
+  },
+  async 'the key is kept, for an app that starts without it; a replaced one is not'() {
+    await go(keys().key); await until(has('Coffee')); await go(''); await until(has('Coffee'));
+    await say('new'); await until(has('This code was replaced')); await go(''); await until(has('Scan the code first'));
+  },
+  async 'a notification opens its chat, with the page open or not'() {
+    await go(keys().key); await until(has('Coffee')); const id = await run('document.querySelector("[aria-label^=Garden]").dataset.to');
+    await go(`${keys().key}&chat=${id}`); await until(has('1 of 3 done')); same(await run('location.hash'), '#' + keys().key);
+    await run('document.querySelector(".back").click()'); await until(has('Coffee'));
+    await run(`navigator.serviceWorker.dispatchEvent(new MessageEvent('message', { data: { open: location.origin + '/#${keys().key}&chat=${id}' } }))`); await until(has('1 of 3 done'));
+    await run('history.back()'); await until(has('Coffee'));
+    // The phone can also go to the link by itself in the open page: one step back is the list, and it stays there.
+    const goTo = where => run(`location.href = '#${keys().key}&chat=${where}'`), isList = async () => { await until(has('Coffee')); await sleep(400); same([(await text()).includes('1 of 3 done'), await run('location.hash')], [false, '#' + keys().key]); };
+    await goTo(id); await until(has('1 of 3 done')); await run('history.back()'); await isList();
+    // From one chat to another, and one that is open already.
+    const other = await run('document.querySelector("[aria-label^=Coffee]").dataset.to'); await run('document.querySelector("[aria-label^=Coffee]").click()'); await until(has('2 of 4 done'));
+    await goTo(id); await until(has('1 of 3 done')); await run('history.replaceState({ ...history.state, isFirst: true }, "")'); await goTo(id); await until('history.state?.isFirst'); same((await text()).includes('1 of 3 done'), true);
+    await run('document.querySelector(".back").click()'); await until(has('2 of 4 done')); await run('document.querySelector(".back").click()'); await isList();
+  },
+  async 'notifications go on and off, and which ones'() {
+    await cdp('Browser.grantPermissions', { origin: `http://127.0.0.1:${PORT}`, permissions: ['notifications'] });
+    const phone = createECDH('prime256v1'); phone.generateKeys();
+    await cdp('Page.addScriptToEvaluateOnNewDocument', { source: `{
+      const link = 'https://push.example/1', sub = { endpoint: link, toJSON: () => ({ endpoint: link, keys: { p256dh: '${phone.getPublicKey('base64url')}', auth: '${Buffer.alloc(16).toString('base64url')}' } }), unsubscribe: async () => { localStorage.removeItem('made'); return true; } };
+      if (location.protocol === 'http:' && localStorage.getItem('asApple')) Object.defineProperty(navigator, 'standalone', { value: true });
+      if (window.PushManager) Object.assign(PushManager.prototype, { subscribe: async () => { localStorage.setItem('made', '1'); return sub; }, getSubscription: async () => localStorage.getItem('made') ? sub : null });
+    }` });
+    const flips = () => run('[...document.querySelectorAll("[role=switch]")].map(b => [b.innerText.trim(), b.ariaChecked])'), press = n => run(`document.querySelectorAll("[role=switch]")[${n}].click()`);
+    await go(keys().key); await until(has('Coffee')); await run('document.querySelector(".gear").click()'); await until(has('On the lock screen'));
+    same(await flips(), [['Notifications', 'false']]);
+    await press(0); await until(has('Needs you')); same(await flips(), [['Notifications', 'true'], ['Live progress bar', 'true'], ['Needs you', 'true'], ['Done', 'true'], ['Progress', 'false']]); same((await text()).includes('only Done'), false);
+    // The bar and the progress marks go on and off each by itself, and the computer hears of it.
+    const wants = async () => JSON.parse(await run('localStorage.getItem("wants")')), pair = async () => { const w = await wants(); return [w.pct, w.marks]; };
+    await press(4); await until('document.querySelectorAll(".progress [role=checkbox]").length === 5'); same(await pair(), [true, true]); await press(1); same(await pair(), [false, true]); await press(4); await press(1); same([await pair(), await run('!!document.querySelector(".progress")')], [[true, false], false]);
+    await press(3); await until('document.querySelectorAll("[role=switch]")[3].ariaChecked === "false"'); await sleep(200);
+    // Kept, also after the phone closed the app.
+    await go(keys().key); await until(has('Coffee')); await run('document.querySelector(".gear").click()'); await until(has('Needs you')); same((await flips())[3], ['Done', 'false']);
+    await press(0); await until('document.querySelectorAll("[role=switch]").length === 1'); same(await flips(), [['Notifications', 'false']]);
+    // An iPhone: Progress, with its marks and small pulses under it, all kept.
+    const ticks = () => run('[...document.querySelectorAll("[role=checkbox]")].map(b => [b.innerText.split("\\n")[0].trim(), b.ariaChecked])'), settings = async () => { await go(keys().key); await until(has('Coffee')); await run('document.querySelector(".gear").click()'); await until(has('On the lock screen')); };
+    await run('localStorage.setItem("asApple", "1"); localStorage.removeItem("wants"); 1'); await settings(); await press(0); await until(has('Needs you'));
+    same([(await flips())[3], await ticks()], [['Progress', 'false'], []]); await press(3);
+    same(await ticks(), [['20%', 'true'], ['50%', 'true'], ['75%', 'true'], ['90%', 'true'], ['Not for small pulses', 'true']]);
+    const by = n => run(`document.querySelectorAll(".progress [role=radio]")[${n}].click()`); await by(0); same([await ticks(), (await text()).includes('Each time a beat is done')], [[['Not for small pulses', 'true']], true]); await sleep(300); same((await say('wants'))[3], '"beats"'); await by(1); await sleep(300);
+    await run('[0, 2, 4].forEach(n => document.querySelectorAll("[role=checkbox]")[n].click())'); await sleep(400);
+    const now = [['20%', 'false'], ['50%', 'true'], ['75%', 'false'], ['90%', 'true'], ['Not for small pulses', 'false']]; same(await ticks(), now);
+    same((await say('wants')).slice(0, 3), ['ok', '[50,90]', 'false']);   // the computer heard the last of them
+    await settings(); await until(has('Needs you')); same(await ticks(), now); same(await run('document.documentElement.scrollWidth'), 390);
+    // (An "open" can come after the goodbye when both are sent at once: silence counts as closed after 20 s, go/push.py.)
+    const isOpen = async so => { let said; for (let i = 0; i < 150 && (said = (await say('isopen'))[1]) !== so; i++) await sleep(150); same(said, so); };
+    await isOpen('true'); await go(keys().key); await run('document.querySelector(".gear")?.click()'); await cdp('Page.navigate', { url: 'about:blank' }); await isOpen('false');
+    await settings(); await until(has('Needs you')); await press(0); await until('document.querySelectorAll("[role=switch]").length === 1'); await run('localStorage.clear()');
+  },
+  async 'in the Android app the notifications are the app\'s own'() {
+    // (Made up: what Main.java's Phone answers.)
+    const phone = createECDH('prime256v1'); phone.generateKeys();
+    await go(keys().key); await run('sessionStorage.setItem("inApp", "0.2")');
+    await cdp('Page.addScriptToEvaluateOnNewDocument', { source: `if (location.origin !== 'null' && sessionStorage.getItem('inApp')) window.PulseWiseApp = { is: { version: sessionStorage.getItem('inApp'), permission: 'default', endpoint: '' }, state() { return JSON.stringify(this.is); }, allow(q) { this.is.permission = 'granted'; setTimeout(() => pulsewiseAppSays(q, 'granted')); }, subscribe(q, sender) { window.sender = sender; Object.assign(this.is, { endpoint: 'https://fcm.googleapis.com/fcm/send/app', p256dh: '${phone.getPublicKey('base64url')}', auth: '${Buffer.alloc(16).toString('base64url')}' }); setTimeout(() => pulsewiseAppSays(q, this.is.endpoint)); }, unsubscribe() { this.is.endpoint = ''; }, quiet() { window.quieted = true; } };` });
+    await go(keys().key); await run('localStorage.clear()'); await go(keys().key); await until(has('Garden')); await run('document.querySelector(".gear").click()'); await until(has('On the lock screen'));
+    same((await text()).includes('Get the app'), false);
+    await run('document.querySelector("[role=switch]").click()'); await until(has('Live progress bar'), 9000); same(await run('[window.sender.length, !!window.quieted]'), [87, true]); same((await say('wants'))[0], 'ok');
+    await run('document.querySelector("[role=switch]").click()'); await until('document.querySelectorAll("[role=switch]").length === 1'); same(await run('PulseWiseApp.is.endpoint'), '');
+    await run('localStorage.clear(); sessionStorage.clear()');
+    // An Android phone's browser is offered the app; no other is.
+    const links = async agent => { await cdp('Network.setUserAgentOverride', { userAgent: agent }); await go(keys().key); await until(has('Garden')); await run('document.querySelector(".gear").click()'); await until(has('On the lock screen')); return run('[...document.querySelectorAll(".apps a")].map(a => a.getAttribute("href"))'); };
+    same(await links('Mozilla/5.0 (Linux; Android 16; Pixel 9) Chrome/140 Mobile'), [`http://127.0.0.1:${PORT}/pulsewise-go.apk`, `pulsewisego://127.0.0.1:${PORT}/#${keys().key}`]); same(await run('document.documentElement.scrollWidth'), 390);
+    // In the app itself only a newer one is.
+    await run('sessionStorage.setItem("inApp", "0.1")'); same(await links('Mozilla/5.0 (Linux; Android 14; wv) Chrome/140 Mobile'), [`http://127.0.0.1:${PORT}/pulsewise-go.apk`]); same((await text()).includes('Version 0.2 is on your computer. This is 0.1.'), true);
+    await run('sessionStorage.setItem("inApp", "0.2")'); same(await links('Mozilla/5.0 (Linux; Android 14; wv) Chrome/140 Mobile'), []); await run('sessionStorage.clear()'); await links('Mozilla/5.0 (Linux; Android 16; Pixel 9) Chrome/140 Mobile');
+    // Above the chats, too, until it isn't wanted.
+    await run('document.querySelector(".back").click()'); await until(has('There\u2019s an app')); await run('document.querySelector(".not-now").click()'); same((await text()).includes('an app for this phone'), false);
+    await go(keys().key); await until(has('Garden')); same((await text()).includes('an app for this phone'), false); await run('localStorage.clear()');
+    same(await links('Mozilla/5.0 (iPhone; CPU iPhone OS 27_1 like Mac OS X) Safari/604.1'), []); await go(keys().key); await until(has('Garden'));
+  },
+  async 'what comes is shown by the worker, and the standing one changes in its place'() {
+    await until(`(async () => !!(await navigator.serviceWorker.getRegistration())?.active)()`);
+    const { registrationId } = events.filter(e => e.method.endsWith('workerRegistrationUpdated')).flatMap(e => e.params.registrations).at(-1);
+    const push = data => cdp('ServiceWorker.deliverPushMessage', { origin: `http://127.0.0.1:${PORT}/`, registrationId, data: JSON.stringify(data) });
+    const shown = () => run('navigator.serviceWorker.getRegistration().then(r => r.getNotifications()).then(all => all.map(n => [n.tag, n.title, n.body]).sort())');
+    const going = (title, body) => ({ title, body, navigate: '/' });
+    await push({ going: going('40% Coffee', '3. Render'), app_badge: 0 }); await push({ going: going('45% Coffee', '3. Render'), app_badge: 0 });
+    await becomes(shown, [['going', '45% Coffee', '3. Render']]);
+    await push({ web_push: 8030, app_badge: 1, going: null, notification: { title: 'Coffee is done', body: 'Took 12 min', tag: 'chat-1-100', navigate: '/', icon: '/icon-done.png' } });
+    await becomes(shown, [['chat-1-100', 'Coffee is done', 'Took 12 min']]);
+    same(await run(`navigator.serviceWorker.ready.then(r => r.getNotifications()).then(all => new URL(all[0].icon).pathname)`), '/icon-done.png');
+    // What an Android phone draws and offers: the beats as a picture, and Nudge, which says how it went. (Chrome on a Mac shows no pictures.)
+    const hasPicture = await run(`'image' in Notification.prototype`);
+    const pulse = { id: 'x', title: 'Garden', state: 'working', pct: 47, point: '2. Build the pages', ends: Date.now() + 14 * 60000, bar: [[15, 1], [57, .4], [29, 0]], nudge: `http://127.0.0.1:${PORT}/nudge/none#${keys().key}` };
+    await push({ going: { ...going('47% Garden', '2. Build'), pulses: [pulse] } });
+    const more = () => run(`navigator.serviceWorker.ready.then(r => r.getNotifications({ tag: 'going' })).then(([n]) => n && [n.actions.map(a => a.title), (n.image ?? '').slice(0, 22), n.body])`); await becomes(more, [['Nudge', 'Open'], hasPicture ? 'data:image/png;base64,' : '', '2. Build']);
+    if (process.env.PICTURE && hasPicture) for (const [i, p] of [pulse, { ...pulse, state: 'needs', nudge: '' }, { ...pulse, pct: 7, ends: Date.now() + 80 * 60000, point: 'Collect the old invoices of the spring market stall and more', bar: Array.from({ length: 24 }, (_, i) => [1 + i % 5, i < 3 ? 1 : 0]) }].entries()) { await push({ going: { ...going('x', 'y'), pulses: [p] } }); await sleep(700); (await import('node:fs')).writeFileSync(`${process.env.PICTURE}/picture${i}.png`, Buffer.from((await run(`navigator.serviceWorker.ready.then(r => r.getNotifications({ tag: 'going' })).then(([n]) => n.image)`)).split(',')[1], 'base64')); }
+    await push({ going: { ...going('2 chats in progress', 'a'), pulses: [pulse, pulse] } }); await becomes(() => run(`navigator.serviceWorker.ready.then(r => r.getNotifications({ tag: 'going' })).then(([n]) => n && [n.actions.length, n.image ?? ''])`), [0, '']);
+    // It changes without a sound, unless a mark was passed that the person asked for.
+    const isSilent = () => run(`navigator.serviceWorker.ready.then(r => r.getNotifications({ tag: 'going' })).then(([n]) => n?.silent === true)`);
+    same(await isSilent(), true); await push({ going: { ...going('51% Garden', 'b'), news: true, pulses: [{ ...pulse, news: true }] } }); await becomes(isSilent, false); await push({ going: { ...going('52% Garden', 'b'), pulses: [pulse] } }); await becomes(isSilent, true);
+    // One for each pulse: it works again, so its Needs you goes; another's stays.
+    for (const id of ['x', 'z']) await push({ notification: { title: `${id} needs you`, body: '', tag: `chat-${id}-7`, navigate: '/' } });
+    await push({ going: { ...going('47% Garden', 'b'), pulses: [pulse] } }); await becomes(async () => (await shown()).map(([tag]) => tag).filter(t => /^going|-7$/.test(t)), ['chat-z-7', 'going']);
+    await run('navigator.serviceWorker.ready.then(r => r.getNotifications({ tag: "chat-z-7" })).then(([n]) => n.close())');
+    await push({ going: null }); await sleep(300);
+    // The newest of each chat only.
+    const say75 = (chat, time, title) => push({ web_push: 8030, mutable: true, notification: { title, body: '', tag: `chat-${chat}-${time}`, navigate: '/' } });
+    await say75('2', 101, '50% · Garden'); await say75('2', 102, '75% · Garden'); await say75('1', 103, '20% · Coffee');
+    await becomes(async () => (await shown()).map(([, title]) => title).sort(), ['20% · Coffee', '75% · Garden']);
+  },
+  async 'the look is picked in the settings and kept on the phone'() {
+    await goLook(1); await until(has('Garden')); await run('document.querySelector(".gear").click()'); await until(has('On the lock screen'));
+    same(await run('[...document.querySelectorAll("[role=radio]")].map(b => [b.innerText.trim(), b.ariaChecked])'), [['List', 'true'], ['Cards', 'false'], ['One in front', 'false'], ['Light', 'false'], ['Dark', 'false'], ['System', 'true']]);
+    await run('document.querySelectorAll("[role=radio]")[2].click()'); same(await run('document.querySelectorAll("[role=radio]")[2].ariaChecked'), 'true');
+    await run('history.back()'); await until('!!document.querySelector(".hero")');
+    await go(keys().key); await until('!!document.querySelector(".hero")');
+    await go(keys().key + '&look=2'); await until('!!document.querySelector(".hero")');   // an icon saved while the looks were tried
+    await run('localStorage.setItem("look", "4")'); await go(keys().key); await until('!!document.querySelector(".look-1")'); await until(has('Garden'));
+  },
+  async 'light, dark or as the phone has it, kept on the phone'() {
+    const ground = () => run('[getComputedStyle(document.body).backgroundColor, document.querySelector("meta[name=theme-color]").content]'), black = ['rgb(0, 0, 0)', '#000000'], white = ['rgb(255, 255, 255)', '#ffffff'];
+    const pick = n => run(`document.querySelectorAll("[data-do=theme]")[${n}].click()`), anew = async () => { await go(keys().key); await until(has('Garden')); };
+    await run('localStorage.clear()'); await dark(true); await anew(); same(await ground(), black); await dark(false); await sleep(100); same(await ground(), white);
+    await run('document.querySelector(".gear").click()'); await until(has('Light or dark'));
+    await pick(1); same(await ground(), black); same(await run('[...document.querySelectorAll("[data-do=theme]")].map(b => b.ariaChecked)'), ['false', 'true', 'false']); await anew(); same(await ground(), black);
+    await dark(true); await run('document.querySelector(".gear").click()'); await until(has('Light or dark')); await pick(0); same(await ground(), white); await anew(); same(await ground(), white);
+    await run('document.querySelector(".gear").click()'); await until(has('Light or dark')); await pick(2); same(await ground(), black); await dark(false); await sleep(100); same(await ground(), white);
+  },
+  async 'every beat of every chat opens, also from a PulseWise that writes no details'() {
+    for (const name of ['Garden', 'Travel', 'Recipe']) {
+      await go(keys().key); await until(has('Garden')); await run(`document.querySelector("[aria-label^=${name}]").click()`); await until('!!document.querySelector(".beat")');
+      await run('document.querySelectorAll(".beat [aria-expanded=false]").forEach(b => b.click())');
+      same(await run('[...document.querySelectorAll(".beat")].map(b => !!b.querySelector(".inside .times").innerText)').then(all => all.every(Boolean)), true);
+    }
+  },
+  async 'the code page: the code, a button only while Live is off, a new code asked twice'() {
+    await go(keys().admin, '/code'); await until('!!document.querySelector("#qr svg")');
+    await until('document.getElementById("isOn").textContent === "PulseWise Live is on"');
+    same(await run('[location.hash, document.getElementById("qr").dataset.link.split("#")[1]]'), ['', keys().key]);
+    const button = 'document.getElementById("switch").offsetWidth > 0';
+    same(await run(button), false); await say('off'); await until(button);
+    same(await run('document.getElementById("isOn").textContent'), 'PulseWise Live is off');
+    await run('document.getElementById("switch").click()'); await until('document.getElementById("isOn").textContent === "PulseWise Live is on"'); same(await run(button), false);
+    await run('document.getElementById("new").click()'); await sleep(300);
+    same(await run('document.getElementById("qr").dataset.link.split("#")[1]'), keys().key);
+    await run('document.getElementById("new").click()'); await until(`document.getElementById("qr").dataset.link.split("#")[1] !== ${JSON.stringify(keys().key)}`);
+  },
+  async 'no faults, and nothing asked of the internet'() {
+    same(faults, []);
+    same(asked.filter(u => !u.startsWith("http://127.0.0.1:") && !u.startsWith('about:') && !u.startsWith('data:')), []);
+  }
+};
+
+let failed = 0, n = 0;
+// (node Tests/test_page.mjs <words> <port>: only the cases with these in their name; with ports of their own, two can run side by side)
+const all = Object.entries(cases).filter(([name]) => new RegExp(process.argv[2] ?? '').test(name));
+for (const [name, test] of all) {
+  n++;
+  try { await test(); console.log(`${n}/${all.length} pass  ${name}`); }
+  catch (e) { failed++; if (process.argv[2]) console.log(e.stack); console.log(`${n}/${all.length} FAIL  ${name}: ${e.message}`); }
+}
+console.log(`${all.length - failed} pass, ${failed} fail`);
+await close();
+process.exit(failed ? 1 : 0);

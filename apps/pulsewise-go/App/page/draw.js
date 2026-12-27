@@ -1,0 +1,90 @@
+// PulseWise Go, by Zoke. Copyright 2026 Zoke. See LICENSE.
+// Draws the page: the chats in the look picked, one chat's details, or the settings. All words from the computer are put in as text, never
+// as HTML. A press is told apart by its data-do and data-to (main.js), as a drawn element can stay while what it shows changes.
+// Needs: pieces.js, detail.js, settings.js, all.js. Gives: draw(root, view), LOOKS. `view`: phase (looking, live, updating: old, the line is on its way back, lost, missing, cut, nokey, all: every computer), news (the
+// last snapshot), now (the computer's time), ago (ms since that snapshot), look, theme, isSwitching, didFail, open (a chat's id, or "settings"), flipped, nudged,
+// push (notify.js's state), computers (computers.js's), name (this one's), last (the open chat as it was last there).
+import { aside, badge, beats, el, foot, icon, MARK, NAME, PULSE, agoText, leftText, step, title, WORDS } from './pieces.js';
+import { allOf } from './all.js';
+import { detail } from './detail.js';
+import { offer, settings } from './settings.js';
+
+export const LOOKS = [1, 2, 3];
+
+/// The whole chat is the button that opens its details.
+const opener = c => el('button.open', { type: 'button', 'data-do': 'open', 'data-to': c.id, 'aria-label': `${c.title}: details` });
+const item = (c, ...inside) => el(`li.chat.is-${c.state}`, { 'data-id': c.id }, ...inside, opener(c));
+const list = (...items) => el('ul.chats', { role: 'list' }, ...items);
+
+// ---- the looks ----
+
+const looks = {
+  // The list: PulseWise Live's own, on the phone.
+  1: v => list(v.news.chats.map(c => item(c, el('div.row', title(c), badge(c)), beats(c), foot(c, v)))),
+  // Cards: a big % on each.
+  2: v => list(v.news.chats.map(c => c.state === 'done' ? item(c, el('div.row', title(c), badge(c)), foot(c, v)) : item(c,
+    title(c), el('div.row', el('div.big', badge(c)), aside(c, v)), beats(c), step(c)))),
+  // One in front: the chat that matters most is big, as a filling pulse; the rest have rings.
+  3: v => {
+    const [first, ...others] = v.news.chats, line = { d: PULSE, pathLength: 100 };
+    const hero = el(`section.hero.is-${first.state}`, { 'data-id': first.id }, badge(first), title(first),
+      el('svg.pulse', { viewBox: '0 0 318 92', 'aria-hidden': 'true' }, el('path', line), first.pct ? el('path.fill', { ...line, 'stroke-dasharray': `${first.pct} 200` }) : null), foot(first, v), opener(first));
+    return [hero, others.length ? list(others.map(c => {
+      const ring = { cx: 26, cy: 26, r: 23, pathLength: 100 }, end = aside(c, v)?.textContent;
+      return item(c, el('div.ring', el('svg', { viewBox: '0 0 52 52', 'aria-hidden': 'true' }, el('circle', ring), c.pct ? el('circle.fill', { ...ring, 'stroke-dasharray': `${c.pct} 200` }) : null), c.state === 'done' ? icon('done') : el('b', `${c.pct}%`)),
+        el('div.words', title(c), c.state === 'needs' ? badge(c) : null, el('p.step', { dir: 'auto' }, [c.state === 'done' ? WORDS.done : '', c.state === 'needs' ? '' : end, c.point].filter(Boolean).join(' \u00b7 '))));
+    })) : null];
+  }
+};
+
+// ---- around them ----
+
+/// The top bar stays while the chats scroll under it, so it always shows whether the numbers are live.
+function head(v, isInside) {
+  const isLive = v.phase === 'live' && v.news.on, name = v.news?.name ?? v.name;
+  return el('header.head', el('div.bar',
+    isInside ? el('button.back', { type: 'button', 'data-do': 'back' }, icon('back'), v.phase === 'all' ? 'All computers' : 'All chats') : el('div.start', !['all', 'looking', 'nokey'].includes(v.phase) ? el('button.up', { type: 'button', 'data-do': 'all', 'aria-label': 'All computers' }, icon('back')) : null, el('h1.brand', { 'aria-label': 'PulseWise Go' }, el('svg.mark', { viewBox: '12 36 232 184', 'aria-hidden': 'true' }, el('path', { d: MARK })), el('svg.name', { viewBox: '0 -12 71 16', 'aria-hidden': 'true' }, el('path', { d: NAME })), el('span', { 'aria-hidden': 'true' }, 'Go'))),
+    name && v.open !== 'settings' ? el(`p.link${isLive ? '.live' : ''}`, isLive ? el('i') : null, isLive ? `${name} · Live` : v.phase === 'updating' ? `${name} · Updating\u2026` : name) : null,
+    isInside || v.phase === 'nokey' ? null : el('button.gear', { type: 'button', 'data-do': 'open', 'data-to': 'settings', 'aria-label': 'Settings' }, icon('gear'))),
+  v.phase === 'lost' ? el('div.lost', { role: 'status' }, icon('off'), el('div', el('strong', 'Not connected'),
+    el('p', `From ${new Date(v.heardTime).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}, ${agoText(v.ago)}. Trying again.`))) : null);
+}
+/// One calm message in the middle of the page.
+const note = (big, small, more) => el('section.note', el('svg.flat', { viewBox: '0 0 318 92', 'aria-hidden': 'true' }, el('path', { d: 'M4 46H314' })), el('h2', big), el('p', small), more);
+
+function middle(v) {
+  const name = v.news?.name || v.name || 'your computer';
+  if (v.phase === 'all') return allOf(v.computers, v.isNew);
+  if (v.phase === 'nokey') return note('Scan the code first', 'On your computer, open PulseWise Live\u2019s menu by the clock, then Open PulseWise Go. Point this phone\u2019s camera at the code.');
+  if (v.phase === 'cut') return note('This code was replaced', `Scan the new one from PulseWise Live\u2019s menu on ${name}. The old icon can go.`);
+  if (v.phase === 'looking') return note('Looking for your computer\u2026', 'This takes a moment.');
+  if (v.phase === 'missing') return note(`Can\u2019t reach ${name}`, isSecureContext && location.hostname.includes('.ts.net') ? 'Is it awake and online? Trying again by itself.' : 'Is it awake, and is this phone on the home Wi\u2011Fi? Trying again by itself.');
+  if (!v.news.on) {
+    const button = el('button.turn-on', { type: 'button', 'data-do': 'on', 'aria-busy': v.isSwitching ? 'true' : null, disabled: v.phase !== 'live' ? '' : null }, icon('power'), v.isSwitching ? 'Turning on\u2026' : 'Turn on');
+    return note(`PulseWise Live is off on ${name}`, v.didFail ? 'That didn\u2019t work. Try once more.' : 'Turn it on to see its chats here.', button);
+  }
+  if (!v.news.chats.length) return note('No chat is working', 'One shows here as soon as Claude starts on something.');
+  return looks[v.look](v);
+}
+
+/// Makes `old` look like `next` and leaves what is the same alone, so bars glide to their new length, nothing flickers and a
+/// screen reader keeps its place. Another chat in a place is a new element.
+function change(old, next) {
+  if (old.nodeType !== next.nodeType || old.nodeName !== next.nodeName || (old.dataset?.id ?? '') !== (next.dataset?.id ?? '')) return old.replaceWith(next);
+  if (old.nodeType === Node.TEXT_NODE) { if (old.data !== next.data) old.data = next.data; return; }
+  for (const { name } of [...old.attributes]) if (name !== 'style' && !next.hasAttribute(name)) old.removeAttribute(name);
+  for (const { name, value } of next.attributes) if (name !== 'style' && old.getAttribute(name) !== value) old.setAttribute(name, value);
+  if (old.style.cssText !== next.style.cssText) old.style.cssText = next.style.cssText;
+  const from = [...old.childNodes], to = [...next.childNodes];
+  to.forEach((n, i) => from[i] ? change(from[i], n) : old.append(n));
+  from.slice(to.length).forEach(n => n.remove());
+}
+
+export function draw(root, v) {
+  const next = root.cloneNode(false);
+  const chat = v.news?.on && v.phase !== 'cut' && v.open && (v.news.chats.find(c => c.id === v.open) ?? (v.last?.id === v.open && v.last.state === 'done' ? v.last : null));
+  next.className = `look-${v.look} is-${v.phase}`;
+  const inside = chat ? detail(chat, v) : v.open === 'settings' ? settings(v) : null;
+  next.append(head(v, !!inside), inside ?? el('div.body', v.app && (v.app.next || !v.isAppLeft) ? offer(v.app) : null, middle(v)));
+  change(root, next);
+}
