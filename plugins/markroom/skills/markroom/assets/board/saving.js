@@ -1,7 +1,7 @@
 /* PART saving.js · MarkRoom · by Zoke · Copyright 2026 Zoke. Free to use and to share unchanged; fixes only, no other changes (see LICENSE).
    Holds: Saving: what is written when, each note's save state, and the whole-file box.
    Needs: core, tabs, marks, notes, attachments, cards, input, send
-   Gives: GROUPS, itemDoc, fromDoc, setSave, showSave, stillConnecting, sizeChip, sleep, enqueue, flushAll, saves, rec, isDirty, addPending, saveSoon, saveNow, flush, removeNow, remoteRemoved, saveLocal, loadLocal, ovSeen, ovRec, ovMine, paintOvSaid, ovSave */
+   Gives: GROUPS, itemDoc, fromDoc, setSave, showSave, stillConnecting, sizeChip, sleep, enqueue, flushAll, saves, rec, isDirty, addPending, saveSoon, saveNow, flush, writeNote, removeNow, remoteRemoved, saveLocal, loadLocal, ovSeen, ovRec, ovMine, paintOvSaid, ovSave */
   // ---------- saving: the page writes only the fields it changed, so Claude's replies are never overwritten ----------
   const GROUPS = { text: ["text", "edited"], items: ["items", "v"], color: ["color"], status: ["status"], time: ["t", "t2", "tc"], atts: ["atts", "vids"] };
   function itemDoc(it) {

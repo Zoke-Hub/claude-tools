@@ -1,5 +1,8 @@
 # What the reviewer gets
 
+The keys named here are the ones MarkRoom comes with. The user may have changed some: `node "${CLAUDE_SKILL_DIR}/scripts/shortcuts.mjs"`
+lists the ones in force (`shortcuts.md`).
+
 **Header**: two slim rows. Row 1: the MarkRoom lockup (the red mark beside "MarkRoom" over "by Zoke") with the save state
 beside it, the mark-up tools centred (Move, Marker, Arrow, Box, Draw, Text, the colours, Undo, Hide marks; icons only in a
 narrow window, the tooltips keep the names), and the zoom and full screen at the right. Row 2: the file tabs (they scroll
@@ -10,7 +13,7 @@ sideways), and the Version list at the right end. No board name: the artifact's 
   - Scroll moves the view. On a wide strip, a vertical scroll moves sideways.
   - ⌘/Ctrl + scroll or a pinch zooms.
   - Hold Space and drag to pan.
-  - **Fit** (Shift + /), **Fill** (L) and **1:1** zoom buttons, and **Full screen** (F).
+  - **Fit** (0), **Fill** (L) and **1:1** zoom buttons, and **Full screen** (F).
 - A minimap appears under images at least 2.2 times wider than they are tall.
 - The status line shows the pixel under the pointer.
 

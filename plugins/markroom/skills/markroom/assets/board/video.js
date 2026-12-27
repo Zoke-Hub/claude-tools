@@ -1,6 +1,6 @@
 /* PART video.js · MarkRoom · by Zoke · Copyright 2026 Zoke. Free to use and to share unchanged; fixes only, no other changes (see LICENSE).
    Holds: The video's transport: playhead, timeline pins and ranges, speed, full screen.
-   Needs: core, marks, notes, cards, saving
+   Needs: core, keys, marks, notes, cards, saving, input
    Gives: togglePlay, setVideoTime, seekTo, scrubTo, setRange, toggleRange, buildTrack, renderPins, tickVideo, timed, speed, speedBack, setSpeed, setFull */
   // ---------- video transport ----------
   const vtrack = $("#vtrack");
@@ -158,7 +158,7 @@
     if (on === app.classList.contains("full")) return;
     app.classList.toggle("full", on);
     const fb = $("#fullBtn"); fb.setAttribute("aria-pressed", String(on)); fb.setAttribute("aria-label", on ? "Exit full screen" : "Full screen");
-    fb.removeAttribute("data-tip"); fb.title = on ? "Exit full screen (F or Esc)" : "Full screen (F)";
+    fb.removeAttribute("data-tip"); fb.title = on ? "Exit full screen (" + (keysOf("fullScreen") ? keysOf("fullScreen") + " or " : "") + "Esc)" : "Full screen" + keyHint("fullScreen");
     try {
       // the whole page, not just .app: the Send and Copy pop-ups, messages and the picture viewer sit outside it
       const root = document.documentElement;

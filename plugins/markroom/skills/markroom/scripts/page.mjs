@@ -4,6 +4,7 @@
 import fs from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
+import { shortcuts } from "./shortcuts.mjs";
 
 // Shared by build_board.mjs and snapshot_board.mjs: one board image's entry in the page config, joining the page template
 // from its parts, and filling it with the config, title and first picture.
@@ -67,8 +68,12 @@ function lockupFontFaces() {
 function uiFontFaces() {
   return uiFonts ??= face("IBM Plex Sans", "400 600", "IBMPlexSans.woff2") + "\n" + face("JetBrains Mono", "400 500", "JetBrainsMono.woff2");
 }
+// The keyboard shortcuts go into the config here, for a board and a saved copy alike (CFG.keys).
 export function fillTemplate(html, cfg, { title, firstSrc }) {
   checkTemplate(html);
+  const { keys, problems } = shortcuts();
+  for (const p of problems) console.warn("note, your own shortcuts: " + p + " (left out)");
+  cfg = Object.assign({}, cfg, { keys });
   html = html.replace("/*UI-FONTS*/", () => uiFontFaces());
   html = html.replace("/*LOCKUP-FONTS*/", () => lockupFontFaces());
   html = html.replace(/\/\*CFG\*\/[\s\S]*?\/\*\/CFG\*\//, () => "/*CFG*/" + JSON.stringify(cfg).replace(/</g, "\\u003c") + "/*/CFG*/");

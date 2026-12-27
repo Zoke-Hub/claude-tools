@@ -1,7 +1,7 @@
 /* PART input.js · MarkRoom · by Zoke · Copyright 2026 Zoke. Free to use and to share unchanged; fixes only, no other changes (see LICENSE).
    Holds: Mouse, touch and wheel on the viewer, hover hints, the tool bar and the keys.
-   Needs: core, files, tabs, marks, notes, cards, saving, send, video
-   Gives: act, mid, tipFor, showTip, hideTip, paintSwatches, carryHeld */
+   Needs: core, keys, files, tabs, marks, notes, cards, saving, send, video
+   Gives: act, mid, tipFor, showTip, hideTip, paintSwatches, carryHeld, pressed */
   // ---------- pointer input on the viewer ----------
   const ptrs = new Map();
   let act = null;
@@ -187,7 +187,7 @@
   }
   document.querySelectorAll("[data-tool]").forEach((b) => b.addEventListener("click", () => setTool(b.dataset.tool)));
   function paintSwatches(el, current, onPick) {
-    el.innerHTML = Object.keys(COLORS).map((k, i) => `<button class="sw" data-c="${k}" style="--c:${COLORS[k]}" aria-pressed="${k === current}" aria-label="${COLOR_NAMES[k]}" title="${COLOR_NAMES[k]} (${i + 1})"></button>`).join("");
+    el.innerHTML = Object.keys(COLORS).map((k) => `<button class="sw" data-c="${k}" style="--c:${COLORS[k]}" aria-pressed="${k === current}" aria-label="${COLOR_NAMES[k]}" title="${COLOR_NAMES[k]}${esc(keyHint(COLOR_NAMES[k].toLowerCase()))}"></button>`).join("");
     el.querySelectorAll(".sw").forEach((b) => b.addEventListener("click", () => onPick(b.dataset.c)));
   }
   const pickColor = (k) => { color = k; paintSwatches($("#swatches"), color, pickColor); toolCursor(); };
@@ -217,9 +217,39 @@
   $("#fill").addEventListener("click", () => setZoomKeepCenter(fillZ()));
   $("#actual").addEventListener("click", () => setZoomKeepCenter(1));
 
+  // ---------- what each shortcut does (which key asks for it: keys.js) ----------
+  // the key now hiding the marks, by its place too: Option held turns a letter into an accent
+  let holdKey = null;
+  const isHoldKey = (e) => !!holdKey && ((!!e.code && e.code === holdKey.code) || e.key.toLowerCase() === holdKey.key);
+  // the picked mark, else the whole note
+  function deletePicked() {
+    const m = marks.get(activeId), i = selIndex(m);
+    if (i >= 0) removeMark(m, i);
+    else if (selMark) { selMark = null; setHint(); renderAll(); toast("That mark was removed elsewhere, so nothing was deleted. The whole note is picked."); }
+    else removeNote(activeId);
+  }
+  const pressed = (sel) => () => $(sel).click(), byTime = (d) => () => scrubTo(shownT() + d());
+  const DO = {
+    move: () => setTool("move"), marker: () => setTool("pin"), arrow: () => setTool("arrow"), box: () => setTool("box"), draw: () => setTool("pen"), text: () => setTool("text"),
+    red: () => pickColor("red"), blue: () => pickColor("blue"), green: () => pickColor("green"), black: () => pickColor("ink"),
+    undo: () => doUndo(), delete: deletePicked,
+    hideHold: (e) => { if (e.repeat) return; holdKey = { code: e.code, key: e.key.toLowerCase() }; if (!isHeld()) setHide(hide === "hidden" ? "peek-hidden" : "peek"); },
+    hideToggle: (e) => { if (!e.repeat) toggleHide(); },
+    zoomIn: pressed("#zin"), zoomOut: pressed("#zout"), fit: pressed("#fit"), fill: pressed("#fill"), actualSize: pressed("#actual"),
+    fullScreen: () => setFull(!app.classList.contains("full")),
+    // the tab beside this one, this tab along the row, and up or down the Version list (the newest is at its top)
+    tabLeft: () => cur && stepTab(-1), tabRight: () => cur && stepTab(1), imageTabLeft: () => cur && stepTab(-1), imageTabRight: () => cur && stepTab(1),
+    tabMoveLeft: () => cur && moveTab(groupOf(cur), -1), tabMoveRight: () => cur && moveTab(groupOf(cur), 1),
+    versionNewer: () => cur && stepVersion(1), versionOlder: () => cur && stepVersion(-1),
+    play: () => togglePlay(), frameBack: byTime(() => -1 / fps()), frameForward: byTime(() => 1 / fps()), secondBack: byTime(() => -1), secondForward: byTime(() => 1),
+    range: () => toggleRange(), writeNote: () => { if (!RO) popText.focus(); }, doubleSpeed: () => setSpeed(speed === 2 ? speedBack : 2),
+  };
+  // what a saved copy leaves out: everything that marks, picks a tool or moves a tab
+  const EDIT_KEYS = new Set(["move", "marker", "arrow", "box", "draw", "text", "red", "blue", "green", "black", "undo", "delete", "tabMoveLeft", "tabMoveRight"]);
+
   window.addEventListener("keydown", (e) => {
     const typing = e.target.closest && e.target.closest("textarea, input");
-    if (isHeld() && e.repeat && e.key.toLowerCase() === "e") { e.preventDefault(); return; }   // a held E typing on into a box just opened
+    if (isHeld() && e.repeat && isHoldKey(e)) { e.preventDefault(); return; }   // a held key typing on into a box just opened
     if (typing) { if (e.key === "Escape" && e.target !== popText && e.target !== tedit) e.target.blur(); return; }   // those two handle their own keys
     if (e.key === "Escape") {                                     // a picked mark goes back to its whole note, then the note closes
       if (selIndex(marks.get(activeId)) >= 0) { selMark = null; setHint(); renderAll(); }
@@ -232,55 +262,15 @@
       if (ui === "collect" && !RO) openComment(activeId, true); else finish();
       return;
     }
-    if (RO && (e.key === "Delete" || e.key === "Backspace" || /^[vhmabdt1-4]$/i.test(e.key) || ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "z"))) return;
-    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "z") { e.preventDefault(); doUndo(); return; }
-    // Alt / Option + arrows anywhere on the board (not while typing): ← / → open the tab to the left or right, ↑ / ↓ the
-    // newer or older version of this tab (up and down the Version list, newest at the top). Alt + Shift + ← / → moves the
-    // open tab along the row instead.
-    if (e.altKey && !e.metaKey && !e.ctrlKey && /^Arrow(Left|Right|Up|Down)$/.test(e.key)) {
-      e.preventDefault();
-      if (!cur) return;
-      if (e.key === "ArrowUp" || e.key === "ArrowDown") stepVersion(e.key === "ArrowUp" ? 1 : -1);
-      else if (e.shiftKey) { if (!RO) moveTab(groupOf(cur), e.key === "ArrowRight" ? 1 : -1); }
-      else stepTab(e.key === "ArrowRight" ? 1 : -1);
-      return;
-    }
-    if (e.metaKey || e.ctrlKey || e.altKey) return;
-    if (e.key.toLowerCase() === "e") {                            // hold E: marks hidden until it's let go; Shift + E: on / off
-      e.preventDefault();
-      if (e.repeat) return;
-      if (e.shiftKey) toggleHide(); else if (!isHeld()) setHide(hide === "hidden" ? "peek-hidden" : "peek");
-      return;
-    }
-    if (VID()) {                                                  // video keys: Space / K play, arrows step, I range, C type, N 2×
-      const vk = e.key.toLowerCase();
-      if (e.key === " " || vk === "k") { e.preventDefault(); togglePlay(); return; }
-      if (e.key === "ArrowLeft" || e.key === "ArrowRight") { e.preventDefault(); scrubTo(shownT() + (e.key === "ArrowRight" ? 1 : -1) * (e.shiftKey ? 1 : 1 / fps())); return; }
-      if (vk === "i") { toggleRange(); return; }
-      if (vk === "c") { e.preventDefault(); if (!RO) popText.focus(); return; }
-      if (vk === "n") { e.preventDefault(); setSpeed(speed === 2 ? speedBack : 2); return; }   // N: 2× and back (read-only boards too)
-    }
-    if (e.key === " ") { e.preventDefault(); if (!spaceDown) { spaceDown = true; viewer.classList.add("grab"); } return; }
-    if ((e.key === "Delete" || e.key === "Backspace") && activeId) {   // the picked mark, else the whole note
-      e.preventDefault();
-      const m = marks.get(activeId), i = selIndex(m);
-      if (i >= 0) removeMark(m, i);
-      else if (selMark) { selMark = null; setHint(); renderAll(); toast("That mark was removed elsewhere, so nothing was deleted. The whole note is picked."); }
-      else removeNote(activeId);
-      return;
-    }
-    if ((e.key === "ArrowLeft" || e.key === "ArrowRight") && e.shiftKey && IMAGES.length > 1 && !VID()) { stepTab(e.key === "ArrowRight" ? 1 : -1); return; }
-    const k = e.key.toLowerCase();
-    if (k === "f") { setFull(!app.classList.contains("full")); return; }                 // full screen, on image and video tabs alike
-    const tools = { v: "move", h: "move", m: "pin", a: "arrow", b: "box", d: "pen", t: "text" };   // M for Marker
-    if (tools[k]) { setTool(tools[k]); return; }
-    const zoomKey = { "+": "#zin", "=": "#zin", "-": "#zout", "_": "#zout", "?": "#fit", l: "#fill" }[k];   // ? is Shift + /
-    if (zoomKey) $(zoomKey).click();
-    else if (["1", "2", "3", "4"].includes(k)) pickColor(Object.keys(COLORS)[+k - 1]);
+    const a = actionOf(e);
+    if (RO && EDIT_KEYS.has(a)) return;
+    if (a === "delete" && !activeId) return;
+    if (a) { e.preventDefault(); DO[a](e); return; }
+    if (e.key === " " && !e.metaKey && !e.ctrlKey && !e.altKey) { e.preventDefault(); if (!spaceDown) { spaceDown = true; viewer.classList.add("grab"); } }   // held: drag to pan
   });
   window.addEventListener("keyup", (e) => {
     if (e.key === " ") { spaceDown = false; viewer.classList.remove("grab"); }
-    if (e.key.toLowerCase() === "e" || e.code === "KeyE") endHold();   // the code too: Option held turns the key into an accent
+    if (isHoldKey(e)) { holdKey = null; endHold(); }
   });
   window.addEventListener("blur", () => { spaceDown = false; viewer.classList.remove("grab"); endHold(); });
 

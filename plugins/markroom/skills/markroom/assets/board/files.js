@@ -1,6 +1,6 @@
 /* PART files.js · MarkRoom · by Zoke · Copyright 2026 Zoke. Free to use and to share unchanged; fixes only, no other changes (see LICENSE).
    Holds: Which file is on screen: opening one, switching versions, and the place each browser keeps.
-   Needs: core, tabs, marks, notes, cards, saving, send, video
+   Needs: core, keys, tabs, marks, notes, cards, saving, send, video
    Gives: showImage, pendingView, applyRelView, switchVersion, place, placeWait, savePlaceSoon, keptPlace */
   // ---------- image switching ----------
   // keepView: a carry object (from switchVersion, or a kept place) takes that place with it; otherwise a file seen before
@@ -23,7 +23,7 @@
       pendingSeek = carry && carry.t != null ? { t: carry.t, play: carry.play } : null;
       if (pendingSeek && vid.readyState >= 1) applySeek();
       $("#popDock").appendChild(pop); pop.classList.add("docked");
-      popText.placeholder = "Write a note for this frame… (C)";
+      popText.placeholder = "Write a note for this frame…" + keyHint("writeNote");
       buildTrack();
     } else {
       vid.pause(); pendingSeek = null; scrubWant = null;           // nothing of the video waits to land on an image tab

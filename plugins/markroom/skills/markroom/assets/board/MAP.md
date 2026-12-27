@@ -17,7 +17,8 @@ All of it is tested together, on the built page: `tests/board`, `tests/input`, `
 - a note's card in the list, the filters: cards.js
 - when notes save, the save message, the whole-file box: saving.js
 - what arrives from the board's database, new rounds: live.js
-- a key, a tool, the mouse on the picture: input.js
+- which key does what: nothing here: references/shortcuts.md; what a shortcut does: input.js; how its keys are written on the page: keys.js
+- a tool, the mouse on the picture: input.js
 - the words Claude gets from Send or Copy all notes: send.js
 - playing, the timeline, ranges, full screen: video.js
 
@@ -28,15 +29,16 @@ All of it is tested together, on the built page: `tests/board`, `tests/input`, `
 | styles.css | 463 | Every style of the page: header, tabs, viewer, marks, notes panel, windows of every size. | - |
 | markup.html | 167 | The page's elements. | - |
 | core.js | 203 | The page's setup, video times, the state every part shares, and the geometry and view (pan and zoom). | files, tabs, marks, notes, attachments, saving, send, start |
-| files.js | 130 | Which file is on screen: opening one, switching versions, and the place each browser keeps. | core, tabs, marks, notes, cards, saving, send, video |
-| tabs.js | 329 | The row of tabs: groups and versions, the Version list, closing and reopening, dragging into another order. | core, files, cards, saving, input, send |
+| keys.js | 54 | The keyboard shortcuts: which action a key press asks for, and how each action's keys are written on the page. | core, saving |
+| files.js | 130 | Which file is on screen: opening one, switching versions, and the place each browser keeps. | core, keys, tabs, marks, notes, cards, saving, send, video |
+| tabs.js | 331 | The row of tabs: groups and versions, the Version list, closing and reopening, dragging into another order. | core, keys, files, cards, saving, input, send |
 | marks.js | 136 | Drawing the marks over the picture, and the minimap. | core |
 | notes.js | 255 | Notes: adding marks, deleting, undo, text on the image, the Done button and the comment box. | core, files, tabs, marks, attachments, cards, saving, input, send, video |
 | attachments.js | 122 | Pictures and videos pasted or dropped into notes, and their large view. | core, notes, cards, saving, send |
-| cards.js | 127 | The list of note cards and its filters. | core, files, tabs, marks, notes, attachments, saving, send, video |
+| cards.js | 127 | The list of note cards and its filters. | core, keys, files, tabs, marks, notes, attachments, saving, input, send, video |
 | saving.js | 307 | Saving: what is written when, each note's save state, and the whole-file box. | core, tabs, marks, notes, attachments, cards, input, send |
 | live.js | 257 | The live board: connecting to the store, its listeners, and rounds added without a republish. | core, files, tabs, notes, attachments, cards, saving, input, send, start |
-| input.js | 286 | Mouse, touch and wheel on the viewer, hover hints, the tool bar and the keys. | core, files, tabs, marks, notes, cards, saving, send, video |
+| input.js | 276 | Mouse, touch and wheel on the viewer, hover hints, the tool bar and the keys. | core, keys, files, tabs, marks, notes, cards, saving, send, video |
 | send.js | 194 | Copy all notes, and Send notes to Claude. | core, tabs, marks, saving, input |
-| video.js | 173 | The video's transport: playhead, timeline pins and ranges, speed, full screen. | core, marks, notes, cards, saving |
+| video.js | 173 | The video's transport: playhead, timeline pins and ranges, speed, full screen. | core, keys, marks, notes, cards, saving, input |
 | start.js | 66 | The start: links to one file, the kept place, what opens first. | core, files, saving, live, send |

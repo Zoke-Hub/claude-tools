@@ -1,6 +1,6 @@
 /* PART cards.js · MarkRoom · by Zoke · Copyright 2026 Zoke. Free to use and to share unchanged; fixes only, no other changes (see LICENSE).
    Holds: The list of note cards and its filters.
-   Needs: core, files, tabs, marks, notes, attachments, saving, send, video
+   Needs: core, keys, files, tabs, marks, notes, attachments, saving, input, send, video
    Gives: cardEls, names, renderCards, renderAll */
   // ---------- note cards ----------
   const cardEls = new Map();
@@ -102,8 +102,8 @@
     if (!shown) empty.innerHTML = inScope.length
       ? "Nothing here with this filter. Switch to <b>All</b> to see every note."
       : RO ? "<b>No notes on this image.</b>"
-      : VID() ? "<b>No notes on this video yet.</b> Pause on a frame and write a note on the right (C), then press Enter. To point at something, mark the frame with <b>Marker</b>, <b>Arrow</b>, <b>Box</b>, <b>Draw</b> or <b>Text</b>: the marks join the note. <b>Set in</b> (I) makes a note that covers a range."
-      : "<b>No notes" + (IMAGES.length > 1 && all.length ? " on this image" : "") + " yet.</b> Pick <b>Marker</b> (M), <b>Arrow</b> (A), <b>Box</b> (B), <b>Draw</b> (D) or <b>Text</b> (T) and mark the image."
+      : VID() ? "<b>No notes on this video yet.</b> Pause on a frame and write a note on the right" + esc(keyHint("writeNote")) + ", then press Enter. To point at something, mark the frame with <b>Marker</b>, <b>Arrow</b>, <b>Box</b>, <b>Draw</b> or <b>Text</b>: the marks join the note. <b>Set in</b>" + esc(keyHint("range")) + " makes a note that covers a range."
+      : "<b>No notes" + (IMAGES.length > 1 && all.length ? " on this image" : "") + " yet.</b> Pick <b>Marker</b>" + esc(keyHint("marker")) + ", <b>Arrow</b>" + esc(keyHint("arrow")) + ", <b>Box</b>" + esc(keyHint("box")) + ", <b>Draw</b>" + esc(keyHint("draw")) + " or <b>Text</b>" + esc(keyHint("text")) + " and mark the image."
         + " Add as many marks as the note needs: they stay together until you click <b>Done</b> beside them, then write what should change and press Enter."
         + " Click any mark later to reopen its note, and anything you draw then joins it.";
     // each author's name is asked for once (not on every render: a keystroke renders); a failed answer is asked again later

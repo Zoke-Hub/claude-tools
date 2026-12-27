@@ -1,6 +1,6 @@
 /* PART tabs.js · MarkRoom · by Zoke · Copyright 2026 Zoke. Free to use and to share unchanged; fixes only, no other changes (see LICENSE).
    Holds: The row of tabs: groups and versions, the Version list, closing and reopening, dragging into another order.
-   Needs: core, files, cards, saving, input, send
+   Needs: core, keys, files, cards, saving, input, send
    Gives: groupOf, tabOrder, groups, versionsOf, latestOf, tabName, tabState, tabCol, tabDocId, closedGroups, tabShown, renderTabs, tabPopFor, closeTabPop, popDialog, tabDrag, stepTab, stepVersion, moveTab, layoutCol, afterTabsChange */
   // tabs: one per group. Rounds of the same thing (build_board --group) share a tab; the tab opens the latest round and
   // the Version dropdown beside the tabs opens an older one. Notes stay on the round they were written on.
@@ -41,18 +41,20 @@
     const solo = gs.length < 2 || RO, sig = JSON.stringify([gs, gs.map((g) => latestOf(g).id), closed.length, solo]);
     if (nav.dataset.sig !== sig) {
       nav.dataset.sig = sig;
+      const beside = pairOf("tabLeft", "tabRight"), along = pairOf("tabMoveLeft", "tabMoveRight");
+      const tabTip = (beside ? beside + " opens the tab beside it. " : "") + "Drag to move this tab" + (along ? ", or " + along : "") + ".";
       nav.innerHTML = gs.map((gid) => { const im = latestOf(gid), name = tabName(gid);
-        return `<span class="tabw${solo ? " solo" : ""}" data-group="${esc(gid)}"><button class="imgtab" data-group="${esc(gid)}"${solo ? "" : ' title="Alt/Option + ← / → opens the tab beside it. Drag to move this tab, or Alt/Option + Shift + ← / →."'}><img src="${esc(im.poster || im.src)}" alt="" loading="lazy"><span>${esc((isVid(im) ? "▶ " : "") + name)}</span><span class="cnt"></span></button>`
+        return `<span class="tabw${solo ? " solo" : ""}" data-group="${esc(gid)}"><button class="imgtab" data-group="${esc(gid)}"${solo ? "" : ` title="${esc(tabTip)}"`}><img src="${esc(im.poster || im.src)}" alt="" loading="lazy"><span>${esc((isVid(im) ? "▶ " : "") + name)}</span><span class="cnt"></span></button>`
           + (solo ? "" : `<button class="tabx" data-close="${esc(gid)}" title="Close this tab" aria-label="Close tab ${esc(name)}">×</button>`) + `</span>`; }).join("")
         + (closed.length && !RO ? `<button class="closedbtn" id="closedBtn" aria-haspopup="dialog" aria-expanded="false">Closed tabs (${closed.length})</button>` : "");
       nav.querySelectorAll(".imgtab").forEach((b) => {
         b.addEventListener("click", (e) => { if (tabDrag.justDropped) { e.preventDefault(); return; } if (groupOf(cur) !== b.dataset.group) showImage(latestOf(b.dataset.group)); });
         if (solo) return;
         b.addEventListener("pointerdown", (e) => tabPointerDown(e, b));
-        b.addEventListener("keydown", (e) => {                 // a focused tab moves itself with Alt + Shift + ← / →
-          if (!e.altKey || !e.shiftKey || (e.key !== "ArrowLeft" && e.key !== "ArrowRight")) return;
+        b.addEventListener("keydown", (e) => {                 // a focused tab moves itself with the keys that move the open one
+          const a = actionOf(e); if (a !== "tabMoveLeft" && a !== "tabMoveRight") return;
           e.preventDefault(); e.stopPropagation();
-          moveTab(b.dataset.group, e.key === "ArrowRight" ? 1 : -1);
+          moveTab(b.dataset.group, a === "tabMoveRight" ? 1 : -1);
         });
       });
       nav.querySelectorAll(".tabx").forEach((b) => b.addEventListener("click", (e) => { e.stopPropagation(); askCloseTab(b.dataset.close, b); }));

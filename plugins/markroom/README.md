@@ -72,9 +72,14 @@ claude plugin uninstall markroom@zoke
 
 Boards you made stay in your claude.ai artifacts and project folders.
 
+## Change the shortcuts
+
+Ask Claude in the chat, for example "in MarkRoom, make Z and X move one frame back and forward". Your keys stay through updates, and the
+buttons' hints show them. The shortcuts are not under the licence: change them as you like.
+
 ## Licence
 
-Free to use, paid work included, and to share unchanged; no changes except fixes, and the copyright line and the "by Zoke" credit stay.
+Free to use, paid work included, and to share unchanged; no changes except fixes and the keyboard shortcuts, and the copyright line and the "by Zoke" credit stay.
 Full terms in [LICENSE](LICENSE).
 
 MarkRoom · by Zoke

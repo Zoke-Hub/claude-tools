@@ -24,7 +24,8 @@ const CHANGE = [
   ["a note's card in the list, the filters", "cards.js"],
   ["when notes save, the save message, the whole-file box", "saving.js"],
   ["what arrives from the board's database, new rounds", "live.js"],
-  ["a key, a tool, the mouse on the picture", "input.js"],
+  ["which key does what", "nothing here: references/shortcuts.md; what a shortcut does: input.js; how its keys are written on the page: keys.js"],
+  ["a tool, the mouse on the picture", "input.js"],
   ["the words Claude gets from Send or Copy all notes", "send.js"],
   ["playing, the timeline, ranges, full screen", "video.js"],
 ];

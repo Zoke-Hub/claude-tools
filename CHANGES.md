@@ -3,6 +3,14 @@
 Newest first, each entry dated. A version number can stay the same from one entry to the next, so an update goes by the
 date: the entries after the date a tool's copy was installed on a computer are new there.
 
+## 2026-12-27 · MarkRoom: shortcuts you can change
+
+- **MarkRoom:** ask Claude in the chat for the keyboard shortcuts you want, for example "make Z and X move one frame back and forward". Your keys
+  stay through updates, the buttons' hints show them, and a key that already does something else is never taken over quietly. A board you
+  already have gets them when it is next refreshed.
+- The shortcuts are not under the licence: a new section 9 says so, for MarkRoom only.
+- Fit is 0 again. If you'd rather keep Shift + /, ask Claude for it.
+
 ## 2026-12-26 (j) · Spine: three fact checks
 
 - **Safer wording:** for a fact the sources can't confirm, Spine offers a line you can stand behind.
