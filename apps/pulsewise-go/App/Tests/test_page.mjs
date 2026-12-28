@@ -190,21 +190,31 @@ const cases = {
     // And its old name back.
     await say('back'); await until(`localStorage.getItem('at') === JSON.stringify(location.origin)`, 15000); await until(has('1 waiting for you')); same(await run('document.querySelectorAll(".computer").length'), 2); await say('usual');
   },
-  async 'a computer slides to a bell, which turns its notifications on this phone off and on'() {
-    await run('localStorage.removeItem("slid")'); await go(keys().key); await until(has('1 working')); await until(has('Slide a computer'));
+  async 'a computer slides to its buttons, and the bell turns its notifications on this phone off and on'() {
+    await say('mac'); await go(keys().key); await run('localStorage.removeItem("slid")'); await go(keys().key); await until(has('1 working')); await until(has('Slide a computer'));
     const slide = async (n, far) => { const [x, y] = await run(`(() => { const r = document.querySelectorAll('.computer')[${n}].getBoundingClientRect(); return [r.x + r.width / 2, r.y + 30]; })()`); const touch = (type, to) => cdp('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x: to, y }] }); await touch('touchStart', x); for (let i = 1; i <= 10; i++) { await touch('touchMove', x + far * i / 10); await sleep(16); } await touch('touchEnd'); await sleep(600); };
-    const seen = () => run(`[...document.querySelectorAll('.slide')].map(s => [...s.children].findIndex(c => { const r = c.getBoundingClientRect(); return c.matches('.side') && r.left >= 0 && r.right <= innerWidth; }))`), toast = () => run('document.querySelector("#toast.is-up")?.innerText ?? null');
+    const seen = () => run(`[...document.querySelectorAll('.slide')].map(s => [...s.children].findIndex(c => { const r = c.getBoundingClientRect(); return c.matches('.sides') && r.left >= 0 && r.right <= innerWidth; }))`), toast = () => run('document.querySelector("#toast.is-up")?.innerText ?? null');
     same(await seen(), [-1, -1]); same(await run('document.documentElement.scrollWidth'), 390);
     await slide(1, -140); same(await seen(), [-1, 2]); await slide(0, 140); same(await seen(), [0, -1]);                          // to either side, one at a time
     await run('document.querySelector("[aria-label^=MacBook].open").click()'); await sleep(450); same([await seen(), (await text()).includes('1 working')], [[-1, -1], true]);   // a press beside it only closes it
-    await slide(1, -140); await run('document.querySelectorAll(".slide")[1].lastElementChild.click()'); await until('!!document.querySelector("#toast.is-up")');
-    same(await toast(), 'Notifications from MacBook are off on this phone'); await sleep(500); same(await seen(), [-1, -1]);
+    await slide(1, -140); await run('document.querySelectorAll(".slide")[1].lastElementChild.lastElementChild.click()'); await until('!!document.querySelector("#toast.is-up")');
+    same(await toast(), 'Notifications off for MacBook'); await sleep(500); same(await seen(), [-1, -1]);
     same([(await text()).includes('1 working'), (await text()).includes('Slide a computer'), await run('document.querySelectorAll(".computer .title .icon").length')], [true, false, 1]);   // its chats stay
-    await go(keys().key); await until(has('1 working')); same(await run('[document.querySelectorAll(".computer .title .icon").length, document.querySelectorAll(".slide")[1].lastElementChild.ariaLabel]'), [1, 'Turn notifications from MacBook on on this phone']);
-    await slide(1, 140); await run('document.querySelectorAll(".slide")[1].firstElementChild.click()'); await until('!!document.querySelector("#toast.is-up")'); same(await toast(), 'MacBook may send notifications again. They are off in Settings.');
+    await go(keys().key); await until(has('1 working')); same(await run('[document.querySelectorAll(".computer .title .icon").length, document.querySelectorAll(".slide")[1].lastElementChild.lastElementChild.ariaLabel]'), [1, 'Turn notifications from MacBook on on this phone']);
+    await slide(1, 140); await run('document.querySelectorAll(".slide")[1].firstElementChild.firstElementChild.click()'); await until('!!document.querySelector("#toast.is-up")'); same(await toast(), 'Notifications on for MacBook, but off in Settings');
     await sleep(4000); same(await toast(), null); same(await run('localStorage.getItem("quiet")'), '[]');
-    // For the keys and a screen reader there is one bell, and it comes into sight.
-    await run('document.querySelector(".slide .side:not([aria-hidden])").focus()'); await sleep(400); same(await seen(), [2, -1]);
+    // For the keys and a screen reader there is one of each button, and it comes into sight.
+    same(await run('document.querySelectorAll(".slide")[0].querySelectorAll(".sides:not([aria-hidden]) .side:not([tabindex])").length'), 2);
+    await run('document.querySelector(".slide .side:not([tabindex])").focus()'); await sleep(400); same(await seen(), [2, -1]);
+  },
+  async 'the hand on the slide nudges every chat of that computer that works'() {
+    await go(keys().key); await run('localStorage.setItem("slid", "true")'); await say('mac'); await go(keys().key); await until(has('1 working')); await until(has('Slide a computer for more'));   // (the line is new to who knew the bell)
+    const hand = n => run(`document.querySelectorAll('.slide')[${n}].lastElementChild.firstElementChild.click()`), toast = () => run('document.querySelector("#toast.is-up")?.innerText ?? null'), sent = () => run('window.nudges');
+    // (Counted in the page: the browser asks another computer first whether it may, which is no nudge.)
+    await run('{ const own = fetch; window.nudges = 0; window.fetch = (to, how) => { if (String(to).includes("nudge/")) window.nudges++; return own(to, how); }; }'); await hand(0); await becomes(toast, 'Nudged 3 chats on Studio PC'); same([await sent(), (await text()).includes('Slide a computer')], [3, false]);
+    await hand(1); await becomes(toast, 'Nudged 1 chat on MacBook'); same(await sent(), 4);
+    await say('macidle'); await until('!!document.querySelectorAll(".slide")[1].querySelector(".is-idle")'); await hand(1); await becomes(toast, 'Nothing to nudge on MacBook'); same(await sent(), 4);
+    await say('mac'); await until(has('1 working')); await say('alone');
   },
   async 'the top bar stays on one line on a small phone, and nothing in it touches'() {
     await say('alone'); await go(keys().key); await until(has('Studio PC · Live'));
@@ -251,7 +261,33 @@ const cases = {
     // An open beat reaches past its words on both sides, and stays on the page.
     same(await run('(() => { const b = document.getElementById("beat-3").getBoundingClientRect(), w = document.querySelector("#beat-3 .mark").getBoundingClientRect(); return [w.left - b.left >= 8, b.left >= 0, b.right <= innerWidth]; })()'), [true, true, true]);
   },
+  async 'Nudge all, below the list in every look, only while a chat works'() {
+    for (const look of [1, 2, 3]) {
+      await goLook(look); await until(has('Nudge all')); await until(has('· Live')); const before = asked.length;
+      await run('document.querySelector(".press").click()'); await until(has('Nudged')); same(asked.slice(before).filter(a => a.includes('/nudge/')).length, 3); await becomes(() => run('document.querySelector("#toast.is-up")?.innerText ?? null'), 'Nudged 3 chats on Studio PC');
+      same(await run('(() => { const r = document.querySelector(".reach").getBoundingClientRect(); return [Math.round(r.bottom), document.documentElement.scrollWidth]; })()'), [844, 390]);
+    }
+    // One chat's own Nudge doesn't say it for the others.
+    await run('document.querySelector("[aria-label^=Coffee]").click()'); await until(has('58%')); same(await run('document.querySelector(".press").innerText'), 'Nudge');
+    // A finished chat that is still under the button wasn't seen yet.
+    await goLook(1); await until(has('Nudge all')); const top = await run('document.querySelector(".chat.is-done").getBoundingClientRect().top'), told = () => asked.filter(a => a.endsWith('/seen')).length;
+    await size(390, Math.round(top) + 60); await go(keys().key); await until(has('· Live')); await sleep(600); const low = told(); await run('scrollTo(0, 9999)'); await sleep(600); same(told() - low, 1); await size(390);
+    await say('empty'); await until(has('No chat is working')); same((await text()).includes('Nudge'), false); await say('usual');
+  },
+  async 'the toast stands in the middle, whole, on two lines where it has to, and over no button'() {
+    await say('usual'); await say('alone');
+    const name = words => run(`fetch('name', { method: 'POST', headers: { 'X-Key': '${keys().key}' }, body: JSON.stringify({ name: ${JSON.stringify(words)} }) }).then(() => 0)`);
+    // Its lines, whether it is in the middle, whether each line is in the middle of it, whether all of it is inside, and whether it is clear of the button.
+    const looks = () => run(`(() => { const t = document.getElementById('toast'), b = t.getBoundingClientRect(), r = document.createRange(); r.selectNodeContents(t); const tops = {}; for (const x of [...r.getClientRects()]) { const k = Math.round(x.bottom / 12); const l = tops[k] ??= [x.left, x.right]; l[0] = Math.min(l[0], x.left); l[1] = Math.max(l[1], x.right); }
+      const all = Object.values(tops); return [Math.round(r.getBoundingClientRect().height / 20), Math.abs(b.left + b.right - innerWidth) < 2, all.length > 0 && t.scrollWidth <= t.clientWidth && b.left >= 12, getComputedStyle(t).textAlign, b.bottom <= document.querySelector('.press').getBoundingClientRect().top]; })()`);
+    for (const [wide, words, lines] of [[390, 'Studio PC', 1], [320, 'The big computer in the studio', 2]]) {
+      await size(wide); await go(keys().key); await until(has('· Live')); await name(words); await until(has(words)); await until(has('Nudge all'));
+      await run('document.querySelector(".press").click()'); await until('!!document.querySelector("#toast.is-up")'); await sleep(300); same(await looks(), [lines, true, true, 'center', true]);
+    }
+    await size(390); await name('Studio PC'); await until(has('Studio PC')); await sleep(3500);
+  },
   async 'Nudge says so, only for a chat that works'() {
+    await goLook(1); await until(has('Garden')); await run('document.querySelector("[aria-label^=Coffee]").click()');
     await until(has('58%')); await run('document.querySelector(".press").click()'); await until(has('Nudged')); await until('!document.getElementById("page").innerText.includes("Nudged")', 6000);
     await run('document.querySelector(".back").click()'); await until(has('Garden'));
     await run('document.querySelector("[aria-label^=Travel]").click()'); await until(has('Answer it in Claude')); same(await run('!!document.querySelector(".press")'), false);

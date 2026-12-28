@@ -1,8 +1,9 @@
 // PulseWise Go, by Zoke. Copyright 2026 Zoke. See LICENSE.
 // The page with all computers: a list of devices, each with its picture, its name and how many of its chats wait, work and are
-// done. One press shows its chats; slid to either side it shows a bell, which turns its notifications on this phone off or on.
+// done. One press shows its chats; slid to either side it shows two buttons: a hand, which nudges all its chats, and a bell, which turns
+// its notifications on this phone off or on.
 // Needs: pieces.js. Gives: allOf(computers, whether to say that they slide).
-import { el, icon } from './pieces.js';
+import { el, icon, nudgeable } from './pieces.js';
 
 const WHY = {
   looking: 'Looking for it\u2026', missing: 'Can\u2019t reach it. It may be asleep.', lost: 'Not connected. It may be asleep.', cut: 'Its code was replaced. Scan the new one there.'
@@ -31,10 +32,15 @@ function row(c) {
     icon('next'),
     el('button.open', { type: 'button', 'data-do': 'computer', 'data-to': c.address, 'aria-label': `${c.name}: its chats` }));
 }
-/// The bell on one side of a computer. (The same is on the other side: one of them is enough for a screen reader and for the keys.)
-const bell = (c, isSame) => el(`button.side${c.isQuiet ? '.is-quiet' : ''}`, { type: 'button', 'data-do': 'hush', 'data-to': c.address, 'aria-hidden': isSame ? 'true' : null, tabindex: isSame ? '-1' : null,
-  'aria-label': `Turn notifications from ${c.name} ${c.isQuiet ? 'on' : 'off'} on this phone` }, icon(c.isQuiet ? 'bell' : 'quiet'));
+/// The buttons on one side of a computer, the bell at the screen's edge. (The same are on the other side: one side is enough for a screen reader
+/// and for the keys.) With nothing to nudge the hand is dim, and says so when it is pressed.
+function sides(c, isSame) {
+  const side = (names, does, words, sign) => el(`button.side${names}`, { type: 'button', 'data-do': does, 'data-to': c.address, tabindex: isSame ? '-1' : null, 'aria-label': words }, icon(sign));
+  const both = [side(c.phase === 'live' && nudgeable(c.news).length ? '' : '.is-idle', 'nudgeAll', `Nudge all chats on ${c.name}`, 'nudge'),
+    side(c.isQuiet ? '.is-quiet' : '', 'hush', `Turn notifications from ${c.name} ${c.isQuiet ? 'on' : 'off'} on this phone`, c.isQuiet ? 'bell' : 'quiet')];
+  return el('div.sides', { 'aria-hidden': isSame ? 'true' : null }, isSame ? both.reverse() : both);
+}
 export const allOf = (computers, isNew) => el('section',
   el('h1.yours', computers.length > 1 ? 'Your computers' : 'Your computer'),
-  el('ul.computers', { role: 'list' }, computers.map(c => el('li.slide', { 'data-id': c.address }, bell(c, true), row(c), bell(c)))),
-  isNew ? el('p.hint', 'Slide a computer to the side to turn its notifications off or on.') : null);
+  el('ul.computers', { role: 'list' }, computers.map(c => el('li.slide', { 'data-id': c.address }, sides(c, true), row(c), sides(c)))),
+  isNew ? el('p.hint', 'Slide a computer for more options.') : null);

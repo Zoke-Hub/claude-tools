@@ -8,7 +8,7 @@
 - **At home or away:** it works on your Wi-Fi as it is. Away from home, and for notifications, it goes through a free Tailscale account of your own.
 - **Notifications:** when a chat needs you, when it is done, and, if you like, how far it is, with every beat as a small square, plain or in colour. On Android a live progress bar can stand on the lock screen.
 - **More than one computer:** each has its own place in the list, and shows with a picture of what it is.
-- The phone only looks. The things it can do are press Nudge, turn PulseWise Live on, and name a computer.
+- The phone only looks. The things it can do are press Nudge (for one chat, or for all of a computer's), turn PulseWise Live on, and name a computer.
 
 ## What it needs
 

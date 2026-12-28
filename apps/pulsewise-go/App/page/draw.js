@@ -4,7 +4,7 @@
 // Needs: pieces.js, detail.js, settings.js, all.js. Gives: draw(root, view), LOOKS. `view`: phase (looking, live, updating: old, the line is on its way back, lost, missing, cut, nokey, all: every computer), news (the
 // last snapshot), now (the computer's time), ago (ms since that snapshot), look, theme, isSwitching, didFail, open (a chat's id, or "settings"), flipped, nudged,
 // push (notify.js's state), computers (computers.js's), name (this one's), last (the open chat as it was last there).
-import { aside, badge, beats, el, foot, icon, MARK, NAME, PULSE, agoText, leftText, step, title, WORDS, isBare } from './pieces.js';
+import { aside, badge, beats, el, foot, icon, MARK, NAME, nudgeable, nudger, PULSE, agoText, leftText, step, title, WORDS, isBare } from './pieces.js';
 import { allOf } from './all.js';
 import { detail } from './detail.js';
 import { offer, settings } from './settings.js';
@@ -95,7 +95,7 @@ function middle(v) {
     return note(`PulseWise Live is off on ${name}`, v.didFail ? 'That didn\u2019t work. Try once more.' : 'Turn it on to see its chats here.', button);
   }
   if (!v.news.chats.length) return note('No chat is working', 'One shows here as soon as Claude starts on something.');
-  return looks[v.look](v);
+  return [looks[v.look](v), nudgeable(v.news).length ? nudger(v, 'all', 'Nudge all') : null];
 }
 
 /// Makes `old` look like `next` and leaves what is the same alone, so bars glide to their new length, nothing flickers and a
@@ -116,7 +116,7 @@ export function draw(root, v) {
   const chat = v.news?.on && v.phase !== 'cut' && v.open && (v.news.chats.find(c => c.id === v.open) ?? (v.last?.id === v.open && v.last.state === 'done' ? v.last : null));
   next.className = `look-${v.look} is-${v.phase}`;
   const inside = chat ? detail(chat, v) : v.open === 'settings' ? settings(v) : null;
-  next.append(head(v, !!inside), inside ?? el('div.body', v.app && (v.app.next || !v.isAppLeft) ? offer(v.app) : null, middle(v)));
+  next.append(head(v, !!inside), inside ?? el('div.body', v.app && (v.app.next || !v.isAppLeft) ? offer(v.app) : null, ...[middle(v)].flat(2)));
   change(root, next);
   fit(root);
 }

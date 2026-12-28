@@ -1,6 +1,6 @@
 // PulseWise Go, by Zoke. Copyright 2026 Zoke. See LICENSE.
-// A computer's card slides to either side and shows a button there, as a list on a phone does. The sliding itself is the phone's own
-// scrolling (style.css, .slide): here is where each one rests, that only one is open, and that a press beside the button closes it.
+// A computer's card slides to either side and shows its buttons there, as a list on a phone does. The sliding itself is the phone's own
+// scrolling (style.css, .slide): here is where each one rests, that only one is open, and that a press beside the buttons closes it.
 // Needs: nothing. Gives: slides(page) -> { rest(): a new card starts in the middle, close() }.
 export function slides(page) {
   const met = new WeakSet(), all = () => [...page.querySelectorAll('.slide')];

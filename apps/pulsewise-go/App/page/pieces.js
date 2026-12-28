@@ -1,6 +1,6 @@
 // PulseWise Go, by Zoke. Copyright 2026 Zoke. See LICENSE.
 // What every drawing on the page is made of: elements, icons, the words for times, and the parts of a chat that the looks share.
-// Gives: el, icon, MARK, NAME, PULSE, leftText, agoText, spanText, WORDS, badge, title, step, beats, aside, foot.
+// Gives: el, icon, MARK, NAME, PULSE, leftText, agoText, spanText, WORDS, badge, title, step, beats, aside, foot, nudgeable, nudger.
 const SVG = 'http://www.w3.org/2000/svg';
 // (From Lucide, lucide.dev, ISC licence: THIRD-PARTY.md.)
 const ICONS = {
@@ -77,6 +77,17 @@ export function aside(c, v) {
   const isLive = v.phase === 'live';
   const words = c.state === 'needs' ? (isBare(c) ? '' : `${c.pct}%`) : !isLive ? '' : c.state === 'done' ? (c.finished ? agoText(v.now - c.finished) : '') : leftText(c.ends, v.now);
   return words ? el('span.aside', words) : null;
+}
+/// The chats of a computer's news that Nudge is of use to.
+export const nudgeable = news => news?.on ? news.chats.filter(c => c.nudge) : [];
+/// Nudge, for one chat (`id`) or for "all" of a computer's, within the thumb's reach however long the list is. (`told`: for a
+/// screen reader; for all of them the line at the bottom says it.)
+export function nudger(v, id, words, told = '') {
+  const how = v.nudged?.at === v.at && v.nudged.id === id ? v.nudged.how : '';
+  return el('div.reach', el('button.press', { type: 'button', 'data-do': 'nudge', 'data-to': id, disabled: v.phase !== 'live' || how === 'asking' || how === 'done' ? '' : null },
+    icon(how === 'done' ? 'done' : 'nudge'), how === 'done' ? 'Nudged' : words),
+  el('p.unseen', { role: 'status' }, how === 'done' ? told : ''),
+  how === 'failed' ? el('p.hint', 'That didn\u2019t work. Try once more.') : null);
 }
 /// The step on the left, what stands beside it on the right.
 export const foot = (c, v) => { const end = aside(c, v); if (c.state === 'done') return end && el('p.step', end.textContent); return c.point || end ? el('div.row.foot', step(c) ?? el('span'), end) : null; };

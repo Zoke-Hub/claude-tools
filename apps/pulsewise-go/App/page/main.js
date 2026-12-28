@@ -4,7 +4,7 @@
 import { computers, HERE } from './computers.js';
 import { draw, fit, LOOKS } from './draw.js';
 import { notifications } from './notify.js';
-import { icon } from './pieces.js';
+import { icon, nudgeable } from './pieces.js';
 import { slides } from './slide.js';
 
 const page = document.getElementById('page'), call = document.getElementById('call'), toast = document.getElementById('toast');
@@ -21,8 +21,10 @@ const start = read(location.href), key = start.key || kept.get('key', '');
 if (start.key) kept.set('key', key);
 if (isSecureContext && key) document.head.append(Object.assign(document.createElement('link'), { rel: 'manifest', href: `app.webmanifest?k=${key}` }));
 
+// What was last new about sliding a computer: the line that tells of it goes once one of its buttons was pressed.
+const SLID = 2;
 // `at`: the address of the computer shown, or null for all of them. Until it is settled where to start, `startAt` is undefined.
-const state = { at: HERE, look: LOOKS.includes(kept.get('look')) ? kept.get('look') : 1, theme: ['light', 'dark'].includes(kept.get('theme')) ? kept.get('theme') : 'system', isSwitching: false, didFail: false, open: null, isNew: !kept.get('slid'), isAppLeft: !!kept.get('noApp'), flipped: new Set(), nudged: null };
+const state = { at: HERE, look: LOOKS.includes(kept.get('look')) ? kept.get('look') : 1, theme: ['light', 'dark'].includes(kept.get('theme')) ? kept.get('theme') : 'system', isSwitching: false, didFail: false, open: null, isNew: kept.get('slid') !== SLID, isAppLeft: !!kept.get('noApp'), flipped: new Set(), nudged: null };
 let startAt, isSettled = false, asked = new Set(), isReady = false;
 const mine = computers({ key, kept, onNews: heard, changed: () => { if (isReady) show(); } });
 const push = notifications({ key, kept, computers: mine, changed: () => { if (isReady) show(); } });
@@ -89,7 +91,8 @@ function heard(c, isFirst) {
 function noticed() {
   const c = mine.get(state.at);
   if (document.visibilityState !== 'visible' || c?.phase !== 'live') return;
-  const inSight = new Set([...page.querySelectorAll('.chat.is-done')].filter(x => { const r = x.getBoundingClientRect(); return r.top < innerHeight - 24 && r.bottom > 48; }).map(x => x.dataset.id));
+  const low = page.querySelector('.reach')?.getBoundingClientRect().top ?? innerHeight;   // (under the button at the bottom nothing is seen)
+  const inSight = new Set([...page.querySelectorAll('.chat.is-done')].filter(x => { const r = x.getBoundingClientRect(); return r.top < low - 24 && r.bottom > 48; }).map(x => x.dataset.id));
   const seen = c.news.chats.filter(x => x.state === 'done' && (inSight.has(x.id) || x.id === state.open)), once = x => `${x.id} ${x.finished}`;   // (one can finish again)
   const fresh = seen.filter(x => !(c.seen ??= new Set()).has(once(x)));
   if (!fresh.length) return;
@@ -102,6 +105,7 @@ function say(sign, words) {
   toast.replaceChildren(icon(sign), words); toast.classList.add('is-up');
   clearTimeout(gone); gone = setTimeout(() => toast.classList.remove('is-up'), 3500);
 }
+const sayNudged = (count, c) => say('done', `Nudged ${count} chat${count > 1 ? 's' : ''} on ${c.name}`);
 let later = 0;
 addEventListener('scroll', () => { clearTimeout(later); later = setTimeout(noticed, 200); }, { passive: true });
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') mine.keep(); noticed(); });
@@ -114,9 +118,15 @@ async function switchOn() {
   try { await mine.press(state.at, 'on'); } catch { state.didFail = true; }
   state.isSwitching = false; show();
 }
+/// Presses Nudge in each of these chats, one by one, so a computer with an older PulseWise Go does it too. Says how many could be.
+const nudgeThem = async (at, ids) => (await Promise.allSettled(ids.map(id => mine.press(at, `nudge/${id}`)))).filter(x => x.status === 'fulfilled').length;
+const nudgeableOn = at => nudgeable(mine.get(at)?.news).map(c => c.id);
+/// One chat of the computer shown, or "all" of them.
 async function nudge(id) {
-  const now = state.nudged = { id, how: 'asking' }; show();
-  try { await mine.press(state.at, `nudge/${id}`); now.how = 'done'; } catch { now.how = 'failed'; }
+  const { at } = state, now = state.nudged = { at, id, how: 'asking' }; show();
+  const did = await nudgeThem(at, id === 'all' ? nudgeableOn(at) : [id]);
+  now.how = did ? 'done' : 'failed';
+  if (did && id === 'all') sayNudged(did, mine.get(at));
   show();
   // (As long as PulseWise's own button says it.)
   setTimeout(() => { if (state.nudged === now) { state.nudged = null; show(); } }, 4000);
@@ -137,6 +147,11 @@ if (history.state) history.replaceState(null, '');   // (after a reload it start
 // (Going to a notification's link comes as one of these, too, before its hashchange: `follow` sees to that.)
 addEventListener('popstate', e => { if (!read(location.href).chat) go(e.state && 'at' in e.state ? e.state.at : startAt === undefined ? HERE : startAt, e.state?.open); });
 
+/// A button beside a computer was pressed: it slides back, and how to get there needs no telling any more.
+function slid() {
+  cards.close();
+  if (state.isNew) { state.isNew = false; kept.set('slid', SLID); show(); }
+}
 const presses = {
   on: switchOn,
   open: id => goOn(state.at, id),
@@ -144,9 +159,16 @@ const presses = {
   /// A computer's notifications on this phone, off or on. Its chats show here all the same.
   hush(address) {
     const c = mine.get(address), isQuiet = !c.isQuiet;
-    mine.hush(address, isQuiet); push.meet(c); cards.close();
-    if (state.isNew) { state.isNew = false; kept.set('slid', true); show(); }
-    say(isQuiet ? 'quiet' : 'bell', isQuiet ? `Notifications from ${c.name} are off on this phone` : state.push.isOn ? `Notifications from ${c.name} are on again` : `${c.name} may send notifications again. They are off in Settings.`);
+    mine.hush(address, isQuiet); push.meet(c); slid();
+    say(isQuiet ? 'quiet' : 'bell', isQuiet ? `Notifications off for ${c.name}` : `Notifications on for ${c.name}${state.push.isOn ? '' : ', but off in Settings'}`);
+  },
+  /// Every chat of a computer that can be nudged, from the list of computers.
+  async nudgeAll(address) {
+    const c = mine.get(address), all = c.phase === 'live' ? nudgeableOn(address) : [];
+    slid();
+    if (!all.length) return say('nudge', c.phase === 'live' ? `Nothing to nudge on ${c.name}` : `Can\u2019t reach ${c.name}`);
+    const did = await nudgeThem(address, all);
+    if (did) sayNudged(did, c); else say('failed', `Couldn\u2019t nudge ${c.name}`);
   },
   /// All computers stand before each one, also when the app started with one of them.
   all() { if (history.state?.at) history.back(); else { history.replaceState({ at: null }, ''); go(null); } },

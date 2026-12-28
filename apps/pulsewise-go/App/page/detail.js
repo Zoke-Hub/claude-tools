@@ -1,7 +1,7 @@
 // PulseWise Go, by Zoke. Copyright 2026 Zoke. See LICENSE.
 // One chat's details, the same in every look: its beats one by one, what is done, each opened beat's parts, and Nudge.
 // Needs: pieces.js. Gives: detail(chat, view).
-import { aside, badge, beats, el, icon, spanText, title } from './pieces.js';
+import { aside, badge, beats, el, icon, nudger, spanText, title } from './pieces.js';
 
 const SAYS = { done: 'done', running: 'in progress', pending: 'not started', failed: 'stopped' };
 /// Done has its check, stopped its cross; one in progress is a filling ring, one ahead an empty one.
@@ -40,15 +40,9 @@ function beat(b, i, c, v) {
       b.parts.length ? el('ul.parts', { role: 'list' }, b.parts.map(p => el(`li.is-${p.state}`, mark(p), el('span.name', { dir: 'auto' }, p.name, said(p)), p.count && p.count !== 'done' ? el('span.right', p.count) : null))) : null,
       el('p.times', times(b, c, v))) : null);
 }
-/// Within the thumb's reach however long the list is.
 function foot(c, v) {
   if (c.state === 'needs') return el('div.reach', el('p.hint', 'Answer it in Claude on your computer.'));
-  if (!c.nudge) return null;
-  const how = v.nudged?.id === c.id ? v.nudged.how : '';
-  return el('div.reach', el('button.press', { type: 'button', 'data-do': 'nudge', 'data-to': c.id, disabled: v.phase !== 'live' || how === 'asking' || how === 'done' ? '' : null },
-    icon(how === 'done' ? 'done' : 'nudge'), how === 'done' ? 'Nudged' : 'Nudge'),
-  el('p.unseen', { role: 'status' }, how === 'done' ? 'Claude was asked to bring this list up to date.' : ''),
-  how === 'failed' ? el('p.hint', 'That didn\u2019t work. Try once more.') : null);
+  return c.nudge ? nudger(v, c.id, 'Nudge', 'Claude was asked to bring this list up to date.') : null;
 }
 
 export function detail(c, v) {

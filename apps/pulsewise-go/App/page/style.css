@@ -216,19 +216,23 @@ button.line { touch-action: manipulation; }
 .tile .dot { position: absolute; right: -.1875rem; top: -.1875rem; box-sizing: content-box; width: .75rem; height: .75rem; border: 2px solid var(--bg); border-radius: 50%; background: var(--done); }
 .waits { display: block; color: var(--warn-t); font-weight: 650; }
 .waits .icon { width: 1.0625rem; height: 1.0625rem; margin-inline-end: var(--s1); vertical-align: -.1875rem; }
-/* A computer rests in the middle of its row, with a bell out of sight on either side; the row is as wide as the screen, so nothing is cut off. */
+/* A computer rests in the middle of its row, with its buttons out of sight on either side; the row is as wide as the screen, so nothing is cut off. */
 .slide { display: flex; align-items: center; gap: var(--edge); margin-inline: calc(-1 * var(--edge)); padding-inline: var(--edge); overflow: auto hidden; overscroll-behavior-x: contain; scroll-snap-type: x mandatory; scroll-padding-inline: var(--edge); scrollbar-width: none; }
 .slide::-webkit-scrollbar { display: none; }
 .slide .computer { flex: 0 0 100%; min-width: 0; scroll-snap-align: center; scroll-snap-stop: always; }
-.side { flex: none; display: grid; place-items: center; width: 3.5rem; height: 3.5rem; padding: 0; border: 0; border-radius: 50%; background: color-mix(in srgb, var(--t1) 20%, var(--bg)); color: var(--t1); scroll-snap-align: start; touch-action: manipulation; }
-.side:last-child { scroll-snap-align: end; }
+.sides { flex: none; display: flex; gap: var(--s3); scroll-snap-align: start; }
+.sides:last-child { scroll-snap-align: end; }
+.side { display: grid; place-items: center; width: 3.5rem; height: 3.5rem; padding: 0; border: 0; border-radius: 50%; background: color-mix(in srgb, var(--t1) 20%, var(--bg)); color: var(--t1); touch-action: manipulation; }
+.side.is-idle .icon { opacity: .4; }
 .side.is-quiet { background: var(--run); color: #fff; }
 .side .icon { width: 1.5rem; height: 1.5rem; stroke-width: 2; }
 .computer .title .icon { width: 1.125rem; height: 1.125rem; color: var(--t2); }
 .computers + .hint { padding: var(--s4) var(--edge) 0; }
-#toast { position: fixed; z-index: 3; inset: auto var(--edge) calc(var(--s6) + env(safe-area-inset-bottom)); display: flex; align-items: center; gap: var(--s3); width: fit-content; margin-inline: auto; padding: var(--s3) var(--s4); border-radius: 1.5rem; background: var(--t1); color: var(--bg); font-size: .9375rem; line-height: 1.35; text-wrap: balance; box-shadow: 0 6px 24px rgba(0, 0, 0, .3); opacity: 0; transform: translateY(.75rem); visibility: hidden; pointer-events: none; transition: opacity 180ms ease-out, transform 220ms cubic-bezier(.22, 1, .36, 1), visibility 0s 220ms; }
+#toast { position: fixed; z-index: 3; inset: auto var(--edge) calc(var(--s6) + env(safe-area-inset-bottom)); width: fit-content; margin-inline: auto; padding: var(--s3) var(--s4); border-radius: 1.5rem; text-align: center; overflow-wrap: anywhere; background: var(--t1); color: var(--bg); font-size: .9375rem; line-height: 1.35; text-wrap: balance; box-shadow: 0 6px 24px rgba(0, 0, 0, .3); opacity: 0; transform: translateY(.75rem); visibility: hidden; pointer-events: none; transition: opacity 180ms ease-out, transform 220ms cubic-bezier(.22, 1, .36, 1), visibility 0s 220ms; }
 #toast.is-up { opacity: 1; transform: none; visibility: visible; transition-delay: 0s; }
-#toast .icon { width: 1.25rem; height: 1.25rem; }
+/* (Its sign stands in the line, so all of it is in the middle, also on two lines; above the button at the bottom where there is one.) */
+#toast .icon { width: 1.25rem; height: 1.25rem; margin-inline-end: var(--s2); vertical-align: -.3125rem; }
+body:has(.reach) #toast { bottom: calc(5.75rem + env(safe-area-inset-bottom)); }
 .naming { display: flex; align-items: center; gap: var(--s4); min-height: 3.25rem; padding: 0 var(--s4); }
 .naming + .naming { border-top: 1px solid var(--line); }
 .naming span { color: var(--t2); }

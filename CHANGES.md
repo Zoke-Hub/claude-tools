@@ -12,6 +12,8 @@ date: the entries after the date a tool's copy was installed on a computer are n
 - **PulseWise Go:** notifications show every beat in its own place as a row of squares, plain or in colour (Settings, "Beats shown in"), and name the ones
   that were just done. Turning notifications on or changing them no longer fails with "That didn't work" when several things are asked at once or
   another program takes the whole processor, and a newer page always reaches the phone. On an iPhone the top bar is clear of the status bar.
+  "Nudge all" below a computer's list nudges every chat that works there; so does the new hand beside the bell when you slide a computer. A line at the
+  bottom says what a button did, and on which computer.
 - **PulseWise Live 0.9.6 (Windows, in Zoke's setup pack):** the pill stays on the taskbar while the Start menu or the menu of its button is open.
 
 ## 2026-12-28 · PulseWise Go: one line on a small phone
