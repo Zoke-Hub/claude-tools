@@ -42,11 +42,11 @@ function buttonChevron(isOpen: boolean): { source: string; width: number } {
 
 /**
  * A band button that opens a list, with its chevron (Done, Other pulses: both made here, so they cannot drift apart).
- * Three layers, in drawing order: the pill (a Button whose one label is the text it draws, chevronLabel: the chevron's
- * room and the name), the chevron picture over the pill's left (an absolutely placed picture is drawn above the button
- * and takes a press on it), and on top a clear plain button the pill's size that takes every press on the pill,
- * chevron included. The hover box (buttonTips, measured on the same label) lines up with the pill. The keyed box
- * (`b-<key>`) holds nothing else in the flow, so it is the pill's size.
+ * The chevron's picture lies under the app's own button and shows through its see-through ground, in the room its label
+ * leaves (chevronLabel). So the button takes every press, on the chevron too, and its highlight is its own, exactly its
+ * size (a clear button laid over it, as wide as its label was guessed to be, ended 8 px short on Windows, 2026-12-28).
+ * The button's box holds the hover box (`tip`, never null): a box with a placed one in it is drawn over a placed one
+ * before it.
  */
 export function chevronButton(ui: Ui, o: { key: string; name: string; isOpen: boolean; onPress: () => void; tip: RenderChildren }) {
   const { Box, Button, Svg } = ui
@@ -56,33 +56,21 @@ export function chevronButton(ui: Ui, o: { key: string; name: string; isOpen: bo
       <Box position="absolute" top={0} left={0} height="100%" flexDirection="column" justifyContent="center">
         <Svg source={pic.source} alt={o.isOpen ? 'open' : 'closed'} width={pic.width} height={CHEVRON_BUTTON_H} />
       </Box>
-      {/* The pill keeps its own onPress on purpose, as a fallback: the press area over it takes every press it covers,
-          and a strip it might miss (its width is an estimate) still works through the pill. */}
-      <Button key={`toggle-${o.key}`} label={chevronLabel(o.name)} onPress={o.onPress} />
-      {/* The press area, over everything (without it, a press on the chevron did nothing, and only the label's
-          text took a press): the picture takes the press, so a clear plain button the pill's size goes on top, the
-          last child, and presses anywhere on the pill. Its label is no-break spaces as wide as the pill's own label
-          (pressLabel, from the pill's width), so the app sizes it, and rounds and places its hover highlight, the way
-          it does the pill's (a window cut to size squared the highlight's corners and set it off). */}
-      <Box position="absolute" top={0} left={0} height="100%" flexDirection="column" justifyContent="center">
-        <Button key={`press-${o.key}`} plain label={pressLabel(chevronLabel(o.name))} onPress={o.onPress} />
+      <Box>
+        <Button key={`toggle-${o.key}`} label={chevronLabel(o.name)} onPress={o.onPress} />
+        {o.tip}
       </Box>
-      {o.tip}
     </Box>
   )
 }
-// The no-break space that click areas and press areas are made of (the desktop squeezes plain spaces together), and
+// The no-break space that click areas are made of (the desktop squeezes plain spaces together), and
 // its width on buttonWidth's scale: 4.0 on textWidth's, times buttonWidth's 1.12. Measured on the desktop
 // (2026-12-07): a "Done · 4" pill drew 87 px wide, and a press label of 18 spaces (textWidth / 4.0) matched it; at
 // 4.4 on textWidth's scale the hover highlight came out 6 px short.
 const NBSP = String.fromCharCode(0xa0)
 const NBSP_PX = 4.0 * 1.12
 
-/** A press area's label: no-break spaces as wide as the band button with this label (buttonWidth, less its padding). */
-const pressLabel = (label: string) => NBSP.repeat(Math.round((buttonWidth(label) - BUTTON_PAD * 2) / NBSP_PX))
-
-// An other-chat row's height in px (its row less the 4 px gap under it); its name's click area: from the row's top,
-// this tall, round the 12.5 px name (caps from about 4 px, descenders to about 17).
+// An other-chat row's height in px: its row less the 4 px gap under it.
 const CHAT_ROW = LANE_ROW - 4
 
 /** About how wide a line of 12.5 px system text draws, in px: narrow letters, wide ones and the rest. */
@@ -343,8 +331,45 @@ export function buttonTips(ui: Ui, labels: string[], width: number, beside = 0) 
 }
 
 /**
- * The other chats' pulses, each opening its chat from two click areas: one cut exactly to its bar (so the press
- * highlight is the bar alone) and one round its name.
+ * Another chat's name on its row, drawn as text in a round-cornered window that fits it, so its highlight has the same
+ * room on every side in any font. With `onPress`, a wider app button fills the window, which cuts it to its shape.
+ * It is CHAT_NAME_H px tall and starts a px over the row, so the name is level with the % at the row's right end.
+ */
+function chatName(ui: Ui, key: string, name: string, onPress: (() => void) | null) {
+  const { Box, Button, Text } = ui
+  return (
+    <Box
+      key={`${key}-${pressCount}`}
+      height={CHAT_NAME_H / ROW_PX}
+      marginTop={-2 / ROW_PX /* a px: the app counts a margin in half rows */}
+      flexShrink={0}
+      alignSelf="flex-start"
+      alignItems="center"
+      paddingX={toColumns(NAME_PAD)}
+      paddingY={0 /* a box with a border has room of its own else */}
+      overflow="hidden"
+      borderStyle="single"
+      borderColor={NAME_EDGE}
+    >
+      <Text size="caption">{name}</Text>
+      {onPress && (
+        <Box position="absolute" top={0} left={0} width="100%" height="100%" justifyContent="center" alignItems="center">
+          <Box width={toColumns(NAME_COVER)} height={1} flexShrink={0} justifyContent="center" alignItems="center">
+            <Button key={key} plain label={NBSP.repeat(Math.ceil((NAME_COVER * CLICK_AREA_SLACK) / NBSP_PX))} onPress={onPress} />
+          </Box>
+        </Box>
+      )}
+    </Box>
+  )
+}
+// How wide a name's button is, in px: past any name's window. The window's border is what rounds it (the app rounds a
+// box only with one), and isn't seen.
+const NAME_COVER = 900
+const NAME_EDGE = '#00000000'
+
+/**
+ * The other chats' pulses, each opening its chat from its name (chatName) and from a click area cut exactly to its bar
+ * (so the press highlight is the bar alone).
  */
 export function otherPulses(ui: Ui, $: Api, chats: SideChat[], width: number, now: number) {
   const { Box, Svg } = ui
@@ -355,9 +380,9 @@ export function otherPulses(ui: Ui, $: Api, chats: SideChat[], width: number, no
       <Box position="absolute" top={0} left={0} width="100%" flexDirection="column">
         {chats.map((chat, n) => (
           <Box flexDirection="column" height={(n < chats.length - 1 ? LANE_ROW : CHAT_ROW) / ROW_PX}>
-            {chat.host && clickArea(ui, `chat-${n}-name`, Math.min(width, textWidth(chat.title) + NAME_PAD * 2), CHAT_NAME_H, () => void openChat($, chat.host ?? ''))}
+            {chatName(ui, `chat-${n}-name`, others.names[n] ?? chat.title, chat.host ? () => void openChat($, chat.host ?? '') : null)}
             {/* The bar's click area starts where miniBarsPicture draws it, LANE_BAR_TOP px into the row. */}
-            {chat.host && <Box height={(LANE_BAR_TOP - CHAT_NAME_H) / ROW_PX} />}
+            {chat.host && <Box height={(LANE_BAR_TOP + 1 - CHAT_NAME_H) / ROW_PX} />}
             {chat.host && clickArea(ui, `chat-${n}-bar`, width, LANE_BAR, () => void openChat($, chat.host ?? ''))}
           </Box>
         ))}

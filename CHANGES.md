@@ -3,6 +3,11 @@
 Newest first, each entry dated. A version number can stay the same from one entry to the next, so an update goes by the
 date: the entries after the date a tool's copy was installed on a computer are new there.
 
+## 2026-12-28 (g) · PulseWise: highlights that fit
+
+- **PulseWise:** the highlight under the pointer now covers "Done" and "Other pulses" whole; on Windows it ended before the button did. A chat's name under
+  "Other pulses" has its highlight evenly round it, with round corners; it was cut off at the name's last letter.
+
 ## 2026-12-28 (f) · PulseWise Go 0.9.2: the Colour setting in light mode
 
 - **PulseWise Go:** in the settings, "Beats shown in" draws its coloured squares itself, green, blue and grey. The phone's own white square couldn't be seen

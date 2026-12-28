@@ -64,18 +64,12 @@ test('the band follows the task list and its background work, on desktop and ter
   const ui = await $.ui.mount({ ...BAND, surface: 'desktop' })
   expect(await drawnText(ui)).toContain('Progress 100%')
   expect(await ui.find({ key: 'toggle-done' })).toBeDefined()
-  // The whole pill takes a press (2026-12-07: a press on the chevron did nothing, and only the text took one): a click
-  // area the pill's size lies over the chevron picture and the button, the keyed box's last child.
+  // The whole pill takes a press (2026-12-07: a press on the chevron did nothing): the app's own button is drawn after
+  // the chevron's picture, so over it, and nothing else lies over the pill.
   const doneBox = JSON.stringify(await ui.find({ key: 'b-done' }))
-  expect(doneBox.lastIndexOf('"press-done"')).toBeGreaterThan(doneBox.lastIndexOf('"toggle-done"'))
-  expect(doneBox.lastIndexOf('"press-done"')).toBeGreaterThan(doneBox.indexOf('"source"'))
-  // The press area's label is no-break spaces as wide as the pill, worked out from the pill's own width: for a
-  // "Done · <one digit>" pill, 18 of them (measured 2026-12-07: an 87 px pill matched 18).
-  const pressText = JSON.stringify(await ui.find({ key: 'press-done' }))
-  const doneDigits = /Done · (\d+)/.exec(doneBox)?.[1] ?? ''
-  expect(doneDigits.length).toBe(1)
-  expect(pressText).toContain(`"label":"${' '.repeat(18)}"`)
-  await ui.press({ key: 'press-done' })
+  expect(doneBox.indexOf('"toggle-done"')).toBeGreaterThan(doneBox.indexOf('"source"'))
+  expect(doneBox.match(/"type":"Button"/g)?.length).toBe(1)
+  await ui.press({ key: 'toggle-done' })
   expect(await drawnText(ui)).toContain('Render frames')
   await ui.unmount()
 })
@@ -344,9 +338,8 @@ test("the Done button's chevron is a drawn icon under the label's left room: rig
     const ui = await $.ui.mount({ ...BAND, props: { ...BAND.props, bodyColumns }, surface: 'desktop' })
     for (const isOpen of [false, true]) {
       const done = find((await ui.drawn()) as Node, 'b-done')
-      const [chevronBox, button, press, tip] = done?.children ?? []
-      // Over both, the whole pill's press area (a press on the chevron did nothing, 2026-12-07).
-      expect(press?.props).toMatchObject({ position: 'absolute', top: 0, left: 0, height: '100%' })
+      const [chevronBox, pill] = done?.children ?? []
+      const [button, tip] = pill?.children ?? []
       // The chevron first, so the button lies over it (a press on it is the button's); no text glyph anywhere.
       expect(chevronBox?.props).toMatchObject({ position: 'absolute', top: 0, left: 0, height: '100%', justifyContent: 'center' })
       const svg = chevronBox?.children?.[0]
@@ -597,9 +590,10 @@ test('Other pulses draws the same chevron as Done, made by one helper: right whi
     const done = findKey(tree, 'b-done')
     expect(JSON.stringify(side)).toContain('Other pulses · 1 working')
     expect(JSON.stringify(side)).not.toMatch(/[▸▾]/)
-    // Both buttons are built the same way (chevronButton): the placed chevron first, the Button, the hover box.
+    // Both buttons are built the same way (chevronButton): the placed chevron first, then the Button and its hover box.
     for (const button of [side, done]) {
-      expect(button?.children?.map(kid => kid.type)).toEqual(['Box', 'Button', 'Box', 'Box'])
+      expect(button?.children?.map(kid => kid.type)).toEqual(['Box', 'Box'])
+      expect(button?.children?.[1]?.children?.map(kid => kid.type)).toEqual(['Button', 'Box'])
       expect(button?.children?.[0]?.props).toMatchObject({ position: 'absolute', top: 0, left: 0, height: '100%', justifyContent: 'center' })
     }
     const sideSvg = side?.children?.[0]?.children?.[0]
@@ -625,10 +619,12 @@ test('the Done and Other pulses buttons are pressed where they are drawn: one la
     const tree = (await ui.drawn()) as DrawnNode
     for (const [key, name] of [['done', 'Done · 1'], ['side', 'Other pulses · 1 working']] as const) {
       const box = findKey(tree, `b-${key}`)
-      const [chevronBox, button, press, tip] = box?.children ?? []
-      // The press area: absolutely placed over the chevron picture and the button, the pill's whole width.
-      expect(press?.props).toMatchObject({ position: 'absolute', top: 0, left: 0, height: '100%' })
-      expect(JSON.stringify(press)).toContain(`"key":"press-${key}"`)
+      const [chevronBox, pill] = box?.children ?? []
+      // The app's own button is the only one, so its highlight is exactly its size (2026-12-28: a clear one over it, as
+      // wide as its label was guessed to be, ended 8 px short on Windows). Its hover box is what puts it over the
+      // chevron: the app layers a box only where it holds a placed one.
+      const [button, tip] = pill?.children ?? []
+      expect(JSON.stringify(box).match(/"type":"Button"/g)?.length).toBe(1)
       // The Button's label is the text it draws, the chevron's room and the name, with no other children: the pill
       // the app draws and presses is that one string, chevron included.
       expect(button?.props?.label).toBe(`${' '.repeat(4)}${name}`)

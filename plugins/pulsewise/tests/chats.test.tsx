@@ -58,6 +58,16 @@ test("every other local chat shows behind the toggle, a chat in another project 
   // A press on its row opens that chat through the app's own link.
   await ui.press({ key: 'chat-0-bar' })
   expect(await ui.find({ key: 'chat-0-name' })).toBeDefined()
+  // The name is text in the round window that its highlight fills, so the two fit in any font (2026-12-28: a width
+  // guessed for the Mac's font cut the highlight off at the name's last letter on Windows). It is in no picture.
+  type Node = { type?: string; props?: Record<string, unknown>; children?: (Node | string)[] }
+  const windowOf = (node: Node): Node | undefined =>
+    String(node.props?.key).startsWith('chat-0-name-') ? node : (node.children ?? []).map(kid => (typeof kid === 'string' ? undefined : windowOf(kid))).find(Boolean)
+  const nameWindow = windowOf((await ui.drawn()) as Node)
+  expect(nameWindow?.props).toMatchObject({ overflow: 'hidden', borderStyle: 'single', paddingY: 0 })
+  expect(nameWindow?.props?.width).toBeUndefined()
+  expect(JSON.stringify(nameWindow?.children?.[0])).toContain('Second chat here')
+  expect(JSON.stringify(await ui.drawn())).not.toMatch(/<svg[^]*?<tspan class=\\"t1\\">Second chat here/)
   expect(opened.some(argv => argv.includes('claude://code/continue?session=local_chat-2&source=desktop_action'))).toBe(true)
   await ui.unmount()
 })

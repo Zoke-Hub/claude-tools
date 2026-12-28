@@ -39,8 +39,8 @@ other), and each file declares the state atoms it reads.
 | file | lines | holds | needs | gives | tests |
 | --- | --- | --- | --- | --- | --- |
 | band-opened.ts | 53 | the beat the person has opened: followed to the next point when it ends, closed again. | band-segments, model. | followKeys, pressCount, countPress, closeOpen, followOpenPoint. | band |
-| band-parts.tsx | 367 | the desktop band's pressed and hovered parts: click areas, hover boxes, chevron buttons, the credit lockup, the Other pulses rows. | band-opened, band-pictures, band-segments, chats, model. | clickArea, cornerButton, hoverArea, hoverBox, chevronButton, buttonTips, creditMark, otherPulses, scrollAnchor, steadyBand. | band |
-| band-pictures.ts | 492 | the desktop band's pictures (SVG): the pulse, the readout, the close-up, the tracks, other chats, the Done list, and their sizes. | band-segments, band-tracks, model, points. | mainPicture, headerPicture, waitingPicture, detailPicture, miniBarsPicture, otherChatsPicture, donePicture, placeSegments, pulseWidth, the px sizes. | band, band-segments |
+| band-parts.tsx | 392 | the desktop band's pressed and hovered parts: click areas, hover boxes, chevron buttons, the credit lockup, the Other pulses rows. | band-opened, band-pictures, band-segments, chats, model. | clickArea, cornerButton, hoverArea, hoverBox, chevronButton, buttonTips, creditMark, otherPulses, scrollAnchor, steadyBand. | band |
+| band-pictures.ts | 495 | the desktop band's pictures (SVG): the pulse, the readout, the close-up, the tracks, other chats, the Done list, and their sizes. | band-segments, band-tracks, model, points. | mainPicture, headerPicture, waitingPicture, detailPicture, miniBarsPicture, otherChatsPicture, donePicture, placeSegments, pulseWidth, the px sizes. | band, band-segments |
 | band-segments.ts | 263 | what each bar is made of: the pulse's beats, an opened beat's parts, a job's steps, and whether the band shows. | model, points, tell-briefs, work-times. | mainSegs, detailSegs, stepSegs, taskSeg, overall, shares, isVisible, isBandDue, isBusy, COLOR. | band-segments |
 | band-shown.ts | 97 | whether the app really asks for the band (when it last did, how long a redraw has gone unanswered), and the log of it. | chat, model. | noteAsked, noteOwed, noteSecond, isUnasked, askAgain, logBand, logSurfaces, lastAskedAt. | band-shown |
 | band-tracks.ts | 145 | the now line and the tracks under the pulse, in words and rows. | band-segments, list-timeleft, model, points, points-match, tell-briefs, work-times. | nowLine, lineItems, laneRows, Lane. | band, band-segments |
@@ -80,8 +80,8 @@ other), and each file declares the state atoms it reads.
 | band-row.test.tsx | 198 | the row over the pulse: what runs now or the opened beat's readout, its % and time left, its × and hover note. |
 | band-segments.test.tsx | 415 | the pulse's beats and an opened beat's parts: how full, how wide, which moves, which label shows. |
 | band-shown.test.tsx | 158 | tests of band-shown.ts: whether the app asks for the band, what Claude is told, the log; and the row of a chat that waits for an answer. |
-| band.test.tsx | 752 | the band as drawn and pressed: when it shows, hover boxes, chevrons, folding, scrolling. |
-| chats.test.tsx | 511 | the other chats: Other pulses, their titles from the app's records, seen and gone. |
+| band.test.tsx | 748 | the band as drawn and pressed: when it shows, hover boxes, chevrons, folding, scrolling. |
+| chats.test.tsx | 521 | the other chats: Other pulses, their titles from the app's records, seen and gone. |
 | helper.test.tsx | 104 | the progress helper put in place, and the note of an update not loaded. |
 | helpers.ts | 410 | what several test files share: the band's mount, the list tool, a chat with its files, agents, jobs and counts, all stubbed. |
 | list-counts.test.tsx | 217 | Claude's counts and a point's sub-tasks. |

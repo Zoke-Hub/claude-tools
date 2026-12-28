@@ -311,12 +311,15 @@ export function cornerIcon(icon: 'down' | 'up' | 'close'): string {
 export const foldedPicture = (row: Lane, width: number) =>
   miniBarsPicture([row], width, 'f', '', { rightRoom: CHEVRON_ROOM })
 
+/** A row's title, as much of it as fits before its % and time. */
+const laneTitle = (row: Lane, width: number) => fitLabel(row.title, width - 40 - row.right.length * 7 - (row.kind ? 50 : 0), 6.8)
+
 /**
- * Rows of small bars: a title and its % or time, a thin bar of its own parts, and one line of what runs. `indent` sets
- * the title in from the left; `rightRoom` keeps room right of the % (the folded band's chevron).
+ * Rows of small bars: a title and its % or time, a thin bar of its own parts, and one line of what runs. `rightRoom` keeps
+ * room right of the % (the folded band's chevron); `isNamed: false` leaves the titles to be drawn over it (otherPulses).
  */
-export function miniBarsPicture(rows: Lane[], width: number, id: string, caption = '', at: { indent?: number; rightRoom?: number } = {}): { source: string; height: number } {
-  const { indent = 0, rightRoom = 0 } = at
+export function miniBarsPicture(rows: Lane[], width: number, id: string, caption = '', at: { rightRoom?: number; isNamed?: boolean } = {}): { source: string; height: number } {
+  const { rightRoom = 0, isNamed = true } = at
   const offset = caption ? CAPTION_H : 0
   const head = caption ? `<text class="t3" x="0" y="12" font-size="11.5">${esc(fitLabel(caption, width, 6.1))}</text>` : ''
   const body = rows
@@ -324,7 +327,7 @@ export function miniBarsPicture(rows: Lane[], width: number, id: string, caption
       const top = offset + n * LANE_ROW
       const spots = placeSegments(shares(row.segs), width)
       return [
-        `<text x="${indent}" y="${top + 13}" font-size="12.5"><tspan class="t1">${esc(fitLabel(row.title, width - 40 - rightRoom - row.right.length * 7 - (row.kind ? 50 : 0), 6.8))}</tspan>${row.kind ? `<tspan class="t3"> · ${esc(row.kind)}</tspan>` : ''}</text>`,
+        isNamed ? `<text x="0" y="${top + 13}" font-size="12.5"><tspan class="t1">${esc(laneTitle(row, width - rightRoom))}</tspan>${row.kind ? `<tspan class="t3"> · ${esc(row.kind)}</tspan>` : ''}</text>` : '',
         rightMarkup(row, top, rightRoom ? pc(width - rightRoom, width) : '100%'),
         row.segs.length ? barMarkup(row.segs, spots, width, top + LANE_BAR_TOP, LANE_BAR, null, `${id}${n}-`) : '',
         row.line ? `<text class="${row.isAlert ? 'warn' : 't3'}" x="0" y="${top + 40}" font-size="11">${esc(fitLabel(row.line, width, 6.1))}</text>` : '',
@@ -448,8 +451,9 @@ export function headingPicture(text: string, width: number): { source: string; h
 /** What runs in another chat, after its project folder's name when that is not this chat's. */
 export const sideLine = (chat: SideChat) => [chat.place, chat.line || (chat.busy ? 'working' : '')].filter(Boolean).join(' · ')
 
-/** The other local chats: each one's title and %, a thin bar of its own points, and what runs there now (as of `now`, the draw's time). */
-export function otherChatsPicture(chats: SideChat[], width: number, now: number): { source: string; height: number } {
+/** The other local chats: each one's title and %, a thin bar of its own points, and what runs there now (as of `now`, the draw's time).
+ * The titles aren't in the picture: `names` has them as they fit, for otherPulses to draw as text. */
+export function otherChatsPicture(chats: SideChat[], width: number, now: number): { source: string; height: number; names: string[] } {
   const rows: Lane[] = chats.map((chat, n) => ({
     key: `x${n}`,
     title: chat.title,
@@ -467,8 +471,7 @@ export function otherChatsPicture(chats: SideChat[], width: number, now: number)
       status: '',
     })),
   }))
-  // The name sits in from the bar's edge, so its click highlight has room round it.
-  return miniBarsPicture(rows, width, 'x', '', { indent: NAME_PAD })
+  return { ...miniBarsPicture(rows, width, 'x', '', { isNamed: false }), names: rows.map(row => laneTitle(row, width)) }
 }
 
 /** The finished things, newest first, each with a green tick or a red cross. */
@@ -484,8 +487,8 @@ export function donePicture(entries: LogEntry[], width: number): { source: strin
   return { source: svgDoc(height, rows), height }
 }
 
+// An other chat's name: how tall its highlight is, and the room each side of the name in it.
 export const CHAT_NAME_H = 18
-// Room each side of an other chat's name inside its click highlight.
 export const NAME_PAD = 6
 
 /** Another chat's state in a word: waiting on the person, its %, or done. */
