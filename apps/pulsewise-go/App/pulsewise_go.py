@@ -92,7 +92,8 @@ def code(args):
         else:
             print("PulseWise Go didn't start. Run it by hand to see why: pulsewise_go.py run", file=sys.stderr)
             return 1
-    if args.home != HOME or not computer.show_in_live():
+    # (Live knows the usual place only; the setup names that one too, in its own way of writing it.)
+    if os.path.realpath(args.home) != os.path.realpath(HOME) or not computer.show_in_live():
         webbrowser.open("http://127.0.0.1:%d/code#%s" % (settings.port, settings.admin))
     return 0
 
