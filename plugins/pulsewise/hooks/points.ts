@@ -3,7 +3,7 @@
 
 // Holds: a point of the list in figures: its share of the bar, its count, its sub-tasks, its background job, how long it should take and has left.
 // Needs: model, points-match, tell-briefs, work-times.
-// Gives: pointWeight, subViews, subFraction, subForm, countJob, carriedFraction, pointLeft, pointLeast, jobStatus, hasOtherParts, mainLeft, workLeft, isStoppedByPerson, isWaitingForReply, isQuestionOpen.
+// Gives: pointWeight, subViews, subFraction, subForm, countJob, carriedFraction, pointLeft, pointLeast, jobStatus, hasOtherParts, mainLeft, workLeft, isStoppedByPerson, isWaitingForReply, isAsking, needsPerson.
 
 import type { Model, Point, SubTask, Task } from '../types'
 
@@ -50,8 +50,14 @@ export const isStoppedByPerson = (m: Model) => m.phase === 'stoppedByPerson' && 
 export const isWaitingForReply = (m: Model) =>
   m.phase !== 'working' && m.phase !== 'stoppedByPerson' && m.points.some(p => p.state !== 'done') && !isAnyWorkRunning(m)
 
-/** wrap_up asked the person something they haven't answered: the chat needs them, also with every point ticked or work of its own running on. */
-export const isQuestionOpen = (m: Model) => m.asked === 'open'
+/** Claude asked the person something they haven't answered: wrap_up's question, or one it is stopped on now. */
+export const isAsking = (m: Model) => m.asked === 'open' || isWaitingOnPerson(m)
+
+/**
+ * The one rule for a chat that waits for the person, with or without a list: the band's waiting row, the other chats' rows,
+ * PulseWise Live and PulseWise Go (through `needsInput` in the chat's file) all go by it.
+ */
+export const needsPerson = (m: Model) => isAsking(m) || (isWaitingForReply(m) && !isAtRest(m))
 
 /**
  * What Claude's own held part says: stopped, waiting for a reply, or (its turn over while its work goes on) running in

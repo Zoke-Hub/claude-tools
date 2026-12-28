@@ -86,6 +86,7 @@ What it needs, how it keeps your chats private, and how to take it away: [its ow
 | chevron | the arrow at the heading's right end: it folds the band down to one row and, pointing up, brings the whole band back |
 | folded band | this chat's pulse as one row, the way another chat's shows under "Other pulses": the heading, the %, a thin bar of the points and what runs now. Its bar unfolds it too |
 | now line | the line under the heading while no beat is open: the point Claude is on and the part it is doing ("2. Work the notes into r03 · Note 2: photo entrance · 1 / 2 changes"), with the whole list's % and time left at its right end. With no time left to show, the % stands beside the pulse; once the list is done, the line says how long it took |
+| waiting row | "Waiting for your answer": the band's one row while Claude has asked you something and no list is on the bar. It goes when you answer |
 | readout | the now line's place while a beat is open: that beat's name, status and %, with a × to close it |
 | sub-tasks | a point's parts, in its opened beat's close-up: its bar, a list with their counts, or their names |
 | track | a background job's bar, under "Tracks" |
@@ -242,11 +243,13 @@ Nudge while Claude is idle: the chat's own model reads a copy of the conversatio
 
 - `jobs/`: one small status file per job. Finished ones are removed after a day.
 - `chats/`: each chat's progress, its points and their parts, which the other local chats read for "Other pulses", and PulseWise Live and PulseWise Go for theirs. A chat
-  that ended its turn with a question says it needs you there until you answer, its list finished or not. A file nobody has
+  that waits for your answer says it needs you there until you answer, with or without a list. A file nobody has
   touched for two days is removed. `chats/.seen.json` remembers which stopped chats you have already seen.
 - `nudges/`: presses on Nudge from outside a chat. PulseWise Live leaves a small note here for each chat, which that
   chat answers once, as if its own Nudge button had been pressed. Only notes under a minute old count, and nothing but
   the press itself is read from them. The folder is missing when nothing outside presses Nudge.
+- `band-log/`: for each chat, when its windows came and went and whether the app still asked for the band (its last 500 lines, in the words Folio's
+  log uses). For finding out why a band went missing; removed after a week. Claude is told the bar is on screen only while the app asks for it.
 - `history.json`: how long each step of a job took, used to size the job's next run (the 400 job names used last).
 - `eta-log.jsonl`: each task list's estimates beside its real times (see "The time log").
 

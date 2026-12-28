@@ -47,7 +47,7 @@ chat's id (CLAUDE_CODE_SESSION_ID), so a chat's bar shows only its own jobs.
 """
 
 # Raised with every change, so PulseWise replaces an older copy in ~/.claude/progress.
-HELPER_VERSION = 15
+HELPER_VERSION = 16
 
 import atexit
 import builtins

@@ -19,6 +19,7 @@ HISTORY = ROOT / "history.json"
 KEEP_FINISHED_S = 24 * 3600
 # A chat's status file (chats/) untouched this long is a chat that is gone: PulseWise no longer lists it.
 KEEP_CHAT_S = 2 * 24 * 3600
+KEEP_LOG_S = 7 * 24 * 3600
 # The most job names whose step times are kept, the last used ones.
 KEEP_NAMES = 400
 
@@ -165,11 +166,11 @@ def _remember(name, times):
 
 
 def _clean_old_jobs():
-    """Removes finished job files older than a day, and chats' status files untouched for two days. They are status
+    """Removes finished job files older than a day, chats' status files untouched for two days and band logs untouched for a week. They are status
     files, never renders; the chats folder's own dot files (.seen.json) stay."""
-    for folder, keep in ((JOBS, KEEP_FINISHED_S), (ROOT / "chats", KEEP_CHAT_S)):
+    for folder, pattern, keep in ((JOBS, "*.json", KEEP_FINISHED_S), (ROOT / "chats", "*.json", KEEP_CHAT_S), (ROOT / "band-log", "*.jsonl", KEEP_LOG_S)):
         cutoff = time.time() - keep
-        for path in folder.glob("*.json"):
+        for path in folder.glob(pattern):
             if path.name.startswith("."):
                 continue
             try:

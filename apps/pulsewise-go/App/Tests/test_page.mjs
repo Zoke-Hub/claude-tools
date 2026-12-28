@@ -167,6 +167,9 @@ const cases = {
     // And by itself, without the page's help: the worker is another one with each version of the page, so the phone fetches it with all it keeps.
     const last = async () => (await (await fetch(`http://127.0.0.1:${PORT}/worker.js`)).text()).trim().split('\n').at(-1), before = await last(); await say('stop'); await say('newer'); same([/^\/\/ [0-9a-f]{12}$/.test(before), await last()], [true, '// newer']); await say('stop'); await say('start'); await say('usual');
   },
+  async 'a chat that waits with no list shows no bar and no percentage'() {
+    await go(keys().key); await until(has('Coffee')); same(await run(`import('/pieces.js').then(p => { const c = { state: 'needs', pct: 100, beats: [] }, has = { ...c, beats: [{ weight: 1, fill: 1, state: 'done' }] }, v = { phase: 'live' }; return [p.beats(c), p.aside(c, v), p.beats(has).className, p.aside(has, v).textContent]; })`), [null, null, 'beats', '100%']);
+  },
   async 'an iPhone has its plain squares from one font, by its own sizes'() {
     // (As an iPhone with iOS 18.7 measured them, 2026-12-28: height, depth, left, right, width.)
     const sizes = { '\u25A0': [70.8, .4, 0, 90.7, 90.7], '\u25A1': [70.9, .5, 0, 90.9, 90.9], '\u25A3': [71.1, 0, 0, 86.5, 86.5], '\u25A0\uFE0E': [62, 0, 0, 88.5, 88.5], '\u25A1\uFE0E': [61.9, 0, 0, 87.4, 87.4], '\u25A3\uFE0E': [61.9, 0, 0, 87.4, 87.4] };

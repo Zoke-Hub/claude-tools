@@ -5,8 +5,9 @@ date: the entries after the date a tool's copy was installed on a computer are n
 
 ## 2026-12-28 (b) · PulseWise, PulseWise Go and PulseWise Live 0.9.6 for Windows
 
-- **PulseWise:** a chat that ends its turn with a question now counts as one that needs you, on the phone, in the pill and under "Other pulses", until you
-  answer, also when its list is finished. Where a point has one part alone and its job has several steps, the opened beat shows those steps, and the time
+- **PulseWise:** a chat that waits for your answer now says so everywhere until you answer: on the phone, in the pill and under "Other pulses", and in its
+  own band with one row, "Waiting for your answer", also when its list is finished or it has none. Claude is told the bar is on screen only while the app
+  really draws it, and a small log helps find out why a band went missing. Where a point has one part alone and its job has several steps, the opened beat shows those steps, and the time
   left is the same on the list, the point and the track.
 - **PulseWise Go:** notifications show every beat in its own place as a row of squares, plain or in colour (Settings, "Beats shown in"), and name the ones
   that were just done. Turning notifications on or changing them no longer fails with "That didn't work" when several things are asked at once or

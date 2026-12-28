@@ -3,7 +3,7 @@
 
 // Holds: the desktop band's pictures (SVG): the pulse, the readout, the close-up, the tracks, other chats, the Done list, and their sizes.
 // Needs: band-segments, band-tracks, model, points.
-// Gives: mainPicture, headerPicture, detailPicture, miniBarsPicture, otherChatsPicture, donePicture, placeSegments, pulseWidth, the px sizes.
+// Gives: mainPicture, headerPicture, waitingPicture, detailPicture, miniBarsPicture, otherChatsPicture, donePicture, placeSegments, pulseWidth, the px sizes.
 
 import type { LogEntry, Model, Point, SideChat, SubTask } from '../types'
 
@@ -434,6 +434,10 @@ export function subListPicture(subs: SubTask[], width: number): { source: string
   const height = subs.length * SUB_ROW_H + 4
   return { source: svgDoc(height, rows), height }
 }
+
+/** The band's one row while Claude waits for an answer and no list is on the bar. */
+export const WAITING_TEXT = 'Waiting for your answer'
+export const waitingPicture = () => ({ source: svgDoc(22, `<text class="warn" x="0" y="15" font-size="13" font-weight="500">${WAITING_TEXT}</text>`), height: 22 })
 
 /** The heading over the pulse: what the list is for, on its own line the whole time, with the chevron's room kept at its right end. */
 export function headingPicture(text: string, width: number): { source: string; height: number } {

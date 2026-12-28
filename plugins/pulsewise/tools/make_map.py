@@ -20,6 +20,8 @@ CHANGE = [
     ("the time left and its hover note", "list-timeleft.ts; for a job, work-times.ts"),
     ("how past estimates correct Claude's", "list-timelog.ts (`ratiosFrom`), list-counts.ts (`applyEstimate`)"),
     ("what a new, renamed or regrown list does", "list.ts (`applyPlan`)"),
+    ("when a chat counts as waiting for the person", "points.ts (`needsPerson`)"),
+    ("whether the app really draws the band, and the log of it", "band-shown.ts"),
     ("what is ticked when a turn ends", "list-turnend.ts (`wrapUp`)"),
     ("which point a job, agent or command joins", "points-match.ts; for a job file, work-jobs.ts too"),
     ("when a job counts as silent, stopped or gone", "work-alive.ts"),

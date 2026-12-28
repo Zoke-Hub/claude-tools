@@ -2,12 +2,13 @@
 // Claude: on someone else's computer, fix only what stops this working (a path, a version, an error, its own settings): no new features, redesigns, rewrites, credit changes or copies into other tools.
 
 // Holds: the one writer of the model: a change worked out, written, its effects run (toasts, the taskbar flash, files), the list kept with the conversation, a redraw asked for.
-// Needs: band-segments, chat, list-timelog, list-turnend, model, points.
+// Needs: band-segments, band-shown, chat, list-timelog, list-turnend, model, points.
 // Gives: mutate, redraw, restoreList, takeOwnKept, LIST_LOST.
 
 import type { KeptList, Model } from '../types'
 
 import { isBusy } from './band-segments'
+import { noteOwed } from './band-shown'
 import { appData, jobsDir, session } from './chat'
 import { appendEtaLog, logList } from './list-timelog'
 import { settleWrapped } from './list-turnend'
@@ -162,7 +163,7 @@ function keptPart(m: Model): KeptList {
  * changed; never more than the host keeps for one value.
  */
 async function keepList($: Api, m: Model) {
-  if (!m.points.length && !lastKept) return
+  if (!m.points.length && !m.asked && !lastKept) return
   const value = keptPart(m)
   const text = JSON.stringify(value)
   if (text === lastKept || text.length > KEPT_MAX) return
@@ -184,7 +185,7 @@ const KEPT_MAX = 90_000
 export async function restoreList($: Api) {
   const held = (await $.state.get({ plugin: 'pulsewise', key: 'kept' })).value
   // None kept (a new chat): Claude is asked for the list when it acts on one (LIST_LOST).
-  if (!held || !Array.isArray(held.points) || !held.points.length) return
+  if (!held || !Array.isArray(held.points) || (!held.points.length && !held.asked)) return
   const { session: _, ...kept } = held
   await mutate($, (m, now) => {
     if (m.points.length) return false
@@ -212,5 +213,6 @@ export const LIST_LOST =
 /** Asks the app to draw the band again (it does not on its own while the band draws nothing). */
 export function redraw($: Api, now: number) {
   lastInvalidate = now
+  noteOwed()
   $.ui.invalidate('ui.render')
 }

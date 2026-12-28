@@ -94,6 +94,12 @@ def a_notification_shows_each_beat_in_its_place(s):
 
 
 @case
+def one_that_waits_with_no_list_says_no_percentage(s):
+    now, chat, see = told_of(s); see([chat(beats=[], pct=100, state="needs", ends=None)], now + 1); see([chat(beats=[], pct=100, state="needs", ends=None)], now + 9)
+    same([(t, "%" in b) for t, b in s.sent.words(APPLE)], [("\U0001F7E1 Coffee needs you", False)])
+
+
+@case
 def progress_can_come_with_each_beat(s):
     now, chat, see = told_of(s, by="beats"); beats = lambda n: [{"name": "B%d" % i, "began": now * 1000, "state": "done" if i < n else "pending"} for i in range(4)]
     see([chat(beats=beats(0), pct=5)], now + 1); see([chat(beats=beats(0), pct=60)], now + 2); same(s.sent.words(APPLE), [])   # the percentages say nothing then

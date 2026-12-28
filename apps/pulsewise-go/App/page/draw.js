@@ -4,7 +4,7 @@
 // Needs: pieces.js, detail.js, settings.js, all.js. Gives: draw(root, view), LOOKS. `view`: phase (looking, live, updating: old, the line is on its way back, lost, missing, cut, nokey, all: every computer), news (the
 // last snapshot), now (the computer's time), ago (ms since that snapshot), look, theme, isSwitching, didFail, open (a chat's id, or "settings"), flipped, nudged,
 // push (notify.js's state), computers (computers.js's), name (this one's), last (the open chat as it was last there).
-import { aside, badge, beats, el, foot, icon, MARK, NAME, PULSE, agoText, leftText, step, title, WORDS } from './pieces.js';
+import { aside, badge, beats, el, foot, icon, MARK, NAME, PULSE, agoText, leftText, step, title, WORDS, isBare } from './pieces.js';
 import { allOf } from './all.js';
 import { detail } from './detail.js';
 import { offer, settings } from './settings.js';
@@ -28,10 +28,10 @@ const looks = {
   3: v => {
     const [first, ...others] = v.news.chats, line = { d: PULSE, pathLength: 100 };
     const hero = el(`section.hero.is-${first.state}`, { 'data-id': first.id }, badge(first), title(first),
-      el('svg.pulse', { viewBox: '0 0 318 92', 'aria-hidden': 'true' }, el('path', line), first.pct ? el('path.fill', { ...line, 'stroke-dasharray': `${first.pct} 200` }) : null), foot(first, v), opener(first));
+      el('svg.pulse', { viewBox: '0 0 318 92', 'aria-hidden': 'true' }, el('path', line), first.pct && !isBare(first) ? el('path.fill', { ...line, 'stroke-dasharray': `${first.pct} 200` }) : null), foot(first, v), opener(first));
     return [hero, others.length ? list(others.map(c => {
       const ring = { cx: 26, cy: 26, r: 23, pathLength: 100 }, end = aside(c, v)?.textContent;
-      return item(c, el('div.ring', el('svg', { viewBox: '0 0 52 52', 'aria-hidden': 'true' }, el('circle', ring), c.pct ? el('circle.fill', { ...ring, 'stroke-dasharray': `${c.pct} 200` }) : null), c.state === 'done' ? icon('done') : el('b', `${c.pct}%`)),
+      return item(c, el('div.ring', el('svg', { viewBox: '0 0 52 52', 'aria-hidden': 'true' }, el('circle', ring), c.pct ? el('circle.fill', { ...ring, 'stroke-dasharray': `${c.pct} 200` }) : null), c.state === 'done' || isBare(c) ? icon(c.state) : el('b', `${c.pct}%`)),
         el('div.words', title(c), c.state === 'needs' ? badge(c) : null, el('p.step', { dir: 'auto' }, [c.state === 'done' ? WORDS.done : '', c.state === 'needs' ? '' : end, c.point].filter(Boolean).join(' \u00b7 '))));
     })) : null];
   }

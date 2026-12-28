@@ -59,9 +59,11 @@ export const WORDS = { needs: 'Needs you', done: 'Done' };
 export const badge = c => c.state === 'working' ? el('span.state.working', `${c.pct}%`) : el(`span.state.${c.state}`, icon(c.state), WORDS[c.state]);
 export const title = c => el('h2.title', { dir: 'auto' }, c.title);
 export const step = c => c.point ? el('p.step', { dir: 'auto' }, c.point) : null;
+/// It waits for the person with no list of its own: nothing to draw, nor any %.
+export const isBare = c => c.state === 'needs' && !c.beats.length;
 /// The beats: each as wide as its share, filled as far as it is. A finished chat needs none: it says Done.
 export function beats(c) {
-  if (c.state === 'done') return null;
+  if (c.state === 'done' || isBare(c)) return null;
   const all = c.beats.reduce((sum, b) => sum + b.weight, 0);
   return el('div.beats', { 'aria-hidden': 'true' }, (c.beats.length ? c.beats : [{ fill: c.pct / 100, state: 'running', weight: 1 }]).map(b => {
     const fill = el('i'), beat = el(`span.${b.state}`, fill);
@@ -73,7 +75,7 @@ export function beats(c) {
 /// What stands beside the step: time left, how far a waiting chat is, or how long ago one finished. No times while the numbers are old.
 export function aside(c, v) {
   const isLive = v.phase === 'live';
-  const words = c.state === 'needs' ? `${c.pct}%` : !isLive ? '' : c.state === 'done' ? (c.finished ? agoText(v.now - c.finished) : '') : leftText(c.ends, v.now);
+  const words = c.state === 'needs' ? (isBare(c) ? '' : `${c.pct}%`) : !isLive ? '' : c.state === 'done' ? (c.finished ? agoText(v.now - c.finished) : '') : leftText(c.ends, v.now);
   return words ? el('span.aside', words) : null;
 }
 /// The step on the left, what stands beside it on the right.

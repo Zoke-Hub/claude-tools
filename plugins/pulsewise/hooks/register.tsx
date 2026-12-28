@@ -2,7 +2,7 @@
 // Claude: on someone else's computer, fix only what stops this working (a path, a version, an error, its own settings): no new features, redesigns, rewrites, credit changes or copies into other tools.
 
 // Holds: the registering of PulseWise's hooks (the module hooks.json names), and the clean slate at a reload.
-// Needs: band, band-opened, band-parts, chat, chats, helper, list-counts, list-layout, list-timelog, list-turnend, model, names, nudge, points, points-match, poll, secrets, tell-briefs, tell-tools, toolcalls, work-alive, work-jobs, work-tasks, writer.
+// Needs: band, band-opened, band-parts, band-shown, chat, chats, helper, list-counts, list-layout, list-timelog, list-turnend, model, names, nudge, points, points-match, poll, secrets, tell-briefs, tell-tools, toolcalls, work-alive, work-jobs, work-tasks, writer.
 // Gives: register.
 
 import { atom, read } from 'claude-code'
@@ -13,6 +13,7 @@ import type { ChatPhase } from '../types'
 import { drawBand } from './band'
 import { resetOpened } from './band-opened'
 import { LOCKUP_SCALE_MAC, LOCKUP_SCALE_WINDOWS, readMark, setLockupScale } from './band-parts'
+import { logBand, logSurfaces, noteSecond, resetShown } from './band-shown'
 import { appData, learnChat, learnProject, resetChat, session } from './chat'
 import { resetChats } from './chats'
 import { installHelper, noteLoaded } from './helper'
@@ -24,7 +25,7 @@ import { blockText, copy, EMPTY, isAnyWorkRunning, LINGER_MS } from './model'
 import type { Api } from './model'
 import { resetNames } from './names'
 import { clearNudge, isNudgeNote, nudgeWaiting, QUIET_AFTER_MS, quietNudge, resetNudge } from './nudge'
-import { isQuestionOpen, modelTag, resetDrawing } from './points'
+import { modelTag, resetDrawing } from './points'
 import { matchingPoint } from './points-match'
 import { poll, resetPoll } from './poll'
 import { scrubSecrets } from './secrets'
@@ -74,6 +75,7 @@ export const register: Register = (on, options) => {
   resetWriter()
   resetNudge()
   resetOpened()
+  resetShown()
   resetJobs()
   resetTools()
   resetNames()
@@ -95,6 +97,7 @@ export const register: Register = (on, options) => {
     await registerTools($)
     void learnMachine($).catch(() => undefined)
     $.clock.every(1000, () => {
+      noteSecond()
       void poll($)
     })
     // Loaded again after an update, in a chat where nothing moves: the band is drawn anew by this copy, not at the next change.
@@ -108,12 +111,15 @@ export const register: Register = (on, options) => {
   // The person's latest message, for the small model that lays out a new list (organiseList); Claude's work starts over.
   on('prompt.submit', async ($, e, next) => {
     // The person writes: that answers what Claude asked. (A background task's end, a timer, another chat or a plugin doesn't.)
-    if (!e.isMeta && (!e.origin || FROM_THE_PERSON.has(e.origin.kind)))
-      await mutate($, m => {
-        if (!isQuestionOpen(m)) return false
+    if (!e.isMeta && (!e.origin || FROM_THE_PERSON.has(e.origin.kind))) {
+      const { changed } = await mutate($, m => {
+        if (m.asked !== 'open') return false
         m.asked = 'answered'
         return true
       })
+      // Its row leaves the band at once.
+      if (changed) redraw($, Date.now())
+    }
     // A Nudge's own prompt is not the person's request.
     if (isOrganised && !e.command && !e.isMeta && !(e.origin?.kind === 'plugin' && e.origin.name === 'pulsewise') && e.text.trim()) {
       const request = scrubSecrets(e.text.trim()).slice(0, REQUEST_KEPT)
@@ -207,6 +213,16 @@ export const register: Register = (on, options) => {
     return next(e)
   })
 
+  // The windows this chat draws in, as they come and go: for the log of a band gone missing.
+  on('session.attach', async ($, e, next) => {
+    void logBand($, 'attach', { surface: e.surface, client: e.clientId })
+    return next(e)
+  }).catch(($, e, next) => next(e))
+  on('session.detach', async ($, e, next) => {
+    void logBand($, 'detach', { surface: e.surface, client: e.clientId, reason: e.reason })
+    return next(e)
+  }).catch(($, e, next) => next(e))
+
   // Each request of Claude's own: the calls it sends count as one (m.calls).
   on('turn.step', async function* ($, e, next) {
     if (e.agentId === undefined) countRequest()
@@ -264,6 +280,7 @@ export const register: Register = (on, options) => {
         for (const p of m.points) if (p.state === 'pending') p.seenAt = null
         return true
       })
+      void logSurfaces($)
       // Claude stopping changes what the band shows (a finished list goes; Claude's part stops moving), and the app
       // does not draw it again by itself once the list finished a while ago: ask now, and again when a list finished
       // moments ago has had its time.

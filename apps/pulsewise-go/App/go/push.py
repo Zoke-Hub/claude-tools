@@ -357,7 +357,7 @@ class Notifier:
         # Read at a glance: which pulse it is, what happened, and few words. The iPhone adds a line of its own, "from PulseWise Go".
         beats, left, kind = beats_text(c, look_of(phone)), left_text(c["ends"], now * 1000), what
         if what == "needs":
-            what, body = " needs you", (beats, "%d%%" % c["pct"])
+            what, body = " needs you", (beats, "%d%%" % c["pct"] if c["beats"] else "")
         elif what == "done":
             what, body = " is done", (took_text(c),)
         elif what == "beat":

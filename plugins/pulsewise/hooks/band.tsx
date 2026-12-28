@@ -2,7 +2,7 @@
 // Claude: on someone else's computer, fix only what stops this working (a path, a version, an error, its own settings): no new features, redesigns, rewrites, credit changes or copies into other tools.
 
 // Holds: the whole band put together, on the desktop and as text in the terminal (one long draw, kept whole).
-// Needs: band-opened, band-parts, band-pictures, band-segments, band-tracks, chat, chats, list, list-timeleft, model, nudge, points, poll, work-times, writer.
+// Needs: band-opened, band-parts, band-pictures, band-segments, band-shown, band-tracks, chat, chats, list, list-timeleft, model, nudge, points, poll, work-times, writer.
 // Gives: drawBand.
 
 /*
@@ -28,8 +28,9 @@ import type { Model, Point } from '../types'
 
 import { closeOpen, countPress, followKeys } from './band-opened'
 import { buttonTips, buttonWidth, chevronButton, chevronLabel, clickArea, cornerButton, creditMark, hoverArea, hoverBox, lockupH, lockupW, otherPulses, scrollAnchor, steadyBand, tipColumns, tipLeft } from './band-parts'
-import { BAR_ROWS, barText, chatState, closeUpSegs, CORNER_CENTER_Y, CORNER_SIZE, DETAIL_TOP, detailPicture, donePicture, fitLabel, FOLDED_CHEVRON_Y, foldedPicture, headerPicture, headingPicture, LANE_BAR, LANE_BAR_TOP, LANE_ROW, MAIN_BAR_TOP, mainLabel, mainLabels, mainPicture, miniBarsPicture, pctWidth, placeSegments, pulseWidth, PX_PER_COLUMN, ROW_PX, sideLine, subListPicture, toColumns } from './band-pictures'
-import { detailSegs, isBusy, isOwnVisible, isVisible, mainSegs, overall, shares } from './band-segments'
+import { BAR_ROWS, barText, chatState, closeUpSegs, CORNER_CENTER_Y, CORNER_SIZE, DETAIL_TOP, detailPicture, donePicture, fitLabel, FOLDED_CHEVRON_Y, foldedPicture, headerPicture, headingPicture, LANE_BAR, LANE_BAR_TOP, LANE_ROW, MAIN_BAR_TOP, mainLabel, mainLabels, mainPicture, miniBarsPicture, pctWidth, placeSegments, pulseWidth, PX_PER_COLUMN, ROW_PX, sideLine, subListPicture, toColumns, WAITING_TEXT, waitingPicture } from './band-pictures'
+import { detailSegs, isBandDue, isBusy, isOwnVisible, mainSegs, overall, shares } from './band-segments'
+import { noteAsked } from './band-shown'
 import { CAPTION_H, laneRows, LANES_CAPTION, lineItems, nowLine } from './band-tracks'
 import type { Lane } from './band-tracks'
 import { chatTitle, session } from './chat'
@@ -39,7 +40,7 @@ import { etaNote, listRight, openPointLeft } from './list-timeleft'
 import { clip, EMPTY, ownNow } from './model'
 import type { Api, Seg } from './model'
 import { hasNudge, NUDGED_MS, nudgedAt, nudgeWaiting, pressNudge } from './nudge'
-import { isStoppedByPerson, isSubDone, setDrawing, subForm, subValue, subViews } from './points'
+import { isStoppedByPerson, isSubDone, needsPerson, setDrawing, subForm, subValue, subViews } from './points'
 import { lastPollAt, poll } from './poll'
 import { estimateText, fmt, leftText } from './work-times'
 import { pulseStart } from './writer'
@@ -63,9 +64,10 @@ const tookMs = (m: Model, now: number) =>
 
 /** The whole band above the prompt, drawn for the desktop, or for the terminal as text. */
 export async function drawBand($: Api, e: Parameters<BandHook>[1], next: Parameters<BandHook>[2]): Promise<Awaited<ReturnType<BandHook>>> {
+  const now = Date.now()
+  noteAsked($, now, e.surface)
   if (e.props.hasSurvey) return next(e)
   const m = await read($, model)
-  const now = Date.now()
   const tickNow = await read($, tick)
   // This draw's sub-task views, worked out once (subViews).
   setDrawing({ m, views: new Map() })
@@ -76,7 +78,7 @@ export async function drawBand($: Api, e: Parameters<BandHook>[1], next: Paramet
   // in the foreground, in the turn that ticked them): the list is behind, and Nudge says so. A list finished in an
   // earlier turn does not come back for a new message.
   const isClaudeOnList = e.props.isWorking && m.points.length > 0 && (m.points.some(p => p.state !== 'done') || m.listTurn === m.turn)
-  if (!isVisible(m, now) && !isClaudeOnList) return next(e)
+  if (!isBandDue(m, now) && !isClaudeOnList) return next(e)
 
   const picked = await read($, selected)
   const isDoneOpen = await read($, showDone)
@@ -104,20 +106,26 @@ export async function drawBand($: Api, e: Parameters<BandHook>[1], next: Paramet
   const NUDGE_TIP = 'Ask Claude to update the list and its counts'
   const toggleSide = () => update($, showSide, open => !open)
   if (!isOwnShown) {
-    if (!m.side.length) return next(e)
+    // Claude asked something and no list is on the bar: one row says so, over the other chats' button if there is one.
+    const isWaiting = needsPerson(m)
+    const hasSide = m.side.length > 0
+    if (!isWaiting && !hasSide) return next(e)
     if (e.surface === 'terminal') {
       const { Box, Text, Button } = $.ui.resolve(e)
       return (
         <Box flexDirection="column">
-          <Button key="toggle-side" plain dimColor label={sideText} onPress={toggleSide} />
-          {isSideOpen && m.side.map(chat => <Text dimColor wrap="truncate-end">{`${chat.title} · ${chatState(chat)} · ${sideLine(chat)}`}</Text>)}
+          {isWaiting && <Text>{WAITING_TEXT}</Text>}
+          {hasSide && <Button key="toggle-side" plain dimColor label={sideText} onPress={toggleSide} />}
+          {hasSide && isSideOpen && m.side.map(chat => <Text dimColor wrap="truncate-end">{`${chat.title} · ${chatState(chat)} · ${sideLine(chat)}`}</Text>)}
         </Box>
       )
     }
     if (e.surface !== 'desktop') return next(e)
     const ui = $.ui.resolve(e)
-    const { Box } = ui
+    const { Box, Svg } = ui
     const width = Math.round(e.props.bodyColumns * PX_PER_COLUMN)
+    const waiting = isWaiting ? waitingPicture() : null
+    const waitingRow = waiting && <Svg source={waiting.source} alt={WAITING_TEXT} height={waiting.height} />
     // One row: the button, and the credit lockup in the corner. The button's hover box opens beside it, in the row
     // (the band's edge would cut off a box above a band of one row); the lockup is drawn first, so the box lies over it.
     const room = Math.floor(width / PX_PER_COLUMN)
@@ -125,19 +133,22 @@ export async function drawBand($: Api, e: Parameters<BandHook>[1], next: Paramet
     return steadyBand(
       <Box flexDirection="column" rowGap={1}>
         {scrollAnchor(ui)}
+        {hasSide && waitingRow}
         <Box flexDirection="row" alignItems="center" minHeight={lockupH() / ROW_PX}>
           <Box position="absolute" top={0} right={0}>
             {creditMark(ui)}
           </Box>
-          {chevronButton(ui, {
-            key: 'side',
-            name: sideName,
-            isOpen: isSideOpen,
-            onPress: toggleSide,
-            tip: hoverBox(ui, SIDE_TIP, { top: 0, left: sideCols, cols: Math.max(4, Math.min(tipColumns(SIDE_TIP), room - sideCols - 1)) }),
-          })}
+          {hasSide
+            ? chevronButton(ui, {
+                key: 'side',
+                name: sideName,
+                isOpen: isSideOpen,
+                onPress: toggleSide,
+                tip: hoverBox(ui, SIDE_TIP, { top: 0, left: sideCols, cols: Math.max(4, Math.min(tipColumns(SIDE_TIP), room - sideCols - 1)) }),
+              })
+            : waitingRow}
         </Box>
-        {isSideOpen && otherPulses(ui, $, m.side, width, now)}
+        {hasSide && isSideOpen && otherPulses(ui, $, m.side, width, now)}
       </Box>
     )
   }

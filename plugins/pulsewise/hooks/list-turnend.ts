@@ -2,12 +2,13 @@
 // Claude: on someone else's computer, fix only what stops this working (a path, a version, an error, its own settings): no new features, redesigns, rewrites, credit changes or copies into other tools.
 
 // Holds: the end of Claude's turn: which points are ticked, which run on in the background, which wait for the person.
-// Needs: band-segments, list, model, points, tell-tools.
+// Needs: band-segments, band-shown, list, model, points, tell-tools.
 // Gives: wrapUp, wrapNote, tickRefused, tickCounted, settleWrapped, barState.
 
 import type { Model } from '../types'
 
 import { isVisible } from './band-segments'
+import { isUnasked } from './band-shown'
 import { endPoint, hasRun } from './list'
 import { isAnyWorkRunning, isPaused, pointTasks } from './model'
 import { isCountOpen } from './points'
@@ -94,11 +95,13 @@ export function settleWrapped(m: Model, now: number): boolean {
   return changed
 }
 
-/** Whether the band is drawn now (the rule the drawing follows), for Claude's replies: never told "it shows" when not. */
-const isBarShown = (m: Model, now: number) => isVisible(m, now) || (m.phase === 'working' && m.points.length > 0)
+/** Whether the band has the bar to show now (the rule the drawing follows). */
+const hasBar = (m: Model, now: number) => isVisible(m, now) || (m.phase === 'working' && m.points.length > 0)
 
-/** The bar's real state in a few words, for a reply to Claude. */
+/** The bar's real state (what it has to show, and whether the app draws it) in a few words, for a reply to Claude. */
 export const barState = (m: Model, now: number) =>
-  isBarShown(m, now)
-    ? ' The bar is on screen.'
+  hasBar(m, now)
+    ? isUnasked()
+      ? " The bar is NOT on screen: the app isn't asking PulseWise for it (the chat isn't open in its window, or the app has stopped drawing it). Give the count in your reply, and don't tell the person the bar shows."
+      : ' The bar is on screen.'
     : ' The bar is not on screen now (no open point and no work running): give the count in your reply instead.'

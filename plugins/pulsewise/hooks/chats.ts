@@ -2,18 +2,19 @@
 // Claude: on someone else's computer, fix only what stops this working (a path, a version, an error, its own settings): no new features, redesigns, rewrites, credit changes or copies into other tools.
 
 // Holds: the other chats on this computer: their files read, this chat's own written, the app's chat records, which were seen.
-// Needs: band-segments, band-tracks, chat, list-timeleft, model, nudge, points, work-jobs.
+// Needs: band-segments, band-shown, band-tracks, chat, list-timeleft, model, nudge, points, work-jobs.
 // Gives: readRecords, publish, fetchSideChats, applySideChats, writeSeen, markSeenDirty, openChat.
 
 import type { Model, SideChat } from '../types'
 
 import { detailSegs, isBusy, mainSegs, overall, onlyPartSteps } from './band-segments'
+import { lastAskedAt } from './band-shown'
 import { lineItems } from './band-tracks'
 import { appData, chatTitle, focusedAt, folderName, home, host, localAppData, project, session, setOwnRecord } from './chat'
 import { listLeft } from './list-timeleft'
 import type { Api } from './model'
 import { hasNudge } from './nudge'
-import { countText, isQuestionOpen, isStoppedByPerson, isSubDone, isWaitingForReply, isWaitingOnPerson, subValue, subViewFraction, subViews } from './points'
+import { countText, isAsking, isStoppedByPerson, isSubDone, needsPerson, subValue, subViewFraction, subViews } from './points'
 import { readChanged } from './work-jobs'
 
 let lastRecordCheck = 0
@@ -165,11 +166,10 @@ export async function publish($: Api, m: Model, now: number) {
   if (!session || now - lastPublishAt < 3000) return
   const isWorking = (m.actions ?? []).length > 0
   const segs = mainSegs(m, now, isWorking)
-  if (!segs.length && !lastPublished) return
-  // A question keeps the chat among the busy ones, its list finished or not: it needs the person until they answer, and works while Claude takes the answer in.
-  const busy = isBusy(m) || !!m.asked
-  const isAsking = isWaitingOnPerson(m) || isQuestionOpen(m)
-  const needsInput = busy && (isAsking || isWaitingForReply(m))
+  const needsInput = needsPerson(m)
+  if (!segs.length && !needsInput && !lastPublished) return
+  // A chat that waits for the person is among the busy ones, its list finished or not; one with a list works on while Claude takes the answer in.
+  const busy = isBusy(m) || needsInput || (!!m.asked && segs.length > 0)
   // The whole list's time left where Claude estimated it (listLeft), else its running work's.
   const total = busy && !needsInput ? listLeft(m, now) : null
   const left = typeof total === 'number' ? total : null
@@ -183,14 +183,15 @@ export async function publish($: Api, m: Model, now: number) {
     // Rounded to 5 s, so an unchanged estimate does not rewrite the file every time.
     left: left === null ? null : Math.round(left / 5000) * 5000,
     line: needsInput
-      ? isAsking
+      ? isAsking(m)
         ? 'Needs your input: Claude asked a question and is waiting for your answer'
         : 'Needs your input: Claude stopped with points still open and is waiting for your reply'
       : busy
         ? (lineItems(m, now, isWorking)[0]?.text ?? '')
         : '',
     needsInput,
-    isStopped: !busy && isStoppedByPerson(m),
+    // With no list there is nothing to call done: once answered, the chat leaves as a stopped one does, without a word.
+    isStopped: !busy && (isStoppedByPerson(m) || (!segs.length && m.finishedAt === null)),
     finishedAt: busy ? null : m.finishedAt,
     focusedAt,
     // PulseWise Live presses Nudge only where a chat says it can (readNudgeNote).
@@ -209,7 +210,7 @@ export async function publish($: Api, m: Model, now: number) {
   lastPublished = text
   lastPublishAt = now
   try {
-    await $.fs.write(`${chatsDir()}/${session}.json`, JSON.stringify({ ...summary, updated: now }))
+    await $.fs.write(`${chatsDir()}/${session}.json`, JSON.stringify({ ...summary, updated: now, askedAt: lastAskedAt }))
   } catch {
     // Nothing published this time; the next change tries again.
   }
@@ -273,7 +274,7 @@ export function applySideChats(m: Model, fresh: SideChat[] | null, now: number):
   let changed = fresh.length > 0
   for (const chat of fresh) kept.set(chat.session, { ...chat, listedAt: kept.get(chat.session)?.listedAt ?? now })
   // A chat that is not working and never finished anything (idle since it started) is not shown, nor one archived, nor
-  // one with nothing in it: no point open and no work running (an empty pulse, or a finished one). One that ended with
+  // one with nothing in it: no point open, no work running and no question waiting (an empty pulse, or a finished one). One that ended with
   // points left open (stopped) leaves once the person opened it after it ended, or was on it when it ended (they
   // opened no other chat between opening it and its end), by the app's records of the local chats; or a little after
   // they saw it in the panel of any chat; unseen and unopened, after a long cap. One that stopped writing while busy
@@ -285,7 +286,7 @@ export function applySideChats(m: Model, fresh: SideChat[] | null, now: number):
       changed = true
     }
     const isIdle = !chat.busy && chat.finishedAt == null
-    const isEmpty = !chat.segs.some(seg => seg.state === 'running' || seg.state === 'pending')
+    const isEmpty = !(chat.busy && chat.needsInput) && !chat.segs.some(seg => seg.state === 'running' || seg.state === 'pending')
     const finished = chat.finishedAt ?? chat.updated
     const opened = Math.max(chat.focusedAt ?? 0, record?.focusedAt ?? 0)
     const isOpenedSince = !chat.busy && opened > finished

@@ -3,13 +3,13 @@
 
 // Holds: what each bar is made of: the pulse's beats, an opened beat's parts, a job's steps, and whether the band shows.
 // Needs: model, points, tell-briefs, work-times.
-// Gives: mainSegs, detailSegs, stepSegs, taskSeg, overall, shares, isVisible, isBusy, COLOR.
+// Gives: mainSegs, detailSegs, stepSegs, taskSeg, overall, shares, isVisible, isBandDue, isBusy, COLOR.
 
 import type { Model, Task, TaskStep } from '../types'
 
 import { isAnyWorkRunning, isFinal, isHeld, labelOf, LINGER_MS, mean, ownNow, pointTasks, sourceOf } from './model'
 import type { Seg } from './model'
-import { carriedFraction, carriedStatus, countFraction, countJob, countText, countWords, expectedMs, filledName, heldWords, isAtRest, isWaitingOnPerson, jobCounts, jobStatus, otherTasks, ownFraction, pointWeight, projectedFrom, subFraction, subMinAverage, subViews, workName } from './points'
+import { carriedFraction, carriedStatus, countFraction, countJob, countText, countWords, expectedMs, filledName, heldWords, isAtRest, isWaitingOnPerson, jobCounts, jobStatus, needsPerson, otherTasks, ownFraction, pointWeight, projectedFrom, subFraction, subMinAverage, subViews, workName } from './points'
 import { bareName } from './tell-briefs'
 import { fmt, leftText, stepFraction, stepMs, stepShares, taskFraction, taskWeight } from './work-times'
 
@@ -258,3 +258,6 @@ export function isOwnVisible(m: Model, now: number): boolean {
 
 /** The band shows for this chat's own work, or while another local chat still has something to show. */
 export const isVisible = (m: Model, now: number) => isOwnVisible(m, now) || m.side.length > 0
+
+/** Whether the band has anything to show: its bar, the other chats, or the waiting row alone. */
+export const isBandDue = (m: Model, now: number) => isVisible(m, now) || needsPerson(m)
