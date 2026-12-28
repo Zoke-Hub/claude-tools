@@ -14,6 +14,7 @@ CHANGE = [
     ("the notch and the island, desktops and full-screen Spaces", "FullScreen.swift"),
     ("a menu item", "main.swift"),
     ("the code for a phone, in the menu", "PhoneMenu.swift"),
+    ("the window with the code page", "PhoneWindow.swift"),
     ("the version, the zip", "Resources/Info.plist, build.sh --release"),
 ]
 

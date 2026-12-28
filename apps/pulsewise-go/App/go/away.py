@@ -1,8 +1,10 @@
 # PulseWise Go, by Zoke. Copyright 2026 Zoke. See LICENSE.
 """Sets PulseWise Go up for away from home, one step after the other, and back: Tailscale on this computer, the person's sign-in,
-their yes to Funnel, and the switch. Each page the person has to see is opened for them; the code page shows how far it is.
+their yes to Funnel, and the switch. Each page the person has to see is opened for them; the code page shows how far it is, in the words of page/away-steps.json.
 Needs: computer.py, settings.py, door.py. Gives: Away (state, start, home, follow_name, follow_tailscale)."""
+import functools
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -18,6 +20,13 @@ WINGET = ["install", "--id", "Tailscale.Tailscale", "--exact", "--silent", "--ac
 PATIENCE = 30 * 60   # how long a step waits for the person
 
 
+@functools.lru_cache(maxsize=None)
+def lines():
+    """What the person does at each step, for this kind of computer."""
+    with open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "page", "away-steps.json"), encoding="utf-8") as f:
+        return json.load(f)["windows" if computer.IS_WINDOWS else "mac"]
+
+
 class Failed(Exception):
     """In words for the person."""
 
@@ -30,9 +39,10 @@ class Away:
             settings.on_name, door.on_move = self.follow_name, self.follow_tailscale
 
     def state(self):
-        """step: off, install, signin, allow, open, on or failed; link: the page the person has to see; words: what went wrong."""
+        """step: off, install, permit (Tailscale is here but doesn't answer yet), signin, allow, open, on or failed; link: the page the
+        person has to see; words: what went wrong; lines: what the person does at each."""
         step = self._step if self._is_busy or self._step == "failed" else "on" if self._settings.public else "off"
-        return {"step": step, "link": self._link if self._is_busy else "", "words": self._words, "isWindows": computer.IS_WINDOWS,
+        return {"step": step, "link": self._link if self._is_busy else "", "words": self._words, "lines": lines(),
                 "address": self._settings.public, "wish": self._wish(), "hasPhone": self._door.has_phone(), "waits": self._waits()}
 
     def _waits(self):
@@ -151,11 +161,12 @@ class Away:
             subprocess.run(["/usr/bin/open", "-a", "Tailscale"], capture_output=True)
 
     def _sign_in(self, tool):
-        self._step, self._link = "signin", ""
+        self._step, self._link = "permit", ""
         if not computer.tailnet_state(tool):
             self._open_it()
         # (A new one on a Mac has to be opened, allowed and signed in by the person first, which takes minutes.)
         state = self._wait(lambda: computer.tailnet_state(tool), "Tailscale isn't ready yet. Open it, allow what it asks for and sign in. Then try again.")
+        self._step = "signin"
         if state != "Running":
             self._talk([tool, "up"] + (["--hostname=" + (computer.plain(self._settings.name) or "computer")] if state == "NeedsLogin" else []), "You weren't signed in to Tailscale.")
 

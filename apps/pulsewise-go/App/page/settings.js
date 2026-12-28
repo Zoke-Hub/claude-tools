@@ -30,7 +30,8 @@ const WHY = {
   code: 'They need the address that works from anywhere: scan the code on your computer again.',
   home: 'Add this page to your Home Screen, open it from there, and turn them on here.',
   blocked: 'They are blocked for PulseWise Go in this phone\u2019s own settings.',
-  no: 'This browser can\u2019t show them.'
+  no: 'This browser can\u2019t show them.',
+  app: 'The app on this phone shows them. Its own settings say which.'
 };
 function notify({ can, isOn, isBusy, didFail, isApple, wants }) {
   if (can !== 'yes') return el('p.why', WHY[can]);
@@ -45,10 +46,11 @@ function notify({ can, isOn, isBusy, didFail, isApple, wants }) {
 const names = v => el('section', el('h3', v.computers.length > 1 ? 'Computers' : 'This computer'), el('div.flips', v.computers.map(c =>
   el('label.naming', { 'data-id': c.address }, el('span', 'Name'), el('input', { type: 'text', value: c.name, maxlength: 40, 'data-name': c.address, enterkeyhint: 'done', autocomplete: 'off', autocapitalize: 'words', disabled: c.phase === 'live' ? null : '' })))));
 
-const ways = app => el('div.apps', el('a', { href: app.get, download: app.next ? null : '' }, app.next ? 'Update the app' : 'Get the app'), app.open ? el('a', { href: app.open }, 'Open in the app') : null);
+/// One button: it opens the app where that is on this phone, with this computer, and fetches it where it isn't (main.js, appLinks).
+const ways = app => el('div.apps', el('a', { href: app.next ? app.get : app.go }, app.next ? 'Update the app' : app.isThere ? 'Open the app' : 'Get the app'));
 /// The same, above the chats, until the person has the app or doesn't want it. The settings keep it.
 export const offer = app => app.next ? el('section.offer', { 'data-id': 'offer' }, el('h2', 'There\u2019s a newer version of the app'), ways(app)) : el('section.offer', { 'data-id': 'offer' }, el('h2', 'There\u2019s an app for this phone'),
-  el('p', 'It shows your pulses as live notifications. Get it, install it, then come back here and press Open in the app.'),
+  el('p', 'It shows your pulses as live notifications. Get it, install it and press Open: it knows this computer already.'),
   ways(app), el('button.not-now', { type: 'button', 'data-do': 'noApp' }, 'Not now'));
 
 export const settings = v => el('div.body.settings', { 'data-id': 'settings' },
@@ -59,7 +61,7 @@ export const settings = v => el('div.body.settings', { 'data-id': 'settings' },
       el('button.pick', { type: 'button', role: 'radio', 'aria-checked': `${v.look === n}`, 'data-do': 'look', 'data-to': n }, el('svg.small', { viewBox: '0 0 72 86', 'aria-hidden': 'true' }, picture()), el('span', name))))),
   el('section', el('h3', { id: 'theme' }, 'Light or dark'),
     choice('theme', v.theme, { 'aria-labelledby': 'theme' }, [['light', 'Light'], ['dark', 'Dark'], ['system', 'System']])),
-  v.app ? el('section', el('h3', 'The Android app'), el('p.why', v.app.next ? `Version ${v.app.next} is on your computer. This is ${v.app.own}.` : 'Pulses as live notifications, on the lock screen too. Get it, install it, then open it from here once.'),
-    ways(v.app)) : null,
+  v.app ? el('section', el('h3', 'The Android app'), el('p.why', v.app.next ? `Version ${v.app.next} is on your computer. This is ${v.app.own}.` : v.app.isThere ? 'It is on this phone, and shows your pulses as live notifications.' : 'Pulses as live notifications, on the lock screen too. Get it, install it and press Open.'),
+    ways(v.app), v.app.isThere ? el('a.again', { href: v.app.get }, 'Get the app again') : null) : null,
   names(v),
   el('p.by', `PulseWise Go${v.version ? ` ${v.version}` : ''}, by Zoke`));

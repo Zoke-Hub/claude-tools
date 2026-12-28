@@ -3,7 +3,7 @@
 on this computer only. It has two doors: one for the home network, and one for its address from anywhere (Tailscale brings those
 requests to this computer), which knows nothing of the code page. That one also lets the person's other computers in (around.py),
 and pages that a phone has from one of those.
-Needs: feed.py, settings.py, computer.py, qr.py, crypt.py, push.py. Gives: serve and serve_outside (servers ready to run)."""
+Needs: app.py, feed.py, settings.py, computer.py, qr.py, crypt.py, push.py. Gives: serve and serve_outside (servers ready to run)."""
 import hashlib
 import hmac
 import http.server
@@ -14,14 +14,13 @@ import select
 import threading
 import urllib.parse
 
-from . import VERSION, computer, crypt, qr
+from . import VERSION, app, computer, crypt, qr
 
 PAGE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "page")
 TYPES = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".png": "image/png", ".svg": "image/svg+xml", ".webmanifest": "application/manifest+json", ".apk": "application/vnd.android.package-archive"}
 FOR_PHONES = {"/": "index.html"}
 FOR_PHONES.update({"/" + n: n for n in ("style.css", "link.js", "pieces.js", "computers.js", "draw.js", "all.js", "detail.js", "settings.js", "notify.js", "slide.js", "theme.js", "picture.js", "app.js", "main.js", "worker.js", "icon-180.png", "icon-192.png", "icon-512.png", "icon-done.png", "icon-needs.png", "badge-96.png", "icon.svg")})
 APP = "pulsewise-go.apk"   # the Android app, where it is beside the page (Android/tools/build.ps1 makes it)
-FOR_PHONES["/" + APP] = APP
 FOR_HERE = {"/code": "code.html", "/code.js": "code.js", "/code.css": "code.css"}
 SAFE = {
     "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer", "X-Frame-Options": "DENY",
@@ -63,9 +62,11 @@ class Handler(http.server.BaseHTTPRequestHandler):
     def _safe(self):
         return SAFE
 
-    def _answer(self, code, body=b"", kind="application/json"):
+    def _answer(self, code, body=b"", kind="application/json", **more):
         self.send_response(code)
         self._say_safe()
+        for name, value in more.items():
+            self.send_header(name.replace("_", "-"), value)
         self.send_header("Content-Type", kind)
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
@@ -105,10 +106,12 @@ class Handler(http.server.BaseHTTPRequestHandler):
 
     def do_GET(self):
         path = self.path.split("?", 1)[0]
-        if not self._is_ours() and not (path in FOR_PHONES and self._is_followed()):
+        if not self._is_ours() and not ((path in FOR_PHONES or path == "/" + APP) and self._is_followed()):
             return self._answer(403)
         if path in FOR_PHONES:
             return self._file(FOR_PHONES[path])
+        if path == "/" + APP:
+            return self._app()
         if path == "/app.webmanifest":
             return self._manifest()
         if path == "/push/key" and self._has("X-Key", self.server.settings.key):
@@ -158,6 +161,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
             ids = (self._asked(4096) or {}).get("ids")
             server.feed.saw([i for i in ids if isinstance(i, str)] if isinstance(ids, list) else [])
             return self._answer(200, b"{}")
+        if path == "/app" and self._has("X-Key", server.settings.key):
+            asked = self._asked(1024) or {}
+            return self._answer(200 if server.feed.apps.note(asked.get("word"), asked.get("isHere") is True) else 400, b"{}")
         if path == "/name" and self._has("X-Key", server.settings.key):
             return self._answer(200 if self._name() else 400, b"{}")
         if self._is_here() and self._has("X-Here", server.settings.admin):
@@ -189,6 +195,18 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return asked if isinstance(asked, dict) else None
         except (ValueError, RecursionError):
             return None
+
+    def _app(self):
+        """The Android app, with the link to this computer in it: only for a phone whose page, which has the key, just said its word."""
+        word, s = urllib.parse.parse_qs(self.path.partition("?")[2]).get("w", [""])[0], self.server.settings
+        if not s.public or not self.server.feed.apps.may_fetch(word):
+            return self._answer(404)
+        try:
+            with open(os.path.join(PAGE, APP), "rb") as f:
+                body = app.with_link(f.read(), link_of(s) + "&w=" + word)
+        except (OSError, ValueError):
+            return self._answer(404)
+        self._answer(200, body, TYPES[".apk"], Content_Disposition='attachment; filename="PulseWise-Go.apk"')
 
     def _name(self):
         name = (self._asked(1024) or {}).get("name")
@@ -357,7 +375,7 @@ def _app():
 def _version():
     """Which page this is: another one after an update, so that open phones load it anew."""
     all_ = hashlib.sha256()
-    for name in sorted(n for n in FOR_PHONES.values() if n != APP):
+    for name in sorted(FOR_PHONES.values()):
         with open(os.path.join(PAGE, name), "rb") as f:
             all_.update(f.read())
     return all_.hexdigest()[:12]

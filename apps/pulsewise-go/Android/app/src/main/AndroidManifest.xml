@@ -13,7 +13,7 @@
         <activity android:name=".Main" android:exported="true" android:launchMode="singleTask" android:windowSoftInputMode="adjustResize"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden|uiMode|density">
             <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
-            <!-- "Open in the app" on the page: pulsewisego://pc.name.ts.net/#key -->
+            <!-- "Get the app" on the page, where the app is here already: pulsewisego://pc.name.ts.net/#key&amp;w=word -->
             <intent-filter><action android:name="android.intent.action.VIEW" /><category android:name="android.intent.category.DEFAULT" /><category android:name="android.intent.category.BROWSABLE" /><data android:scheme="pulsewisego" /></intent-filter>
         </activity>
         <!-- Only Google Play services may send to this one. -->

@@ -130,7 +130,7 @@ def only_what_the_page_draws(s):
     s.serve()
     p = s.phone(); news = p.next(); p.close()
     assert "secret" not in json.dumps(news).lower() and "local_" not in json.dumps(news)
-    same(sorted(news), ["at", "chats", "kind", "name", "on", "page", "v", "version"])
+    same(sorted(news), ["apps", "at", "chats", "kind", "name", "on", "page", "v", "version"])
     same(sorted(news["chats"][0]), ["beats", "ends", "finished", "id", "now", "nudge", "pct", "point", "state", "title"])
 
 

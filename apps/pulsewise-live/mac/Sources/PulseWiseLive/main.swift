@@ -12,6 +12,7 @@ import ServiceManagement
     private var item: NSStatusItem!
     private var phone: PhoneMenu!
     private let shownKey = "showPill"
+    private var isPageAsked = false
 
     func applicationDidFinishLaunching(_ note: Notification) {
         let args = CommandLine.arguments
@@ -20,6 +21,7 @@ import ServiceManagement
         UserDefaults.standard.register(defaults: [shownKey: true])
         store = ChatStore(folder: folder)
         phone = PhoneMenu(chats: folder)
+        if isPageAsked { phone.openPage() }
         pills = [.desktops, .fullScreen].map { PillPanel(store: store, home: $0) { [weak self] in self?.makeMenu() ?? NSMenu() } }
         isShown = UserDefaults.standard.bool(forKey: shownKey)
         if Check.isOn {
@@ -38,6 +40,12 @@ import ServiceManagement
         let menu = NSMenu()
         menu.delegate = self
         item.menu = menu
+    }
+
+    /// pulsewiselive://code, which PulseWise Go opens from Applications: its code page, in this app's window. (It can come before the app is up.)
+    func application(_ application: NSApplication, open urls: [URL]) {
+        guard urls.contains(where: { $0.scheme == "pulsewiselive" && $0.host == "code" }) else { return }
+        if phone == nil { isPageAsked = true } else { phone.openPage() }
     }
 
     private func makeMenu() -> NSMenu { let m = NSMenu(); fill(m); return m }

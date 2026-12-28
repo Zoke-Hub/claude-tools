@@ -2,6 +2,7 @@
 // The phone page's tests, in a hidden browser at phone size, against a made-up computer: node Tests/test_page.mjs
 // Needs: browser.mjs, play.py.
 import { createECDH } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { open, sleep } from './browser.mjs';
 
 const { PORT, keys, say, cdp, run, go, until, text, has, faults, asked, events, size, dark, close } = await open(+(process.argv[3] ?? 47655));
@@ -371,18 +372,27 @@ const cases = {
     await cdp('Page.addScriptToEvaluateOnNewDocument', { source: `if (location.origin !== 'null' && sessionStorage.getItem('inApp')) window.PulseWiseApp = { is: { version: sessionStorage.getItem('inApp'), permission: 'default', endpoint: '' }, state() { return JSON.stringify(this.is); }, allow(q) { this.is.permission = 'granted'; setTimeout(() => pulsewiseAppSays(q, 'granted')); }, subscribe(q, sender) { window.sender = sender; Object.assign(this.is, { endpoint: 'https://fcm.googleapis.com/fcm/send/app', p256dh: '${phone.getPublicKey('base64url')}', auth: '${Buffer.alloc(16).toString('base64url')}' }); setTimeout(() => pulsewiseAppSays(q, this.is.endpoint)); }, unsubscribe() { this.is.endpoint = ''; }, quiet() { window.quieted = true; } };` });
     await go(keys().key); await run('localStorage.clear()'); await go(keys().key); await until(has('Garden')); await run('document.querySelector(".gear").click()'); await until(has('Light or dark'));
     same((await text()).includes('Get the app'), false);
-    await run('document.querySelector("[role=switch]").click()'); await until(has('Live progress bar'), 9000); same(await run('[window.sender.length, !!window.quieted]'), [87, true]); same((await say('wants'))[0], 'ok');
+    await run('document.querySelector("[role=switch]").click()'); await until(has('Live progress bar'), 9000); same(await run('[window.sender.length, !!window.quieted]'), [87, true]); same(await run(`fetch('live', { headers: { 'X-Key': '${keys().key}' } }).then(a => a.body.getReader().read()).then(({ value }) => Object.values(JSON.parse(new TextDecoder().decode(value)).apps))`), [2]); same((await say('wants'))[0], 'ok');
     await run('document.querySelector("[role=switch]").click()'); await until('document.querySelectorAll("[role=switch]").length === 1'); same(await run('PulseWiseApp.is.endpoint'), '');
     await run('localStorage.clear(); sessionStorage.clear()');
-    // An Android phone's browser is offered the app; no other is.
-    const links = async agent => { await cdp('Network.setUserAgentOverride', { userAgent: agent }); await go(keys().key); await until(has('Garden')); await run('document.querySelector(".gear").click()'); await until(has('Light or dark')); return run('[...document.querySelectorAll(".apps a")].map(a => a.getAttribute("href"))'); };
-    same(await links('Mozilla/5.0 (Linux; Android 16; Pixel 9) Chrome/140 Mobile'), [`http://127.0.0.1:${PORT}/pulsewise-go.apk`, `pulsewisego://127.0.0.1:${PORT}/#${keys().key}`]); same(await run('document.documentElement.scrollWidth'), 390);
+    // An Android phone's browser is offered the app, by one link that opens it or fetches it; no other is.
+    const word = () => run('JSON.parse(localStorage.getItem("appWord"))'), file = async () => `http://127.0.0.1:${PORT}/pulsewise-go.apk?w=${await word()}`;
+    const links = async agent => { await cdp('Network.setUserAgentOverride', { userAgent: agent }); await go(keys().key); await until(has('Garden')); await run('document.querySelector(".gear").click()'); await until(has('Light or dark')); await sleep(300); return run('[...document.querySelectorAll(".apps a")].map(a => a.getAttribute("href"))'); };
+    same(await links('Mozilla/5.0 (Linux; Android 16; Pixel 9) Chrome/140 Mobile'), [`intent://127.0.0.1:${PORT}/#${keys().key}&w=${await word()}#Intent;scheme=pulsewisego;package=app.pulsewise.go;S.browser_fallback_url=${encodeURIComponent(await file())};end`]); same(await run('document.documentElement.scrollWidth'), 390);
     // In the app itself only a newer one is.
-    await run('sessionStorage.setItem("inApp", "0.1")'); same(await links('Mozilla/5.0 (Linux; Android 14; wv) Chrome/140 Mobile'), [`http://127.0.0.1:${PORT}/pulsewise-go.apk`]); same((await text()).includes('Version 0.2 is on your computer. This is 0.1.'), true);
-    await run('sessionStorage.setItem("inApp", "0.2")'); same(await links('Mozilla/5.0 (Linux; Android 14; wv) Chrome/140 Mobile'), []); await run('sessionStorage.clear()'); await links('Mozilla/5.0 (Linux; Android 16; Pixel 9) Chrome/140 Mobile');
+    await run('sessionStorage.setItem("inApp", "0.1")'); same(await links('Mozilla/5.0 (Linux; Android 14; wv) Chrome/140 Mobile'), [await file()]); same((await text()).includes('Version 0.2 is on your computer. This is 0.1.'), true);
+    await run('sessionStorage.setItem("inApp", "0.2")'); same(await links('Mozilla/5.0 (Linux; Android 14; wv) Chrome/140 Mobile'), []); await run('sessionStorage.clear(); localStorage.clear()');   // (another phone: this one has the app now)
+    await links('Mozilla/5.0 (Linux; Android 16; Pixel 9) Chrome/140 Mobile');
     // Above the chats, too, until it isn't wanted.
     await run('document.querySelector(".back").click()'); await until(has('There\u2019s an app')); await run('document.querySelector(".not-now").click()'); same((await text()).includes('an app for this phone'), false);
     await go(keys().key); await until(has('Garden')); same((await text()).includes('an app for this phone'), false); await run('localStorage.clear()');
+    // The app is opened on the same phone: the open page hears of it, and the offer goes by itself. The settings open the app, or fetch it again.
+    await go(keys().key); await until(has('There\u2019s an app')); const w = await word(), post = (path, what) => run(`fetch('/${path}', { method: 'POST', headers: { 'X-Key': '${keys().key}' }, body: ${JSON.stringify(JSON.stringify(what))} }).then(a => a.status)`);
+    same(await post('app', { word: w, isHere: true }), 200); await until('!document.getElementById("page").innerText.includes("There\u2019s an app")', 9000);
+    await run('document.querySelector(".gear").click()'); await until(has('Open the app')); same(await run('document.querySelector(".again").getAttribute("href")'), await file()); same((await text()).includes('The app on this phone shows them'), false);
+    // Its notifications are on: the browser leaves them to it.
+    same(await post('push/on', { link: 'https://fcm.googleapis.com/fcm/send/theapp', key: phone.getPublicKey('base64url'), secret: Buffer.alloc(16).toString('base64url'), wants: { needs: true }, word: w, isApp: true }), 200);
+    await until(has('The app on this phone shows them'), 9000); await run('localStorage.clear()');
     same(await links('Mozilla/5.0 (iPhone; CPU iPhone OS 27_1 like Mac OS X) Safari/604.1'), []); await go(keys().key); await until(has('Garden'));
   },
   async 'what comes is shown by the worker, and the standing one changes in its place'() {
@@ -440,6 +450,24 @@ const cases = {
       await run('document.querySelectorAll(".beat [aria-expanded=false]").forEach(b => b.click())');
       same(await run('[...document.querySelectorAll(".beat")].map(b => !!b.querySelector(".inside .times").innerText)').then(all => all.every(Boolean)), true);
     }
+  },
+  async 'the code page says each step of the way to away from home, on a Mac and on Windows'() {
+    const words = JSON.parse(readFileSync(new URL('../page/away-steps.json', import.meta.url), 'utf8'));
+    await go(keys().admin, '/code'); await until('!!document.querySelector("#qr svg")');
+    // The computer's own answer, with a set-up under way in it.
+    await run(`{ const own = fetch; window.fetch = async (to, how) => { const said = await (await own(to, how)).json(); if (window.way) said.away = window.way; return new Response(JSON.stringify(said)); }; }`);
+    const at = (lines, step, link = '') => run(`window.way = ${JSON.stringify({ step, link, words: '', lines, address: '', wish: '', hasPhone: false, waits: '' })}`);
+    const seen = () => run('[[...document.querySelectorAll("#steps li")].map(l => l.className || "-").join(" "), [...document.querySelectorAll("#steps small")].map(s => s.textContent), document.querySelectorAll("#steps a").length, document.getElementById("awayWords").textContent.split(" ")[0]]');
+    const [mac, pc] = [words.mac, words.windows];
+    await at(mac, 'install', 'https://tailscale.com/download/mac'); await becomes(seen, ['now - - - -', [`${mac[0].do} Open the page again`], 1, 'Five']);
+    await at(mac, 'permit'); await becomes(seen, ['done now now - -', [mac[1].do, mac[2].do], 0, 'Five']);
+    await at(mac, 'signin', 'https://login.tailscale.com/a/1'); await becomes(seen, ['done done done now -', [`${mac[3].do} Open the page again`], 1, 'Five']);
+    await at(mac, 'open'); await becomes(seen, ['done done done done now', [mac[4].wait], 0, 'Five']);
+    await at(pc, 'install'); await becomes(seen, ['now - -', [pc[0].do], 0, 'Three']);
+    await at(pc, 'permit'); await becomes(seen, ['done now -', [pc[1].wait], 0, 'Three']);
+    await at(pc, 'allow', 'https://login.tailscale.com/f/1'); await becomes(seen, ['done done now', [`${pc[2].do} Open the page again`], 1, 'Three']);
+    // The line that has the keyboard stays the same one while nothing changes.
+    await run('{ const a = document.querySelector("#steps a"); a.focus(); }'); await sleep(2500); same(await run('document.activeElement.textContent'), 'Open the page again');
   },
   async 'the code page: the code, a button only while Live is off, a new code asked twice'() {
     await go(keys().admin, '/code'); await until('!!document.querySelector("#qr svg")');

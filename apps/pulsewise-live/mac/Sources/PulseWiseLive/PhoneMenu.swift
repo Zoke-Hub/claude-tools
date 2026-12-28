@@ -1,6 +1,6 @@
 // PulseWise Go's part of the menu: the code that shows the chats on a phone. PulseWise Go is a program of its own, and its helper
-// on this computer makes the code; where it isn't installed, the menu has no such part.
-// Needs: nothing. Gives: PhoneMenu (add).
+// on this computer makes the code; where it isn't installed, the menu says how to get it.
+// Needs: PhoneWindow. Gives: PhoneMenu (add, openPage).
 import AppKit
 
 @MainActor final class PhoneMenu: NSObject, NSMenuDelegate {
@@ -10,25 +10,31 @@ import AppKit
     private struct Answer { let rows: [String]; let words: String; let isOnlyHome: Bool }
     private final class Box: @unchecked Sendable { var data: Data? }
 
+    /// What the person sends to Claude to get it. (The same words as on the tools' page.)
+    static let request = "Install PulseWise Go from https://github.com/Zoke-Hub/claude-tools: read apps/pulsewise-go/README.md and follow its steps for Claude."
     private static let agent = "com.zoke.pulsewisego"
     private static let edge = 4       // the quiet edge a camera needs, in squares of the code
     private static let square = 5.0
     private let folder: URL
     private var helper: Helper?
+    let window = PhoneWindow()
 
     /// `chats` is ~/.claude/progress/chats; PulseWise Go keeps its things in ~/.claude/pulsewise-go.
     init(chats: URL) {
         folder = chats.deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("pulsewise-go")
     }
 
-    /// Adds the entry, where PulseWise Go is installed. The code is asked for when the entry opens.
+    /// Adds the entry: the code, asked for when the entry opens, or how to get PulseWise Go.
     func add(to menu: NSMenu) {
         helper = kept()
-        guard helper != nil else { return }
-        let item = menu.addItem(withTitle: "Open PulseWise Go", action: nil, keyEquivalent: "")
-        let inside = NSMenu()
-        inside.delegate = self
-        item.submenu = inside
+        if helper == nil {
+            menu.addItem(withTitle: "Get PulseWise Go\u{2026}", action: #selector(getIt), keyEquivalent: "").target = self
+        } else {
+            let item = menu.addItem(withTitle: "Open PulseWise Go", action: nil, keyEquivalent: "")
+            let inside = NSMenu()
+            inside.delegate = self
+            item.submenu = inside
+        }
         menu.addItem(.separator())
     }
 
@@ -95,10 +101,22 @@ import AppKit
     }
 
     private func open(_ more: String) {
-        guard let helper, let link = URL(string: "http://127.0.0.1:\(helper.port)/code#\(helper.key)\(more)") else { return }
-        NSWorkspace.shared.open(link)
+        guard let helper = kept() else { return getIt() }
+        window.show(port: helper.port, key: helper.key, more: more)
     }
-    @objc private func openPage() { open("") }
+    /// Claude installs it: the line to send goes on the clipboard.
+    @objc private func getIt() {
+        NSApp.activate(ignoringOtherApps: true)
+        let say = NSAlert()
+        say.messageText = "Get PulseWise Go"
+        say.informativeText = "It shows these pulses on your phone. Claude installs it: copy this line and send it to Claude on this Mac.\n\n\(Self.request)"
+        say.addButton(withTitle: "Copy")
+        say.addButton(withTitle: "Cancel")
+        guard say.runModal() == .alertFirstButtonReturn else { return }
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(Self.request, forType: .string)
+    }
+    @objc func openPage() { open("") }
     @objc private func openAway() { open("&away") }
     @objc private func startHelper() {
         let start = Process()

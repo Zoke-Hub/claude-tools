@@ -1,0 +1,15 @@
+{
+ "note": "The words for setting PulseWise Go up for away from home, in one place: the code page shows them, and Claude says the same ones in the chat (each line's name and its do). when: the steps of go/away.py a line is about. linked, wait: what the page says instead while a page that opened waits for the person, or while there is none.",
+ "mac": [
+  {"name": "Get Tailscale", "when": ["install"], "do": "Download it from the page that opened (the standalone version, not the App Store\u2019s), install it and open it."},
+  {"name": "Allow it", "when": ["permit"], "do": "When the Mac asks to add a VPN configuration, press Allow. If it says a system extension was blocked, open System Settings, General, Login Items & Extensions, Network Extensions, and switch Tailscale on. (On macOS 14: Privacy & Security, then Allow.)"},
+  {"name": "Menu bar only", "when": ["permit"], "do": "When Tailscale asks where to show itself, choose only the menu bar, not the menu bar and the Dock. Missed it? Tailscale\u2019s own settings have \u201cHide Dock icon\u201d."},
+  {"name": "Sign in", "when": ["signin"], "do": "Sign in on the page that opened, then press Connect. Use the same account on every computer.", "wait": "Open Tailscale from the menu bar and sign in there. Use the same account on every computer."},
+  {"name": "Press Enable Funnel", "when": ["allow", "open"], "do": "On the page that opened, press Enable Funnel. PulseWise Go does the rest.", "wait": "PulseWise Go does this by itself now. It can take a minute."}
+ ],
+ "windows": [
+  {"name": "Get Tailscale", "when": ["install"], "do": "PulseWise Go installs it. When Windows asks for permission, press Yes; its window can hide behind others, so look for a flashing shield in the taskbar.", "linked": "Install it from the page that opened, then open it."},
+  {"name": "Sign in", "when": ["permit", "signin"], "do": "Sign in on the page that opened, then press Connect. Use the same account on every computer.", "wait": "Waiting for Tailscale. If nothing happens, open it from the Start menu and press Log in. Use the same account on every computer."},
+  {"name": "Press Enable Funnel", "when": ["allow", "open"], "do": "On the page that opened, press Enable Funnel. PulseWise Go does the rest.", "wait": "PulseWise Go does this by itself now. It can take a minute."}
+ ]
+}

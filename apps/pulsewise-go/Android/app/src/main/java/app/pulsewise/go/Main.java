@@ -21,6 +21,7 @@ import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.FrameLayout;
 import android.widget.TextView;
+import java.io.File;
 import java.security.GeneralSecurityException;
 import java.util.regex.Pattern;
 import org.json.JSONException;
@@ -28,7 +29,7 @@ import org.json.JSONObject;
 
 /**
  * The page of PulseWise Go in an app of its own, and what the page can ask of the phone there (page/app.js).
- * Needs: Kept, Google, Notices. Gives: nothing to the others; notifications open it.
+ * Needs: Kept, Carried, Google, Notices. Gives: nothing to the others; notifications open it.
  */
 public final class Main extends Activity {
     // Only a computer of a person's own part of Tailscale, with a key in its link.
@@ -63,15 +64,26 @@ public final class Main extends Activity {
         Uri from = intent.getData();
         if (from != null && "pulsewisego".equals(from.getScheme())) {
             String page = "https" + from.toString().substring("pulsewisego".length());
-            if (!PAGE.matcher(page).matches()) { hint("That link isn\u2019t one of PulseWise Go. Open the page in your browser and press Open in the app there."); return; }
-            if (kept.page().isEmpty() || kept.page().equals(page)) { kept.setPage(page); show(page); return; }
+            if (!PAGE.matcher(page).matches()) { hint("That link isn\u2019t one of PulseWise Go. Open the page in your browser and press Get the app there."); return; }
+            if (kept.page().isEmpty() || kept.page().equals(Kept.page(page))) {
+                boolean isOther = web != null && !page.contains("&w=" + kept.word());   // (the open page goes by the old word)
+                kept.setPage(page);
+                show(kept.page());
+                if (isOther) web.reload();
+                return;
+            }
             // (Any page in a browser can call this app: it doesn't move to another computer without a word.)
             new AlertDialog.Builder(this).setTitle("Use this computer?").setMessage(from.getHost() + " takes the place of " + Uri.parse(kept.page()).getHost() + " in this app.")
-                .setPositiveButton("Use it", (d, w) -> { stop(); kept.setPage(page); show(page); }).setNegativeButton("Cancel", (d, w) -> { if (web == null) show(kept.page()); }).show();
+                .setPositiveButton("Use it", (d, w) -> { stop(); kept.setPage(page); show(kept.page()); }).setNegativeButton("Cancel", (d, w) -> { if (web == null) show(kept.page()); }).show();
             return;
         }
+        // The first time: the computer it was fetched from put its link into the app's own file.
+        if (kept.page().isEmpty()) {
+            String carried = Carried.link(new File(getPackageCodePath()));
+            if (PAGE.matcher(carried).matches()) kept.setPage(carried);
+        }
         String link = intent.getStringExtra("link");
-        if (kept.page().isEmpty()) hint("Scan the code on your computer with this phone\u2019s camera. On the page that opens, press Open in the app, in its settings.");
+        if (kept.page().isEmpty()) hint("Scan the code on your computer with this phone\u2019s camera. On the page that opens, press Get the app.");
         else show(link != null && PAGE.matcher(link).matches() && isOurs(Uri.parse(link)) ? link : kept.page());
     }
 
@@ -139,7 +151,7 @@ public final class Main extends Activity {
     private final class Phone {
         @JavascriptInterface public String state() {
             try {
-                return new JSONObject().put("version", BuildConfig.VERSION_NAME).put("android", Build.VERSION.SDK_INT).put("permission", isAllowed() ? "granted" : "default").put("endpoint", kept.endpoint()).put("p256dh", kept.publicKey()).put("auth", kept.secret()).toString();
+                return new JSONObject().put("version", BuildConfig.VERSION_NAME).put("word", kept.word()).put("android", Build.VERSION.SDK_INT).put("permission", isAllowed() ? "granted" : "default").put("endpoint", kept.endpoint()).put("p256dh", kept.publicKey()).put("auth", kept.secret()).toString();
             } catch (JSONException e) { return "{}"; }
         }
 

@@ -238,3 +238,34 @@ def a_message_reaches_the_push_service(s):
     same((head["Content-Encoding"], head["Ttl"] if "Ttl" in head else head["TTL"], head["Urgency"], len(head["Topic"])), ("aes128gcm", "14400", "high", 32))
     assert head["Authorization"].startswith("vapid t=") and b"Secret" not in body
     service.shutdown(); service.server_close()
+
+
+@case
+def the_android_app_comes_with_this_computer_in_it_and_only_for_a_phone_that_has_the_key(s):
+    s.serve(); s.open_outside(); name = "pc.test.ts.net"; key = s.settings.key; word, apk = "0f" * 16, "/pulsewise-go.apk"
+    say = lambda what, with_key=key: s.status("/app", "POST", key=with_key, Host=name, body=json.dumps(what))[0]
+    get = lambda w="?w=" + word, host=name: s.status(apk + w, Host=host)
+    same([get("")[0], get()[0], say({"word": word}, "wrong"), get()[0], say({"word": "../x"}), say({"word": 1})], [404, 404, 403, 404, 400, 400])   # nobody gets one with a link in it unasked
+    same(say({"word": word}), 200); code, body = get()
+    link = "https://%s/#%s&w=%s" % (name, key, word); same((code, app.link_in(body)), (200, link))
+    with open(os.path.join(server_file.PAGE, apk[1:]), "rb") as f: plain = f.read()
+    same((app.link_in(plain), key.encode() in plain, zipfile.ZipFile(io.BytesIO(body)).testzip()), ("", False, None))        # the one everybody gets holds none, and stays as it was
+    same([n for n in os.listdir(os.path.dirname(s.settings.path)) if n.endswith(".apk")], [])
+    same(get("?w=" + "1f" * 16)[0], 404)
+    # A word holds for a day, and is kept over a restart; a new code ends all of them.
+    apps = s.feed.apps; now = time.time(); same((apps.may_fetch(word, now + 86000), apps.may_fetch(word, now + 87000)), (True, False)); same(Apps(os.path.dirname(s.settings.path)).may_fetch(word), True)
+    for i in range(30): apps.note("%032x" % i, False)
+    same((apps.may_fetch(word), apps.may_fetch("%032x" % 29)), (False, True)); say({"word": word}); s.feed.cut(); same(get()[0], 404)
+
+
+@case
+def the_page_hears_that_the_app_is_there_and_each_pulse_comes_once(s):
+    s.serve(); s.open_outside(); word = "0f" * 16; phones = s.feed.notifier.phones; s.feed.apps.note(word, False)
+    told = lambda: s.feed._snapshot()["apps"]
+    web, own = dict(PHONE, link=GOOGLE, word=word, isApp=False), dict(PHONE, link=GOOGLE + "app", word=word, isApp=True); other = dict(PHONE, link=APPLE)
+    same((told(), phones.add(web), phones.add(other)), ({}, True, True))
+    s.feed.apps.note(word, True); same((told(), len(phones.all())), ({word: 1}, 2))                       # the app was opened there; its notifications aren't on yet
+    same(phones.add(own), True); same((told(), sorted(p["link"] for p in phones.all())), ({word: 2}, sorted([own["link"], APPLE])))   # now they are: the browser's go
+    same((phones.add(web), phones.add(own)), (False, True))
+    s.feed.apps.note(word, False); same(told(), {word: 2})                                               # the page opened again doesn't make it forget
+    phones.remove(own["link"]); same((told(), phones.add(web)), ({word: 1}, True))                       # taken off the phone: the browser may again

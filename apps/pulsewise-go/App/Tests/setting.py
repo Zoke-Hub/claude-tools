@@ -5,6 +5,7 @@ import contextlib
 import hashlib
 import http.client
 import http.server
+import io
 import json
 import os
 import random
@@ -20,8 +21,9 @@ import urllib.error
 import zipfile
 
 sys.path[:0] = [os.path.dirname(os.path.dirname(os.path.abspath(__file__))), os.path.dirname(os.path.abspath(__file__))]
-from go import computer, crypt, push, qr                             # noqa: E402
+from go import app, computer, crypt, push, qr                             # noqa: E402
 from go import server as server_file            # noqa: E402
+from go.app import Apps                        # noqa: E402
 from go.chats import Chats                     # noqa: E402
 from go.feed import Feed                       # noqa: E402
 from go.opened import Opened                   # noqa: E402
@@ -121,12 +123,12 @@ class Setting:
         if self.outside:
             self.outside.shutdown(); self.outside.server_close(); self.outside = None
 
-    def ask(self, path, how="GET", key=None, here=None, **headers):
+    def ask(self, path, how="GET", key=None, here=None, body=None, **headers):
         c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=8)
         sent = {k.replace("_", "-"): v for k, v in headers.items()}
         if key is not None: sent["X-Key"] = key
         if here is not None: sent["X-Here"] = here
-        c.request(how, path, headers=sent)
+        c.request(how, path, body, headers=sent)
         a = c.getresponse()
         return a, c
 

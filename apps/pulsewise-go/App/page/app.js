@@ -1,7 +1,15 @@
 // PulseWise Go, by Zoke. Copyright 2026 Zoke. See LICENSE.
 // The page inside PulseWise Go's own Android app: notifications there come from the app, not from the browser. It looks to notify.js
 // like the browser's own part does. (The app's side is Android/.../Main.java, "Phone".)
-// Needs: nothing. Gives: inApp() -> null in a browser, else { permission, requestPermission(), start() -> a worker with pushManager and getNotifications }.
+// Needs: nothing. Gives: inApp() -> null in a browser, else { permission, requestPermission(), start() -> a worker with pushManager and getNotifications };
+// wordOf(kept): this phone's word, the same in its browser and in the app, by which the computer knows that the two are on one phone (go/app.py).
+let word = '';
+export function wordOf(kept) {
+  // (The app got the browser's with its file. One that has none, or a phone without the app, makes its own.)
+  word ||= (window.PulseWiseApp && JSON.parse(window.PulseWiseApp.state()).word) || kept.get('appWord', '');
+  if (!word) { word = [...crypto.getRandomValues(new Uint8Array(16))].map(b => b.toString(16).padStart(2, '0')).join(''); kept.set('appWord', word); }
+  return word;
+}
 export function inApp() {
   const app = window.PulseWiseApp;
   if (!app) return null;

@@ -155,12 +155,39 @@ def set_up_for_away_step_by_step(s):
         a, now = go(has_it=True, state="Running", refuses="funnel"); same((now["step"], "Enable Funnel" in now["words"], [d[0] for d in a.did]), ("failed", True, ["serve", "funnel"]))   # signed in already: its name is left alone
         # A new one that has to be opened, allowed and signed in first: it waits for the person, and says what to do.
         a = Steps(s.settings, door, "", True); s.settings.on_name = lambda: None; computer.tailscale = lambda: "tailscale"; computer.tailnet_state = lambda tool: a.tail; a.start(); time.sleep(1.3)
-        same((a.state()["step"], a.did, a.waits), ("signin", [["open"]], {"signin": away.PATIENCE})); a.tail = "Running"; within(5, lambda: not a._is_busy); same(a.state()["step"], "on"); a.home()
+        same((a.state()["step"], a.did, a.waits), ("permit", [["open"]], {"permit": away.PATIENCE})); a.tail = "Running"; within(5, lambda: not a._is_busy); same(a.state()["step"], "on"); a.home()
         a = Steps(s.settings, door, "Running", True); a.taken = json.dumps({"Web": {"pc.test.ts.net:443": {"Handlers": {"/": {"Proxy": "http://127.0.0.1:3000"}}}}}); a.start(); within(5, lambda: not a._is_busy)
         same((a.state()["step"], "left it alone" in a.state()["words"], s.settings.public), ("failed", True, ""))
     finally:
         door.close(); away.urllib.request.urlopen = opened
         for n, f in real.items(): setattr(computer, n, f)
+
+
+@case
+def the_code_page_is_asked_of_live_where_that_can_show_it(s):
+    if not computer.IS_WINDOWS: return
+    import ctypes
+    real = computer.live_is_running, computer.start_live, computer.LIVE_BELL; kernel = ctypes.WinDLL("kernel32"); kernel.CreateEventW.restype = ctypes.c_void_p
+    kernel.WaitForSingleObject.argtypes, kernel.CloseHandle.argtypes = [ctypes.c_void_p, ctypes.c_ulong], [ctypes.c_void_p]
+    computer.LIVE_BELL = "Local\\PulseWise Go test %d" % os.getpid(); computer.live_is_running = lambda: True; began = time.monotonic()
+    try:
+        same((computer.show_in_live(), time.monotonic() - began < 1), (False, True))                    # an older Live has no bell: the browser, at once
+        bell = kernel.CreateEventW(None, False, False, computer.LIVE_BELL)
+        same((computer.show_in_live(), kernel.WaitForSingleObject(bell, 0)), (True, 0))                 # it rang
+        computer.live_is_running = lambda: False; computer.start_live = lambda: False; same(computer.show_in_live(), False)   # no Live on this computer
+        kernel.CloseHandle(bell)
+    finally: computer.live_is_running, computer.start_live, computer.LIVE_BELL = real
+
+
+@case
+def the_steps_words_are_whole_on_both_systems(s):
+    with open(os.path.join(server_file.PAGE, "away-steps.json"), encoding="utf-8") as f: words = json.load(f)
+    for system, first in (("mac", 5), ("windows", 3)):
+        lines = words[system]; order = [w for line in lines for w in line["when"]]
+        same((len(lines), sorted(set(order), key=order.index)), (first, ["install", "permit", "signin", "allow", "open"]))   # every step of away.py is told, in its order
+        assert all(line["name"] and line["do"] for line in lines) and not [k for line in lines for k in line if k not in ("name", "when", "do", "linked", "wait")]
+    assert "only the menu bar" in [line for line in words["mac"] if line["name"] == "Menu bar only"][0]["do"]
+    same(away.lines(), words["windows" if computer.IS_WINDOWS else "mac"])
 
 
 @case

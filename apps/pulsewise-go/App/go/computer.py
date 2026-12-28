@@ -1,7 +1,7 @@
 # PulseWise Go, by Zoke. Copyright 2026 Zoke. See LICENSE.
 """What differs between Windows and the Mac, and what the computer knows about itself: its addresses, whether PulseWise Live runs,
 starting that, and starting PulseWise Go when the person signs in.
-Gives: put, trust, learn_certificates, own_name, plain, address, local_name, own_hosts, is_home, live_is_running, start_live, tailscale, as_command, call, tailnet, tailnet_state, public_name, quiet_python, set_startup, set_entry."""
+Gives: put, trust, learn_certificates, own_name, plain, address, local_name, own_hosts, is_home, live_is_running, start_live, show_in_live, tailscale, as_command, call, tailnet, tailnet_state, public_name, quiet_python, set_startup, set_entry."""
 import ctypes
 import functools
 import ipaddress
@@ -24,6 +24,7 @@ IS_WINDOWS = os.name == "nt"
 QUIET = 0x08000000 if IS_WINDOWS else 0   # (no console window)
 APPLE_CERTIFICATES = "/etc/ssl/cert.pem"
 LIVE = os.path.expanduser("~/.claude/apps/PulseWise Live/PulseWise Live.exe")
+LIVE_BELL = "Local\\PulseWise Live code"   # (rung, Live for Windows opens the code page in its own window)
 
 
 def trust():
@@ -113,6 +114,28 @@ def start_live():
     # (Through Explorer, so it is a program of its own and stays when PulseWise Go stops.)
     subprocess.Popen(["explorer.exe", os.path.normpath(LIVE)])
     return True
+
+
+def show_in_live():
+    """The code page in PulseWise Live's own window, which Live fetches by itself. False where there is no Live, or one from before 0.9.7."""
+    if not IS_WINDOWS:
+        return subprocess.run(["/usr/bin/open", "pulsewiselive://code"], stderr=subprocess.DEVNULL).returncode == 0
+    kernel, tries = ctypes.WinDLL("kernel32", use_last_error=True), 1
+    kernel.OpenEventW.restype, kernel.SetEvent.argtypes, kernel.CloseHandle.argtypes = ctypes.c_void_p, [ctypes.c_void_p], [ctypes.c_void_p]
+    if not live_is_running():
+        if not start_live():
+            return False
+        tries = 40
+    for _ in range(tries):
+        bell = kernel.OpenEventW(0x0002, False, LIVE_BELL)
+        if bell:
+            # (The press was here, so this has to let Live's window come to the front.)
+            ctypes.windll.user32.AllowSetForegroundWindow(-1)
+            kernel.SetEvent(bell)
+            kernel.CloseHandle(bell)
+            return True
+        time.sleep(0.2)
+    return False
 
 
 def tailscale():

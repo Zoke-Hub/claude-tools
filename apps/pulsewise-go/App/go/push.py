@@ -16,6 +16,7 @@ import urllib.parse
 import urllib.request
 
 from . import computer, crypt
+from .app import WORD
 
 MOST = 20
 SERVICES = ("push.apple.com", "fcm.googleapis.com", "push.services.mozilla.com", "notify.windows.com")
@@ -82,6 +83,7 @@ class Phones:
             signer, page = asked.get("signer"), asked.get("page", "")
             if signer is not None and signer not in self._settings.signers() or page and not PAGE.fullmatch(page):
                 return False
+            word, is_app = asked.get("word") if isinstance(asked.get("word"), str) and WORD.match(asked["word"]) else "", asked.get("isApp") is True
             marks = wants.get("at", MARKS)
             wants = dict({w: wants.get(w) is True for w in WANTS}, by="beats" if wants.get("by") == "beats" else "pct", at=[m for m in MARKS if m in marks], notSmall=wants.get("notSmall") is not False, beats="colour" if wants.get("beats") == "colour" else "plain", plain=wants.get("plain") if wants.get("plain") in PLAIN else PLAIN[-1])
         except (KeyError, TypeError, ValueError, AttributeError):
@@ -89,10 +91,20 @@ class Phones:
         with self._lock:
             if link not in self._all and len(self._all) >= MOST:
                 return False
+            # One phone gets each pulse once: from the app where that is, else from its browser.
+            same_phone = [p for p in self._all.values() if word and p.get("word") == word and p.get("isApp") != is_app]
+            if same_phone and not is_app:
+                return False
+            for p in same_phone:
+                del self._all[p["link"]]
             # (Only Apple's phones can't change a notification quietly.)
-            self._all[link] = {"link": link, "key": key, "secret": secret, "wants": wants, "signer": signer, "page": page, "isApple": (urllib.parse.urlsplit(link).hostname or "").endswith("push.apple.com")}
+            self._all[link] = {"link": link, "key": key, "secret": secret, "wants": wants, "signer": signer, "page": page, "word": word, "isApp": is_app, "isApple": (urllib.parse.urlsplit(link).hostname or "").endswith("push.apple.com")}
             self._save()
         return True
+
+    def app_words(self):
+        """The words of the phones whose app gets the notifications."""
+        return {p["word"] for p in self.all() if p.get("isApp") and p.get("word")}
 
     def here(self, link, is_open, now=None):
         """The app on that phone was opened, is still open, or was left. Says whether the phone is known."""

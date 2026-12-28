@@ -1,12 +1,14 @@
 # PulseWise Go, by Zoke. Copyright 2026 Zoke. See LICENSE.
 """What the phones are sent: whole snapshots of the chats, made once for all of them, and whether PulseWise Live is on. While it is
 off, or no phone looks or waits for a notification, no chat file is read.
-Needs: chats.py; push.py's Notifier where phones asked for notifications. Gives: Feed (start, stop, turn_on, nudge, saw, look_again, look_now, cut, listen, is_on, phones)."""
+Needs: chats.py, app.py; push.py's Notifier where phones asked for notifications. Gives: Feed (start, stop, turn_on, nudge, saw, look_again, look_now, cut, listen, is_on, phones)."""
 import json
+import os
 import threading
 import time
 
 from . import VERSION
+from .app import Apps
 from .chats import now_ms
 
 # A phone gets the whole picture this often even when nothing changed, so it can tell a quiet computer from a lost one.
@@ -21,6 +23,7 @@ class Feed:
         self._now, self._shape, self._turn = [], None, 0
         self.is_on, self.page = False, ""   # (server.py says which version of the page it serves)
         self._ended, self.phones, self.notifier, self.kind = False, 0, None, "pc"   # (kind: computer.py's)
+        self.apps = Apps(os.path.dirname(settings.path))
 
     def start(self):
         self._follow_live()
@@ -57,6 +60,7 @@ class Feed:
         """The key changed: every phone that used the old one is let go, and hears nothing more."""
         if self.notifier:
             self.notifier.phones.clear()
+        self.apps.clear()
         self.look_again()
 
     def look_again(self):
@@ -100,7 +104,9 @@ class Feed:
             self._cond.notify_all()
 
     def _snapshot(self):
-        return {"v": 1, "version": VERSION, "name": self._settings.name, "kind": self.kind, "at": int(now_ms()), "on": self.is_on, "page": self.page, "chats": self._now}
+        # Which phones have the Android app, and which of those get their notifications there (2).
+        loud = self.notifier.phones.app_words() if self.notifier else ()
+        return {"apps": {w: 2 if w in loud else 1 for w in self.apps.here()}, "v": 1, "version": VERSION, "name": self._settings.name, "kind": self.kind, "at": int(now_ms()), "on": self.is_on, "page": self.page, "chats": self._now}
 
     def listen(self, key, has_left=lambda: False):
         """Snapshots for one phone, as they come, for as long as its key holds and it stays. The last one says when it was cut off."""

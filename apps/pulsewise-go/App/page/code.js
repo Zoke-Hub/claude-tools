@@ -52,30 +52,28 @@ function show(next) {
   at('phones').textContent = !next.on ? 'Your phone shows no pulses now.' : next.phones === 1 ? '1 phone is looking now.' : next.phones ? `${next.phones} phones are looking now.` : 'No phone is looking now.';
   at('switch').hidden = next.on;
 }
-const STEPS = ['install', 'signin', 'allow', 'open'];
-/// How far the set-up is, and what the person has to do for it now. The pages it needs open by themselves.
+const STEPS = ['install', 'permit', 'signin', 'allow', 'open'], NUMBERS = ['No', 'One', 'Two', 'Three', 'Four', 'Five', 'Six'];
+/// How far the set-up is, and what the person has to do for it now (away-steps.json has the words). The pages it needs open by themselves.
 function away(now) {
   at('away').hidden = !now;
   if (!now) { at('address').hidden = true; return; }
   address(now);
-  const { step, link, words, isWindows } = now, i = STEPS.indexOf(step), isBusy = i >= 0, isOn = step === 'on' || step === 'rename';
+  const { step, link, words, lines } = now, i = STEPS.indexOf(step), isBusy = i >= 0, isOn = step === 'on' || step === 'rename';
   at('awayIs').textContent = isOn ? 'On' : isBusy ? 'Setting up' : 'Off'; at('awayIs').classList.toggle('is-on', isOn);
-  const says = {
-    install: link ? isWindows ? 'Install it from the page that opened.' : 'Download it from the page that opened, install it and open it.' : isWindows ? 'Windows asks for permission: press Yes. Its window can hide behind others; look for a flashing shield in the taskbar.' : '',
-    signin: link ? 'Sign in on the page that opened, then press Connect.' : isWindows ? 'Waiting for Tailscale. If nothing happens, open it from the Start menu and sign in.' : 'Waiting for Tailscale. Open it, allow what your Mac asks for, and sign in there.', allow: link ? 'On the page that opened, press Enable Funnel.' : 'One moment\u2026', open: 'This can take a minute.'
-  };
   at('awayWords').textContent = isOn ? 'Your phone reaches this computer from anywhere and gets notifications. Your other computers show there too, once they use the same Tailscale account.'
     : step === 'failed' ? words
-    : isBusy ? 'Four steps. This page goes on by itself when you are done with each.'
+    : isBusy ? `${NUMBERS[lines.length]} steps. This page goes on by itself when you are done with each.`
     : 'With it, your phone reaches this computer from anywhere, and can get notifications. It uses Tailscale, a free program with its own terms, on this computer only; the name this computer has there becomes public.';
   at('steps').hidden = !isBusy;
-  STEPS.forEach((name, n) => {
-    const line = at(name), small = line.querySelector('small');
-    line.className = n < i ? 'done' : n === i ? 'now' : '';
-    if (small.dataset.link === (n === i ? link : '') && small.dataset.says === (n === i ? says[name] : '')) return;
-    small.dataset.link = n === i ? link : ''; small.dataset.says = n === i ? says[name] : '';
-    small.replaceChildren(...(n === i ? [says[name], ...(link ? [' ', Object.assign(document.createElement('a'), { href: link, target: '_blank', rel: 'noopener', textContent: 'Open the page again' })] : [])] : []));
-  });
+  // (Drawn anew only when something changed: the link in it can have the keyboard.)
+  const drawn = JSON.stringify([step, link]);
+  if (isBusy && at('steps').dataset.is !== drawn) {
+    at('steps').dataset.is = drawn;
+    at('steps').replaceChildren(...lines.map(l => {
+      const isNow = l.when.includes(step), isDone = !isNow && l.when.every(w => STEPS.indexOf(w) < i), does = link ? l.linked ?? l.do : l.wait ?? l.do;
+      return el(`li${isNow ? '.now' : isDone ? '.done' : ''}`, l.name, isNow ? el('small', does, link ? ' ' : null, link ? el('a', { href: link, target: '_blank', rel: 'noopener' }, 'Open the page again') : null) : null);
+    }));
+  }
   at('awayGo').hidden = isBusy || step === 'rename'; at('awayGo').classList.toggle('main', !isOn); at('awayGo').dataset.to = isOn ? 'home' : 'away';
   if (!isSureHome) at('awayGo').textContent = isOn ? 'Turn it off' : step === 'failed' ? 'Try again' : 'Set it up';
   every = isBusy || step === 'rename' ? 1000 : 3000;

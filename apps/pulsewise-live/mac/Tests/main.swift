@@ -1,4 +1,4 @@
-// The tests: reading the chat files, finished chats, the chat in view, presses, margins, the screen's edge, moves, and the two pills together.
+// The tests: reading the chat files, finished chats, the chat in view, presses, margins, the screen's edge, moves, the two pills together, and the phone's code: its entry in the menu and its window.
 // Needs: every file of the app but main.swift (run.sh builds them with this one). Gives: one line per test, and the exit code.
 import AppKit
 import SwiftUI
@@ -460,6 +460,37 @@ func along(_ frame: Int, _ seconds: Double) -> CGFloat { Spring(duration: second
     Test.check("two pills: switched off", !a.isUp && !b.isUp)
 }
 
+/// PulseWise Go in the menu: how to get it, or its code; and its page in one window of the app's own.
+@MainActor func testPhone(_ m: Mock) {
+    // (As in ~/.claude: progress/chats, and pulsewise-go beside progress.)
+    let home = m.folder.deletingLastPathComponent().appendingPathComponent("home-\(getpid())"), chats = home.appendingPathComponent("progress/chats")
+    try! FileManager.default.createDirectory(at: chats, withIntermediateDirectories: true); Mock.made.append(home)
+    func entry(_ phone: PhoneMenu) -> NSMenuItem? { let menu = NSMenu(); phone.add(to: menu); return menu.items.first }
+    let phone = PhoneMenu(chats: chats), none = entry(phone)
+    Test.check("phone: without PulseWise Go the menu says how to get it", none?.title == "Get PulseWise Go\u{2026}" && none?.action != nil && none?.target === phone && none?.submenu == nil, none?.title ?? "no entry")
+
+    let go = home.appendingPathComponent("pulsewise-go"), port = 47999
+    try! FileManager.default.createDirectory(at: go.appendingPathComponent("app"), withIntermediateDirectories: true)
+    try! Data(#"{"port": 47999, "admin": "made-up"}"#.utf8).write(to: go.appendingPathComponent("settings.json"))
+    let open = entry(phone)
+    Test.check("phone: with it, its entry opens", open?.title == "Open PulseWise Go" && open?.submenu != nil, open?.title ?? "no entry")
+    open?.submenu.map(phone.menuNeedsUpdate)
+    Test.check("phone: nobody answers, so it offers to start it", open?.submenu?.items.map(\.title) == ["PulseWise Go isn\u{2019}t running", "Start it"])
+
+    for (link, isInside) in [("http://127.0.0.1:47999/code?1#key", true), ("about:blank", true), ("https://login.tailscale.com/a/1", false), ("http://127.0.0.1:80/code", false), ("http://localhost.evil.example:47999/", false)] {
+        Test.check("phone: \(link) \(isInside ? "stays in the window" : "goes to the browser")", PhoneWindow.isInside(URL(string: link)!, port: port) == isInside)
+    }
+    // (Nobody is at that port: the window is looked at before the page's answer comes.)
+    let w = phone.window
+    w.show(port: port, key: "made-up"); let first = w.window, was = w.web?.url
+    Test.check("phone: its page opens in a window of its own", w.isUp && first?.title == "PulseWise Go")
+    w.show(port: port, key: "made-up", more: "&away")
+    Test.check("phone: asked for again, the same window loads it anew", w.window === first && w.web?.url != was && w.web?.url?.fragment == "made-up&away", "\(String(describing: w.web?.url?.path))")
+    Test.check("phone: the usual keys work in it", NSApp.mainMenu?.items.count == 2)
+    w.window?.close()
+    Test.check("phone: closed, the page is gone too", !w.isUp && w.web == nil)
+}
+
 MainActor.assumeIsolated {
     NSApplication.shared.setActivationPolicy(.accessory)
     let m = Mock("three"); m.three()
@@ -472,6 +503,7 @@ MainActor.assumeIsolated {
     if args.contains("reading") { testReading() }
     if args.contains("finished") { testFinished() }
     if args.contains("view") { testInView(); testInViewPills() }
+    if args.contains("phone") { testPhone(m) }
     Mock.made.forEach { try? FileManager.default.removeItem(at: $0) }
     print("\(Test.passed) \(Test.failed)")
     exit(Test.failed == 0 ? 0 : 1)

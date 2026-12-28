@@ -24,14 +24,15 @@ Send Claude, on the computer:
 Install PulseWise Go from https://github.com/Zoke-Hub/claude-tools: read apps/pulsewise-go/README.md and follow its steps for Claude.
 ```
 
-Then open **PulseWise Go** from the Start menu (on a Mac: Applications in your home folder) and scan the code with your phone's camera. On Windows the code
-is in PulseWise Live's menu too, from version 0.9.5. Windows asks once whether Python may use the network: allow private networks only.
+Then open **PulseWise Go** from the Start menu (on a Mac: Applications in your home folder) and scan the code with your phone's camera. The code
+is in PulseWise Live's menu too: on Windows from version 0.9.5, on a Mac from 0.9.7. Windows asks once whether Python may use the network: allow private networks only.
 
 **Away from home, and for notifications:** press "Set it up" on the page with the code. It goes through Tailscale's install, your sign-in and switching it on,
 and opens each page it needs. Then scan the new code once more.
 
 **The Android app (optional):** on an Android phone the page offers it. It shows the live bar with every beat, and each pulse as a notification of its own. It
-comes from your computer, not from the Play Store, so Android asks whether to allow it.
+comes from your computer, not from the Play Store, so Android asks whether to allow it. Install it and press Open: it knows your computer already. Your
+computer puts its code into the file your phone gets, so don't pass that file on.
 
 **Updating:** send the same message again. Your code, phones and names stay.
 
@@ -58,7 +59,8 @@ comes from your computer, not from the Play Store, so Android asks whether to al
    - On Windows, run it in the person's own terminal (the Terminal panel, or give them the line): the Claude app keeps what it puts in the Start menu to itself.
 4. `python3 pulsewise_go.py code` opens the page with the code. Leave the scanning to the person. Never print or repeat the code's link or the
    keys in `~/.claude/pulsewise-go`.
-5. Away from home: only when the person asks. `python3 pulsewise_go.py away` starts it; signing in to Tailscale is theirs to do.
+5. Away from home: only when the person asks. Tell them the steps in `page/away-steps.json` (for a Mac or for Windows, in those words), then run
+   `python3 pulsewise_go.py away`: it opens each page they need and goes on by itself. Signing in to Tailscale is theirs to do, never yours.
 
 ## What is where
 

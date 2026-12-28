@@ -94,6 +94,34 @@ test("Claude's own steps move the point they name even when the list lags, and k
   await ui.unmount()
 })
 
+test('reading ahead for later points starts none of them; working on one, or a point that is reading, does', async ($, on) => {
+  inProject(on)
+  on('tool.call', () => ({ result: {} }))
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  await $.tool.call({
+    tool: PLAN,
+    scope: 'first_task',
+    items: [
+      { content: 'Go through the brief', status: 'in_progress' },
+      { content: 'Windows app: menu and own window', status: 'pending' },
+      { content: 'Read the test results', status: 'pending' },
+    ],
+  })
+  const step = (description: string) => $.tool.call({ tool: 'Bash', command: 'cat a.txt', description })
+  const drawn = async () => {
+    const ui = await $.ui.mount({ ...BAND, surface: 'desktop' })
+    const text = await drawnText(ui)
+    await ui.unmount()
+    return text
+  }
+  await step("Read the Windows app's phone menu and its window")
+  expect(await drawn()).not.toContain('not yet marked in progress')
+  await step('Read the test results of last night')
+  expect(await drawn()).toContain('Read the test results: Claude working')
+  await step('Write the Windows menu and its window')
+  expect(await drawn()).toContain('Windows app: menu and own window: Claude working')
+})
+
 /** The render list: point 2 running, point 3 named for the range the job renders. */
 const RENDER_LIST = [
   { content: 'Set up the scene', status: 'completed' },

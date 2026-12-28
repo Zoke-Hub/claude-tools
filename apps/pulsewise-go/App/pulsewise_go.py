@@ -92,7 +92,8 @@ def code(args):
         else:
             print("PulseWise Go didn't start. Run it by hand to see why: pulsewise_go.py run", file=sys.stderr)
             return 1
-    webbrowser.open("http://127.0.0.1:%d/code#%s" % (settings.port, settings.admin))
+    if args.home != HOME or not computer.show_in_live():
+        webbrowser.open("http://127.0.0.1:%d/code#%s" % (settings.port, settings.admin))
     return 0
 
 
@@ -154,7 +155,7 @@ def away(args):
     """The code page shows how it goes, as it opens pages the person has to see."""
     if code(args) or ask(Settings(args.home), "POST", "/code/away") is None:
         return 1
-    print("Go on in your browser: PulseWise Go shows each step there.")
+    print("Go on in the window that opened: PulseWise Go shows each step there.")
     return 0
 
 

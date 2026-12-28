@@ -116,7 +116,7 @@ export function draw(root, v) {
   const chat = v.news?.on && v.phase !== 'cut' && v.open && (v.news.chats.find(c => c.id === v.open) ?? (v.last?.id === v.open && v.last.state === 'done' ? v.last : null));
   next.className = `look-${v.look} is-${v.phase}`;
   const inside = chat ? detail(chat, v) : v.open === 'settings' ? settings(v) : null;
-  next.append(head(v, !!inside), inside ?? el('div.body', v.app && (v.app.next || !v.isAppLeft) ? offer(v.app) : null, ...[middle(v)].flat(2)));
+  next.append(head(v, !!inside), inside ?? el('div.body', v.app && (v.app.next || !v.isAppLeft && !v.app.isThere) ? offer(v.app) : null, ...[middle(v)].flat(2)));
   change(root, next);
   fit(root);
 }

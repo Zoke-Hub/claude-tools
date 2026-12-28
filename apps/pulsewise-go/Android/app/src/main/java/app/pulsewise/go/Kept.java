@@ -13,8 +13,8 @@ import java.security.interfaces.ECPublicKey;
 import java.security.spec.PKCS8EncodedKeySpec;
 
 /**
- * What the app keeps on this phone: where the page is, its keys for messages, and the address Google gave it.
- * Needs: Sealed. Gives: page, setPage, endpoint, setEndpoint, sender, channel, keys (made at first use), open, forget.
+ * What the app keeps on this phone: where the page is, the word it shares with this phone's browser, its keys for messages, and the address Google gave it.
+ * Needs: Sealed. Gives: page, setPage, word, endpoint, setEndpoint, sender, channel, keys (made at first use), open, forget.
  */
 final class Kept {
     private static final int WEB = Base64.URL_SAFE | Base64.NO_WRAP | Base64.NO_PADDING;
@@ -27,7 +27,16 @@ final class Kept {
 
     /** "https://pc.name.ts.net/#key", or "" before the first time. */
     String page() { return kept.getString("page", ""); }
-    void setPage(String page) { kept.edit().putString("page", page).apply(); }
+    /** From a link, which can have the word with it: "https://pc.name.ts.net/#key&w=word". */
+    void setPage(String link) {
+        String word = word(link);
+        kept.edit().putString("page", page(link)).putString("word", word.isEmpty() ? word() : word).apply();
+    }
+    static String page(String link) { return link.replaceFirst("&w=[^&]*", ""); }
+    private static String word(String link) { return link.contains("&w=") ? link.replaceFirst(".*&w=([^&]*).*", "$1") : ""; }
+
+    /** By it the computer knows that this app and the phone's browser are on one phone (App/go/app.py); "" when it got none. */
+    String word() { return kept.getString("word", ""); }
 
     String endpoint() { return kept.getString("endpoint", ""); }
     void setEndpoint(String endpoint) { kept.edit().putString("endpoint", endpoint).apply(); }

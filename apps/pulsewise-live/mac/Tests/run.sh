@@ -20,10 +20,10 @@ swiftc -swift-version 5 "${files[@]}" "$out/main.swift" -o "$out/run" 2>&1 | { g
 [ $# -gt 0 ] && exec "$out/run" --check "$@"
 # The groups don't depend on each other, so they run side by side, each under a name of its own: the app's settings go by it, and
 # with one name for all, a group could write over what another has just marked as seen.
-for g in presses drawing scroll pills reading finished view; do ln -f "$out/run" "$out/run-$g"; { "$out/run-$g" --check $g > "$out/$g.txt" 2>&1 || true; } & done; wait
-cd "$out"; grep -hE "^(ok|BAD) " presses.txt drawing.txt scroll.txt pills.txt reading.txt finished.txt view.txt || true
+for g in presses drawing scroll pills reading finished view phone; do ln -f "$out/run" "$out/run-$g"; { "$out/run-$g" --check $g > "$out/$g.txt" 2>&1 || true; } & done; wait
+cd "$out"; grep -hE "^(ok|BAD) " presses.txt drawing.txt scroll.txt pills.txt reading.txt finished.txt view.txt phone.txt || true
 total=0; bad=0
-for g in presses drawing scroll pills reading finished view; do
+for g in presses drawing scroll pills reading finished view phone; do
   last="$(tail -1 $g.txt)"
   if [[ "$last" =~ ^([0-9]+)\ ([0-9]+)$ ]]; then total=$((total + BASH_REMATCH[1])); bad=$((bad + BASH_REMATCH[2])); else echo "BAD  $g stopped half way: $last"; bad=$((bad + 1)); fi
 done

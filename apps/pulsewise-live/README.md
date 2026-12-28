@@ -25,6 +25,11 @@ The Command Line Tools are enough. In `mac/`:
 
 If a check fails, fix it, run `python3 make_map.py` when a file's opening lines or length changed, and start again from step 1.
 
+### New in 0.9.7 (not built yet: the finished app in `Releases/` is still 0.9.4)
+
+- The menu always has PulseWise Go: its code, or "Get PulseWise Go…" with the line to send to Claude. Its code page opens in a window of the app's own
+  (`PhoneWindow.swift`), also when PulseWise Go is opened from Applications. By hand: that window with a press on the code, asked for twice, in dark and light.
+
 ### Since the 0.9.4 in `Releases/`
 
 - The menu has "Open PulseWise Go" with its code, where [PulseWise Go](../pulsewise-go/README.md) is installed (`PhoneMenu.swift`), the version and "by Zoke".

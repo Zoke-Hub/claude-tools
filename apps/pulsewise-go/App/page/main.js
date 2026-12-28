@@ -1,6 +1,7 @@
 // PulseWise Go, by Zoke. Copyright 2026 Zoke. See LICENSE.
 // The page: which computer it shows and what is open, the clock, the presses, and what is told back. draw.js draws it all.
-// Needs: computers.js, draw.js, notify.js, slide.js, theme.js (runs before).
+// Needs: app.js, computers.js, draw.js, notify.js, slide.js, theme.js (runs before).
+import { wordOf } from './app.js';
 import { computers, HERE } from './computers.js';
 import { draw, fit, LOOKS } from './draw.js';
 import { notifications } from './notify.js';
@@ -39,15 +40,20 @@ function view() {
   if (!c) return { ...shared, phase: 'all', news: null };
   return { ...shared, phase: c.phase, news: c.news, name: c.name, heardTime: c.heardTime, now: timeAt(c), ago: c.news ? Date.now() - c.heardTime : 0, last: c.last };
 }
-/// For an Android phone, where the computer has the app: in its browser where to get it and the link that opens it with this computer; in
-/// the app itself only where to get a newer one.
+/// For an Android phone, where the computer has the app: in the app itself only where to get a newer one. In its browser one link, which
+/// opens the app with this computer, or fetches it where it isn't on the phone; that file has this computer in it, so the app needs no
+/// other link. The computer gives it only for a word it was just told (`offerApp`).
+const isAndroid = !!window.PulseWiseApp || /Android/.test(navigator.userAgent);
+let isAppOffered = false;
 function appLinks() {
-  const c = mine.get(HERE);
-  if (!c?.news?.app || !/Android/.test(navigator.userAgent)) return null;
-  const get = `${c.at}/pulsewise-go.apk`, own = window.PulseWiseApp && JSON.parse(window.PulseWiseApp.state()).version;
+  const c = mine.get(HERE), word = isAppOffered && wordOf(kept);
+  if (!word || !c?.news?.app) return null;
+  const get = `${c.at}/pulsewise-go.apk?w=${word}`, own = window.PulseWiseApp && JSON.parse(window.PulseWiseApp.state()).version;
   if (window.PulseWiseApp) return own && own !== c.news.app ? { get, own, next: c.news.app } : null;
-  return { get, open: `${c.at.replace(/^https?/, 'pulsewisego')}/#${key}` };
+  return { get, isThere: !!c.news.apps?.[word], go: `intent://${c.at.split('//')[1]}/#${key}&w=${word}#Intent;scheme=pulsewisego;package=app.pulsewise.go;S.browser_fallback_url=${encodeURIComponent(get)};end` };
 }
+/// The computer hears this phone's word; from the app, that it is there.
+const offerApp = () => mine.press(HERE, 'app', { word: wordOf(kept), isHere: !!window.PulseWiseApp }).then(() => { isAppOffered = true; show(); }).catch(() => { /* with the next beginning */ });
 /// Where to start: at the one computer with something to see, else with all of them. What this phone last saw says so at once; that
 /// can change until each computer has answered, but never once the person has touched the page.
 const PATIENCE = 3000;
@@ -84,6 +90,7 @@ function heard(c, isFirst) {
     if (worker && (movedTo !== c.at || isNew)) { const said = { from: movedTo = c.at, isNew }; worker.ready.then(r => r.active.postMessage(said)); }
     if (!old || !worker) { kept.set('page', c.news.page); if (isNew) return location.reload(); }
   }
+  if (c.address === HERE && isAndroid && c.news.app) { push.leaveToApp(c.news.apps?.[wordOf(kept)] === 2); if (isFirst) offerApp(); }
   if (isFirst) push.meet(c);
   tell();
 }

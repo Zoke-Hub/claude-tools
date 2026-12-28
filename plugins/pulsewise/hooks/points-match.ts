@@ -216,16 +216,21 @@ function stepPoints(m: Model, text: string): { index: number; isClose: boolean }
   return found
 }
 
+/** A step that only looks at something ("Read the Windows app's menu"). */
+const isLooking = (words: string) => /^\W*(re-?read|read|look|list|find|see|search|browse|study)\b/i.test(words)
+
 /**
  * Claude's step, matched to points: its current step shows under the point it matches, and a point the list still has
  * waiting starts moving on the bar from now (its real start, kept when the list catches up) only on a close match, two
- * words in common: one shared word is too little to backdate a point's time by.
+ * words in common: one shared word is too little to backdate a point's time by. Reading ahead while another point is in progress
+ * starts nothing (at a list's start Claude often reads for several points at once), unless reading is what the point is.
  */
 export function noteStep(m: Model, text: string, now: number): boolean {
   let changed = false
+  const isAhead = isLooking(text) && runningPoint(m) >= 0
   for (const { index, isClose } of stepPoints(m, text)) {
     const p = m.points[index]
-    if (!p) continue
+    if (!p || (isAhead && p.state === 'pending' && !isLooking(p.name))) continue
     if (isClose && p.state === 'pending' && p.seenAt == null) p.seenAt = now
     p.activeAt = now
     changed = true
