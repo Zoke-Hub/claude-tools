@@ -218,9 +218,9 @@ export async function onCompact(
     // go meanwhile, and a newer one, are left as they are.
     if (mine !== null) {
       await settle($, mine)
-      // The dot that fold's own turn leaves, where it ran as a /compact prompt.
-      void dotAfter($, mine).catch(err => note($, `the unread dot could not be cleared: ${errorText(err)}`))
     }
+    // The dot its own turn leaves, where it ran as a /compact prompt.
+    if (e.agentId === undefined && e.trigger === 'manual' && oursOf(e) !== null) void dotAfter($).catch(err => note($, `the unread dot could not be cleared: ${errorText(err)}`))
   }
 }
 

@@ -10,7 +10,7 @@ import type { EngineInterface } from 'claude-code'
 
 import type { FoldWhy } from '../types'
 import { errorText, logEvent, note } from './debug'
-import { dotBefore, dropDot, noteReplyEnd } from './dot'
+import { dotBefore, noteReplyEnd } from './dot'
 import { readView } from './held'
 import { catchUp } from './sync'
 
@@ -35,9 +35,12 @@ let isReplying = false
 // Each setting of the flag, so a look from before it changes nothing.
 let replySet = 0
 let replyTimer: { cancel: () => void } | null = null
-export function setReplying($: EngineInterface, is: boolean) {
-  if (isReplying && !is) noteReplyEnd($)
+// `isOwn`: the turn is Folio's own /compact, no reply of Claude's (dot.ts).
+let isOwnTurn = false
+export function setReplying($: EngineInterface, is: boolean, isOwn = false) {
+  if (isReplying && !is && !isOwnTurn) noteReplyEnd($)
   isReplying = is
+  isOwnTurn = is && isOwn
   replySet += 1
   replyTimer?.cancel()
   replyTimer = is ? lookAtReply($, replySet, REPLY_QUIET_MS) : null
@@ -305,7 +308,7 @@ function byPrompt($: EngineInterface, id: number, ask: Ask, isReady: boolean): O
       // compaction hook it would run Claude Code's ten seconds out (foldrun.ts
       // summariesFirst).
       if (ask === FOLD_ASK && !isReady) await summariesReady($, id)
-      if (!isReady) await dotBefore($, id).catch(err => note($, `the unread dot could not be read: ${errorText(err)}`))
+      if (!isReady) await dotBefore($).catch(err => note($, `the unread dot could not be read: ${errorText(err)}`))
       if (request.kind !== 'compacting' || request.id !== id) return
       const [wasReplying, set] = [isReplying, replySet]
       isHeld = () => wasReplying || set !== replySet
@@ -316,13 +319,11 @@ function byPrompt($: EngineInterface, id: number, ask: Ask, isReady: boolean): O
       void note($, `fold by /compact refused: ${why}`)
       // Let go with the reply it waited on (one the person stopped): Folio asks again after the next.
       if (isHeld() && request.kind === 'compacting' && request.id === id && !request.isRead) {
-        dropDot(id)
         queue($, union(request.asks, request.after), joinWhy(request.why, request.afterWhy))
 
         return
       }
       $.ui.toast(why)
-      dropDot(id)
       void settle($, id)
     })
   })
@@ -370,7 +371,6 @@ function watch($: EngineInterface, id: number, waited: number) {
     const why = request.asks.includes(FOLD_ASK) ? "Claude Code didn't run Folio's fold. Press Fold now to try again." : "Claude Code didn't run Folio's update of the chat; the next fold brings it in."
     $.ui.toast(why)
     letGoWhy = request.why
-    dropDot(id)
     void settle($, id)
   })
 }

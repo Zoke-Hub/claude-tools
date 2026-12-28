@@ -49,7 +49,7 @@ import { resetHouse } from './house'
 import { armWarm, cancelWarm, checkIn, resetWarm, warmText } from './keepwarm'
 import { noteTurnGrowth, noteTurnStart, resetSync, syncChunks } from './sync'
 import { errorText, later, logEvent, note } from './debug'
-import { noteMove } from './dot'
+import { noteHere, noteMove } from './dot'
 import { HELD, readView } from './held'
 
 // The record's mark (held.ts), read as the footer draws, so it is drawn again when the record moves.
@@ -286,7 +286,7 @@ export const register: Register = (on, options) => {
     if (e.agentId === undefined) {
       await ensureSession($)
       cancelWarm()
-      setReplying($, true)
+      setReplying($, true, isOwnAsk(e.text))
       noteReplyStart()
       noteReplyOverStart()
       noteTurnStart()
@@ -571,6 +571,7 @@ export const register: Register = (on, options) => {
     try {
       // A press changes the store of the session the chat is in now.
       await ensureSession($)
+      noteHere()
       // An open box (the saving's, the fold list) shuts on a press on any other control, before it acts.
       const list = await read($, open)
       const shut = boxesShutFor(list, e.element)

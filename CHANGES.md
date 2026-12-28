@@ -20,6 +20,14 @@ date: the entries after the date a tool's copy was installed on a computer are n
   window of its own instead of your browser, also when you open PulseWise Go from the Start menu. The Mac's code here has the same; its finished app follows.
 - **PulseWise:** reading files for later points no longer makes those points look as if they were under way.
 
+## 2026-12-28 (e) · Folio: a fold leaves no blue dot behind
+
+- **No blue dot from a fold**, also at the fold point and right behind a reply. In the desktop app a fold ends like a turn of its own, which marks the chat
+  unread. Folio now marks it read again when you have seen Claude's last reply: the chat was on screen as that reply ended, you have opened it since, or
+  you pressed something in Folio's panel. It used to give up whenever the app still said "working", or when an earlier fold had left its dot.
+- **A reply you haven't seen keeps its dot.** When Folio can't tell, the dot stays.
+- A fold no longer waits four seconds after a reply. Folio's log has one line on the dot for each fold, with the reason when it stays.
+
 ## 2026-12-28 (c) · Folio: folds in time, also in a long reply
 
 - **A long reply folds on its way.** In Automatic, on a model that takes a million tokens, Claude Code's own window is now 750,000 while your fold point

@@ -60,8 +60,8 @@ original stays on your computer word for word, and Claude can bring any of it ba
   within three requests of the one before, three times in a row, so where handing the chat back would make the third,
   Folio skips that compaction (a "not compacted" line shows) and goes on after a few requests.
   In the desktop app a fold runs as a `/compact` prompt, whose end would mark the chat unread. Folio marks it read again
-  when it was read before the fold and nothing else has happened in it since; a reply's own dot always stays, also
-  when a fold follows that reply at once.
+  when you have seen Claude's last reply: the chat was on screen as it ended, you have opened it since, or you pressed
+  something in Folio's panel. Otherwise the dot stays, as it may be that reply's own.
   On a model that takes a million tokens, Automatic also sets Claude Code's window: `/autocompact 750000` while the fold
   point is 500k or less, so a very long reply folds on its way, at about 717k; `/autocompact 1000000` above that.
   Pressing Watch puts back what was there before (`auto`, or the window you set). The command saves the window for the
