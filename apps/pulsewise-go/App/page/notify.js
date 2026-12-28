@@ -7,10 +7,9 @@
 import { inApp, wordOf } from './app.js';
 
 export const MARKS = [20, 50, 75, 90];
-/// A beat in the words of a notification, done, running and not begun: the same as in go/push.py. Which plain ones are one size depends
+/// A plain beat in the words of a notification, done, running and not begun; the coloured ones are in go/push.py. Which plain ones are one size depends
 /// on this phone's fonts (the running one is often from another font than the two beside it), so they are measured, and the first that are, are used.
 /// The second half asks for each as text (U+FE0E): an iPhone then takes all three from one font.
-export const COLOUR = '\u{1F7E9}\u{1F7E6}\u2B1C';
 const PLAIN = [...['', '\uFE0E'].flatMap(end => [...'\u25A3\u25A6\u25A9\u25A4\u25A7\u25E7\u25E9\u25EB'].map(runs => `\u25A0${end}${runs}${end}\u25A1${end}`)), '\u25A0\u25A1\u25A1'];
 function evenOnes() {
   const on = document.createElement('canvas').getContext('2d'); on.font = '100px system-ui, -apple-system, Roboto, sans-serif';

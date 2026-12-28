@@ -3,6 +3,11 @@
 Newest first, each entry dated. A version number can stay the same from one entry to the next, so an update goes by the
 date: the entries after the date a tool's copy was installed on a computer are new there.
 
+## 2026-12-28 (f) · PulseWise Go 0.9.2: the Colour setting in light mode
+
+- **PulseWise Go:** in the settings, "Beats shown in" draws its coloured squares itself, green, blue and grey. The phone's own white square couldn't be seen
+  in light mode. The notifications are as they were.
+
 ## 2026-12-28 (e) · Folio: a fold leaves no blue dot behind
 
 - **No blue dot from a fold**, also at the fold point and right behind a reply. In the desktop app a fold ends like a turn of its own, which marks the chat

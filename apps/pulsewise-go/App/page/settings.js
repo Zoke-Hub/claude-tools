@@ -3,7 +3,7 @@
 // the computers' names, which the computers keep.
 // Needs: pieces.js, notify.js. Gives: settings(view).
 import { el, icon, PULSE } from './pieces.js';
-import { COLOUR, MARKS } from './notify.js';
+import { MARKS } from './notify.js';
 
 const box = (x, y, w, h, r, name) => el(`rect.${name}`, { x, y, width: w, height: h, rx: r });
 const row = y => [box(8, y, 26, 5, 2, 'word'), box(52, y, 12, 5, 2, 'word'), box(8, y + 9, 56, 4, 2, 'track'), box(8, y + 9, y === 12 ? 38 : y === 36 ? 22 : 12, 4, 2, 'fill')];
@@ -23,9 +23,10 @@ const choice = (what, picked, label, options) => el('div.choice', { role: 'radio
 const progress = wants => el('div.progress', choice('by', wants.by, { 'aria-label': 'Tell me by' }, [['beats', 'Beats'], ['pct', 'Percentage']]),
   wants.by === 'beats' ? el('p.each', 'Each time a beat is done.') : el('div.ticks', { role: 'group', 'aria-label': 'Tell me at' }, MARKS.map(p => tick(p, wants.at.includes(p), `${p}%`, 'mark'))),
   tick('notSmall', wants.notSmall, 'Not for small pulses', 'want', 'Those that take under 10 minutes.'));
-/// How a notification's words show the beats. The samples are the very ones the computer sends; pressed, one comes as a notification.
+/// How a notification's words show the beats. The plain sample is the very one the computer sends; the coloured one
+/// is drawn, as a phone's own white square can't be seen on white. Pressed, one comes as a notification.
 const beats = wants => el('div.beats-as', el('p', { id: 'beats-as' }, 'Beats shown in'), choice('beats', wants.beats, { 'aria-labelledby': 'beats-as' },
-  [['plain', 'Plain', wants.plain], ['colour', 'Colour', COLOUR]].map(([name, words, sample]) => [name, [el('span', words), el('span.sample', { 'aria-hidden': 'true' }, sample)]])));
+  [['plain', 'Plain', wants.plain], ['colour', 'Colour', ['done', 'run', 'track'].map(is => el(`i.${is}`))]].map(([name, words, sample]) => [name, [el('span', words), el('span.sample', { 'aria-hidden': 'true' }, sample)]])));
 const WHY = {
   code: 'They need the address that works from anywhere: scan the code on your computer again.',
   home: 'Add this page to your Home Screen, open it from there, and turn them on here.',
