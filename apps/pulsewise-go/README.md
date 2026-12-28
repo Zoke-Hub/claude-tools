@@ -10,6 +10,8 @@
 - **More than one computer:** each has its own place in the list, and shows with a picture of what it is.
 - The phone only looks. The things it can do are press Nudge (for one chat, or for all of a computer's), turn PulseWise Live on, and name a computer.
 
+<img alt="The settings of PulseWise Go, in dark and in light: notifications, the live progress bar, which notifications come, the beats shown plain or in colour, and three looks for the list" src="images/pulsewise-go-settings.png" width="551">
+
 ## What it needs
 
 - PulseWise and [PulseWise Live](../../plugins/pulsewise/README.md#pulsewise-live-optional), as it works while PulseWise Live runs.
