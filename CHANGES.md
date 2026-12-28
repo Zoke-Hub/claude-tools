@@ -11,13 +11,14 @@ date: the entries after the date a tool's copy was installed on a computer are n
 - **A reply you haven't seen keeps its dot.** When Folio can't tell, the dot stays.
 - A fold no longer waits four seconds after a reply. Folio's log has one line on the dot for each fold, with the reason when it stays.
 
-## 2026-12-28 (d) · PulseWise Go: the Android app finds its computer; PulseWise Live 0.9.7 for Windows
+## 2026-12-28 (d) · PulseWise Go: the Android app finds its computer; PulseWise Live 0.9.7 for the Mac and Windows
 
 - **PulseWise Go on Android:** one button, "Get the app". Install it and press Open: the app knows your computer already, and the page stops offering it by
   itself. With the app there, the same button opens it. Once the app's notifications are on, the browser's stop, so each pulse comes once.
 - **PulseWise Go, away from home:** the steps now say what to press in Tailscale, also to choose only the menu bar on a Mac. Claude says the same ones.
-- **PulseWise Live 0.9.7 (Windows, in Zoke's setup pack):** its menu always has PulseWise Go: the code, or how to get it. The page with the code opens in a
-  window of its own instead of your browser, also when you open PulseWise Go from the Start menu. The Mac's code here has the same; its finished app follows.
+- **PulseWise Live 0.9.7:** its menu always has PulseWise Go: the code, or how to get it. The page with the code opens in a
+  window of its own instead of your browser, also when you open PulseWise Go from the Start menu or Applications. The finished Mac app is in
+  `apps/pulsewise-live/Releases`.
 - **PulseWise:** reading files for later points no longer makes those points look as if they were under way.
 
 ## 2026-12-28 (c) · Folio: folds in time, also in a long reply

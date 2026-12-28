@@ -43,7 +43,7 @@ import WebKit
         how.websiteDataStore = .nonPersistent()   // (the page's address holds a key: none of it stays on the disk)
         let web = WKWebView(frame: .zero, configuration: how)
         web.navigationDelegate = self
-        web.underPageBackgroundColor = paper
+        // (No underPageBackgroundColor: it keeps the look of the moment it is set, a black line by the scroll bar once the Mac turns light.)
         web.alphaValue = 0
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 920, height: 860), styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
         window.title = "PulseWise Go"
