@@ -3,7 +3,7 @@
 
 // A chunk stripped of its long tool calls: which calls and results are cut, the notes left in their place.
 // Needs: chunks.
-// Gives: RECALL_TOOL, STRIP_MARK, isStripNote, inputNote, resultNote, hasInputNote, stripInput, noteInCall, noteRefusal, mapStrings, stripSaving, bigResultsOf.
+// Gives: RECALL_TOOL, STRIP_MARK, isStripNote, inputNote, resultNote, hasInputNote, stripInput, noteInCall, DATA_MARK, noteRefusal, mapStrings, stripSaving, bigResultsOf.
 
 import type { SessionMessage } from 'claude-code'
 
@@ -131,6 +131,11 @@ export function noteInCall(input: unknown): number | null {
 // on: reading and searching, and Folio's own recall and FolioPack.
 const LOOKS_ONLY = /^(Read|Grep|Glob|mcp__folio__.+)$/
 
+// Where an embedded file stood in a connector's result (shorten.ts), and the
+// note as Claude would copy it, with its id and size.
+export const DATA_MARK = '[Folio left out embedded data'
+const DATA_NOTE = new RegExp(`${escapeRegExp(DATA_MARK)} \\([0-9a-f]{8}\\): \\d+ characters`)
+
 /**
  * Why a call can't run as Claude wrote it, when one of its values holds a
  * whole note instead of the words the note stood for; null when it may run.
@@ -138,6 +143,13 @@ const LOOKS_ONLY = /^(Read|Grep|Glob|mcp__folio__.+)$/
  */
 export function noteRefusal(tool: string, input: unknown): string | null {
   if (LOOKS_ONLY.test(tool)) return null
+  let isCut = false
+  walk(input, s => {
+    if (DATA_NOTE.test(s)) isCut = true
+
+    return s
+  })
+  if (isCut) return `Folio refused this call: its input holds the note "${DATA_MARK} …]" where a font or picture was, so saving or publishing it would lose that file. Change the original in place (an edit of only the text that changes), or work from a copy on disk.`
   const part = noteInCall(input)
   if (part === null) return null
 

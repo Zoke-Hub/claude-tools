@@ -123,7 +123,8 @@ export function worthOf(s: Pick<RealSaving, 'model'>, cost: number): number {
 export const SAVING_VERSION = 9
 
 // Claude Code's own compaction: where it runs in a window (measure.ts
-// COMPACT_SHARE, on Folio's million: window.ts FOLIO_WINDOW), and the
+// COMPACT_SHARE, on the model's whole million: Folio's own lower window for
+// long replies, window.ts, is no part of a chat without Folio), and the
 // summary it leaves (its summary prompt asks for a detailed one; about 20k).
 const DEFAULT_WINDOW = 1_000_000
 export const COMPACT_SHARE = 0.965

@@ -4,7 +4,7 @@
 import { expect } from 'claude-code/testing'
 import type { SessionMessage } from 'claude-code'
 
-import { FOLD_ASK } from '../hooks/actions'
+import { FOLD_ASK, REBUILD_ASK } from '../hooks/actions'
 import { chunksOf, FOLD_LINE, messageTexts, splitChunks, toolResultsOf } from '../hooks/chunks'
 import { isPaired } from '../hooks/fold'
 import { cardName } from '../hooks/storeshape'
@@ -110,23 +110,15 @@ test("in Automatic, Claude Code's compaction in the middle of a long reply strip
 // compacts at 186k. On a model of a million, its own point is 14k under that.
 const LOWERED = { tokens: 210_000, fixed: 20_000, window: 1_000_000, compactAt: 186_000, raw: 200_000, source: 'env' }
 
-test("in Watch under a lowered window, Claude Code's compaction gets the same messages back below the model's own point, and is passed on past it", async ($, on) => {
+test("in Watch Folio never steps in: every compaction of Claude Code's is passed on, whatever its window", async ($, on) => {
   const messages = talk(40)
   const { engine, compacted, clock } = await openChat($, on, seed(messages, 'watch'), messages, undefined, LOWERED)
   await $.turn.start({ turnId: 't1', text: 'go on' })
   await request($, engine, 210_000)
-  // The same messages, as they were: compared by their count and calls, so a
-  // failure doesn't print the whole chat.
-  const same = (got: readonly SessionMessage[] | undefined) => JSON.stringify(got ?? null) === JSON.stringify(messages)
-  expect(same((await engineCompacts($, messages)).messages)).toBe(true)
-  expect(compacted).toHaveLength(0)
-  // Nothing worked out ahead of time either: its summary would go unused.
-  expect((await engineCompacts($, messages, 'precompute')).skip).toBeDefined()
-  expect(compacted).toHaveLength(0)
-  // Past the model's own point, Claude Code compacts as before.
-  await request($, engine, 990_000)
-  await engineCompacts($, messages)
-  expect(compacted).toHaveLength(1)
+  expect((await engineCompacts($, messages)).messages?.[0]?.text).toBe('The summary.')
+  // One worked out ahead of time too.
+  await engineCompacts($, messages, 'precompute')
+  expect(compacted).toHaveLength(2)
   await clock.advance(1000)
 })
 
@@ -170,8 +162,9 @@ test("the chat as the compaction finds it counts: grown past the model's own poi
 })
 
 test('the same messages never stop a reply: Claude Code ends one at a third compaction within 3 requests of the last, so Folio skips that one', async ($, on) => {
-  const messages = talk(40)
-  const { engine, compacted } = await openChat($, on, seed(messages, 'watch'), messages, undefined, LOWERED)
+  // Two turns, both the newest work: nothing can fold.
+  const messages = talk(2)
+  const { engine, compacted } = await openChat($, on, seed(messages, 'auto'), messages, undefined, LOWERED)
   await $.turn.start({ turnId: 't1', text: 'go on' })
   const answers: string[] = []
   for (let i = 0; i < 7; i++) {
@@ -188,7 +181,7 @@ test('under a lowered window, a fold that would leave the chat over the line, co
   const messages = talk(40)
   const files = seed(messages, 'watch')
   const { engine, compacted, clock } = await openChat($, on, files, messages, undefined, LOWERED)
-  // Two of Claude Code's compactions answered with the same messages, in Watch.
+  // Two of Claude Code's own compactions, in Watch.
   for (const tokens of [880_000, 890_000]) {
     await request($, engine, tokens)
     await engineCompacts($, messages)
@@ -213,12 +206,12 @@ test('under a lowered window, a fold that would leave the chat over the line, co
   expect((await engineCompacts($, messages)).skip).toBeUndefined()
   await request($, engine, 940_000)
   expect((await engineCompacts($, messages)).skip).toBeDefined()
-  expect(compacted).toHaveLength(0)
+  expect(compacted).toHaveLength(2)
 })
 
 test("Claude Code's own compaction counts toward the same messages' limit", async ($, on) => {
-  const messages = talk(40)
-  const { engine, compacted } = await openChat($, on, seed(messages, 'watch'), messages, undefined, LOWERED)
+  const messages = talk(2)
+  const { engine, compacted } = await openChat($, on, seed(messages, 'auto'), messages, undefined, LOWERED)
   // Past the model's own point: passed on, and it stands.
   await request($, engine, 990_000)
   await engineCompacts($, messages)
@@ -230,9 +223,9 @@ test("Claude Code's own compaction counts toward the same messages' limit", asyn
 })
 
 test('a compaction in the middle of a session\'s first reply measures the context first', async ($, on) => {
-  const messages = talk(40)
+  const messages = talk(2)
   // At the session's start no size could be read.
-  const files = seed(messages, 'watch')
+  const files = seed(messages, 'auto')
   const { engine, compacted } = await openChat($, on, files, messages, undefined, { ...LOWERED, unreadFirst: 1 })
   await request($, engine, 210_000)
   expect(JSON.stringify((await engineCompacts($, messages)).messages) === JSON.stringify(messages)).toBe(true)
@@ -240,11 +233,51 @@ test('a compaction in the middle of a session\'s first reply measures the contex
 })
 
 test('the same messages handed back keep what recall gave as given', async ($, on) => {
-  const messages = talk(40)
-  const { engine } = await openChat($, on, seed(messages, 'watch'), messages, undefined, LOWERED)
-  const ask = async (id: string) => JSON.stringify(await callTool($, { tool: 'mcp__folio__recall', query: 'question 3 answer', tool_use_id: id }))
-  expect(await ask('r1')).toContain('question 3')
+  const messages = talk(2)
+  const { engine } = await openChat($, on, seed(messages, 'auto'), messages, undefined, LOWERED)
+  const ask = async (id: string) => JSON.stringify(await callTool($, { tool: 'mcp__folio__recall', query: 'question 0 answer', tool_use_id: id }))
+  expect(await ask('r1')).toContain('question 0')
   await request($, engine, 210_000)
   await engineCompacts($, messages)
   expect(await ask('r2')).toContain('Skipped what was already given')
+})
+
+// The size Folio itself saves for long replies: Claude Code compacts at 717k.
+const FOLIOS = { tokens: 720_000, fixed: 20_000, window: 1_000_000, compactAt: 717_000, raw: 750_000, source: 'settings' }
+
+test("under the window Folio lowered for another chat, one with a higher fold point goes on as it is until it is due", async ($, on) => {
+  const messages = talk(40)
+  const files = seed(messages, 'auto')
+  files.set(`${DIR}/index.json`, JSON.stringify({ ...saved(files), settings: { mode: 'auto', strategy: 'custom', customFold: 700_000 } }))
+  const { engine, compacted } = await openChat($, on, files, messages, undefined, { ...FOLIOS, fixed: 150_000 })
+  await $.turn.start({ turnId: 't1', text: 'go on' })
+  await request($, engine, 720_000)
+  expect(JSON.stringify((await engineCompacts($, messages)).messages) === JSON.stringify(messages)).toBe(true)
+  // Due, still in the middle of the reply: it folds.
+  await request($, engine, 850_000)
+  expect((await engineCompacts($, messages)).messages?.[0]?.text).toBe(FOLD_LINE)
+  expect(compacted).toHaveLength(0)
+})
+
+test('a fold waiting for the reply\'s end is dropped once the chat folds in the middle of it, and none follows', async ($, on) => {
+  const messages = talk(40)
+  const files = seed(messages, 'auto')
+  const { clock, engine, pluginAsks } = await openChat($, on, files, messages, undefined, FOLIOS)
+  await $.turn.start({ turnId: 't1', text: 'go on' })
+  await request($, engine, 700_000)
+  const ui = await mountPanel($)
+  await ui.press({ key: 'fold-now' })
+  await ui.unmount()
+  await clock.advance(1000)
+  expect(logged(files, 'ready-fold').map(x => x.state)).toEqual(['ready'])
+  const folded = (await engineCompacts($, messages)).messages!
+  expect(folded[0]!.text).toBe(FOLD_LINE)
+  becomes(messages, folded)
+  await request($, engine, 150_000)
+  await turnEnds($)
+  await clock.advance(10_000)
+  // The rebuild brings the history in; no fold comes with it.
+  expect(pluginAsks).toEqual([REBUILD_ASK])
+  expect(saved(files).folds).toBe(1)
+  expect(logged(files, 'ready-fold').map(x => x.state)).toEqual(['ready', 'dropped'])
 })

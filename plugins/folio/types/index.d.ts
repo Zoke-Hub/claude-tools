@@ -14,11 +14,13 @@ export type ContextFill = {
   window: number
   // Where Claude Code compacts by itself; null when auto-compact is off or unknown.
   compactAt: number | null
-  // Whether the person lowered Claude Code's compaction window below the
-  // model's own limit (CLAUDE_CODE_AUTO_COMPACT_WINDOW or the settings), and
-  // where Claude Code would compact had they not: the model's own point.
-  // Absent on a size measured before they were kept.
+  // Whether Claude Code's compaction window is lowered below the model's own
+  // limit (CLAUDE_CODE_AUTO_COMPACT_WINDOW or the settings), whether that is
+  // the size Folio saves for long replies (window.ts), and where Claude Code
+  // would compact had it not been: the model's own point. Absent on a size
+  // measured before they were kept.
   isLowered?: boolean
+  isFolios?: boolean
   ownCompactAt?: number | null
   fixed: number
   fixedParts: Array<{ name: string; tokens: number }>

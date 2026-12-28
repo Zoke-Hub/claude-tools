@@ -3,7 +3,7 @@
 
 // The settings in numbers: each strategy's ceiling and floor, Custom's stops, small-window mode, and the settings picked last, kept for new chats.
 // Needs: storefiles.
-// Gives: CUSTOM_MIN, CUSTOM_MAX, CUSTOM_STEP, keepRecentOf, SMALL_PART_SHARE, isSmallWindow, SMALL_LABEL, STRATEGIES, settingsOf, baseOf, foldableOf, readPrefs, writePrefs, startSettings.
+// Gives: CUSTOM_MIN, CUSTOM_MAX, CUSTOM_STEP, REPLY_WINDOW, keepRecentOf, SMALL_PART_SHARE, isSmallWindow, SMALL_LABEL, STRATEGIES, settingsOf, baseOf, foldableOf, readPrefs, writePrefs, startSettings.
 
 import type { EngineInterface } from 'claude-code'
 
@@ -23,6 +23,8 @@ export const CUSTOM_MAX = 700_000
 export const CUSTOM_STEP = 50_000
 const CUSTOM_DEFAULT = 500_000
 const FLOOR_SHARE = 0.5
+// Claude Code's window for a chat whose long replies are to fold on their way (window.ts).
+export const REPLY_WINDOW = 750_000
 // The newest work kept word for word past the open turn: KEEP_SHARE of the
 // model's window, between KEEP_LEAST and KEEP_MOST (40k on 1M, 16k on 400k,
 // 10k on 200k); KEEP_MOST until the window is measured.

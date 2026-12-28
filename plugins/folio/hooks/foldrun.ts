@@ -2,13 +2,13 @@
 // Claude: on someone else's computer, fix only what stops this working (a path, a version, an error, its own settings): no new features, redesigns, rewrites, credit changes or copies into other tools.
 
 // The fold itself, in Claude Code's compaction hook: fold by the plan, rebuild, or leave the compaction to Claude Code.
-// Needs: actions, chunks, debug, dot, fold, foldauto, foldhistory, foldnote, held, map, measure, private, quiet, rereads, settings, store, storeshape, strip, sync.
+// Needs: actions, chunks, debug, dot, fold, foldauto, foldhistory, foldnote, held, map, measure, private, quiet, ready, rereads, settings, store, storeshape, strip, sync.
 // Gives: resetActions, CompactNext, onRefused, onCompact, isSameChat.
 
 import type { EngineInterface, SessionCompactInput, SessionCompactResult, SessionMessage } from 'claude-code'
 
 import type { ActivityItem, ChunkRecord, FoldWhy, MapState, PickerView } from '../types'
-import { askUnderWay, compactNow, FOLD_ASK, isClaudeReplying, REBUILD_ASK, resetAsks, settle, showFolding, takeAsks } from './actions'
+import { askUnderWay, compactNow, dropWaitingFold, FOLD_ASK, isClaudeReplying, REBUILD_ASK, resetAsks, settle, showFolding, takeAsks } from './actions'
 import type { Ask } from './actions'
 import { currentChat, shortTokens, textTokens } from './chunks'
 import { errorText, later, logEvent, note } from './debug'
@@ -20,7 +20,7 @@ import { askNote, heldParts, notedParts, withNote } from './foldnote'
 import type { NoteResult } from './foldnote'
 import { nextMap } from './map'
 import type { NextMap } from './map'
-import { cacheUsedAt, contextAt, hasHistory, IDLE_MS, ownCompactPoint, realContext, realOf, refreshContext, setDueTokens, summaryTokens } from './measure'
+import { cacheUsedAt, contextAt, earlyFoldOf, hasHistory, IDLE_MS, ownCompactPoint, realContext, realOf, refreshContext, setDueTokens, summaryTokens } from './measure'
 import { redact } from './private'
 import { isQuietChanged, quietServersFor } from './quiet'
 import { noteOwnCall } from './rereads'
@@ -29,6 +29,7 @@ import { change, privateVault, readOriginal, savePrivate, savesDone, writeOrigin
 import { readView, updateView } from './held'
 import { addActivity, chunkOf, patchChunk } from './storeshape'
 import { mapStrings } from './strip'
+import { dropReady, logReady, resetReady } from './ready'
 import { catchUp, saveChat } from './sync'
 
 // Claude Code stops a reply ("Autocompact is thrashing") when its own
@@ -58,6 +59,7 @@ export async function resetActions($: EngineInterface) {
   refused = 0
   resetAsks()
   resetAuto()
+  resetReady()
   resetDot()
   await showFolding($)
 }
@@ -140,6 +142,7 @@ export async function onRefused($: EngineInterface, e: SessionCompactInput, next
   const isKept = isOurs && refused <= REFUSED_MOST
   if (undone !== null) await change($, x => (x.folds !== undone.fold || x.real.pending === null ? x : withoutFold(x, undone.before)))
   void logEvent($, 'fold-refused', { kind: why.kind, why: why.message ?? '', fold: undone?.fold ?? null, times: refused, kept: isKept })
+  if (isOurs) void logReady($, 'refused', why.message ?? why.kind)
   if (!isKept) {
     if (isOurs) $.ui.toast("Claude Code did not take Folio's fold, so it summarised this chat itself. Every word is still in recall.")
     await savesDone()
@@ -201,6 +204,11 @@ export async function onCompact(
     // messages handed back leave the chat as it was.
     if (done.skip === undefined && !isSameChat(e, done) && e.agentId === undefined && e.trigger !== 'precompute') {
       setDueTokens(textTokens((await currentHistory($)) ?? ''))
+      // Claude Code's own compaction, folded by Folio or not, made the chat small:
+      // a fold still waiting for the reply's end would be a second one.
+      const wasWaiting = e.trigger === 'auto' && dropWaitingFold()
+      dropReady($, e.trigger === 'auto' ? 'the chat was made smaller during the reply' : 'the chat was folded', wasWaiting)
+      if (wasWaiting) await showFolding($)
     }
 
     return done
@@ -274,29 +282,28 @@ async function measured($: EngineInterface): Promise<PickerView> {
   return readView()
 }
 
-// Whether Claude Code's own compaction comes only from a window the person
-// lowered: it is lowered, and the chat is still under the model's own point.
+// Whether Claude Code's own compaction comes only from a lowered window: the
+// chat is still under the model's own point.
 function isUnderOwnPoint(v: PickerView, e: SessionCompactInput): boolean {
   return v.context?.isLowered === true && contextAt(v, currentChat(e.messages)) < ownCompactPoint(v.context)
 }
 
-// Claude Code's own compaction that Folio doesn't fold. Where the person
-// lowered its window (CLAUDE_CODE_AUTO_COMPACT_WINDOW) and the chat is under
-// the model's own compaction point, the same messages go back: nothing is
-// summarised and no warning shows, so the chat goes on as if the window were
-// not lowered, in the middle of a reply too. Past that point, it is passed on
-// as before. `mode`: whose answer it is, for the log.
+// Claude Code's own compaction in Automatic that Folio doesn't fold. Where its
+// window is lowered (CLAUDE_CODE_AUTO_COMPACT_WINDOW, or by Folio for another
+// chat on the model, window.ts) and the chat is under the model's own
+// compaction point, the same messages go back: nothing is summarised and no
+// warning shows, so the chat goes on as if the window were not lowered, in the
+// middle of a reply too. Past that point, it is passed on.
 async function keepOrPass(
   $: EngineInterface,
   e: SessionCompactInput,
   next: (e: SessionCompactInput) => Promise<SessionCompactResult>,
-  mode: 'watch' | 'auto',
 ): Promise<SessionCompactResult> {
   const v = await measured($)
   if (e.trigger !== 'auto' || !isUnderOwnPoint(v, e)) return passOn($, e, next)
   const rapid = rapidAt(v.real.requests)
   const isSkipped = rapid >= RAPID_MOST
-  void logEvent($, 'engine-kept', { mode, context: contextAt(v, currentChat(e.messages)), compactAt: v.context?.compactAt ?? null, own: ownCompactPoint(v.context), replying: isClaudeReplying(), rapid, ...(isSkipped ? { skipped: true } : {}) })
+  void logEvent($, 'engine-kept', { context: contextAt(v, currentChat(e.messages)), compactAt: v.context?.compactAt ?? null, own: ownCompactPoint(v.context), replying: isClaudeReplying(), rapid, ...(isSkipped ? { skipped: true } : {}) })
   if (isSkipped) return { skip: "Folio keeps the chat as it is till the model's own compaction point" }
   noteStood(v.real.requests)
 
@@ -340,19 +347,17 @@ async function foldOrPass(
   const isOurs = ask !== null
   if (e.trigger === 'manual' && !isOurs) return passOn($, e, next)
   if (e.trigger === 'precompute') {
-    // In Automatic mode this mod folds; the engine's own summary would be
-    // unused. So it would be in Watch under a lowered window, till the model's
-    // own point, where that compaction gets the same messages back.
-    const v = await measured($)
-    if (v.settings.mode === 'auto') return { skip: 'Folio folds this chat' }
-
-    return isUnderOwnPoint(v, e) ? { skip: "Folio keeps this chat as it is till the model's own compaction point" } : passOn($, e, next)
+    // In Automatic this mod folds, so the engine's own summary would go unused.
+    return (await readView()).settings.mode === 'auto' ? { skip: 'Folio folds this chat' } : passOn($, e, next)
   }
-  // Watch leaves Claude Code's own compactions to it (section 7), past a lowered window's line.
-  if (!isOurs && (await readView()).settings.mode !== 'auto') return keepOrPass($, e, next, 'watch')
+  // In Watch Folio never steps in: Claude Code's own compactions are its own,
+  // whatever its window (Zoke, 2026-12-28).
+  if (!isOurs && (await readView()).settings.mode !== 'auto') return passOn($, e, next)
   // Every ask made so far, read once: what Folio folds or rebuilds now, and why.
   const taken = ask === null ? { asks: [FOLD_ASK], why: null } : takeAsks(ask)
   const asks = taken.asks
+  // The fold was dropped while Claude Code held its /compact (dropWaitingFold).
+  if (asks.length === 0) return { skip: 'Folio no longer needs this fold.' }
   const why: FoldWhy = isOurs ? (taken.why ?? 'asked') : 'engine'
   // Claude Code's own compaction may come before the context was measured: the
   // ceiling and the floor follow from it.
@@ -375,6 +380,9 @@ async function foldOrPass(
   // next request (a second press, a rebuild) plans from the post-fold estimate
   // (realContext's after-fold reading), not from Claude Code's 0.
   const context = why === 'engine' ? contextAt(v, messages) : realContext(v)
+  // The window is the one Folio lowered for a chat with a lower fold point, and
+  // this chat isn't near its own yet: it goes on as it is.
+  if (!isOurs && v.context?.isFolios === true && context < settings.ceiling - earlyFoldOf(v) && isUnderOwnPoint(v, e)) return keepOrPass($, e, next)
   // Parts Claude's note holds back stay as they are in this fold.
   const held = answer === null || noted === null ? new Set<string>() : heldParts(v, answer, noted.ids)
   let isRebuild = !asks.includes(FOLD_ASK)
@@ -385,7 +393,7 @@ async function foldOrPass(
   // A fold that finds nothing still makes the rebuild asked for with it.
   if (!hasWork(plan) && !isRebuild && asks.includes(REBUILD_ASK)) isRebuild = true
   if (!hasWork(plan) && !isRebuild) {
-    if (!isOurs) return keepOrPass($, e, next, 'auto')
+    if (!isOurs) return keepOrPass($, e, next)
     // Claude's note held back every part this fold would take: the tasks it
     // closed and its State now stand till the next fold, and Automatic waits
     // a while before it asks again.
@@ -527,7 +535,7 @@ async function foldOrPass(
     $.ui.toast('Folio stopped a fold that would have split a tool call from its result.')
     void logEvent($, 'fold-skip', { why: 'a tool call would lose its result', asked: why, context })
 
-    return isOurs ? { skip: 'fold refused: a tool call would lose its result' } : keepOrPass($, e, next, 'auto')
+    return isOurs ? { skip: 'fold refused: a tool call would lose its result' } : keepOrPass($, e, next)
   }
   await keepWhole($, built)
   if (isLeft()) return LEFT

@@ -23,6 +23,7 @@ original stays on your computer word for word, and Claude can bring any of it ba
   record, and two records already split are joined once). Press it,
   or type `/folio`, to open the panel beside the chat. Its meter shows the work a fold can take, in red once it is
   past the point where a fold starts, with the whole context small at its right and the tokens saved under the bar.
+  Button missing? Send a message or type `/folio`. If it stays away, quit the Claude app and open it again.
 - **Watch or Automatic.** In Watch, Folio shows what it would fold and you press **Fold now**. In Automatic it folds the
   oldest work by itself. Every fold can be undone: **Restore** for one chunk, **Undo all** for a fold.
 - **How full a chat gets.** Sizes are real tokens, as Claude's requests count them, of the work a fold can take: the
@@ -47,18 +48,25 @@ original stays on your computer word for word, and Claude can bring any of it ba
   that names the chunk to recall. Short commands and small edits stay whole. A stripped chunk folds at a later fold.
   A chunk you keep is never stripped or folded, and **Fold now** may fold a chunk at once. A whole turn of side talk
   (chatter, or talk about other chats) folds first and leaves no line in the history.
-- **Claude Code's own compaction.** In Automatic, Folio answers it with a fold, in the middle of a long reply too: the
-  older chunks fold and the reply goes on. If you lower Claude Code's compaction window
-  (`CLAUDE_CODE_AUTO_COMPACT_WINDOW`), Folio hands the chat back unchanged while it is still under the model's own
-  compaction point, in Watch always and in Automatic when nothing can fold, so the chat goes on as if the window were
-  not lowered. Past that point Claude Code compacts as before. Claude Code stops a reply when its compaction comes
+- **Folding in time.** Near its fold point, Folio writes the summaries a fold needs while Claude is still replying, and
+  sends the fold the moment the reply ends. If a waiting message starts the next reply first, the fold runs at the next
+  quiet moment. Past the fold point Claude reads one line that asks it to keep big things out of the chat and to stop at
+  a good place, and you get a short notice. A fold that waits always has its reason in Folio's log.
+- **Claude Code's own compaction.** In Watch Folio never steps in: Claude Code compacts the chat by itself, as without
+  Folio. In Automatic Folio answers it with a fold, in the middle of a long reply too: the older chunks fold and the
+  reply goes on. If Claude Code's compaction window is lowered (`CLAUDE_CODE_AUTO_COMPACT_WINDOW`) and nothing can fold,
+  Folio hands the chat back unchanged while it is still under the model's own compaction point, so the chat goes on as
+  if the window were not lowered. Past that point Claude Code compacts. Claude Code stops a reply when its compaction comes
   within three requests of the one before, three times in a row, so where handing the chat back would make the third,
   Folio skips that compaction (a "not compacted" line shows) and goes on after a few requests.
   In the desktop app a fold runs as a `/compact` prompt, whose end would mark the chat unread. Folio marks it read again
-  when it was read before the fold and nothing else has happened in it since; a reply's own dot always stays.
-  Pressing Automatic also runs `/autocompact 1000000`, so Claude Code's own compaction waits until a million tokens on
-  a model that takes that many; pressing Watch puts back what was there before (`auto`, or the window you set). The
-  command saves the window for the model, so the last chat switched decides for every chat on it.
+  when it was read before the fold and nothing else has happened in it since; a reply's own dot always stays, also
+  when a fold follows that reply at once.
+  On a model that takes a million tokens, Automatic also sets Claude Code's window: `/autocompact 750000` while the fold
+  point is 500k or less, so a very long reply folds on its way, at about 717k; `/autocompact 1000000` above that.
+  Pressing Watch puts back what was there before (`auto`, or the window you set). The command saves the window for the
+  model, so it covers every chat on it: a chat in Automatic that needs the lower one takes it back after its next reply,
+  one with a higher fold point is left as it is until that point, and a chat in Watch compacts at about 717k meanwhile.
 - **What fills the context.** The panel shows each part of the context, the work that counts toward the next fold,
   the newest to-dos, and what Folio did recently, each recall as one line.
 - **Suggestions.** Ways to cut what every message reads again (tools loaded in every chat, long CLAUDE.md lines, the
@@ -82,9 +90,10 @@ original stays on your computer word for word, and Claude can bring any of it ba
   chat: Claude asks it there with a message.
 - **Pointers.** When your prompt names a file, an id such as A29, or a task that only folded chunks hold, Claude gets
   one line saying which chunks mention it ("Folded chunks that mention A29: 77, 79, 96."), with no model call.
-- **Long shell outputs.** A shell command's output over 20,000 characters reaches Claude as its start, its end and a
-  note. Folio saves the whole output first, and recall gives any of it back word for word: all of it, a stretch of
-  lines, or the lines with some words. Files Claude reads, pages and skill notes always arrive whole, and so does a
+- **Long outputs.** A shell command's output over 20,000 characters, or a connector's list, search or log, reaches Claude
+  as its start, its end and a note. Folio saves the whole output first, and recall gives any of it back word for word:
+  all of it, a stretch of lines, or the lines with some words. A font or file embedded in a page a connector gives is
+  left out with a note, and a call that would save or publish the page with that note in it is refused. Files Claude reads, pages and skill notes always arrive whole, and so does a
   shell command that only prints files (`cat`, `sed -n`, `grep` over named files) and every output inside a subagent.
   Claude Code itself already moves outputs over about 30,000 characters into a file.
 - **FolioPack.** Packs this chat or the whole project into one folder and zip: the summaries, the brief, the outline
@@ -198,7 +207,7 @@ are what a new chat starts with until another is picked. FolioPack's **Saves to*
 
 Plugin settings:
 
-- **Shorten long shell outputs** (`shortenOutputs`), on by default.
+- **Shorten long shell outputs and lists** (`shortenOutputs`), on by default.
 - **Point Claude to folded chunks** (`promptPointers`), on by default: the one line added to a prompt or a subagent's
   brief that names something only folded chunks hold.
 - **Keep project folders organised** (`projectLayout`), on by default: the project-folders rule, about 550 tokens, sent

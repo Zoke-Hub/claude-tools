@@ -3,12 +3,12 @@
 
 // Automatic's own folds: the look after each reply, the cold fold and its idle timer, and what each kind of fold plans to take.
 // Needs: actions, chunks, debug, fold, folders, foldhistory, held, measure, settings, store.
-// Gives: resetAuto, afterTurn, holdAutoAsk, clearAutoAsk, holdAfterRefusal, coldOverOf, armIdle, coldFold, isDeepFold, planFor.
+// Gives: resetAuto, afterTurn, dueWhy, foldLook, noteAutoAsk, isAskedHere, holdAutoAsk, clearAutoAsk, holdAfterRefusal, coldOverOf, armIdle, coldFold, isDeepFold, planFor.
 
 import type { EngineInterface, SessionMessage } from 'claude-code'
 
 import type { FoldWhy, PickerView } from '../types'
-import { compactNow, FOLD_ASK, isAskOut, isAskQueued, isClaudeReplying, sendQueued } from './actions'
+import { compactNow, FOLD_ASK, isAskOut, isAskQueued, isAskRunning, isClaudeReplying, isFoldPending, sendQueued } from './actions'
 import { currentChat } from './chunks'
 import { errorText, logEvent, note } from './debug'
 import { hasWork, planFold, stillAsked, waitReason } from './fold'
@@ -29,40 +29,50 @@ export function resetAuto() {
 
 // After each reply: the real-token ratio is measured; waiting asks run; and
 // in Automatic the fold itself runs once it is due (at the ceiling, or a
-// little under it: measure.ts earlyFoldOf) and pays for itself.
+// little under it: measure.ts earlyFoldOf) and pays for itself. One made ready
+// during the reply has gone by then (ready.ts).
 export async function afterTurn($: EngineInterface, withProjects = true) {
   const messages = currentChat(await $.session.messages())
   await measureRatio($, messages, [...(await fixedBlocks($, withProjects)).map(b => b.text), (await currentHistory($)) ?? ''].join('\n'))
-  if (isAskQueued()) {
-    if (!isClaudeReplying()) await sendQueued($)
-
-    return
+  const seen = await readView()
+  // Whatever keeps a chat over its fold point from folding now has a line in the log.
+  const waits = (v: PickerView, why: string, more: Record<string, unknown> = {}) => {
+    if (v.settings.mode !== 'auto' || !needsFold(v)) return
+    const { ceiling, floor } = settingsOf(v)
+    void logEvent($, 'fold-wait', { why, early: realContext(v) < ceiling, context: realContext(v), ceiling, floor, ...more })
   }
+  // Where a waiting message has started the next reply already, the fold goes to
+  // Claude Code as it is, which runs it at the next quiet moment: waiting here
+  // for another reply's end would lose to the next message in the same way.
+  if (isAskQueued()) return await sendQueued($, isClaudeReplying())
+  // Folio's hook has it: that fold says for itself how it went.
+  if (isAskRunning()) return
+  if (isFoldPending()) return waits(seen, 'sent, and Claude Code has not run it yet')
   // A part asked to summarise that can no longer fold is let go first.
-  const was = await readView()
-  if (stillAsked(was).length < was.foldAsked.length) await change($, x => ({ ...x, foldAsked: stillAsked(x) }))
+  if (stillAsked(seen).length < seen.foldAsked.length) await change($, x => ({ ...x, foldAsked: stillAsked(x) }))
   const v = await readView()
   if (v.settings.mode !== 'auto' || !needsFold(v)) return
-  const settings = settingsOf(v)
-  const context = realContext(v)
-  const why: FoldWhy = v.foldAsked.length > 0 ? 'asked' : 'ceiling'
-  // Planned as the fold will plan it.
-  const plan = planFor(messages, v, context, why)
-  // Automatic asks only when the plan has something to fold, and not again at
-  // the same size: where the ask is a /compact prompt, that prompt's own turn
-  // ends here too, and must not ask once more.
-  if (!hasWork(plan)) return
-  if (autoAsked !== null && Math.abs(context - autoAsked.at) <= autoAsked.step) return
-  if (refusedAt !== null && v.real.requests <= refusedAt) return
-  // A fold that can't pay for itself waits; one the person asked for doesn't.
-  const wait = why === 'asked' ? null : waitReason(v, plan, context)
-  if (wait !== null) {
-    void logEvent($, 'fold-wait', { why: wait.code, early: context < settings.ceiling, context, ceiling: settings.ceiling, floor: settings.floor, freed: wait.freed, kept: wait.kept, requestsSince: wait.since })
+  const { why, wait } = foldLook(messages, v)
+  if (wait !== null) return waits(v, wait.why, wait.more)
+  if (isAskedHere(v)) return waits(v, autoAsked === null ? 'Claude Code refused the last one, and Claude has not answered since' : 'asked for at this size already')
+  noteAutoAsk(realContext(v))
+  await compactNow($, FOLD_ASK, false, why, isClaudeReplying())
+}
 
-    return
-  }
-  autoAsked = { at: context, step: AUTO_ASK_STEP }
-  await compactNow($, FOLD_ASK, false, why)
+// What a due fold is for: chunks the person asked to summarise, or the size.
+export const dueWhy = (v: PickerView): FoldWhy => (v.foldAsked.length > 0 ? 'asked' : 'ceiling')
+
+// Whether a fold that is due would go now: planned as the fold will plan it,
+// with something to fold, and paying for itself (one the person asked for
+// needn't). `wait`: why not, for the log.
+export function foldLook(messages: readonly SessionMessage[], v: PickerView): { why: FoldWhy; plan: FoldPlan; wait: { why: string; more?: Record<string, unknown> } | null } {
+  const context = realContext(v)
+  const why = dueWhy(v)
+  const plan = planFor(messages, v, context, why)
+  if (!hasWork(plan)) return { why, plan, wait: { why: 'nothing to fold' } }
+  const wait = why === 'asked' ? null : waitReason(v, plan, context)
+
+  return { why, plan, wait: wait === null ? null : { why: wait.code, more: { freed: wait.freed, kept: wait.kept, requestsSince: wait.since } } }
 }
 
 // The context when Automatic last asked for a fold, and how far it must move
@@ -72,6 +82,18 @@ export async function afterTurn($: EngineInterface, withProjects = true) {
 let autoAsked: { at: number; step: number } | null = null
 const AUTO_ASK_STEP = 5_000
 const HELD_STEP = 50_000
+
+// Automatic asks for a fold at this context.
+export function noteAutoAsk(context: number) {
+  autoAsked = { at: context, step: AUTO_ASK_STEP }
+}
+
+// Whether Automatic has asked at about this size, or was refused with no
+// request since: where the ask is a /compact prompt, that prompt's own turn
+// ends too, and must not ask once more.
+export function isAskedHere(v: PickerView): boolean {
+  return (autoAsked !== null && Math.abs(realContext(v) - autoAsked.at) <= autoAsked.step) || (refusedAt !== null && v.real.requests <= refusedAt)
+}
 
 // A fold whose note held back every part it would take, at this context.
 export function holdAutoAsk(context: number) {

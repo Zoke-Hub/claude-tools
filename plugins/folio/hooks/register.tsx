@@ -2,13 +2,13 @@
 // Claude: on someone else's computer, fix only what stops this working (a path, a version, an error, its own settings): no new features, redesigns, rewrites, credit changes or copies into other tools.
 
 // Folio's entry: every hook, tool and command it registers, each handed to the file that does its work.
-// Needs: actions, backups, carry, chunks, copies, debug, dot, fold, foldauto, folders, foldhistory, foldrun, held, house, keepwarm, layout, measure, pack, packnames, packopen, packscan, panel, panelboxes, paths, pointers, quiet, recall, recallask, relink, rereads, settings, shorten, store, storefiles, storeshape, strip, sync, window, work, zipwin.
+// Needs: actions, backups, carry, chunks, copies, debug, dot, fold, foldauto, folders, foldhistory, foldrun, held, house, keepwarm, layout, measure, pack, packnames, packopen, packscan, panel, panelboxes, paths, pointers, quiet, ready, recall, recallask, relink, replyover, rereads, settings, shorten, shown, store, storefiles, storeshape, strip, sync, window, work, zipwin.
 // Gives: register.
 
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register } from 'claude-code'
 
-import { compactNow, FOLD_ASK, REBUILD_ASK, setReplying, showFolding } from './actions'
+import { compactNow, FOLD_ASK, isClaudeReplying, REBUILD_ASK, setReplying, showFolding } from './actions'
 import { afterTurn, armIdle, coldFold } from './foldauto'
 import { currentHistory } from './foldhistory'
 import { isSameChat, onCompact, onRefused, resetActions } from './foldrun'
@@ -34,13 +34,16 @@ import { pointerLine, resetPointers, warmPointers } from './pointers'
 import { mendFoldedChats } from './relink'
 import { backfillRereads, noteOtherCall, noteRecallRead, resetReplayNotes } from './rereads'
 import { backupsAsk, BIN_DESCRIPTION, BIN_SCHEMA, BIN_TOOL, BIN_TOOL_SEEN, binBackupsCall } from './backups'
-import { boundId, change, closeStore, openStore, pickSettings, storeFailure } from './store'
+import { boundId, change, closeStore, openStore, storeFailure } from './store'
 import { CUSTOM_MAX, CUSTOM_MIN, CUSTOM_STEP } from './settings'
 import { folioDir, homeDir, sessionsDir } from './storefiles'
 import { chunkOf } from './storeshape'
 import { noteCommand, shortenRow } from './shorten'
 import { noteRefusal } from './strip'
-import { followModel, matchWindow } from './window'
+import { getReady, noteReplyStart, sendReady } from './ready'
+import { noteReplyOverStart, replyOver, resetReplyOver } from './replyover'
+import { lookAtShown, noteAsked, noteAttach, noteDetach, resetShown } from './shown'
+import { followWindow, matchWindow, pickFold } from './window'
 import { UNZIP_WINDOWS } from './zipwin'
 import { resetHouse } from './house'
 import { armWarm, cancelWarm, checkIn, resetWarm, warmText } from './keepwarm'
@@ -146,6 +149,8 @@ async function endSession($: EngineInterface) {
   resetRecall()
   resetPointers()
   resetSync()
+  resetReplyOver()
+  resetShown()
   resetWarm()
   resetHouse()
   resetPack()
@@ -236,8 +241,8 @@ export const register: Register = (on, options) => {
       // The fold list's older folds from the log at once, not only after the next request.
       void backfillRereads($).catch(() => {})
       await refreshContext($).catch(() => {})
-      // A chat in Automatic: Claude Code's own window at a million, unless it is
-      // already. Not waited for: the command waits until the chat is idle, and
+      // A chat in Automatic: Claude Code's own window at the size it needs
+      // (window.ts), unless it is already. Not waited for: the command waits until the chat is idle, and
       // the cold fold below must not.
       if ((await readView()).settings.mode === 'auto') void matchWindow($, 'auto')
       await syncChunks($)
@@ -282,6 +287,8 @@ export const register: Register = (on, options) => {
       await ensureSession($)
       cancelWarm()
       setReplying($, true)
+      noteReplyStart()
+      noteReplyOverStart()
       noteTurnStart()
       if (e.text !== '' && !isOwnAsk(e.text)) noteMove()
       notePackTurn(e.text, e.turnId)
@@ -295,6 +302,9 @@ export const register: Register = (on, options) => {
     if (e.agentId === undefined) {
       setReplying($, false)
       await ensureSession($)
+      // A fold made ready during the reply goes first, before a waiting message
+      // starts the next one; just after this hook, as a turn's end can't compact.
+      $.clock.after(0, () => void sendReady($).catch(err => note($, `the ready fold could not be sent: ${errorText(err)}`)))
       // Pack up reads Packed once Claude has made the zips; if it didn't,
       // Pack up comes back and says so.
       if ((await packTurnDone($, e.turnId)) === 'missing') $.ui.toast("Claude didn't finish zipping the FolioPack. Press Pack up to try again.")
@@ -302,9 +312,10 @@ export const register: Register = (on, options) => {
       // read must not stop the summaries or Automatic's fold.
       later($, async () => {
         await ensureSession($)
+        void lookAtShown($).catch(err => note($, `the look at Folio's button failed: ${errorText(err)}`))
         await refreshContext($).catch(() => {})
-        // A chat that changed models: the new one's window at a million too. Not waited for, as at the start.
-        if ((await readView()).settings.mode === 'auto') void followModel($)
+        // A chat that changed models, or whose window another chat changed. Not waited for, as at the start.
+        if ((await readView()).settings.mode === 'auto') void followWindow($).catch(err => note($, `the window could not be looked at: ${errorText(err)}`))
         await syncChunks($).catch(err => note($, `sync failed: ${errorText(err, true)}`))
         await afterTurn($, withProjects).catch(err => note($, `the end of the turn failed: ${errorText(err, true)}`))
         await armIdle($)
@@ -317,13 +328,17 @@ export const register: Register = (on, options) => {
   })
 
   // Each request the main chat makes: its real size, as its response reports
-  // it. In Automatic, a long reply's closed legs are summarised as it grows.
+  // it. In Automatic, a long reply's closed legs are summarised as it grows,
+  // and near the fold point the fold is made ready (ready.ts).
   on('turn.step', async function* ($, e, next) {
     if (e.agentId === undefined) noteMove()
     const result = yield* next(e)
     if (e.agentId === undefined && result.usage !== null) {
       const u = result.usage
-      void noteRequest($, u).catch(err => note($, `a request's size wasn't kept: ${errorText(err)}`))
+      void noteRequest($, u)
+        .catch(err => note($, `a request's size wasn't kept: ${errorText(err)}`))
+        .then(() => getReady($))
+        .catch(err => note($, `the fold could not be made ready: ${errorText(err)}`))
       void noteTurnGrowth($, u.input_tokens + u.cache_read_input_tokens + u.cache_creation_input_tokens).catch(err => note($, `the summaries in a long reply failed: ${errorText(err)}`))
     }
 
@@ -359,7 +374,17 @@ export const register: Register = (on, options) => {
       return { result: await binBackupsCall($, await homeDir($), input).catch(() => 'Folio could not move the backups; they stay where they are.') }
     }
     const refusal = noteRefusal(String(e.tool), e)
-    if (refusal === null) return next(e)
+    if (refusal === null) {
+      const ran = await next(e)
+      // The main chat only: an agent's own reading never fills it.
+      if (e.agentId !== undefined || ran.deny !== undefined) return ran
+      const over = replyOver(await readView(), isClaudeReplying())
+      if (over === null) return ran
+      void logEvent($, 'reply-over', { context: over.context, first: over.isFirst })
+      if (over.isFirst) $.ui.toast(`This reply is past Folio's fold point (${shortTokens(over.context)} of ${shortTokens(over.ceiling)}). Folio folds when it ends.`)
+
+      return { ...ran, context: [...(ran.context ?? []), over.text] }
+    }
     void logEvent($, 'note-refused', { tool: String(e.tool), agent: e.agentId !== undefined })
 
     return { deny: refusal }
@@ -496,10 +521,22 @@ export const register: Register = (on, options) => {
     const v = await readView()
     const top = v.context?.customTop ?? CUSTOM_MAX
     if (ceiling >= CUSTOM_MIN && ceiling <= Math.min(top, CUSTOM_MAX) && ceiling % CUSTOM_STEP === 0) {
-      await pickSettings($, { customFold: ceiling })
+      await pickFold($, { customFold: ceiling })
     }
 
     return done
+  })
+
+  // Where the chat draws, for the log (shown.ts).
+  on('session.attach', async ($, e, next) => {
+    void noteAttach($, e)
+
+    return next(e)
+  })
+  on('session.detach', async ($, e, next) => {
+    void noteDetach($, e)
+
+    return next(e)
   })
 
   // Tokens saved, with one decimal below 100k (1.3k, 12.4k, 230k, 1.2M).
@@ -509,6 +546,7 @@ export const register: Register = (on, options) => {
   // tokens saved once there are any. It opens and closes the panel; the
   // panel's meter shows how close the next fold is.
   on('ui.render', { component: 'SessionMode' }, async ($, e) => {
+    void noteAsked($, e.surface)
     await read($, held)
     const v = await readView()
     const { Box, Button, Text } = $.ui.resolve(e)

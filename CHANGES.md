@@ -3,6 +3,20 @@
 Newest first, each entry dated. A version number can stay the same from one entry to the next, so an update goes by the
 date: the entries after the date a tool's copy was installed on a computer are new there.
 
+## 2026-12-28 (c) · Folio: folds in time, also in a long reply
+
+- **A long reply folds on its way.** In Automatic, on a model that takes a million tokens, Claude Code's own window is now 750,000 while your fold point
+  is 500k or less, so a reply that keeps growing folds at about 717k and goes on. Above 500k it stays a million, and it moves with the Custom slider.
+- **A fold that is due no longer gets lost.** Near the fold point Folio writes the summaries while Claude is still replying and sends the fold the moment
+  the reply ends. A message that was waiting there used to start the next reply first, again and again; now the fold runs at the next quiet moment.
+  When a fold waits, Folio's log always says why. A chat that folded during a reply isn't folded a second time after it.
+- **Past the fold point** Claude reads one line asking it to keep big things out of the chat and to stop at a good place, and you get a short notice.
+- **Watch:** Folio never steps in. Claude Code compacts the chat by itself, as without Folio.
+- **Connectors:** a long list, search or log is shortened as shell outputs are, whole in recall. A font or file embedded in a page is left out with a
+  note, and a call that would save or publish the page with that note in it is refused.
+- **Button missing?** Send a message or type `/folio`. If it stays away, quit the Claude app and open it again. Folio's log now shows whether the app
+  still asks for the button.
+
 ## 2026-12-28 (b) · PulseWise, PulseWise Go and PulseWise Live 0.9.6 for Windows
 
 - **PulseWise:** a chat that waits for your answer now says so everywhere until you answer: on the phone, in the pill and under "Other pulses", and in its

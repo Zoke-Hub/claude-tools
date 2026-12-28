@@ -13,7 +13,8 @@ import type { Engine, On } from './engine'
 
 const LOG = `${HOME}/.claude/folio/log/1970-01-01/test-session.jsonl`
 
-type App = { state: string; gets: number; sets: Array<Record<string, unknown>>; refuses: string[]; hangs?: boolean }
+// `idle`: what a /compact prompt waits for, as Claude Code holds one while a reply runs.
+type App = { state: string; gets: number; sets: Array<Record<string, unknown>>; refuses: string[]; hangs?: boolean; idle?: Promise<void> }
 
 // The chat in the desktop app: a mod's own compaction is refused there, and
 // /compact runs one as a turn, which leaves the dot when it ends (`during`
@@ -28,6 +29,7 @@ async function desktopChat($: Engine, on: On, o: { before?: string; refuses?: st
     model: () => null,
     command: async (command, args) => {
       if (command !== 'compact') return
+      await app.idle
       await $.session.compact({ trigger: 'manual', instructions: args, messages } as never)
       await o.during?.(app)
       app.state = app.state === 'idle' ? 'unread' : app.state
@@ -140,10 +142,16 @@ test("a reply that starts while a fold waits for the last one's dot goes first, 
   await $.turn.complete({ reason: 'answer', answer: 'done', durationMs: 1000, isAborted: false, turnId: 't1' })
   await chat.clock.advance(2000)
   await $.turn.start({ turnId: 't2', text: 'and this' })
+  let quiet = () => {}
+  chat.app.idle = new Promise<void>(go => (quiet = go))
   await chat.clock.advance(10_000)
-  expect(chat.compacts()).toEqual([])
+  // With Claude Code already, which holds it till the reply is over.
+  expect(chat.compacts()).toEqual([`compact ${FOLD_ASK}`])
+  expect(saved(chat.files).folds ?? 0).toBe(0)
   await $.turn.complete({ reason: 'answer', answer: 'done', durationMs: 1000, isAborted: false, turnId: 't2' })
+  quiet()
   await chat.clock.advance(60_000)
+  expect(saved(chat.files).folds).toBe(1)
   expect(chat.compacts()).toEqual([`compact ${FOLD_ASK}`])
   expect(chat.app.sets).toEqual([CLEAR])
 })

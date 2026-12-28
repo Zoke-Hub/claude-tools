@@ -9,7 +9,7 @@ import { atom, update } from 'claude-code'
 import type { EngineInterface, RenderChildren } from 'claude-code'
 
 import type { Activity, ChunkRecord, LedgerItem, PackStatus, PickerView, Strategy } from '../types'
-import { compactNow, FOLD_ASK, isFoldPending } from './actions'
+import { compactNow, dropWaitingFold, FOLD_ASK, isFoldPending, showFolding } from './actions'
 import { drawBar, MIN_PART_COLUMNS, PART_PX } from './bars'
 import { cappedBrief } from './brief'
 import type { BriefLines } from './brief'
@@ -35,7 +35,7 @@ import type { Suggestion } from './suggest'
 import { statusWord } from './tasks'
 import { doTrim, undoTrim } from './trims'
 import type { Applied, Trim, TrimState } from './trims'
-import { matchWindow } from './window'
+import { matchWindow, pickFold } from './window'
 
 const open = atom({ plugin: 'folio', key: 'open' } as const, [])
 const openChunk = atom({ plugin: 'folio', key: 'openChunk' } as const, null)
@@ -170,8 +170,12 @@ export async function drawPanelBody($: EngineInterface, e: Parameters<EngineInte
     if (name === 'chunks') void update($, openChunk, () => null)
     void update($, open, list => (list.includes(name) ? list.filter(x => x !== name && !x.startsWith(`${name}:`)) : [...list.filter(x => !isOneOf(x)), name]))
   }
-  // Claude Code's own auto-compact window follows: a million in Automatic.
-  const setMode = (mode: 'watch' | 'auto') => () => void pickSettings($, { mode }).then(() => matchWindow($, mode))
+  // Claude Code's own auto-compact window follows (window.ts).
+  const setMode = (mode: 'watch' | 'auto') => () => {
+    // A fold Automatic has asked for and not begun goes with it.
+    if (mode === 'watch' && dropWaitingFold(true)) void showFolding($)
+    void pickSettings($, { mode }).then(() => matchWindow($, mode))
+  }
   // The meter shows the new strategy's sizes at once, as both bars do.
   const customTop = v.context?.customTop ?? CUSTOM_MAX
   const canCustom = customTop >= CUSTOM_MIN
@@ -197,7 +201,7 @@ export async function drawPanelBody($: EngineInterface, e: Parameters<EngineInte
 
       return
     }
-    void pickSettings($, { strategy })
+    void pickFold($, { strategy })
   }
   // A step of the Custom ceiling, kept within the slider's stops.
   const stepCeiling = (by: number) => () => {
@@ -207,7 +211,7 @@ export async function drawPanelBody($: EngineInterface, e: Parameters<EngineInte
 
       return
     }
-    void pickSettings($, { customFold: next })
+    void pickFold($, { customFold: next })
   }
   // Pressed once, it reads Folding… and takes no second press until Folio
   // confirms the fold or says why none ran; a second press that comes before

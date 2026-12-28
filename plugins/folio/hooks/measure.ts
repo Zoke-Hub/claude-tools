@@ -17,7 +17,7 @@ import { COMPACT_SHARE, foldCostOf, growthOf, HOUR_TTL, otherWayOf, stepRequest,
 import type { RequestUsage } from './saving'
 import { refreshTrims } from './trims'
 import { change } from './store'
-import { baseOf, CUSTOM_MAX, CUSTOM_STEP, isSmallWindow, keepRecentOf, settingsOf } from './settings'
+import { baseOf, CUSTOM_MAX, CUSTOM_STEP, isSmallWindow, keepRecentOf, REPLY_WINDOW, settingsOf } from './settings'
 import { readView, updateView } from './held'
 
 // The breakdown rows that are the chat itself or empty room, not Claude Code's
@@ -70,25 +70,30 @@ export async function refreshContext($: EngineInterface) {
     const neverFolds = fill.fixed + realOf(v, keptParts(v).total) + keepRecent
     const base = baseOf(neverFolds, keepRecent)
 
-    const foldTop = isSmallWindow(fill.window) ? smallFoldTopOf(fill, base, keepRecent, growthOf(v.saving), writeReadOf(v.saving)) : foldTopOf(fill, base)
+    // Under the window Folio itself set (window.ts), the room is the model's own:
+    // a fold point picked past it raises the window again.
+    const room = fill.isFolios === true ? { ...fill, compactAt: ownCompactPoint(fill) } : fill
+    const foldTop = isSmallWindow(fill.window) ? smallFoldTopOf(fill, base, keepRecent, growthOf(v.saving), writeReadOf(v.saving)) : foldTopOf(room, base)
 
-    return { ...v, context: { ...fill, neverFolds, customTop: customTopOf(fill, base), foldTop } }
+    return { ...v, context: { ...fill, neverFolds, customTop: customTopOf(room, base), foldTop } }
   })
   // The ways to cut the fixed part are looked for again with it (at most every two minutes); never in the way.
   await refreshTrims($, await readView()).catch(() => {})
 }
 
-// Whether the person lowered Claude Code's compaction window below the
-// model's own limit (CLAUDE_CODE_AUTO_COMPACT_WINDOW, or the settings), and
+// Whether Claude Code's compaction window was lowered below the model's own
+// limit (CLAUDE_CODE_AUTO_COMPACT_WINDOW, or the settings: the person's, or
+// `isFolios`, the size Folio saves there for long replies, window.ts), and
 // the model's own compaction point: the model's window less the same room
 // Claude Code leaves under the lowered one. A window the account, an
 // experiment or the model's default sets is Claude Code's own, not lowered.
-function ownPointOf(breakdown: SessionContextBreakdown | undefined, window: number, compactAt: number | null): Pick<ContextFill, 'isLowered' | 'ownCompactAt'> {
+function ownPointOf(breakdown: SessionContextBreakdown | undefined, window: number, compactAt: number | null): Pick<ContextFill, 'isLowered' | 'isFolios' | 'ownCompactAt'> {
   const raw = breakdown?.rawMaxTokens
   const isLowered = (breakdown?.autocompactSource === 'env' || breakdown?.autocompactSource === 'settings') && raw !== undefined && raw < window
-  if (compactAt === null) return { isLowered, ownCompactAt: null }
+  const isFolios = isLowered && breakdown?.autocompactSource === 'settings' && raw === REPLY_WINDOW
+  if (compactAt === null) return { isLowered, isFolios, ownCompactAt: null }
 
-  return { isLowered, ownCompactAt: isLowered ? window - Math.max(0, raw! - compactAt) : compactAt }
+  return { isLowered, isFolios, ownCompactAt: isLowered ? window - Math.max(0, raw! - compactAt) : compactAt }
 }
 
 // Where Claude Code would compact this chat by itself had its window not been

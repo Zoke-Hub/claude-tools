@@ -10,8 +10,9 @@ import { errorText, logEvent } from './debug'
 // its own. So Folio reads the chat's state before that fold, and once its turn
 // has ended marks the chat read again, through the app's own tools. Only a dot
 // that can be nobody's but the fold's goes: the chat was idle before, and no
-// prompt and no request of Claude's came since. In doubt the dot stays. An app
-// without these tools, or one that refuses them, gets one line in Folio's log
+// prompt and no request of Claude's came since. In doubt the dot stays, as it does after a
+// fold sent the moment a reply ends (ready.ts): there is no time to read the
+// state then, and that reply has a dot of its own. An app without these tools, or one that refuses them, gets one line in Folio's log
 // and the fold goes on.
 
 // A reply's own dot may be drawn a moment after the reply ends, so a fold that

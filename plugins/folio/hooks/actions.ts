@@ -3,7 +3,7 @@
 
 // Folio's fold or rebuild from the ask to Claude Code's answer: whether Claude is replying, the ask that waits or runs, and how it is sent.
 // Needs: debug, dot, held, sync.
-// Gives: FOLD_ASK, REBUILD_ASK, Ask, setReplying, isClaudeReplying, isFoldPending, isAskOut, isAskQueued, sendQueued, askUnderWay, showFolding, resetAsks, compactNow, settle, takeAsks.
+// Gives: FOLD_ASK, REBUILD_ASK, Ask, setReplying, isClaudeReplying, isFoldPending, isAskOut, isAskQueued, isAskRunning, sendQueued, dropWaitingFold, askUnderWay, showFolding, resetAsks, compactNow, settle, takeAsks.
 
 import { atom, update } from 'claude-code'
 import type { EngineInterface } from 'claude-code'
@@ -72,7 +72,9 @@ const WAITS = 'Folio will fold once Claude finishes replying.'
 // - idle: nothing asked;
 // - queued: asked while Claude replies; sent once the reply ends, or by its
 //   own look every QUEUE_LOOK_MS once Claude isn't replying;
-// - compacting: sent, and Folio's compaction hook hasn't finished it yet. An
+// - compacting: sent, and Folio's compaction hook hasn't finished it yet. Sent
+//   as a /compact prompt, it may stay with Claude Code over more replies: a
+//   message waiting at a reply's end always goes before it. An
 //   ask that comes before the hook reads the chat rides along (the hook reads
 //   every ask then); one that comes after waits in `after`, for the next.
 // One that didn't run is idle again: the toast or the log has said why.
@@ -123,9 +125,27 @@ export function isAskQueued(): boolean {
   return request.kind === 'queued'
 }
 
-// The waiting ask, sent now.
-export async function sendQueued($: EngineInterface): Promise<void> {
-  if (request.kind === 'queued') await shown($, send($, request.asks, request.why))
+// Whether Folio's hook is doing what was asked now.
+export function isAskRunning(): boolean {
+  return request.kind === 'compacting' && request.isRead
+}
+
+// The waiting ask, sent now; `isReady` as compactNow's.
+export async function sendQueued($: EngineInterface, isReady = false): Promise<void> {
+  if (request.kind === 'queued') await shown($, send($, request.asks, request.why, true, isReady))
+}
+
+// The chat was made smaller while a fold waited: the fold goes, a rebuild asked
+// for with it stays. One already with Claude Code can't be called back, so its
+// /compact does the rebuild alone, or nothing (foldrun.ts). `isAutoOnly`: Watch
+// was pressed, so only Automatic's own goes. Says whether one waited.
+export function dropWaitingFold(isAutoOnly = false): boolean {
+  if (request.kind === 'idle' || !request.asks.includes(FOLD_ASK) || (request.kind === 'compacting' && request.isRead)) return false
+  if (isAutoOnly && request.why === 'asked') return false
+  const asks = request.asks.filter(a => a !== FOLD_ASK)
+  request = request.kind === 'queued' && asks.length === 0 ? { kind: 'idle' } : { ...request, asks, why: null }
+
+  return true
 }
 
 // The id of the request sent and not finished; null for none.
@@ -160,8 +180,10 @@ const isHeadless = (err: unknown) => /headless|not available|no implementation/i
 // `isAsked`: the person asked (a press, a pack opened), so a rebuild that
 // waits says so; Folio's own waits unsaid.
 // `why`: what a fold is for, as the log names it.
-export async function compactNow($: EngineInterface, ask: Ask, isAsked = true, why: FoldWhy = 'asked'): Promise<Outcome> {
-  return shown($, enqueue($, ask, isAsked, ask === FOLD_ASK ? why : null))
+// `isReady`: its summaries are written (ready.ts), so it goes with nothing to
+// wait for.
+export async function compactNow($: EngineInterface, ask: Ask, isAsked = true, why: FoldWhy = 'asked', isReady = false): Promise<Outcome> {
+  return shown($, enqueue($, ask, isAsked, ask === FOLD_ASK ? why : null, isReady))
 }
 
 // An ask on its way, with Fold now's state drawn as it starts and as it ends.
@@ -173,12 +195,12 @@ async function shown($: EngineInterface, outcome: Outcome | Promise<Outcome>): P
   return done
 }
 
-function enqueue($: EngineInterface, ask: Ask, isAsked: boolean, why: FoldWhy | null): Outcome | Promise<Outcome> {
+function enqueue($: EngineInterface, ask: Ask, isAsked: boolean, why: FoldWhy | null, isReady: boolean): Outcome | Promise<Outcome> {
   if (request.kind === 'compacting') {
     if (!request.isRead) {
       request = { ...request, asks: union(request.asks, [ask]), why: joinWhy(request.why, why) }
 
-      return { isDone: true, why: '' }
+      return isReplying && ask === FOLD_ASK ? { isDone: false, why: WAITS } : { isDone: true, why: '' }
     }
     request = { ...request, after: union(request.after, [ask]), afterWhy: joinWhy(request.afterWhy, why) }
 
@@ -187,10 +209,12 @@ function enqueue($: EngineInterface, ask: Ask, isAsked: boolean, why: FoldWhy | 
   const asks = request.kind === 'queued' ? union(request.asks, [ask]) : [ask]
   const reason = request.kind === 'queued' ? joinWhy(request.why, why) : why
   // A chat compacts only between replies: while Claude is answering, the asks
-  // wait for the reply's end (turn.complete comes even for a stopped reply).
-  if (isReplying) return waitForReply($, asks, reason, ask, isAsked)
+  // wait for the reply's end (turn.complete comes even for a stopped reply). A
+  // ready one goes as a reply ends: another may have started that very moment,
+  // and Claude Code holds it till then.
+  if (isReplying && !isReady) return waitForReply($, asks, reason, ask, isAsked)
 
-  return send($, asks, reason, isAsked)
+  return send($, asks, reason, isAsked, isReady)
 }
 
 // The asks wait for the reply's end; a rebuild the person asked for says so.
@@ -230,13 +254,13 @@ function lookAtQueue($: EngineInterface, id: number) {
 }
 
 // Sends the asks as one compaction: a fold when one of them is, else a rebuild.
-async function send($: EngineInterface, asks: Ask[], why: FoldWhy | null, isAsked = true): Promise<Outcome> {
+async function send($: EngineInterface, asks: Ask[], why: FoldWhy | null, isAsked = true, isReady = false): Promise<Outcome> {
   requestCount += 1
   const id = requestCount
   request = { kind: 'compacting', asks, why, id, isRead: false, after: [], afterWhy: null }
   watch($, id, 0)
   const ask = asks.includes(FOLD_ASK) ? FOLD_ASK : REBUILD_ASK
-  if (isPromptOnly) return byPrompt($, id, ask)
+  if (isPromptOnly) return byPrompt($, id, ask, isReady)
   try {
     const result = await $.session.compact({ instructions: ask })
     const why = result.skip === undefined ? '' : String(result.skip)
@@ -247,11 +271,12 @@ async function send($: EngineInterface, asks: Ask[], why: FoldWhy | null, isAske
     if (isHeadless(err)) {
       isPromptOnly = true
 
-      return byPrompt($, id, ask)
+      return byPrompt($, id, ask, isReady)
     }
     const why = errorText(err)
     // Refused as mid-reply all the same: the asks wait for the reply's end.
     if (/turn is running|between turns/i.test(why) && request.kind === 'compacting' && request.id === id) {
+      void logEvent($, 'fold-wait', { why: 'a new reply started first: it waits for the end of that one', asks: request.asks, ready: isReady })
       return waitForReply($, union(request.asks, request.after), joinWhy(request.why, request.afterWhy), ask, isAsked)
     }
     const text = `Claude Code didn't start the fold (${why}). Try again between replies.`
@@ -262,31 +287,40 @@ async function send($: EngineInterface, asks: Ask[], why: FoldWhy | null, isAske
   }
 }
 
-// Runs "/compact <ask>" as the person's slash command would. It is queued for
-// when the chat is idle, and started just after the calling hook returns, since
-// a hook the turn waits on can't run a command. The chat's unread dot is read
-// first (dot.ts); a reply that starts meanwhile has the asks wait for its end.
-// A refusal is said and logged.
-function byPrompt($: EngineInterface, id: number, ask: Ask): Outcome {
+// Runs "/compact <ask>" as the person's slash command would. Claude Code runs
+// it once the chat is idle, and it is started just after the calling hook
+// returns, since a hook the turn waits on can't run a command. The summaries a
+// fold needs are waited for first, and the chat's unread dot is read (dot.ts),
+// but not for a ready one: those seconds are what a waiting message gets in
+// by. A reply that starts all the same changes nothing: Claude Code keeps the
+// prompt and runs it within milliseconds of the first quiet moment, sooner than
+// Folio could ask again. A refusal is logged, and said unless it is asked again.
+function byPrompt($: EngineInterface, id: number, ask: Ask, isReady: boolean): Outcome {
+  // Whether a reply ran, or began, while Claude Code had the prompt.
+  let isHeld = () => false
   $.clock.after(0, () => {
     void (async () => {
       // A fold takes only summarised chunks. They are waited for here, where
       // the wait costs nothing: the chat stays free meanwhile, and inside the
       // compaction hook it would run Claude Code's ten seconds out (foldrun.ts
       // summariesFirst).
-      if (ask === FOLD_ASK) await summariesReady($, id)
-      await dotBefore($, id).catch(err => note($, `the unread dot could not be read: ${errorText(err)}`))
+      if (ask === FOLD_ASK && !isReady) await summariesReady($, id)
+      if (!isReady) await dotBefore($, id).catch(err => note($, `the unread dot could not be read: ${errorText(err)}`))
       if (request.kind !== 'compacting' || request.id !== id) return
-      if (isReplying) {
-        queue($, union(request.asks, request.after), joinWhy(request.why, request.afterWhy))
-        await showFolding($)
-
-        return
-      }
+      const [wasReplying, set] = [isReplying, replySet]
+      isHeld = () => wasReplying || set !== replySet
+      if (wasReplying) void logEvent($, 'fold-wait', { why: 'a new reply started first: Claude Code runs it at the next quiet moment', asks: request.asks, ready: isReady })
       await $.command.run({ command: 'compact', args: ask })
     })().catch((err: unknown) => {
       const why = `Claude Code didn't run /compact (${errorText(err)}).`
       void note($, `fold by /compact refused: ${why}`)
+      // Let go with the reply it waited on (one the person stopped): Folio asks again after the next.
+      if (isHeld() && request.kind === 'compacting' && request.id === id && !request.isRead) {
+        dropDot(id)
+        queue($, union(request.asks, request.after), joinWhy(request.why, request.afterWhy))
+
+        return
+      }
       $.ui.toast(why)
       dropDot(id)
       void settle($, id)
@@ -327,7 +361,11 @@ function watch($: EngineInterface, id: number, waited: number) {
   $.clock.after(START_WAIT_MS, () => {
     if (request.kind !== 'compacting' || request.id !== id) return
     const age = waited + START_WAIT_MS
-    if (isReplying || ((request.isRead || gathering === id) && age < WORK_WAIT_MS)) return watch($, id, age)
+    // Held behind a reply: no time of its own yet.
+    if (isReplying) return watch($, id, 0)
+    if ((request.isRead || gathering === id) && age < WORK_WAIT_MS) return watch($, id, age)
+    // Its fold was dropped meanwhile, and nothing else was asked.
+    if (request.asks.length === 0) return void settle($, id)
     void note($, `${request.asks.join(' + ')} let go after ${Math.round(age / 1000)} s: Folio's hook didn't finish it`)
     const why = request.asks.includes(FOLD_ASK) ? "Claude Code didn't run Folio's fold. Press Fold now to try again." : "Claude Code didn't run Folio's update of the chat; the next fold brings it in."
     $.ui.toast(why)

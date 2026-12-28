@@ -13,8 +13,8 @@
   "userConfig": {
     "shortenOutputs": {
       "type": "boolean",
-      "title": "Shorten long shell outputs",
-      "description": "A shell command's output over 20,000 characters reaches Claude as its start, its end and a note. Folio saves the whole output first, and recall gives back any of it word for word. A command that only prints files, and any output inside a subagent, stays whole. On by default; turn it off to keep every output whole in the chat.",
+      "title": "Shorten long shell outputs and lists",
+      "description": "A shell command's output over 20,000 characters reaches Claude as its start, its end and a note. Folio saves the whole output first, and recall gives back any of it word for word. A connector's long list, search or log is shortened the same way, and a font or file embedded in a page it reads is left out with a note. A command that only prints files, a page itself, and any output inside a subagent stay whole. On by default; turn it off to keep every output whole in the chat.",
       "default": true
     },
     "promptPointers": {
