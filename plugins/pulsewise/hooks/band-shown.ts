@@ -40,7 +40,8 @@ export function noteAsked($: Api, now: number, surface: string) {
   lastAskedAt = now
   owedFor = null
   again = null
-  if (!isBack && now - askedLoggedAt < ASKED_EVERY_MS) return
+  // (Drawn before the chat is known, as at a load: the next ask is the first to log.)
+  if (!session || (!isBack && now - askedLoggedAt < ASKED_EVERY_MS)) return
   askedLoggedAt = now
   void logBand($, isBack ? 'came-back' : 'asked', isBack ? { surface, silent } : { surface })
 }

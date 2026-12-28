@@ -15,7 +15,7 @@ const WRAP = 'mcp__ccd_turn__wrap_up'
 const ROW = 'Waiting for your answer'
 
 /** A chat whose files, turns and attached windows are stubbed; `list` says whether it has one on the bar. */
-const shownChat = async ($: Engine, on: On, list = true) => {
+const shownChat = async ($: Engine, on: On, list = true, isDrawnFirst = false) => {
   const clock = mock.clock(on, { now: Date.now() })
   mock.env(on, { HOME: '/home/me', CLAUDE_CODE_HOST_SESSION_ID: 'local_x' })
   inProject(on)
@@ -42,6 +42,8 @@ const shownChat = async ($: Engine, on: On, list = true) => {
   on('prompt.submit', (_, e) => ({ text: (e as { text: string }).text }) as never)
   on('turn.start', (_, e) => ({ turnId: (e as { turnId?: string }).turnId ?? 't' }) as never)
   on('turn.complete', () => ({ text: '' }) as never)
+  // The app can ask for the band before the chat is known (at a load).
+  if (isDrawnFirst) await (await show($)).unmount()
   await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
   if (list) await $.tool.call({ tool: PLAN, scope: 'first_task', items: [{ content: 'Read the notes', status: 'in_progress' }] })
   let n = 0
@@ -85,7 +87,7 @@ test("a new list's first count gives the app time to ask; one it never asks for 
 })
 
 test('the log tells a missing band: windows, the ask that got no answer, once in a silence, and its coming back', async ($, on) => {
-  const { clock, end, log, own } = await shownChat($, on)
+  const { clock, end, log, own } = await shownChat($, on, true, true)
   await $.session.attach({ surface: 'desktop', clientId: 'desktop:default' } as never)
   await (await show($)).unmount()
   await $.tool.call({ tool: WRAP, recap: 'x', ask: 'y' })
