@@ -3,14 +3,14 @@
 
 // Holds: a point of the list in figures: its share of the bar, its count, its sub-tasks, its background job, how long it should take and has left.
 // Needs: model, points-match, tell-briefs, work-times.
-// Gives: pointWeight, subViews, subFraction, subForm, countJob, carriedFraction, pointLeft, hasOtherParts, mainLeft, workLeft, isStoppedByPerson, isWaitingForReply.
+// Gives: pointWeight, subViews, subFraction, subForm, countJob, carriedFraction, pointLeft, pointLeast, jobStatus, hasOtherParts, mainLeft, workLeft, isStoppedByPerson, isWaitingForReply, isQuestionOpen.
 
 import type { Model, Point, SubTask, Task } from '../types'
 
 import { averageDone, isAnyWorkRunning, isHeld, mean, ownNow, pointTasks, sourceOf } from './model'
 import { nameFit, nameWords, workFit } from './points-match'
 import { bareName } from './tell-briefs'
-import { fmt, leftText, stepFraction, taskFraction, taskLeft, taskStatus, taskWeight } from './work-times'
+import { fmt, leastLeft, leftText, stepFraction, taskFraction, taskLeft, taskStatus, taskWeight } from './work-times'
 
 // What a point's first word says about its length, before its real time is known: an answer, a check, a rename or a
 // reply is quick; building, rendering, writing or fixing is long. Anything else takes this chat's typical length.
@@ -49,6 +49,9 @@ export const isStoppedByPerson = (m: Model) => m.phase === 'stoppedByPerson' && 
  */
 export const isWaitingForReply = (m: Model) =>
   m.phase !== 'working' && m.phase !== 'stoppedByPerson' && m.points.some(p => p.state !== 'done') && !isAnyWorkRunning(m)
+
+/** wrap_up asked the person something they haven't answered: the chat needs them, also with every point ticked or work of its own running on. */
+export const isQuestionOpen = (m: Model) => m.asked === 'open'
 
 /**
  * What Claude's own held part says: stopped, waiting for a reply, or (its turn over while its work goes on) running in
@@ -137,7 +140,7 @@ export function carriedFraction(m: Model, index: number, job: Task): number {
 
 /** A carrying job's status: its own while it counts or has ended, else Claude's count with the job's running time. */
 export function carriedStatus(m: Model, index: number, job: Task, now: number): string {
-  if (jobCounts(job) || job.state !== 'running') return taskStatus(job, now)
+  if (jobCounts(job) || job.state !== 'running') return jobStatus(m, job, now)
   return `${countText(m.points[index]) ?? '0'} · running ${fmt(now - job.started)}`
 }
 
@@ -340,6 +343,20 @@ export function workLeft(m: Model, t: Task, now: number, isSolidOnly: boolean): 
   const left = taskLeft(sourceOf(m, t), now)
   return left && (left.isSolid || !isSolidOnly) ? { ms: left.ms, task: t } : null
 }
+
+/** The least a point's running work can still take (leastLeft), and what it is measured on; null where none can tell. */
+export function pointLeast(m: Model, index: number, now: number): WorkLeft | null {
+  const lefts = pointTasks(m, index).map(t => ({ ms: leastLeft(sourceOf(m, t), now), task: t }))
+  return lefts.reduce<WorkLeft | null>((a, b) => (b.ms > (a?.ms ?? 0) ? b : a), null)
+}
+
+/** True for a rough time left (taskLeft) of work in a point Claude estimated: the estimate says it better, so it never shows. */
+export function isRoughBesideEstimate(m: Model, t: Task, now: number): boolean {
+  return !!m.points[t.point]?.eta && taskLeft(sourceOf(m, t), now)?.isSolid === false
+}
+
+/** A task's status in words, with its time left unless the point's estimate says it better (isRoughBesideEstimate). */
+export const jobStatus = (m: Model, t: Task, now: number) => taskStatus(sourceOf(m, t), now, !isRoughBesideEstimate(m, t, now))
 
 /** The longest of these, when every one can tell; else null. */
 const longest = (lefts: (WorkLeft | null)[]) =>

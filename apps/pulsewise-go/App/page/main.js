@@ -76,9 +76,10 @@ function heard(c, isFirst) {
   // The computer this page came from has a newer page (an app on the Home Screen has no button to load it anew).
   if (c.address === HERE) {
     const old = kept.get('page');
-    const isNew = !!old && old !== c.news.page, worker = navigator.serviceWorker?.controller;
-    // (The worker fetches the new page from where the computer is now, then says so: the page opens from what the worker keeps.)
-    if (worker && (movedTo !== c.at || isNew)) worker.postMessage({ from: movedTo = c.at, isNew });
+    const isNew = !!old && old !== c.news.page, worker = navigator.serviceWorker;
+    // (The worker fetches the new page from where the computer is now, then says so: the page opens from what the worker keeps. It is
+    // asked for by "ready", as an iPhone can say there is none yet while the app starts: only loaded anew, the page would be the old one again.)
+    if (worker && (movedTo !== c.at || isNew)) { const said = { from: movedTo = c.at, isNew }; worker.ready.then(r => r.active.postMessage(said)); }
     if (!old || !worker) { kept.set('page', c.news.page); if (isNew) return location.reload(); }
   }
   if (isFirst) push.meet(c);
@@ -170,6 +171,7 @@ const presses = {
   notify() { push.turn(!state.push.isOn); },
   want: name => push.want(name),
   by: how => push.by(how),
+  beats: look => push.beats(look),
   mark: percent => push.mark(Number(percent)),
   nudge
 };

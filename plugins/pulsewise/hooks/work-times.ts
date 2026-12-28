@@ -3,7 +3,7 @@
 
 // Holds: a job's own progress in figures: how full it is, how its steps share it, its time left and its status words.
 // Needs: model.
-// Gives: taskFraction, taskWeight, taskLeft, taskLeftAt, stepMs, stepShares, taskStatus, fmt, leftText.
+// Gives: taskFraction, taskWeight, taskLeft, taskLeftAt, leastLeft, stepMs, stepShares, taskStatus, fmt, leftText.
 
 import type { Task, TaskStep } from '../types'
 
@@ -88,8 +88,20 @@ export function taskLeft(t: Task, now: number): { ms: number; isSolid: boolean }
   if (!canTell || new Set(t.steps.filter(s => s.total).map(s => s.unit ?? '')).size > 1) return null
   const uneven = unevenLeft(t, now)
   if (uneven === null) return null
-  return { ms: uneven ?? (elapsed * (1 - f)) / f, isSolid: false }
+  return { ms: Math.max(uneven ?? (elapsed * (1 - f)) / f, leastLeft(t, now)), isSolid: false }
 }
+
+/**
+ * The least a running task can still take: what its running step has left at that step's own pace (paceOf), whatever
+ * comes after it; 0 where that can't be told. No rough time or estimate may say less.
+ */
+export function leastLeft(t: Task, now: number): number {
+  if (t.state !== 'running') return 0
+  return Math.max(0, ...t.steps.filter(s => s.state === 'running').map(s => stepLeft(s, paceOf(s, t, now)) ?? 0))
+}
+
+/** What a counted step has left at its pace; null with none to go by. */
+const stepLeft = (s: TaskStep, pace: ReturnType<typeof paceOf>) => (pace && s.total ? (pace.ms * ((s.total - (s.done ?? 0)) / s.total)) / pace.share : null)
 
 /** A running task's time left as its own row shows it, measured or rough (taskLeft). */
 export const taskLeftAt = (t: Task, now: number) => taskLeft(t, now)?.ms ?? null
@@ -124,8 +136,7 @@ function measuredLeft(t: Task, now: number, canTell: boolean): number | null {
   }
   const sizeOf = (s: TaskStep) => s.estMs ?? (s.weight != null && weights > 0 ? (s.weight * spent) / weights : null)
   const size = canTell ? sizeOf(running) : null
-  const total = running.total ?? 0
-  let left = pace ? (pace.ms * ((total - (running.done ?? 0)) / total)) / pace.share : size === null ? null : size - stepMs(running, now)
+  let left = stepLeft(running, pace) ?? (size === null ? null : size - stepMs(running, now))
   if (left === null || left <= 0) return null
   for (const s of t.steps) {
     if (s.state !== 'pending') continue

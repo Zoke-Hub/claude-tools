@@ -9,7 +9,7 @@ import type { On } from 'claude-code'
 import { expect, mock } from 'claude-code/testing'
 import type { Engine } from 'claude-code/testing'
 
-import { BAND, COUNT, countedChat, drawnText, inProject, pathOf, PLAN, test } from './helpers'
+import { BAND, COUNT, countedChat, drawnText, inProject, pathOf, PLAN, realWait, test } from './helpers'
 
 // The test runner has setTimeout; the type check knows only the engine's names.
 declare const setTimeout: (callback: (...args: never[]) => void, ms: number) => unknown
@@ -459,4 +459,53 @@ test("this chat's file holds what an opened beat shows: its parts with their cou
   const after = await beats()
   expect((after[0]?.ended ?? 0) >= (after[0]?.began ?? 1)).toBe(true)
   expect(after[0]?.parts.length).toBe(3)
+})
+
+// 2026-12-28: a list with every point ticked was "done" to the phone and the pill, whatever Claude had asked at its end.
+const askedChat = async ($: Engine, on: On, wrap: Record<string, unknown>) => {
+  on('prompt.submit', (_, e) => ({ text: (e as { text: string }).text }) as never)
+  on('turn.start', (_, e) => ({ turnId: (e as { turnId?: string }).turnId ?? 't' }) as never)
+  on('turn.complete', () => ({ text: '' }) as never)
+  const { clock, own } = await recordedChat($, on, MAC_RECORDS, { HOME: '/home/me' }, new Map(), {})
+  await $.tool.call({ tool: PLAN, advance: true })
+  await $.tool.call({ tool: 'mcp__ccd_turn__wrap_up', recap: 'The pages are ready.', ...wrap })
+  const state = async () => {
+    // (The record is written every 3 s of real time at most.)
+    await realWait(3100)
+    await clock.advance(1100)
+    const { busy, needsInput, isStopped } = own() as { busy?: boolean; needsInput?: boolean; isStopped?: boolean }
+    return isStopped ? 'stopped' : needsInput ? 'needs' : busy ? 'works' : 'done'
+  }
+  const end = (turnId: string, isAborted = false) => $.turn.complete({ answer: 'Ready.', durationMs: 1000, isAborted, turnId, reason: isAborted ? 'aborted' : 'answer' } as never)
+  const say = async (kind: string, turnId: string) => {
+    await $.prompt.submit({ text: 'Yes', wait: false, origin: { kind } } as never)
+    await $.turn.start({ turnId } as never)
+  }
+  await end('t1')
+  return { state, end, say }
+}
+
+test('a question at the end of a finished list says the chat needs the person, until they answer', async ($, on) => {
+  const { state, end, say } = await askedChat($, on, { ask: 'Push it?' })
+  expect(await state()).toBe('needs')
+  // A background task's end wakes Claude for a word: the question still stands, during that turn and after it.
+  await say('task-notification', 't2')
+  expect(await state()).toBe('needs')
+  await end('t2')
+  expect(await state()).toBe('needs')
+  // The answer: Claude works on it, and the chat is done when that turn ends with nothing asked.
+  await say('sdk', 't3')
+  expect(await state()).toBe('works')
+  await end('t3')
+  expect(await state()).toBe('done')
+})
+
+test('a finished list with nothing asked is done, and one the person stops after a question is not waiting', async ($, on) => {
+  const { state, end, say } = await askedChat($, on, {})
+  expect(await state()).toBe('done')
+  await say('composer', 't2')
+  await $.tool.call({ tool: 'mcp__ccd_turn__wrap_up', recap: 'One thing is open.', blocked: true })
+  expect(await state()).toBe('needs')
+  await end('t2', true)
+  expect(await state()).toBe('done')
 })

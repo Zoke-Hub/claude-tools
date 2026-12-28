@@ -25,7 +25,13 @@ async function renew(from, isNew) {
   const kept = await caches.open(CACHE);
   if (from === location.origin) await kept.delete(MOVED); else await kept.put(MOVED, new Response(from));
   if (!isNew) return false;
-  const get = async path => { const a = await fetch(from + path, { cache: 'no-store' }); if (!a.ok) throw new Error(path); return a; };
+  // (All of them together or none: one that is lost on the way is asked for again, up to twice.)
+  const get = async (path, again = 2) => {
+    const a = await fetch(from + path, { cache: 'no-store', signal: AbortSignal.timeout?.(20000) }).catch(() => null);
+    if (a?.ok) return a;
+    if (!again) throw new Error(path);
+    await new Promise(r => setTimeout(r, 1500 / again)); return get(path, again - 1);
+  };
   // (A newer page can have more files than this worker knows: its own list says which.)
   const all = JSON.parse((/PAGE = (\[[^\]]*\])/.exec(await (await get('/worker.js')).text())?.[1] ?? JSON.stringify(PAGE)).replace(/'/g, '"'));
   // (Its headers name the page's own address. A phone that was cut off while it kept its first page has none yet.)

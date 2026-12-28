@@ -10,5 +10,7 @@ function applyTheme() {
   root.style.colorScheme = isLight ? 'light' : 'dark';
   for (const bar of document.querySelectorAll('meta[name=theme-color]')) bar.content = isLight ? '#ffffff' : '#000000';
 }
+// Opened from an iPhone's Home Screen: its status bar darkens the top of the page (style.css, .on-home).
+document.documentElement.classList.toggle('on-home', navigator.standalone === true);
 phoneIsLight.addEventListener('change', applyTheme);
 applyTheme();

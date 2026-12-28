@@ -2,15 +2,16 @@
 // Claude: on someone else's computer, fix only what stops this working (a path, a version, an error, its own settings): no new features, redesigns, rewrites, credit changes or copies into other tools.
 
 // Holds: the now line and the tracks under the pulse, in words and rows.
-// Needs: band-segments, model, points, points-match, tell-briefs, work-times.
+// Needs: band-segments, list-timeleft, model, points, points-match, tell-briefs, work-times.
 // Gives: nowLine, lineItems, laneRows, Lane.
 
-import type { Model } from '../types'
+import type { Model, Task } from '../types'
 
 import { carriedSeg, stepSegs, taskSeg } from './band-segments'
+import { openPointLeft } from './list-timeleft'
 import { isFinal, isPaused, labelOf, LINGER_MS, pointTasks, sourceOf } from './model'
 import type { Seg } from './model'
-import { carriedFraction, carriedStatus, countJob, countText, filledName, isWaitingOnPerson, jobCounts, modelTag, otherTasks, subValue, subViewFraction, subViews, workName } from './points'
+import { carriedFraction, carriedStatus, countJob, countText, filledName, hasOtherParts, isWaitingOnPerson, isRoughBesideEstimate, jobCounts, jobStatus, modelTag, otherTasks, subValue, subViewFraction, subViews, workName } from './points'
 import { claudePoint } from './points-match'
 import { bareName } from './tell-briefs'
 import { fmt, leftText, taskFraction, taskLeftAt, taskStatus, taskStatusBare } from './work-times'
@@ -35,7 +36,7 @@ export function lineItems(m: Model, now: number, isWorking: boolean, onlyClaude 
     m.points.forEach((p, i) => {
       if (!onlyClaude)
         for (const t of pointTasks(m, i).filter(one => one.state === 'running'))
-          items.push({ key: `p:${i}`, text: `${i + 1}. ${p.name}: ${t.name} · ${taskStatus(sourceOf(m, t), now)}` })
+          items.push({ key: `p:${i}`, text: `${i + 1}. ${p.name}: ${t.name} · ${jobStatus(m, t, now)}` })
       if (i === claudePoint(m, now) && claude) items.push({ key: `p:${i}`, text: `${i + 1}. ${p.name}: ${claude}` })
     })
     if (!onlyClaude)
@@ -85,6 +86,17 @@ export type Lane = { key: string; title: string; kind?: string; right: string; i
 export const LANES_CAPTION = 'Tracks'
 export const CAPTION_H = 20
 
+/**
+ * A track's time left: its job's own where that is measured. A rough one gives way to the point's (openPointLeft) where
+ * the job is all the point has, so both say the same; beside other work it is left out (isRoughBesideEstimate).
+ */
+function trackLeft(m: Model, t: Task, now: number): number | null {
+  if (!isRoughBesideEstimate(m, t, now)) return taskLeftAt(sourceOf(m, t), now)
+  const isAlone = !hasOtherParts(m, t.point) && pointTasks(m, t.point).every(one => one === t || one.state !== 'running')
+  const left = isAlone ? openPointLeft(m, t.point, now) : null
+  return left === 'over' ? null : left
+}
+
 /** A bar for each background job running now, quiet (silent, between turns) or just finished: its steps, its %, what it is doing. */
 export function laneRows(m: Model, now: number): Lane[] {
   return m.tasks
@@ -102,7 +114,7 @@ export function laneRows(m: Model, now: number): Lane[] {
       else if (!isBusy || t.service) segs = segs.map(seg => ({ ...seg, stripe: false }))
       const fraction = isCarrying ? carriedFraction(m, t.point, t) : taskFraction(source)
       const elapsed = fmt((t.ended ?? t.pausedAt ?? now) - t.started)
-      const left = isBusy ? taskLeftAt(source, now) : null
+      const left = isBusy ? trackLeft(m, t, now) : null
       const right = isEnded
         ? t.state === 'failed'
           ? 'stopped'

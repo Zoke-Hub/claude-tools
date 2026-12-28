@@ -7,13 +7,13 @@
 
 import type { Model, SideChat } from '../types'
 
-import { detailSegs, isBusy, mainSegs, overall } from './band-segments'
+import { detailSegs, isBusy, mainSegs, overall, onlyPartSteps } from './band-segments'
 import { lineItems } from './band-tracks'
 import { appData, chatTitle, focusedAt, folderName, home, host, localAppData, project, session, setOwnRecord } from './chat'
 import { listLeft } from './list-timeleft'
 import type { Api } from './model'
 import { hasNudge } from './nudge'
-import { countText, isStoppedByPerson, isSubDone, isWaitingForReply, isWaitingOnPerson, subValue, subViewFraction, subViews } from './points'
+import { countText, isQuestionOpen, isStoppedByPerson, isSubDone, isWaitingForReply, isWaitingOnPerson, subValue, subViewFraction, subViews } from './points'
 import { readChanged } from './work-jobs'
 
 let lastRecordCheck = 0
@@ -146,13 +146,15 @@ function beatDetails(m: Model, index: number, now: number) {
   const p = m.points[index]
   if (!p) return {}
   const views = subViews(m, index)
-  const parts = views.length
+  // One listed part that a job of several steps does: its steps, as the opened beat shows (onlyPartSteps).
+  const steps = views.length === 1 ? onlyPartSteps(m, index, now) : null
+  const parts = views.length && !steps
     ? views.map(v => {
         const fill = subViewFraction(m, v)
         const isDone = v.s ? isSubDone(v.s) : v.task?.state === 'done'
         return { name: v.name, fill: hundredths(isDone ? 1 : fill), state: isDone ? 'done' : v.task?.state === 'failed' ? 'failed' : fill > 0 || v.task?.state === 'running' ? 'running' : 'pending', count: v.s ? subValue(v.s) : '' }
       })
-    : detailSegs(m, `p:${index}`, now)
+    : (steps ?? detailSegs(m, `p:${index}`, now))
         .filter(seg => !seg.key.startsWith('c:'))
         .map(seg => ({ name: seg.name, fill: hundredths(seg.fill), state: seg.state, count: '' }))
   return { began: p.started ?? p.seenAt ?? null, ended: p.state === 'done' ? (p.ended ?? null) : null, count: countText(p) ?? '', parts }
@@ -164,8 +166,9 @@ export async function publish($: Api, m: Model, now: number) {
   const isWorking = (m.actions ?? []).length > 0
   const segs = mainSegs(m, now, isWorking)
   if (!segs.length && !lastPublished) return
-  const busy = isBusy(m)
-  const isAsking = isWaitingOnPerson(m)
+  // A question keeps the chat among the busy ones, its list finished or not: it needs the person until they answer, and works while Claude takes the answer in.
+  const busy = isBusy(m) || !!m.asked
+  const isAsking = isWaitingOnPerson(m) || isQuestionOpen(m)
   const needsInput = busy && (isAsking || isWaitingForReply(m))
   // The whole list's time left where Claude estimated it (listLeft), else its running work's.
   const total = busy && !needsInput ? listLeft(m, now) : null

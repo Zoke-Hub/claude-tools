@@ -334,6 +334,25 @@ def the_app_starts_with_the_key_only_for_who_has_it(s):
 
 
 @case
+def many_can_wait_at_the_door(s):
+    """An app that opens or updates asks for all its files together: none is refused, also while the computer is slow to answer."""
+    from go.server import Server
+    s.serve(); door = Server(("127.0.0.1", 0), s.settings, None); waiting = []
+    try:
+        for _ in range(60):
+            c = socket.socket(); c.settimeout(0.3); waiting.append(c); c.connect(door.server_address)
+    finally:
+        [c.close() for c in waiting]; door.server_close()
+
+
+@case
+def a_file_somebody_reads_is_saved_all_the_same(s):
+    from go import computer
+    path = os.path.join(s.root, "kept.json"); open(path, "w").close(); open(path + ".tmp", "w").close()
+    reader = open(path); threading.Timer(0.3, reader.close).start(); computer.put(path + ".tmp", path); same(os.path.exists(path + ".tmp"), False)
+
+
+@case
 def the_server_comes_back(s):
     s.made.chat("a", "Still here")
     s.serve()

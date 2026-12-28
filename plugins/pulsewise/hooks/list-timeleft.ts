@@ -8,7 +8,7 @@
 import type { Model, Point } from '../types'
 
 import { mean } from './model'
-import { hasOtherParts, isListWaiting, mainLeft, mainRight, otherTasks, ownFraction, pointLeft, workLeft } from './points'
+import { hasOtherParts, isListWaiting, mainLeft, mainRight, otherTasks, ownFraction, pointLeast, pointLeft, workLeft } from './points'
 import type { WorkLeft } from './points'
 import { leftText } from './work-times'
 
@@ -110,7 +110,10 @@ export function listTimeLeft(m: Model, now: number): { left: number | 'over' | n
     if (p.state === 'done') return
     const real = pointLeft(m, i, now, true)
     know(real)
-    left += real !== null && !hasOtherParts(m, i) ? real.ms : Math.max(real?.ms ?? 0, paced.lefts[i] ?? 0)
+    // Never less than the step running now has left at its own pace, though the steps after it can't be told.
+    const least = pointLeast(m, i, now)
+    know(least)
+    left += real !== null && !hasOtherParts(m, i) ? real.ms : Math.max(real?.ms ?? 0, least?.ms ?? 0, paced.lefts[i] ?? 0)
   })
   for (const t of otherTasks(m).filter(one => one.state === 'running')) know(workLeft(m, t, now, true))
   // Read back through a cast: the compiler does not follow what `know` sets.
@@ -172,9 +175,9 @@ export function openPointLeft(m: Model, index: number, now: number): number | 'o
   const real = pointLeft(m, index, now, !!p?.eta)
   if (real !== null && !(p?.eta && hasOtherParts(m, index))) return real.ms
   if (!p || p.state === 'done' || isListWaiting(m)) return null
-  // A job doing one part of it: never less than that job has left.
+  // Never less than a job doing one part of it has left, nor than a job's running step has.
   const pace = p.eta && p.eta.at === m.list?.eta?.at ? (listPace(m, now)?.pace ?? 1) : 1
   const own = p.eta ? leftOf(m, index, minMs(p.eta.min), workedOn(p, p.eta.at, p.eta.held, workedTo(m, now)), pace) : null
-  const left = own === null ? null : Math.max(own, real?.ms ?? 0)
+  const left = own === null ? null : Math.max(own, real?.ms ?? 0, pointLeast(m, index, now)?.ms ?? 0)
   return left === null ? null : left > 0 ? left : 'over'
 }

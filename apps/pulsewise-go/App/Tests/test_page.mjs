@@ -157,6 +157,23 @@ const cases = {
     await run('window.isOld = true'); await run('localStorage.setItem("page", JSON.stringify("older"))'); await until('!window.isOld && !window.isOlder && JSON.parse(localStorage.getItem("page")) !== "older"', 9000); await until(has('Coffee'));
     await sleep(1500); same(await run('[window.isOlder ?? false, performance.now() > 1400]'), [false, true]);   // once, not over and over
   },
+  async 'a newer page also reaches an iPhone whose worker is not there yet as the app starts'() {
+    // (Safari can say that no worker has the page, though it just came out of what that worker keeps.)
+    const { identifier } = await cdp('Page.addScriptToEvaluateOnNewDocument', { source: 'if (window.ServiceWorkerContainer) Object.defineProperty(ServiceWorkerContainer.prototype, "controller", { get: () => null });' });
+    await run("caches.open('page').then(async c => { const a = await c.match('/theme.js'); await c.put('/theme.js', new Response(await a.text() + ';window.isOlder = true;', { headers: a.headers })); })");
+    await run('localStorage.setItem("page", JSON.stringify("older"))'); await go(keys().key); await until(has('Coffee')); await sleep(2500);
+    same(await run('[window.isOlder ?? false, JSON.parse(localStorage.getItem("page")) !== "older"]'), [false, true]);
+    await cdp('Page.removeScriptToEvaluateOnNewDocument', { identifier });
+    // And by itself, without the page's help: the worker is another one with each version of the page, so the phone fetches it with all it keeps.
+    const last = async () => (await (await fetch(`http://127.0.0.1:${PORT}/worker.js`)).text()).trim().split('\n').at(-1), before = await last(); await say('stop'); await say('newer'); same([/^\/\/ [0-9a-f]{12}$/.test(before), await last()], [true, '// newer']); await say('stop'); await say('start'); await say('usual');
+  },
+  async 'an iPhone has its plain squares from one font, by its own sizes'() {
+    // (As an iPhone with iOS 18.7 measured them, 2026-12-28: height, depth, left, right, width.)
+    const sizes = { '\u25A0': [70.8, .4, 0, 90.7, 90.7], '\u25A1': [70.9, .5, 0, 90.9, 90.9], '\u25A3': [71.1, 0, 0, 86.5, 86.5], '\u25A0\uFE0E': [62, 0, 0, 88.5, 88.5], '\u25A1\uFE0E': [61.9, 0, 0, 87.4, 87.4], '\u25A3\uFE0E': [61.9, 0, 0, 87.4, 87.4] };
+    const { identifier } = await cdp('Page.addScriptToEvaluateOnNewDocument', { source: `{ const sizes = ${JSON.stringify(sizes)}, real = CanvasRenderingContext2D.prototype.measureText; CanvasRenderingContext2D.prototype.measureText = function (t) { if (!/^[\u2580-\u25FF]\uFE0E?$/.test(t)) return real.call(this, t); const [a, d, l, r, w] = sizes[t] ?? [55.8, 3.8, 0, 60.2, 60.2]; return { actualBoundingBoxAscent: a, actualBoundingBoxDescent: d, actualBoundingBoxLeft: l, actualBoundingBoxRight: r, width: w }; }; }` });
+    await go(keys().key); await until(has('Coffee')); same(await run('import("/notify.js").then(n => n.notifications({ key: "x", kept: { get: (_, or) => or, set() {} }, computers: () => [], changed() {} }).state.wants.plain)'), '\u25A0\uFE0E\u25A3\uFE0E\u25A1\uFE0E');
+    await cdp('Page.removeScriptToEvaluateOnNewDocument', { identifier });
+  },
   async 'a computer with another address stays the same one, also in an app that was closed'() {
     await say('mac'); await go(keys().key); await until(has('1 working')); await until(`caches.open('page').then(c => c.match('/slide.js')).then(x => !!x)`);
     // Each card there ever was, while the address changes under the open page.
@@ -271,7 +288,7 @@ const cases = {
       if (window.PushManager) Object.assign(PushManager.prototype, { subscribe: async () => { localStorage.setItem('made', '1'); return sub; }, getSubscription: async () => localStorage.getItem('made') ? sub : null });
     }` });
     const flips = () => run('[...document.querySelectorAll("[role=switch]")].map(b => [b.innerText.trim(), b.ariaChecked])'), press = n => run(`document.querySelectorAll("[role=switch]")[${n}].click()`);
-    await go(keys().key); await until(has('Coffee')); await run('document.querySelector(".gear").click()'); await until(has('On the lock screen'));
+    await go(keys().key); await until(has('Coffee')); await run('document.querySelector(".gear").click()'); await until(has('Light or dark'));
     same(await flips(), [['Notifications', 'false']]);
     await press(0); await until(has('Needs you')); same(await flips(), [['Notifications', 'true'], ['Live progress bar', 'true'], ['Needs you', 'true'], ['Done', 'true'], ['Progress', 'false']]); same((await text()).includes('only Done'), false);
     // The bar and the progress marks go on and off each by itself, and the computer hears of it.
@@ -282,14 +299,26 @@ const cases = {
     await go(keys().key); await until(has('Coffee')); await run('document.querySelector(".gear").click()'); await until(has('Needs you')); same((await flips())[3], ['Done', 'false']);
     await press(0); await until('document.querySelectorAll("[role=switch]").length === 1'); same(await flips(), [['Notifications', 'false']]);
     // An iPhone: Progress, with its marks and small pulses under it, all kept.
-    const ticks = () => run('[...document.querySelectorAll("[role=checkbox]")].map(b => [b.innerText.split("\\n")[0].trim(), b.ariaChecked])'), settings = async () => { await go(keys().key); await until(has('Coffee')); await run('document.querySelector(".gear").click()'); await until(has('On the lock screen')); };
+    const ticks = () => run('[...document.querySelectorAll("[role=checkbox]")].map(b => [b.innerText.split("\\n")[0].trim(), b.ariaChecked])'), settings = async () => { await go(keys().key); await until(has('Coffee')); await run('document.querySelector(".gear").click()'); await until(has('Light or dark')); };
     await run('localStorage.setItem("asApple", "1"); localStorage.removeItem("wants"); 1'); await settings(); await press(0); await until(has('Needs you'));
+    // (From its Home Screen the top bar is solid, and begins lower than the dark blur of its status bar.)
+    same(await run('(s => [s.backdropFilter, s.paddingTop, s.backgroundColor === getComputedStyle(document.body).backgroundColor])(getComputedStyle(document.querySelector(".head")))'), ['none', '12px', true]);
     same([(await flips())[3], await ticks()], [['Progress', 'false'], []]); await press(3);
     same(await ticks(), [['20%', 'true'], ['50%', 'true'], ['75%', 'true'], ['90%', 'true'], ['Not for small pulses', 'true']]);
     const by = n => run(`document.querySelectorAll(".progress [role=radio]")[${n}].click()`); await by(0); same([await ticks(), (await text()).includes('Each time a beat is done')], [[['Not for small pulses', 'true']], true]); await sleep(300); same((await say('wants'))[3], '"beats"'); await by(1); await sleep(300);
+    // A press whose question is lost on the way, or finds the door full, is asked again by itself; only one that stays lost says so.
+    const lose = n => run(`window.lost = 0; window.own ??= window.fetch; window.fetch = (to, how) => (to + '').includes('push/on') && lost < ${n} ? (lost++ % 2 ? Promise.resolve(new Response('', { status: 502 })) : Promise.reject(new TypeError('Load failed'))) : own(to, how); 1`);
+    await lose(2); await by(0); await until('window.lost === 2'); await sleep(2500); same([(await text()).includes('didn\u2019t work'), (await say('wants'))[3]], [false, '"beats"']);
+    await lose(3); await by(1); await until(has('didn\u2019t work'), 9000); await lose(0); await by(1); await sleep(600); same([(await text()).includes('didn\u2019t work'), (await say('wants'))[3]], [false, '"pct"']);
     await run('[0, 2, 4].forEach(n => document.querySelectorAll("[role=checkbox]")[n].click())'); await sleep(400);
     const now = [['20%', 'false'], ['50%', 'true'], ['75%', 'false'], ['90%', 'true'], ['Not for small pulses', 'false']]; same(await ticks(), now);
     same((await say('wants')).slice(0, 3), ['ok', '[50,90]', 'false']);   // the computer heard the last of them
+    // Plain or colour: the plain ones are those that are one size on this phone, and a press sends one here.
+    const looks = () => run('[...document.querySelectorAll(".beats-as [role=radio]")].map(b => [b.firstChild.textContent, b.lastChild.textContent, b.ariaChecked])'), [plain, colour] = await looks();
+    same([plain[0], /^\u25A0\uFE0E?[\u25A3-\u25EB\u25A1]\uFE0E?\u25A1\uFE0E?$/.test(plain[1]), plain[2], colour], ['Plain', true, 'true', ['Colour', '\u{1F7E9}\u{1F7E6}\u2B1C', 'false']]);
+    if (plain[1] !== '\u25A0\u25A1\u25A1') same(await run(`(() => { const on = document.createElement('canvas').getContext('2d'); on.font = '100px system-ui, -apple-system, Roboto, sans-serif'; const all = '${plain[1]}'.match(/.\uFE0E?/gu).map(x => on.measureText(x)); return all.every(m => Math.abs(m.actualBoundingBoxAscent - all[0].actualBoundingBoxAscent) <= 3 && Math.abs(m.width - all[0].width) <= 3); })()`), true);
+    await run('window.asked = []; window.real = window.fetch; window.fetch = (to, how) => { if (`${to}`.includes("push/on")) asked.push(JSON.parse(how.body)); return real(to, how); }; document.querySelectorAll(".beats-as [role=radio]")[1].click()');
+    await until('window.asked.length'); same(await run('[asked[0].hello, asked[0].wants.beats]'), ['preview', 'colour']); same((await looks()).map(x => x[2]), ['false', 'true']); await sleep(300); same((await text()).includes('didn\u2019t work'), false);
     await settings(); await until(has('Needs you')); same(await ticks(), now); same(await run('document.documentElement.scrollWidth'), 390);
     // (An "open" can come after the goodbye when both are sent at once: silence counts as closed after 20 s, go/push.py.)
     const isOpen = async so => { let said; for (let i = 0; i < 150 && (said = (await say('isopen'))[1]) !== so; i++) await sleep(150); same(said, so); };
@@ -301,13 +330,13 @@ const cases = {
     const phone = createECDH('prime256v1'); phone.generateKeys();
     await go(keys().key); await run('sessionStorage.setItem("inApp", "0.2")');
     await cdp('Page.addScriptToEvaluateOnNewDocument', { source: `if (location.origin !== 'null' && sessionStorage.getItem('inApp')) window.PulseWiseApp = { is: { version: sessionStorage.getItem('inApp'), permission: 'default', endpoint: '' }, state() { return JSON.stringify(this.is); }, allow(q) { this.is.permission = 'granted'; setTimeout(() => pulsewiseAppSays(q, 'granted')); }, subscribe(q, sender) { window.sender = sender; Object.assign(this.is, { endpoint: 'https://fcm.googleapis.com/fcm/send/app', p256dh: '${phone.getPublicKey('base64url')}', auth: '${Buffer.alloc(16).toString('base64url')}' }); setTimeout(() => pulsewiseAppSays(q, this.is.endpoint)); }, unsubscribe() { this.is.endpoint = ''; }, quiet() { window.quieted = true; } };` });
-    await go(keys().key); await run('localStorage.clear()'); await go(keys().key); await until(has('Garden')); await run('document.querySelector(".gear").click()'); await until(has('On the lock screen'));
+    await go(keys().key); await run('localStorage.clear()'); await go(keys().key); await until(has('Garden')); await run('document.querySelector(".gear").click()'); await until(has('Light or dark'));
     same((await text()).includes('Get the app'), false);
     await run('document.querySelector("[role=switch]").click()'); await until(has('Live progress bar'), 9000); same(await run('[window.sender.length, !!window.quieted]'), [87, true]); same((await say('wants'))[0], 'ok');
     await run('document.querySelector("[role=switch]").click()'); await until('document.querySelectorAll("[role=switch]").length === 1'); same(await run('PulseWiseApp.is.endpoint'), '');
     await run('localStorage.clear(); sessionStorage.clear()');
     // An Android phone's browser is offered the app; no other is.
-    const links = async agent => { await cdp('Network.setUserAgentOverride', { userAgent: agent }); await go(keys().key); await until(has('Garden')); await run('document.querySelector(".gear").click()'); await until(has('On the lock screen')); return run('[...document.querySelectorAll(".apps a")].map(a => a.getAttribute("href"))'); };
+    const links = async agent => { await cdp('Network.setUserAgentOverride', { userAgent: agent }); await go(keys().key); await until(has('Garden')); await run('document.querySelector(".gear").click()'); await until(has('Light or dark')); return run('[...document.querySelectorAll(".apps a")].map(a => a.getAttribute("href"))'); };
     same(await links('Mozilla/5.0 (Linux; Android 16; Pixel 9) Chrome/140 Mobile'), [`http://127.0.0.1:${PORT}/pulsewise-go.apk`, `pulsewisego://127.0.0.1:${PORT}/#${keys().key}`]); same(await run('document.documentElement.scrollWidth'), 390);
     // In the app itself only a newer one is.
     await run('sessionStorage.setItem("inApp", "0.1")'); same(await links('Mozilla/5.0 (Linux; Android 14; wv) Chrome/140 Mobile'), [`http://127.0.0.1:${PORT}/pulsewise-go.apk`]); same((await text()).includes('Version 0.2 is on your computer. This is 0.1.'), true);
@@ -349,7 +378,7 @@ const cases = {
     await becomes(async () => (await shown()).map(([, title]) => title).sort(), ['20% · Coffee', '75% · Garden']);
   },
   async 'the look is picked in the settings and kept on the phone'() {
-    await goLook(1); await until(has('Garden')); await run('document.querySelector(".gear").click()'); await until(has('On the lock screen'));
+    await goLook(1); await until(has('Garden')); await run('document.querySelector(".gear").click()'); await until(has('Light or dark'));
     same(await run('[...document.querySelectorAll("[role=radio]")].map(b => [b.innerText.trim(), b.ariaChecked])'), [['List', 'true'], ['Cards', 'false'], ['One in front', 'false'], ['Light', 'false'], ['Dark', 'false'], ['System', 'true']]);
     await run('document.querySelectorAll("[role=radio]")[2].click()'); same(await run('document.querySelectorAll("[role=radio]")[2].ariaChecked'), 'true');
     await run('history.back()'); await until('!!document.querySelector(".hero")');

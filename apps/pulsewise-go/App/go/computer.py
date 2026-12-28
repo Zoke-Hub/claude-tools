@@ -1,7 +1,7 @@
 # PulseWise Go, by Zoke. Copyright 2026 Zoke. See LICENSE.
 """What differs between Windows and the Mac, and what the computer knows about itself: its addresses, whether PulseWise Live runs,
 starting that, and starting PulseWise Go when the person signs in.
-Gives: trust, learn_certificates, own_name, plain, address, local_name, own_hosts, is_home, live_is_running, start_live, tailscale, as_command, call, tailnet, tailnet_state, public_name, quiet_python, set_startup, set_entry."""
+Gives: put, trust, learn_certificates, own_name, plain, address, local_name, own_hosts, is_home, live_is_running, start_live, tailscale, as_command, call, tailnet, tailnet_state, public_name, quiet_python, set_startup, set_entry."""
 import ctypes
 import functools
 import ipaddress
@@ -183,6 +183,18 @@ def kind_of(words):
     return "pc" if not model else "laptop" if "MacBook" in model[1] else "mini" if "mini" in model[1] else "pc"
 
 
+def put(half, path, within=2):
+    """A file just written takes the old one's place. (Windows refuses that while another program reads the old one: a moment later it goes.)"""
+    end = time.monotonic() + within
+    while True:
+        try:
+            return os.replace(half, path)
+        except PermissionError:
+            if time.monotonic() > end:
+                raise
+            time.sleep(0.02)
+
+
 def quiet_python():
     """Python without a console window."""
     beside = os.path.join(os.path.dirname(sys.executable), "pythonw.exe")
@@ -222,13 +234,14 @@ def set_entry(script, is_on):
 def set_startup(script, is_on):
     """Start the waiting helper at sign-in, or no longer. Raises OSError with the system's words when it can't."""
     if IS_WINDOWS:
-        # (A sign-in task, not the Run key: on one computer Windows skipped that on every sign-in.)
+        # (A sign-in task, not the Run key: on one computer Windows skipped that on every sign-in. Its priority is an ordinary program's:
+        # a task has less by itself, and beside a game that takes the whole processor the phones then waited until they gave up.)
         lines = []
         if is_on:
             lines += ["$me=[Security.Principal.WindowsIdentity]::GetCurrent().Name",
                       "$a=New-ScheduledTaskAction -Execute %s -Argument %s -WorkingDirectory %s" % (_quote(quiet_python()), _quote('"%s" run' % script), _quote(os.path.dirname(script))),
                       "$t=New-ScheduledTaskTrigger -AtLogOn -User $me",
-                      "$s=New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit ([TimeSpan]::Zero) -MultipleInstances IgnoreNew -RestartCount 3 -RestartInterval (New-TimeSpan -Minutes 1)",
+                      "$s=New-ScheduledTaskSettingsSet -Priority 4 -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit ([TimeSpan]::Zero) -MultipleInstances IgnoreNew -RestartCount 3 -RestartInterval (New-TimeSpan -Minutes 1)",
                       "$p=New-ScheduledTaskPrincipal -UserId $me -LogonType Interactive -RunLevel Limited",
                       "Register-ScheduledTask -TaskName %s -Action $a -Trigger $t -Settings $s -Principal $p -Force | Out-Null" % _quote(TASK),
                       "Start-ScheduledTask -TaskName %s" % _quote(TASK)]
@@ -252,7 +265,7 @@ def _set_agent(script, is_on, run=subprocess.run, rest=time.sleep):
         return
     os.makedirs(os.path.dirname(path), exist_ok=True)
     with open(path, "wb") as f:
-        plistlib.dump({"Label": AGENT, "ProgramArguments": [sys.executable, script, "run"], "RunAtLoad": True, "KeepAlive": {"SuccessfulExit": False}, "ProcessType": "Background"}, f)
+        plistlib.dump({"Label": AGENT, "ProgramArguments": [sys.executable, script, "run"], "RunAtLoad": True, "KeepAlive": {"SuccessfulExit": False}, "ProcessType": "Standard"}, f)
     for wait in (1, 2, 3, 4, 0):
         done = run(["/bin/launchctl", "bootstrap", me, path], capture_output=True, text=True)
         if not done.returncode:

@@ -31,10 +31,22 @@ def an_update_takes_the_old_ones_place_whole_or_not_at_all(s):
     def now():
         with open(os.path.join(app, "a.txt")) as f: return f.read()
     if os.name == "nt":   # (one that runs in the folder holds it, on Windows)
-        holds = subprocess.Popen([sys.executable, "-c", "input()"], cwd=app, stdin=subprocess.PIPE); time.sleep(.3)
+        holds = subprocess.Popen([sys.executable, "-c", "print(1, flush=True); input()"], cwd=app, stdin=subprocess.PIPE, stdout=subprocess.PIPE); holds.stdout.readline()
         same((pulsewise_go.swap(fresh, app, .6), now()), (False, "old"))
         threading.Timer(.6, holds.communicate, (b"\n",)).start()
     same((pulsewise_go.swap(fresh, app, 5), now(), sorted(n for n in os.listdir(s.root) if n.startswith("app"))), (True, "new", ["app"]))
+
+
+@case
+def a_slow_helper_is_asked_until_it_stops(s):
+    s.serve(); heard = []; real = pulsewise_go.ask; settings = type("S", (), {"port": s.server.server_address[1], "admin": s.settings.admin})()
+    def ask(*what):   # (too busy to hear it the first two times)
+        heard.append(what[1:])
+        if len(heard) > 2: real(*what); s.stop()   # (the program itself lets go of its door once it has stopped)
+    pulsewise_go.ask = ask
+    try: pulsewise_go.stop(settings, 10)
+    finally: pulsewise_go.ask = real
+    same((heard[:3], pulsewise_go.is_at_the_door(settings)), ([("POST", "/code/quit")] * 3, False))
 
 
 @case

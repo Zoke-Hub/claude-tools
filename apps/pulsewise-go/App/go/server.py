@@ -78,6 +78,10 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 body = f.read()
         except OSError:
             return self._answer(404)
+        # The page's worker is another one with each version of the page: a phone looks at every start whether it changed, and then
+        # fetches it with all it keeps, whatever the page itself made of the news.
+        if name == "worker.js":
+            body += b"\n// " + self.server.feed.page.encode("ascii")
         self._answer(200, body, TYPES[os.path.splitext(name)[1]])
 
     def _is_named_right(self):
@@ -205,7 +209,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
             notifier.phones.remove(asked["link"])
         elif not notifier.phones.add(asked):
             return self._answer(400, b"{}")
-        elif asked.get("hello") is True and not notifier.hello(next(p for p in notifier.phones.all() if p["link"] == asked["link"])):
+        first = {True: notifier.hello, "preview": notifier.preview}.get(asked.get("hello") if isinstance(asked.get("hello"), (bool, str)) else None)
+        phone = next((p for p in notifier.phones.all() if p["link"] == asked["link"]), None)
+        if what == "on" and first and not (phone and first(phone)):
             return self._answer(502, b"{}")
         self._answer(200, b"{}")
 
@@ -303,6 +309,9 @@ class Outside(Handler):
 
 class Server(http.server.ThreadingHTTPServer):
     daemon_threads = True
+    # How many may wait at the door at once. An app that opens or updates asks for twenty things together, and over the usual 5 they were
+    # refused: a press "didn't work", and a newer page never came in.
+    request_queue_size = 128
     # (On Windows "reuse" would let a second copy take the same port.)
     allow_reuse_address = not computer.IS_WINDOWS
 

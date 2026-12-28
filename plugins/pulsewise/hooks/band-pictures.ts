@@ -7,7 +7,7 @@
 
 import type { LogEntry, Model, Point, SideChat, SubTask } from '../types'
 
-import { shares, stepSegs, taskSeg } from './band-segments'
+import { onlyPartSteps, shares, stepSegs, taskSeg } from './band-segments'
 import { CAPTION_H } from './band-tracks'
 import type { Lane } from './band-tracks'
 import { esc, sourceOf } from './model'
@@ -358,6 +358,8 @@ export function closeUpSegs(m: Model, segs: Seg[], index: number, now: number): 
   const p = m.points[index]
   if (!p?.subs?.length) return segs
   const rest = segs.filter(s => s.key !== `c:${index}`)
+  const steps = onlyPartSteps(m, index, now)
+  if (steps) return [...steps, ...rest]
   // One sub-task alone (no form) is the beat's own bar, named as it was listed.
   const form = subForm(p)
   const isBar = form === 'bar' || form === null

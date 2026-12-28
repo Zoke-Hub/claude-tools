@@ -3,7 +3,7 @@
 // the computers' names, which the computers keep.
 // Needs: pieces.js, notify.js. Gives: settings(view).
 import { el, icon, PULSE } from './pieces.js';
-import { MARKS } from './notify.js';
+import { COLOUR, MARKS } from './notify.js';
 
 const box = (x, y, w, h, r, name) => el(`rect.${name}`, { x, y, width: w, height: h, rx: r });
 const row = y => [box(8, y, 26, 5, 2, 'word'), box(52, y, 12, 5, 2, 'word'), box(8, y + 9, 56, 4, 2, 'track'), box(8, y + 9, y === 12 ? 38 : y === 36 ? 22 : 12, 4, 2, 'fill')];
@@ -23,6 +23,9 @@ const choice = (what, picked, label, options) => el('div.choice', { role: 'radio
 const progress = wants => el('div.progress', choice('by', wants.by, { 'aria-label': 'Tell me by' }, [['beats', 'Beats'], ['pct', 'Percentage']]),
   wants.by === 'beats' ? el('p.each', 'Each time a beat is done.') : el('div.ticks', { role: 'group', 'aria-label': 'Tell me at' }, MARKS.map(p => tick(p, wants.at.includes(p), `${p}%`, 'mark'))),
   tick('notSmall', wants.notSmall, 'Not for small pulses', 'want', 'Those that take under 10 minutes.'));
+/// How a notification's words show the beats. The samples are the very ones the computer sends; pressed, one comes as a notification.
+const beats = wants => el('div.beats-as', el('p', { id: 'beats-as' }, 'Beats shown in'), choice('beats', wants.beats, { 'aria-labelledby': 'beats-as' },
+  [['plain', 'Plain', wants.plain], ['colour', 'Colour', COLOUR]].map(([name, words, sample]) => [name, [el('span', words), el('span.sample', { 'aria-hidden': 'true' }, sample)]])));
 const WHY = {
   code: 'They need the address that works from anywhere: scan the code on your computer again.',
   home: 'Add this page to your Home Screen, open it from there, and turn them on here.',
@@ -34,7 +37,7 @@ function notify({ can, isOn, isBusy, didFail, isApple, wants }) {
   const tells = isApple ? 'pct' : 'marks';
   return [el('div.flips', flip('', isOn, 'Notifications', 'notify', { 'aria-busy': isBusy ? 'true' : null }),
     isOn ? [isApple ? null : ['pct', 'Live progress bar'], ['needs', 'Needs you'], ['done', 'Done'], [tells, 'Progress']].filter(Boolean).map(([name, words]) => flip(name, wants[name], words, 'want')) : null,
-    isOn && wants[tells] ? progress(wants) : null),
+    isOn && wants[tells] ? progress(wants) : null, isOn ? beats(wants) : null),
   didFail ? el('p.why', { role: 'status' }, 'That didn\u2019t work. Try once more.') : null];
 }
 
@@ -50,7 +53,7 @@ export const offer = app => app.next ? el('section.offer', { 'data-id': 'offer' 
 
 export const settings = v => el('div.body.settings', { 'data-id': 'settings' },
   el('h2.title', 'Settings'),
-  el('section', el('h3', 'On the lock screen'), notify(v.push)),
+  el('section', { 'aria-label': 'Notifications' }, notify(v.push)),
   el('section', el('h3', { id: 'look' }, 'Look'),
     el('div.looks', { role: 'radiogroup', 'aria-labelledby': 'look' }, LOOKS.map(([n, name, picture]) =>
       el('button.pick', { type: 'button', role: 'radio', 'aria-checked': `${v.look === n}`, 'data-do': 'look', 'data-to': n }, el('svg.small', { viewBox: '0 0 72 86', 'aria-hidden': 'true' }, picture()), el('span', name))))),

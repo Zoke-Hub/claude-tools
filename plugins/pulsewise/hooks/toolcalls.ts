@@ -195,6 +195,7 @@ export async function onToolCall($: Api, e: Parameters<Hook<'tool.call'>>[1], ne
         m.wrapTurn = m.turn
         const kept = wrapUp(m, now)
         const isAsked = input.blocked === true || !!text('ask').trim()
+        m.asked = isAsked ? 'open' : null
         m.isLeft = !isAsked && kept.waiting.length > 0 && !kept.unstarted.length && !kept.background.length
         const said = wrapNote(kept, m.isLeft)
         note = said

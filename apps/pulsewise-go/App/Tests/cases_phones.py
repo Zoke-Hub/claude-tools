@@ -24,6 +24,9 @@ def a_phone_asks_for_notifications(s):
     same(ask("/push/on", ["x"]), 400); same(ask("/push/on", dict(PHONE, link=APPLE, more="x" * 5000)), 400)
     same(ask("/push/on", dict(PHONE, link=APPLE, hello=True)), 200); same(s.sent.words(APPLE)[0][0], "Notifications are on")
     same(ask("/push/on", dict(PHONE, link=APPLE)), 200); same((len(s.sent.all()), s.sent.words(APPLE)), (1, []))
+    # The look of the beats, picked in the settings: one comes at once, as a real one would.
+    same(ask("/push/on", dict(PHONE, link=APPLE, hello="preview", wants=dict(PHONE["wants"], beats="colour"))), 200); same([m for to, m, _ in s.sent.all_sent if "app_badge" in m], [])
+    same(s.sent.words(APPLE), [("Preview \u00b7 2 of 4", "Finished: 3. Pictures\n\U0001F7E9\U0001F7E6\U0001F7E9\u2b1c  5 min left")]); same(ask("/push/on", dict(PHONE, link=APPLE, hello=["x"])), 200); same(s.sent.words(APPLE), [])
     same(len(Phones(os.path.dirname(s.settings.path), s.settings).all()), 1)   # kept over a restart
     same(ask("/push/off", {"link": APPLE}), 200); same(s.sent.all(), [])
     ask("/push/on", dict(PHONE, link=GOOGLE)); s.port = s.server.server_address[1]
@@ -63,16 +66,38 @@ def progress_comes_at_the_marks_picked(s):
     for i, pct in enumerate((19, 21, 49, 50, 49, 51, 76, 89, 93, 99, 4, 60)):
         see([chat(pct=pct)], now + i); heard += [t for t, _ in s.sent.words(APPLE)]
     same(heard, ["Coffee \u00b7 50%", "Coffee \u00b7 93%", "Coffee \u00b7 60%"])
-    same(s.sent.all()[0]["wants"], {"needs": True, "done": True, "pct": True, "marks": False, "by": "pct", "at": [50, 90], "notSmall": True})
+    same(s.sent.all()[0]["wants"], {"needs": True, "done": True, "pct": True, "marks": False, "by": "pct", "at": [50, 90], "notSmall": True, "beats": "plain", "plain": "\u25a0\u25a1\u25a1"})
     s.sent.add(dict(PHONE, link=APPLE, wants={"pct": True})); same((s.sent.all()[0]["wants"]["at"], s.sent.all()[0]["wants"]["notSmall"]), ([20, 50, 75, 90], True))
     same(s.sent.add(dict(PHONE, link=APPLE, wants={"at": 5})), False)
+
+
+@case
+def a_notification_shows_each_beat_in_its_place(s):
+    now, chat, see = told_of(s, by="beats", at=[50]); names = ["Plan", "Build the page", "Look at it on a phone of every size there is", "Send"]
+    def beats(done, runs=()):   # (`done`: which ones, in the order they were done)
+        return [{"name": n, "began": now * 1000, "state": "done" if i in done else "running" if i in runs else "pending", "ended": now * 1000 + done.index(i) if i in done else None} for i, n in enumerate(names)]
+    full, half, none = "\u25a0", "\u25a1", "\u25a1"   # (until the phone said which plain ones are one size there)
+    see([chat(beats=beats([3], [1]))], now + 1); same(s.sent.words(APPLE), [("Coffee \u00b7 1 of 4", "Finished: 4. Send\n" + none + half + none + full + "  1h 0m left")])
+    see([chat(beats=beats([3, 2], [0]))], now + 2); same(s.sent.words(APPLE)[0][1].split("\n")[0], "Finished: 3. Look at it on a phone of every si\u2026")
+    see([chat(beats=beats([3, 2, 1, 0]))], now + 3); same(s.sent.words(APPLE)[0][1].split("\n")[0], "Finished: 2. Build the page, 1. Plan")   # two at once, as they were done
+    # As the phone picked: the colours, or the plain ones it measured. Anything else is the plain ones that are always even.
+    for n, (asked, kept) in enumerate(((dict(beats="colour"), "\u2b1c\U0001F7E6\U0001F7E9\u2b1c"), (dict(beats="plain", plain="\u25a0\u25a3\u25a1"), "\u25a1\u25a3\u25a0\u25a1"), (dict(beats="plain", plain="\u25a0\ufe0e\u25a3\ufe0e\u25a1\ufe0e"), "\u25a1\ufe0e\u25a3\ufe0e\u25a0\ufe0e\u25a1\ufe0e"), (dict(beats=5, plain="<b>"), none + half + full + none))):
+        s.sent.add(dict(PHONE, link=APPLE, wants=dict(PHONE["wants"], by="beats", **asked))); see([chat(id="p%d" % n, beats=beats([]))], now + 4); see([chat(id="p%d" % n, beats=beats([2], [1]))], now + 5)
+        same(s.sent.words(APPLE)[0][1].split("\n")[1], kept + "  1h 0m left")
+    # With the percentages: how each beat stood then, and no name. On Android the one that stands there has them too, and says which was done when it is heard.
+    s.sent.add(dict(PHONE, link=APPLE, wants=dict(PHONE["wants"], at=[50]))); s.sent.add(dict(PHONE, link=GOOGLE, wants=dict(PHONE["wants"], marks=True, by="beats")))
+    see([chat(id="c2", beats=beats([]))], now + 40); s.sent.all_sent.clear()
+    see([chat(id="c2", pct=55, beats=beats([2], [0, 1]))], now + 70)
+    squares = half + half + full + none
+    same([(m["notification"]["title"], m["notification"]["body"]) for to, m, _ in s.sent.all_sent if to == APPLE], [("Coffee \u00b7 55%", squares + "  59 min left")])
+    going = [m["going"] for to, m, _ in s.sent.all_sent if to == GOOGLE][0]; same((going["body"], going["pulses"][0]["point"]), ("Finished: 3. Look at it on a phone of every si\u2026\n" + squares, "Finished: 3. Look at it on a phone of every si\u2026"))
 
 
 @case
 def progress_can_come_with_each_beat(s):
     now, chat, see = told_of(s, by="beats"); beats = lambda n: [{"name": "B%d" % i, "began": now * 1000, "state": "done" if i < n else "pending"} for i in range(4)]
     see([chat(beats=beats(0), pct=5)], now + 1); see([chat(beats=beats(0), pct=60)], now + 2); same(s.sent.words(APPLE), [])   # the percentages say nothing then
-    see([chat(beats=beats(1), pct=62, point="2. Build")], now + 3); see([chat(beats=beats(1), pct=80)], now + 4); same(s.sent.words(APPLE), [("Coffee \u00b7 1 of 4", "\u25a0\u25a1\u25a1\u25a1  1h 0m left")])
+    see([chat(beats=beats(1), pct=62, point="2. Build")], now + 3); see([chat(beats=beats(1), pct=80)], now + 4); same(s.sent.words(APPLE), [("Coffee \u00b7 1 of 4", "Finished: 1. B0\n\u25a0\u25a1\u25a1\u25a1  1h 0m left")])
     see([chat(beats=beats(3))], now + 5); same([t for t, _ in s.sent.words(APPLE)], ["Coffee \u00b7 3 of 4"]); see([chat(beats=beats(0))], now + 6); see([chat(beats=beats(1))], now + 7); same(len(s.sent.words(APPLE)), 1)   # a new list
     short = dict(ends=(now + 300) * 1000); see([chat(beats=beats(2), **short)], now + 8); same(len(s.sent.words(APPLE)), 1)   # (it was a long one)
     done = chat(state="done", pct=100, beats=beats(4), finished=(now + 300) * 1000, ends=None); see([done], now + 9); see([done], now + 14); same(s.sent.words(APPLE), [("\U0001F7E2 Coffee is done", "Took 5 min")])   # small or not, that is always told
@@ -167,7 +192,7 @@ def the_one_that_stands_on_android(s):
     see(pair("working"), now + 156); same([p["id"] for p in told()[-1][0]["pulses"]], ["Coffee", "Garden"])
     # With more than one computer each says which one it is about.
     s.settings.set_name("Studio PC"); s.settings.set_others([{"address": "https://" + AT, "name": "MacBook", "key": "m" * 32, "push": MAC["push"]}])
-    see([chat(pct=70)], now + 171); one = told()[-1][0]; same((one["body"], one["pulses"][0]["computer"]), ("3. Render  Studio PC", "Studio PC"))
+    see([chat(pct=70)], now + 171); one = told()[-1][0]; same((one["body"], one["pulses"][0]["computer"]), ("3. Render \u00b7 Studio PC", "Studio PC"))
     see([chat(pct=70), chat("Garden")], now + 182); same(told()[-1][0]["title"], "2 chats in progress on Studio PC"); s.settings.set_others([])
     # A long name gives way to what happened.
     same([push.named("Invoice templates for the spring market stall", w) for w in (" needs you", " \u00b7 75%")], ["Invoice templates\u2026 needs you", "Invoice templates for\u2026 \u00b7 75%"])

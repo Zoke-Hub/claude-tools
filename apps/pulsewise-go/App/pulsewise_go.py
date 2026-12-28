@@ -15,6 +15,7 @@ Needs: Python 3.9 or newer, nothing else."""
 import argparse
 import os
 import shutil
+import socket
 import subprocess
 import sys
 import time
@@ -95,15 +96,23 @@ def code(args):
     return 0
 
 
-def stop(settings):
-    if ask(settings, "POST", "/code/quit") is not None:
-        for _ in range(20):
-            if not ask(settings, "GET", "/code/state"):
-                break
-            time.sleep(0.25)
+def is_at_the_door(settings):
+    try:
+        socket.create_connection(("127.0.0.1", settings.port), 1).close()
+        return True
+    except OSError:
+        return False
 
 
-def swap(fresh, app, within=20):
+def stop(settings, within=30):
+    """Asked until nobody is at the door: beside a program that takes the whole processor the helper can be slow to hear it."""
+    end = time.monotonic() + within
+    while is_at_the_door(settings) and time.monotonic() < end:
+        ask(settings, "POST", "/code/quit")
+        time.sleep(0.25)
+
+
+def swap(fresh, app, within=60):
     """The new copy takes the old one's place, or nothing changes. (The one that just stopped can hold its folder some seconds more.)"""
     old = app + ".old"
     shutil.rmtree(old, ignore_errors=True)

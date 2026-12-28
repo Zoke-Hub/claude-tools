@@ -27,6 +27,13 @@ SMALL = 10
 # What a phone that draws the pulses is sent of them (a message holds 4 KB).
 MOST_PULSES, MOST_BEATS, ROOM = 4, 24, 2600
 LINE = 30           # the letters an iPhone shows of a title
+# A beat in a notification's words: done, running and not begun, in colour or plain, as this phone picked. The coloured ones are one size
+# everywhere. Of the plain squares that depends on the phone's fonts, so the page measures there which of these are (page/notify.js has the same
+# list); until it has said so, one that runs looks like one that has not begun. The second half asks for each as text (U+FE0E): an iPhone
+# then takes all three from one font.
+COLOUR = "\U0001F7E9\U0001F7E6\u2b1c"
+PLAIN = tuple("\u25a0%s%s%s\u25a1%s" % (end, runs, end, end) for end in ("", "\ufe0e") for runs in "\u25a3\u25a6\u25a9\u25a4\u25a7\u25e7\u25e9\u25eb") + ("\u25a0\u25a1\u25a1",)
+MOST_SQUARES = 18   # the beats that fit on a line of it
 COLOURS = {"done": ("\U0001F7E2", "/icon-done.png"), "needs": ("\U0001F7E1", "/icon-needs.png")}   # a green and an amber dot, and the logo in these colours
 # An open app says so every 8 s, and says goodbye when it is left. One that was closed without a word counts as closed after this many seconds.
 OPEN_FOR = 20
@@ -76,7 +83,7 @@ class Phones:
             if signer is not None and signer not in self._settings.signers() or page and not PAGE.fullmatch(page):
                 return False
             marks = wants.get("at", MARKS)
-            wants = dict({w: wants.get(w) is True for w in WANTS}, by="beats" if wants.get("by") == "beats" else "pct", at=[m for m in MARKS if m in marks], notSmall=wants.get("notSmall") is not False)
+            wants = dict({w: wants.get(w) is True for w in WANTS}, by="beats" if wants.get("by") == "beats" else "pct", at=[m for m in MARKS if m in marks], notSmall=wants.get("notSmall") is not False, beats="colour" if wants.get("beats") == "colour" else "plain", plain=wants.get("plain") if wants.get("plain") in PLAIN else PLAIN[-1])
         except (KeyError, TypeError, ValueError, AttributeError):
             return False
         with self._lock:
@@ -171,7 +178,7 @@ class Phones:
         half = "%s.%d.tmp" % (self._path, os.getpid())
         with os.fdopen(os.open(half, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w", encoding="utf-8") as f:
             json.dump(list(self._all.values()), f, indent=1)
-        os.replace(half, self._path)
+        computer.put(half, self._path)
 
 
 def left_text(ends, now):
@@ -190,10 +197,29 @@ def named(title, what, dot=""):
     return " ".join(filter(None, (dot, title + what)))
 
 
-def beats_text(chat):
-    """The beats as squares, filled when done; more than fit on a line say nothing."""
-    done = [b.get("state") == "done" for b in chat["beats"]]
-    return "\u25a0" * sum(done) + "\u25a1" * (len(done) - sum(done)) if 1 < len(done) <= 12 else ""
+def beats_text(chat, look):
+    """The beats, each in its own place, as the bar has them (`look`: the three of them). More than fit on a line say nothing."""
+    beats, (done, running, waiting) = chat["beats"], re.findall(".\ufe0e?", look)
+    return "".join(done if b.get("state") == "done" else running if b.get("state") == "running" or b.get("fill") else waiting for b in beats) if 1 < len(beats) <= MOST_SQUARES else ""
+
+
+def from_computer(words, computer):
+    """Words, and the computer they come from after a dot."""
+    return " \u00b7 ".join(filter(None, (words, computer)))
+
+
+def look_of(phone):
+    """How that phone wants the beats shown."""
+    return COLOUR if phone["wants"].get("beats") == "colour" else phone["wants"].get("plain") or PLAIN[-1]
+
+
+def finished_text(chat, count):
+    """Which beats were done last, `count` of them, by their numbers and names: they don't always finish in their order."""
+    done = [(b.get("ended") or 0, i, b.get("name") or "") for i, b in enumerate(chat["beats"], 1) if b.get("state") == "done"]
+    last = sorted(done)[-count:] if count > 0 else []
+    room = 34 if len(last) == 1 else 18
+    names = ["%d. %s" % (i, name if len(name) <= room else name[:room - 1].rstrip() + "\u2026") for _, i, name in last]
+    return "Finished: " + (", ".join(names) if len(names) < 4 else ", ".join(names[-2:]) + " and %d more" % (len(names) - 2)) if names else ""
 
 
 def took_text(chat):
@@ -273,34 +299,35 @@ class Notifier:
             link, stands = phone["link"], phone["wants"]["pct"] and not phone["isApple"]
             hears = phone["wants"].get("pct" if phone["isApple"] else "marks", False)   # (how far a chat is)
             is_open, heard = self.phones.open_state(link, now)
-            said, held, passed = [], self._held.setdefault(link, {}), set()
+            said, held, passed = [], self._held.setdefault(link, {}), {}
             for what, c, before in news:
                 is_progress = what in ("pct", "beat")
                 if not (hears and self._is_due(phone["wants"], what, c, before) if is_progress else phone["wants"][what]):
                     continue
+                finished = finished_text(c, self._done(c) - before[phone["wants"].get("notSmall", True)]) if what == "beat" else ""
                 if is_progress and stands:
                     # Its bar stands there already, and there is one notification for each pulse: the bar itself makes itself heard.
                     if not is_open:
-                        passed.add(c["id"])
+                        passed[c["id"]] = finished
                     continue
                 # Whoever looks at the app sees it there: only a finished chat is told all the same.
                 if not is_open or what == "done":
-                    said.append((what, c))
+                    said.append((what, c, finished))
                 elif what == "needs":
                     held[c["id"]] = now
             if not is_open:
                 # The app was closed without a word before this: nobody saw it there.
-                said += [("needs", c) for c in chats if c["state"] == "needs" and held.get(c["id"], 0) > heard]
+                said += [("needs", c, "") for c in chats if c["state"] == "needs" and held.get(c["id"], 0) > heard]
                 held.clear()
-            waits = self._waits[link] = {i for i in self._waits.get(link, ()) if shape.get(i, ("",))[0] == "needs"} | {c["id"] for what, c in said if what == "needs"}
-            stand = lambda heard=(): {"going": self._going([c for c in going if c["id"] not in waits], now, phone, heard), "going_tag": self.phones.going_tag()}
+            waits = self._waits[link] = {i for i in self._waits.get(link, ()) if shape.get(i, ("",))[0] == "needs"} | {c["id"] for what, c, _ in said if what == "needs"}
+            stand = lambda heard={}: {"going": self._going([c for c in going if c["id"] not in waits], now, phone, heard), "going_tag": self.phones.going_tag()}
             standing = stand() if stands and not is_open else {}
             is_back = link in self._were_open and not is_open
             (self._were_open.add if is_open else self._were_open.discard)(link)
             if passed:
                 self._send(phone, dict(stand(passed), **self._badge(waiting)), "going")
-            for what, c in said:
-                self._send(phone, dict(standing, **self._words(what, c, waiting, now, phone)), c["id"] + what)
+            for what, c, finished in said:
+                self._send(phone, dict(standing, **self._words(what, c, waiting, now, phone, finished)), c["id"] + what)
             if stands and not is_open and (has_moved or is_back) and not said and not passed and (going or self._shown):
                 self._send(phone, dict(standing, **self._badge(waiting)), "going", True)
         if has_moved:
@@ -326,9 +353,9 @@ class Notifier:
         """How many wait, on the icon. (With more computers none here says nothing about the others.)"""
         return {} if self.phones.is_one_of_many and not waiting else {"app_badge": waiting}
 
-    def _words(self, what, c, waiting, now, phone):
+    def _words(self, what, c, waiting, now, phone, finished=""):
         # Read at a glance: which pulse it is, what happened, and few words. The iPhone adds a line of its own, "from PulseWise Go".
-        beats, left, kind = beats_text(c), left_text(c["ends"], now * 1000), what
+        beats, left, kind = beats_text(c, look_of(phone)), left_text(c["ends"], now * 1000), what
         if what == "needs":
             what, body = " needs you", (beats, "%d%%" % c["pct"])
         elif what == "done":
@@ -339,13 +366,13 @@ class Notifier:
             what, body = " \u00b7 %d%%" % c["pct"], (beats, left)
         # Done and Needs you have a colour. An iPhone shows the app's own icon on every notification, so there a dot has it; elsewhere the logo.
         dot, icon = COLOURS.get(kind, ("", ""))
-        title, body = named(c["title"], what, dot if phone["isApple"] else ""), body + (self.phones.computer,)
+        title, body = named(c["title"], what, dot if phone["isApple"] else ""), from_computer("  ".join(filter(None, body)), self.phones.computer)
         # Each has a tag of its own that begins with its chat's: the page's worker takes the chat's older ones away. (An iPhone doesn't
         # do that for the same tag: it only forgets the old one, which then stays.) "mutable" asks newer iPhones to wake the worker for
         # it, and to show it by themselves, as it is here, when that doesn't answer.
         badge, tag = self._badge(waiting), "chat-%s-%d" % (c["id"], now * 1000)
         more = {} if phone["isApple"] else {"pulse": self._pulse(c)}
-        return dict(badge, web_push=8030, mutable=True, notification=dict({"title": title, "body": "  ".join(filter(None, body)), "tag": tag, "navigate": self._link(c["id"], phone.get("page", ""))}, **dict({k: str(v) for k, v in badge.items()}, **({"icon": icon} if icon and not phone["isApple"] else {}), **more)))
+        return dict(badge, web_push=8030, mutable=True, notification=dict({"title": title, "body": "\n".join(filter(None, (finished, body))), "tag": tag, "navigate": self._link(c["id"], phone.get("page", ""))}, **dict({k: str(v) for k, v in badge.items()}, **({"icon": icon} if icon and not phone["isApple"] else {}), **more)))
 
     def _pulse(self, c):
         """The pulse itself, for a phone that can draw it and has buttons for it (Android): Nudge works by its own address and key."""
@@ -354,26 +381,37 @@ class Notifier:
                 "bar": [[round(b.get("weight") or 1, 1), round(b.get("fill") or 0, 2)] for b in beats] if len(beats) <= MOST_BEATS else [[1, c["pct"] / 100]],
                 "nudge": "https://%s/nudge/%s#%s" % (s.public, c["id"], s.key) if c.get("nudge") else ""}
 
-    def _going(self, going, now, phone, heard=()):
-        """The one that stands on the lock screen while chats work, or None when it can go. `heard`: those that just passed a mark."""
+    def _going(self, going, now, phone, heard={}):
+        """The one that stands on the lock screen while chats work, or None when it can go. `heard`: those that just passed a mark, each with the
+        beats it finished where that was the mark."""
         if not going:
             return None
         going = sorted(going, key=lambda c: c["id"] not in heard)   # (only the first ones are drawn)
         pulses = [self._pulse(c) for c in going[:MOST_PULSES]]
         for p in pulses:
             if p["id"] in heard:
-                p["news"] = True
+                p.update(news=True, point=heard[p["id"]] or p["point"])
         for p in reversed(pulses):   # (too full a message is not sent at all: the last ones then have a plain bar)
             if len(json.dumps(pulses, ensure_ascii=False).encode("utf-8")) > ROOM:
                 p["bar"] = [[1, p["pct"] / 100]]
         lines = ["%s %s" % ("Needs you:" if c["state"] == "needs" else "%d%%" % c["pct"], " \u00b7 ".join(filter(None, (c["title"][:48], left_text(c["ends"], now * 1000))))) for c in going]
-        where = self.phones.computer
-        return {"title": lines[0] if len(going) == 1 else " on ".join(filter(None, ("%d chats in progress" % len(going), where))), "body": "  ".join(filter(None, (going[0]["point"], where))) if len(going) == 1 else "\n".join(lines[:6]),
+        where, squares, now_on = self.phones.computer, beats_text(going[0], look_of(phone)), pulses[0]["point"] if heard else going[0]["point"]
+        return {"title": lines[0] if len(going) == 1 else " on ".join(filter(None, ("%d chats in progress" % len(going), where))), "body": now_on + "\n" + from_computer(squares, where) if squares and now_on else from_computer(squares or now_on, where) if len(going) == 1 else "\n".join(lines[:6]),
                 "navigate": self._link(going[0]["id"] if len(going) == 1 else "", phone.get("page", "")), "pulses": pulses, "at": int(now * 1000), **({"news": True} if heard else {})}
 
     def hello(self, phone):
         """The first one, so the person sees that it works."""
         return self.phones.send_to(phone, {"web_push": 8030, "notification": {"title": "Notifications are on", "body": "You\u2019ll hear when a chat needs you or is done.", "tag": "hello", "navigate": self._link("", phone.get("page", ""))}}, "hello")
+
+    def preview(self, phone):
+        """How a beat that finished looks on that phone, in the look it just picked: made up, in the very words of a real one."""
+        now = time.time(); at = int(now * 1000)
+        beats = [{"name": n, "state": state, "fill": fill, "weight": 1, "began": at, "ended": ended} for n, state, fill, ended in (("Plan", "done", 1, 1), ("Pages", "running", .5, None), ("Pictures", "done", 1, 2), ("Go live", "pending", 0, None))]
+        chat = {"id": "preview", "title": "Preview", "state": "working", "pct": 62, "point": "2. Pages", "ends": at + 300000, "finished": None, "beats": beats}
+        said = self._words("beat", chat, 0, now, phone, finished_text(chat, 1))
+        said.pop("app_badge", None); said["notification"].pop("app_badge", None)   # (it says nothing about who waits)
+        said["notification"]["navigate"] = self._link("", phone.get("page", ""))
+        return self.phones.send_to(phone, said, "preview")
 
     def _send(self, *what):
         if not self._out:

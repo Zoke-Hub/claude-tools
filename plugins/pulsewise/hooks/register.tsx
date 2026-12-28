@@ -24,7 +24,7 @@ import { blockText, copy, EMPTY, isAnyWorkRunning, LINGER_MS } from './model'
 import type { Api } from './model'
 import { resetNames } from './names'
 import { clearNudge, isNudgeNote, nudgeWaiting, QUIET_AFTER_MS, quietNudge, resetNudge } from './nudge'
-import { modelTag, resetDrawing } from './points'
+import { isQuestionOpen, modelTag, resetDrawing } from './points'
 import { matchingPoint } from './points-match'
 import { poll, resetPoll } from './poll'
 import { scrubSecrets } from './secrets'
@@ -59,6 +59,9 @@ async function followSession($: Api) {
   })
   await takeOwnKept($)
 }
+
+/** Where a message comes from that the person wrote themself: here, on a phone, in the desktop app, in a chat app. */
+const FROM_THE_PERSON: ReadonlySet<string> = new Set(['composer', 'bridge', 'sdk', 'channel', 'unclassified'])
 
 export const register: Register = (on, options) => {
   // On unless the person turns it off: Claude starts independent points side by side, unasked.
@@ -104,6 +107,13 @@ export const register: Register = (on, options) => {
 
   // The person's latest message, for the small model that lays out a new list (organiseList); Claude's work starts over.
   on('prompt.submit', async ($, e, next) => {
+    // The person writes: that answers what Claude asked. (A background task's end, a timer, another chat or a plugin doesn't.)
+    if (!e.isMeta && (!e.origin || FROM_THE_PERSON.has(e.origin.kind)))
+      await mutate($, m => {
+        if (!isQuestionOpen(m)) return false
+        m.asked = 'answered'
+        return true
+      })
     // A Nudge's own prompt is not the person's request.
     if (isOrganised && !e.command && !e.isMeta && !(e.origin?.kind === 'plugin' && e.origin.name === 'pulsewise') && e.text.trim()) {
       const request = scrubSecrets(e.text.trim()).slice(0, REQUEST_KEPT)
@@ -247,6 +257,8 @@ export const register: Register = (on, options) => {
         const phase: ChatPhase = isOpen ? (isStop ? 'stoppedByPerson' : 'awaitingReply') : 'finished'
         m.phase = phase
         m.phaseAt = now
+        // The turn that took the answer is over (until then the chat worked, whatever its old list says), or the person stopped it.
+        if (isStop || m.asked === 'answered') m.asked = null
         // Points open and nothing of Claude's own running: from now it waits on the person.
         m.waitFrom = isOpen && !isAnyWorkRunning(m) ? now : null
         for (const p of m.points) if (p.state === 'pending') p.seenAt = null

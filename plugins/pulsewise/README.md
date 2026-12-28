@@ -110,7 +110,7 @@ A beat fills from what it is told, never from a guess:
 - **A job fills the part it was listed as.** A render, upload or check listed as a sub-task ("r03 render") is filled by
   its job when it runs ("Render A7 r03", matched by name within its point): one piece of work, under its listed name
   on the bar, its track and the readout, moving with the job. A job no sub-task names joins its point as a part of its
-  own.
+  own. Where the point has one part alone and its job has several steps, the opened beat shows those steps, as the track does.
 - **Background jobs** fill by the counts their scripts report through the helper. A command and the job it starts
   show as one bar, and a job that names its point (`--point 3`) joins that point. A step's time is measured from the
   start: steps reported late or skipped over share the time since the last report, and a step's numbers count the
@@ -228,8 +228,9 @@ step with none takes the others' average) and `--totals "Encode:12 videos"` (its
 
 A job's time left is measured when its remaining steps were sized (by a weight or a past run), or when its last step is
 counting: its own items over its own time. Only a measured time may stand in for Claude's estimate of the list. A rough
-one (equal shares, or items counted across steps) shows on the job alone, and not at all where its steps count
-different things.
+one (equal shares, or items counted across steps) shows only where Claude estimated nothing, and not at all where its
+steps count different things: beside an estimate, a track that is all its point has says the point's time left, so the
+two never differ. No time left says less than the step running now still needs at its own pace.
 
 ## Where it keeps data
 
@@ -240,7 +241,8 @@ Claude's steps since, to lay the list out. Your message is kept in memory only, 
 Nudge while Claude is idle: the chat's own model reads a copy of the conversation (see "What it tells Claude").
 
 - `jobs/`: one small status file per job. Finished ones are removed after a day.
-- `chats/`: each chat's progress, its points and their parts, which the other local chats read for "Other pulses", and PulseWise Live and PulseWise Go for theirs. A file nobody has
+- `chats/`: each chat's progress, its points and their parts, which the other local chats read for "Other pulses", and PulseWise Live and PulseWise Go for theirs. A chat
+  that ended its turn with a question says it needs you there until you answer, its list finished or not. A file nobody has
   touched for two days is removed. `chats/.seen.json` remembers which stopped chats you have already seen.
 - `nudges/`: presses on Nudge from outside a chat. PulseWise Live leaves a small note here for each chat, which that
   chat answers once, as if its own Nudge button had been pressed. Only notes under a minute old count, and nothing but

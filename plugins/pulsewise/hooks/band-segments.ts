@@ -9,9 +9,9 @@ import type { Model, Task, TaskStep } from '../types'
 
 import { isAnyWorkRunning, isFinal, isHeld, labelOf, LINGER_MS, mean, ownNow, pointTasks, sourceOf } from './model'
 import type { Seg } from './model'
-import { carriedFraction, carriedStatus, countFraction, countJob, countText, countWords, expectedMs, filledName, heldWords, isAtRest, isWaitingOnPerson, jobCounts, otherTasks, ownFraction, pointWeight, projectedFrom, subFraction, subMinAverage, subViews, workName } from './points'
+import { carriedFraction, carriedStatus, countFraction, countJob, countText, countWords, expectedMs, filledName, heldWords, isAtRest, isWaitingOnPerson, jobCounts, jobStatus, otherTasks, ownFraction, pointWeight, projectedFrom, subFraction, subMinAverage, subViews, workName } from './points'
 import { bareName } from './tell-briefs'
-import { fmt, leftText, stepFraction, stepMs, stepShares, taskFraction, taskStatus, taskWeight } from './work-times'
+import { fmt, leftText, stepFraction, stepMs, stepShares, taskFraction, taskWeight } from './work-times'
 
 // Theme colour names: the desktop draws a box's background only from these (raw hex or rgba draws nothing).
 // A hover box is the theme's text colour with the theme's text-on-it colour: solid in the light and the dark theme,
@@ -71,7 +71,7 @@ function pointStatus(m: Model, index: number, now: number): string {
   // A job that fills a listed sub-task goes by that sub-task's name: the piece of work, named once. One that carries
   // Claude's count (countJob) says that count until it counts itself.
   if (running.length === 1 && only)
-    return `${filledName(m, only) ?? workName(only, p.name)} · ${countJob(m, index)?.id === only.id ? carriedStatus(m, index, only, now) : taskStatus(sourceOf(m, only), now)}`
+    return `${filledName(m, only) ?? workName(only, p.name)} · ${countJob(m, index)?.id === only.id ? carriedStatus(m, index, only, now) : jobStatus(m, only, now)}`
   // Left open by wrap_up while its work runs on (wrapUp): running in the background, at its last count.
   if (p.wrappedAt != null && p.state !== 'done' && isHeld(m)) return `running in the background${countText(p) ? ` · ${countText(p)}` : ''}`
   if (p.state === 'running' && isHeld(m)) return `${heldWords(m)} · ${fmt(ownNow(m, now) - (p.started ?? now))}`
@@ -90,7 +90,7 @@ export function taskSeg(t: Task, now: number, m: Model): Seg {
     fill: isFinal(t) ? 1 : (fraction ?? 0),
     state: t.state === 'done' || t.state === 'failed' ? t.state : 'running',
     stripe: t.state === 'running' && fraction === null,
-    status: taskStatus(source, now),
+    status: jobStatus(m, t, now),
   }
 }
 
@@ -156,6 +156,17 @@ export function stepSegs(t: Task, now: number): Seg[] {
             : 'not started',
     }
   })
+}
+
+/**
+ * The steps of the job doing a point's one listed part: that part is the whole point, so opened it shows what the job's
+ * own track shows, never one bar for them all. Null with more parts listed, or no job of several steps doing the one.
+ */
+export function onlyPartSteps(m: Model, index: number, now: number): Seg[] | null {
+  if (m.points[index]?.subs?.length !== 1) return null
+  const only = subViews(m, index).find(v => v.s)
+  const source = only?.task && only.step === undefined ? sourceOf(m, only.task) : null
+  return source && source.steps.length > 1 ? stepSegs(source, now) : null
 }
 
 /**

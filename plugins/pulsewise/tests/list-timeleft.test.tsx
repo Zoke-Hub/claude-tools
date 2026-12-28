@@ -142,7 +142,7 @@ test("a refresh's 0 for a point still open leaves nothing to go on it", async ($
 })
 
 /** A list whose one point's only work is a counted job with about 45 s to go, then `items` laid out. */
-const timedJobChat = async ($: Engine, on: On) => {
+const timedJobChat = async ($: Engine, on: On, own: (now: number) => Record<string, unknown> = () => ({})) => {
   const clock = mock.clock(on, { now: Date.now() })
   mock.env(on, { HOME: '/home/me', CLAUDE_CODE_HOST_SESSION_ID: 'local_x' })
   inProject(on)
@@ -152,6 +152,7 @@ const timedJobChat = async ($: Engine, on: On) => {
     id: 'j1', name: 'Rig build', point: 'Build the rig', session: 'chat-1', host_session: 'local_x', pid: 1, heartbeat: true,
     script: 'build.py', argv: 'build.py', started: now - 30_000, updated: now, ended: null, state: 'running', message: null,
     steps: [{ name: 'Cut pieces', state: 'running', done: 40, total: 100, unit: null, weight: null, est_ms: null, started: now - 30_000, ended: null }],
+    ...own(now),
   }
   on('fs.list', (_, e) => ({ value: pathOf(e).includes('/jobs') ? [{ name: 'j1.json', kind: 'file', size: 10, mtimeMs: 1, isLink: false }] : [] }))
   on('fs.read', () => ({ value: JSON.stringify(job) }))
@@ -178,6 +179,47 @@ test("running work's real time left takes over where it can tell, and the estima
   await $.tool.call({ tool: ESTIMATE, minutes: 10, points: [8, 4] })
   await clock.advance(1100)
   expect(await drawnRight($)).toMatch(/^\d+% · 5 min left$/)
+})
+
+/** A move of many files as its script reports it: packed in 6 min, checked for 6 min more (an eighth done), then a step it can't size. */
+const moveJob = (now: number) => {
+  const step = (name: string, state: string, done: number | null, started: number | null, ended: number | null) => ({ name, state, done, total: done === null ? null : 80_000, unit: null, weight: null, est_ms: null, started, ended })
+  return { name: 'Move the files', point: '1', started: now - 12 * MIN, steps: [step('Pack', 'done', 80_000, now - 12 * MIN, now - 6 * MIN), step('Check', 'running', 10_000, now - 6 * MIN, null), step('Remove', 'pending', null, null, null)] }
+}
+
+test("one listed part done by a job of several steps: the opened beat shows the job's steps, as its track does", async ($, on) => {
+  const { clock } = await timedJobChat($, on, moveJob)
+  await $.tool.call({ tool: PLAN, scope: 'first_task', items: [{ content: 'Move the files', status: 'in_progress' }] })
+  await $.tool.call({ tool: COUNT, point: 1, subs: [{ name: 'Move the files', total: 80_000, unit: 'files', min: 15 }] })
+  await clock.advance(1100)
+  const drawn = await openedBeat($)
+  for (const words of ['Pack: done', 'Check: 10000 / 80000', 'Remove: not started']) expect(drawn).toContain(words)
+  // A second part listed: the job is one part of two again.
+  await $.tool.call({ tool: COUNT, point: 1, subs: [{ name: 'Move the files', total: 80_000, unit: 'files', min: 15 }, { name: 'Tell the game', total: 9, unit: 'settings', min: 2 }] })
+  await clock.advance(1100)
+  expect(await openedBeat($)).not.toContain('Remove: not started')
+})
+
+test("the list, the opened point and the job's track say one time left, never less than the running step still needs", async ($, on) => {
+  const { clock } = await timedJobChat($, on, moveJob)
+  await $.tool.call({ tool: PLAN, scope: 'first_task', items: [{ content: 'Move the files', status: 'in_progress' }] })
+  await $.tool.call({ tool: COUNT, point: 1, subs: [{ name: 'Move the files', total: 80_000, unit: 'files', min: 6 }] })
+  const read = async (minutes: number) => {
+    await $.tool.call({ tool: ESTIMATE, heading: 'Move', minutes, points: [minutes], runs: [1] })
+    await clock.advance(1100)
+    const ui = await $.ui.mount({ ...BAND, surface: 'desktop' })
+    const drawn = await drawnText(ui)
+    await ui.unmount()
+    return [...(drawn + (await openedBeat($))).matchAll(/\d+% · ((?:\d+ h )?\d+ min) left/g)].map(one => one[1])
+  }
+  // An eighth of Check took 6 min, so it has 42 to go, whatever a short estimate or equal steps would say.
+  const short = await read(6)
+  expect(short.length).toBeGreaterThan(2)
+  expect([...new Set(short)]).toEqual(['43 min'])
+  // A long estimate holds everywhere, the track included.
+  const long = await read(200)
+  expect(new Set(long).size).toBe(1)
+  expect(Number(/^(\d+) h/.exec(long[0] ?? '')?.[1] ?? 0)).toBeGreaterThan(0)
 })
 
 test('the time left fits beside the % in a narrow band, in the theme colours, "over the estimate" too', async ($, on) => {

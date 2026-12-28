@@ -120,4 +120,4 @@ class Settings:
         half = "%s.%d.tmp" % (self.path, os.getpid())
         with os.fdopen(os.open(half, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w", encoding="utf-8") as f:
             json.dump(self._kept, f, indent=1)
-        os.replace(half, self.path)
+        computer.put(half, self.path)
