@@ -3,6 +3,14 @@
 Newest first, each entry dated. A version number can stay the same from one entry to the next, so an update goes by the
 date: the entries after the date a tool's copy was installed on a computer are new there.
 
+## 2026-12-29 · PulseWise Live and Tailscale come and go with Claude
+
+- **PulseWise Live 0.9.8 (Windows; the Mac's app follows):** where you have set it up, it starts by itself when a chat begins to work, and closes when you quit the Claude app.
+  Quit it yourself and it stays closed until you open it, or until Claude has been restarted.
+- **PulseWise Go 0.9.3:** set up for away from home, Tailscale opens with PulseWise Live and closes with it. One you opened yourself is left alone.
+  When a phone can't reach a computer, it says that Claude may be closed there.
+- **PulseWise** starts PulseWise Live, and does nothing where that isn't set up.
+
 ## 2026-12-28 (g) · PulseWise: highlights that fit
 
 - **PulseWise:** the highlight under the pointer now covers "Done" and "Other pulses" whole; on Windows it ended before the button did. A chat's name under

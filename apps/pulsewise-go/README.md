@@ -28,7 +28,8 @@ Then open **PulseWise Go** from the Start menu (on a Mac: Applications in your h
 is in PulseWise Live's menu too: on Windows from version 0.9.5, on a Mac from 0.9.7. Windows asks once whether Python may use the network: allow private networks only.
 
 **Away from home, and for notifications:** press "Set it up" on the page with the code. It goes through Tailscale's install, your sign-in and switching it on,
-and opens each page it needs. Then scan the new code once more.
+and opens each page it needs. Then scan the new code once more. From then on Tailscale opens and closes with PulseWise Live, which closes when you quit
+Claude: until Claude works again, a phone away from home can't reach that computer. A Tailscale you opened yourself stays open.
 
 **The Android app (optional):** on an Android phone the page offers it. It shows the live bar with every beat, and each pulse as a notification of its own. It
 comes from your computer, not from the Play Store, so Android asks whether to allow it. Install it and press Open: it knows your computer already. Your

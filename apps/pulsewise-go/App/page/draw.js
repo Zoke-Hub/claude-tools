@@ -89,7 +89,7 @@ function middle(v) {
   if (v.phase === 'nokey') return note('Scan the code first', 'On your computer, open PulseWise Live\u2019s menu by the clock, then Open PulseWise Go. Point this phone\u2019s camera at the code.');
   if (v.phase === 'cut') return note('This code was replaced', `Scan the new one from PulseWise Live\u2019s menu on ${name}. The old icon can go.`);
   if (v.phase === 'looking') return note('Looking for your computer\u2026', 'This takes a moment.');
-  if (v.phase === 'missing') return note(`Can\u2019t reach ${name}`, isSecureContext && location.hostname.includes('.ts.net') ? 'Is it awake and online? Trying again by itself.' : 'Is it awake, and is this phone on the home Wi\u2011Fi? Trying again by itself.');
+  if (v.phase === 'missing') return note(`Can\u2019t reach ${name}`, isSecureContext && location.hostname.includes('.ts.net') ? 'Is it awake and online, with Claude open? Trying again by itself.' : 'Is it awake, and is this phone on the home Wi\u2011Fi? Trying again by itself.');
   if (!v.news.on) {
     const button = el('button.turn-on', { type: 'button', 'data-do': 'on', 'aria-busy': v.isSwitching ? 'true' : null, disabled: v.phase !== 'live' ? '' : null }, icon('power'), v.isSwitching ? 'Turning on\u2026' : 'Turn on');
     return note(`PulseWise Live is off on ${name}`, v.didFail ? 'That didn\u2019t work. Try once more.' : 'Turn it on to see its chats here.', button);

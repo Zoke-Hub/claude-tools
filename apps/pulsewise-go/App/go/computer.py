@@ -1,7 +1,8 @@
 # PulseWise Go, by Zoke. Copyright 2026 Zoke. See LICENSE.
 """What differs between Windows and the Mac, and what the computer knows about itself: its addresses, whether PulseWise Live runs,
 starting that, and starting PulseWise Go when the person signs in.
-Gives: put, trust, learn_certificates, own_name, plain, address, local_name, own_hosts, is_home, live_is_running, start_live, show_in_live, tailscale, as_command, call, tailnet, tailnet_state, public_name, quiet_python, set_startup, set_entry."""
+Gives: put, trust, learn_certificates, own_name, plain, address, local_name, own_hosts, is_home, live_is_running, start_live, show_in_live, tailscale, tailscale_app, open_tailscale, close_tailscale, opened_by_itself, as_command, call, tailnet, tailnet_state, public_name, quiet_python, set_startup, set_entry."""
+import csv
 import ctypes
 import functools
 import ipaddress
@@ -11,6 +12,7 @@ import plistlib
 import re
 import shlex
 import shutil
+import signal
 import socket
 import ssl
 import subprocess
@@ -144,6 +146,47 @@ def tailscale():
         if path and os.path.exists(path):
             return path
     return None
+
+
+def tailscale_app():
+    """Tailscale's window by the clock (or in the menu bar): its process, or 0 while it isn't open. On Windows its service always runs, but
+    connects nothing until this is open."""
+    if not IS_WINDOWS:
+        ids = subprocess.run(["/usr/bin/pgrep", "-x", "-U", str(os.getuid()), "Tailscale"], capture_output=True, text=True).stdout.split()
+        return int(ids[0]) if ids else 0
+    session = ctypes.c_ulong()
+    ctypes.windll.kernel32.ProcessIdToSessionId(os.getpid(), ctypes.byref(session))
+    rows = csv.reader(call(["tasklist", "/FI", "IMAGENAME eq tailscale-ipn.exe", "/FI", "SESSION eq %d" % session.value, "/FO", "CSV", "/NH"]).stdout.splitlines())
+    return next((int(row[1]) for row in rows if len(row) > 1 and row[1].isdigit()), 0)
+
+
+def open_tailscale():
+    """Opens it without its window, as Windows itself does when the person signs in."""
+    if not IS_WINDOWS:
+        subprocess.run(["/usr/bin/open", "-g", "-a", "Tailscale"], capture_output=True)
+        return
+    app = os.path.join(os.path.dirname(tailscale() or ""), "tailscale-ipn.exe")
+    if os.path.exists(app):
+        subprocess.Popen([app, "--autostart"], cwd=os.path.dirname(app), close_fds=True, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
+def close_tailscale(pid):
+    """Asks it to close, and makes it when it doesn't."""
+    if not IS_WINDOWS:
+        os.kill(pid, signal.SIGTERM)
+        return
+    call(["taskkill", "/PID", str(pid)])
+    for _ in range(6):
+        if tailscale_app() != pid:
+            return
+        time.sleep(0.5)
+    call(["taskkill", "/F", "/PID", str(pid)])
+
+
+def opened_by_itself(pid):
+    """Whether Windows opened it at the sign-in, not the person. (A Mac doesn't say.)"""
+    return IS_WINDOWS and "--autostart" in call(["powershell", "-NoProfile", "-NonInteractive", "-Command",
+                                                 "(Get-CimInstance Win32_Process -Filter 'ProcessId=%d').CommandLine" % pid]).stdout
 
 
 def as_command():

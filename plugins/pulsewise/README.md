@@ -62,6 +62,9 @@ Install PulseWise Live from https://github.com/Zoke-Hub/claude-setup: download t
 It isn't registered with Apple or Microsoft, so your computer may warn you the first time it opens. It opens at login
 only if you turn that on in its menu.
 
+Once it is set up, it comes and goes with Claude: PulseWise starts it when a chat begins to work, and it closes when you quit the Claude app. If you quit it
+yourself, it stays closed until you open it, or until Claude has been restarted and a chat begins to work.
+
 ## PulseWise Go (optional)
 
 PulseWise Go shows the same progress on your phone: which chats are working, how far each one is, and which one needs you, at home
@@ -248,6 +251,8 @@ Nudge while Claude is idle: the chat's own model reads a copy of the conversatio
 - `nudges/`: presses on Nudge from outside a chat. PulseWise Live leaves a small note here for each chat, which that
   chat answers once, as if its own Nudge button had been pressed. Only notes under a minute old count, and nothing but
   the press itself is read from them. The folder is missing when nothing outside presses Nudge.
+- `live-asked.json`, `live-quit.json`: when PulseWise last started PulseWise Live, and when you quit that yourself, so it stays closed. Each goes as Live
+  starts again.
 - `band-log/`: for each chat, when its windows came and went and whether the app still asked for the band (its last 500 lines, in the words Folio's
   log uses). For finding out why a band went missing; removed after a week. Claude is told the bar is on screen only while the app asks for it.
 - `history.json`: how long each step of a job took, used to size the job's next run (the 400 job names used last).

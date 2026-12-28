@@ -25,6 +25,15 @@ The Command Line Tools are enough. In `mac/`:
 
 If a check fails, fix it, run `python3 make_map.py` when a file's opening lines or length changed, and start again from step 1.
 
+### New in 0.9.8
+
+Written on Windows and not built on a Mac yet (`ClaudeRun.swift`, `main.swift`; the tests have a group `claude`). It comes and goes with the Claude app. By hand, with the built app installed:
+
+- Quit PulseWise Live from its menu, then give a chat with a task list something to do: it stays closed. Quit Claude, open it and do the same: it comes back.
+- Quit Claude (Cmd-Q): PulseWise Live closes about 5 seconds later. Closing only Claude's window leaves it open.
+- With [PulseWise Go](../pulsewise-go/README.md) set up for away from home, and Tailscale's own "start at login" off: Tailscale opens with PulseWise Live, without its window, and closes
+  some seconds after it. `TAILSCALE_BE_CLI=1 /Applications/Tailscale.app/Contents/MacOS/Tailscale status` says it is stopped then. A Tailscale you opened before Live stays open.
+
 ### New in 0.9.7
 
 Built and checked on a Mac on 2026-12-28 (150 of 150 tests, and the window by hand). Not tried: the window coming forward from another desktop, an Intel Mac, a real notch.

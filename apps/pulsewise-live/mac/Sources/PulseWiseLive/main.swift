@@ -1,7 +1,8 @@
-// PulseWise Live, by Zoke: PulseWise's progress as a live pill at the top of the Mac's screen. This file starts it and holds
-// its menu (the menu bar icon, or a right-click on the pill).
+// PulseWise Live, by Zoke: PulseWise's progress as a live pill at the top of the Mac's screen. This file starts it, closes it
+// when the Claude app is quit, and holds its menu (the menu bar icon, or a right-click on the pill).
 // Needs: every other file. Gives: the app itself.
 import AppKit
+import Combine
 import SwiftUI
 import ServiceManagement
 
@@ -13,11 +14,21 @@ import ServiceManagement
     private var phone: PhoneMenu!
     private let shownKey = "showPill"
     private var isPageAsked = false
+    private var folder: URL!
+    private let claude = ClaudeRun()
+    private var watching: AnyCancellable?
 
     func applicationDidFinishLaunching(_ note: Notification) {
         let args = CommandLine.arguments
-        let folder = args.firstIndex(of: "--chats").flatMap { args.indices.contains($0 + 1) ? URL(fileURLWithPath: args[$0 + 1]) : nil }
+        folder = args.firstIndex(of: "--chats").flatMap { args.indices.contains($0 + 1) ? URL(fileURLWithPath: args[$0 + 1]) : nil }
             ?? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".claude/progress/chats")
+        // (The check of the pill has nothing to do with the Claude app that runs meanwhile.)
+        if !Check.isOn {
+            guard Comeback.isWelcome(chats: folder, claude: claude.started) || isPageAsked else { return NSApp.terminate(nil) }
+            watching = Timer.publish(every: 1, on: .main, in: .common).autoconnect().sink { [weak self] _ in
+                MainActor.assumeIsolated { if self?.claude.hasEnded() == true { NSApp.terminate(nil) } }
+            }
+        }
         UserDefaults.standard.register(defaults: [shownKey: true])
         store = ChatStore(folder: folder)
         phone = PhoneMenu(chats: folder)
@@ -69,7 +80,7 @@ import ServiceManagement
         menu.addItem(.separator())
         let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String
         menu.addItem(withTitle: "PulseWise Live\(version.map { " " + $0 } ?? ""), by Zoke", action: nil, keyEquivalent: "")
-        add("Quit PulseWise Live", #selector(quit))
+        add("Quit PulseWise Live", #selector(quitByPerson))
     }
 
     @objc private func openItem(_ sender: NSMenuItem) {
@@ -87,7 +98,12 @@ import ServiceManagement
             NSAlert(error: error).runModal()
         }
     }
-    @objc private func quit() { NSApp.terminate(nil) }
+    private func quit() { NSApp.terminate(nil) }
+    /// No pulse brings it back until Claude has been restarted.
+    @objc private func quitByPerson() {
+        Comeback.quit(chats: folder, claude: claude.started)
+        quit()
+    }
 }
 
 extension AppDelegate: NSMenuDelegate {

@@ -25,6 +25,7 @@ import webbrowser
 
 from go import computer
 from go.away import Away
+from go.beside import Beside
 from go.chats import Chats
 from go.door import Door
 from go.feed import Feed
@@ -58,6 +59,7 @@ def run(args):
         if settings.is_named:
             server.away.follow_name()
     feed.kind = computer.kind()
+    feed.on_live = Beside(settings).follow
     feed.start()
     try:
         server.serve_forever()

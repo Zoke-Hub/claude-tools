@@ -6,7 +6,7 @@
 import { el, icon, nudgeable } from './pieces.js';
 
 const WHY = {
-  looking: 'Looking for it\u2026', missing: 'Can\u2019t reach it. It may be asleep.', lost: 'Not connected. It may be asleep.', cut: 'Its code was replaced. Scan the new one there.'
+  looking: 'Looking for it\u2026', missing: 'Can\u2019t reach it. It\u2019s asleep, or Claude is closed there.', lost: 'Not connected. It\u2019s asleep, or Claude is closed there.', cut: 'Its code was replaced. Scan the new one there.'
 };
 /// The device itself: a screen on its foot, a laptop or a Mac mini. (An older PulseWise Go doesn't say which it is: a screen.)
 const SHAPES = {

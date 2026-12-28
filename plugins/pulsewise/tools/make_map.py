@@ -29,6 +29,7 @@ CHANGE = [
     ("the words Claude reads", "tell-tools.ts (once), tell-reminders.ts (between calls), tell-briefs.ts (agents)"),
     ("the small model's label or layout", "names.ts, list-layout.ts"),
     ("Nudge", "nudge.ts"),
+    ("when PulseWise Live is started", "live.ts"),
     ("Other pulses", "chats.ts (which show), band-pictures.ts (how they look)"),
     ("what happens at a tool call", "toolcalls.ts; at any other event, register.tsx"),
     ("a kind of code or password to take out", "secrets.ts, and the same kinds in progress/progress_files.py"),

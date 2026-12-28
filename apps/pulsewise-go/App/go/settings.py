@@ -1,7 +1,7 @@
 # PulseWise Go, by Zoke. Copyright 2026 Zoke. See LICENSE.
 """What PulseWise Go keeps between runs: the key in the code, this computer's own key for its code page, the computer's name, the port,
 its address from anywhere, the key that signs its notifications, and the person's other computers. One small file, readable by this person only.
-Gives: Settings (key, made, since, admin, name, port, public, was, push_key, others, signers, is_named, has_phone, can_follow, note_phone, new_key, set_public, set_others, set_name, on_name), HOME (where it is kept)."""
+Gives: Settings (key, made, since, admin, name, port, public, was, tailscale, note_tailscale, push_key, others, signers, is_named, has_phone, can_follow, note_phone, new_key, set_public, set_others, set_name, on_name), HOME (where it is kept)."""
 import functools
 import json
 import os
@@ -59,6 +59,16 @@ class Settings:
 
     # The addresses it had before, the latest first: a phone keeps the page from where it was scanned, and goes on asking from there.
     was = property(lambda self: self._kept.get("was") or [])
+
+    # Tailscale here: the process PulseWise Go opened (pid), whether it switched the connection off (isDown), and whether it installed it (isOurs).
+    tailscale = property(lambda self: dict(self._kept.get("tailscale") or {}))
+
+    def note_tailscale(self, **now):
+        with self._lock:
+            kept = dict(self.tailscale, **now)
+            if kept != self.tailscale:
+                self._kept["tailscale"] = kept
+                self._save()
 
     # Whether the person gave it a name; whether a phone has the page from its address here; and whether that page finds a new address.
     is_named = property(lambda self: bool(str(self._kept.get("name") or "").strip()))

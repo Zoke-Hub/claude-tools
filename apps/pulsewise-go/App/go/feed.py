@@ -22,11 +22,14 @@ class Feed:
         self._cond = threading.Condition()
         self._now, self._shape, self._turn = [], None, 0
         self.is_on, self.page = False, ""   # (server.py says which version of the page it serves)
-        self._ended, self.phones, self.notifier, self.kind = False, 0, None, "pc"   # (kind: computer.py's)
+        self._ended, self._has_begun, self.phones, self.notifier, self.kind = False, False, 0, None, "pc"   # (kind: computer.py's)
+        self.on_live = lambda is_live: None   # (beside.py's: Tailscale comes and goes with it)
         self.apps = Apps(os.path.dirname(settings.path))
 
     def start(self):
         self._follow_live()
+        self._has_begun = True
+        self.on_live(self.is_on)
         threading.Thread(target=self._run, daemon=True).start()
 
     def stop(self):
@@ -72,9 +75,12 @@ class Feed:
         """On while PulseWise Live runs, and only then."""
         is_live = self._live()
         with self._cond:
-            if is_live != self.is_on:
-                self.is_on = is_live
-                self._look()
+            if is_live == self.is_on:
+                return
+            self.is_on = is_live
+            self._look()
+        if self._has_begun:
+            self.on_live(is_live)
 
     def _run(self):
         looked = time.monotonic()

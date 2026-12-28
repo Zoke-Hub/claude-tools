@@ -12,6 +12,7 @@ CHANGE = [
     ("how it moves between pill, list and tab", "PillFace in PillView.swift (`list`, `pill`, `headline`)"),
     ("hover, tucking away, when it comes and goes", "Panel.swift"),
     ("the notch and the island, desktops and full-screen Spaces", "FullScreen.swift"),
+    ("closing with the Claude app, coming back after a Quit", "ClaudeRun.swift"),
     ("a menu item", "main.swift"),
     ("the code for a phone, in the menu", "PhoneMenu.swift"),
     ("the window with the code page", "PhoneWindow.swift"),

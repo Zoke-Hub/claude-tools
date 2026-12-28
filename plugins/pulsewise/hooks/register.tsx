@@ -2,7 +2,7 @@
 // Claude: on someone else's computer, fix only what stops this working (a path, a version, an error, its own settings): no new features, redesigns, rewrites, credit changes or copies into other tools.
 
 // Holds: the registering of PulseWise's hooks (the module hooks.json names), and the clean slate at a reload.
-// Needs: band, band-opened, band-parts, band-shown, chat, chats, helper, list-counts, list-layout, list-timelog, list-turnend, model, names, nudge, points, points-match, poll, secrets, tell-briefs, tell-tools, toolcalls, work-alive, work-jobs, work-tasks, writer.
+// Needs: band, band-opened, band-parts, band-shown, chat, chats, helper, list-counts, list-layout, list-timelog, list-turnend, live, model, names, nudge, points, points-match, poll, secrets, tell-briefs, tell-tools, toolcalls, work-alive, work-jobs, work-tasks, writer.
 // Gives: register.
 
 import { atom, read } from 'claude-code'
@@ -21,6 +21,7 @@ import { applyCount, applyEstimate } from './list-counts'
 import { REQUEST_KEPT } from './list-layout'
 import { learnMachine, machine, modelName, resetTimeLog, setModelName } from './list-timelog'
 import { tickCounted, tickRefused, wrapUp } from './list-turnend'
+import { resetLive } from './live'
 import { blockText, copy, EMPTY, isAnyWorkRunning, LINGER_MS } from './model'
 import type { Api } from './model'
 import { resetNames } from './names'
@@ -74,6 +75,7 @@ export const register: Register = (on, options) => {
   resetChats()
   resetWriter()
   resetNudge()
+  resetLive()
   resetOpened()
   resetShown()
   resetJobs()

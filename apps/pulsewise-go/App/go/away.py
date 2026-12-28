@@ -150,6 +150,7 @@ class Away:
             done = self._call([winget] + WINGET)
             tool = computer.tailscale()
             if tool:
+                self._settings.note_tailscale(isOurs=True)
                 return tool
             raise Failed("Tailscale wasn't installed. When Windows asks for permission, press Yes; its window can be behind the others." if done.returncode else "Windows says it installed Tailscale, but it isn't there.")
         self._show("https://tailscale.com/download/" + ("windows" if computer.IS_WINDOWS else "mac"))
@@ -158,7 +159,9 @@ class Away:
     @staticmethod
     def _open_it():
         if not computer.IS_WINDOWS:
-            subprocess.run(["/usr/bin/open", "-a", "Tailscale"], capture_output=True)
+            subprocess.run(["/usr/bin/open", "-a", "Tailscale"], capture_output=True)   # (with its window: there is something to allow)
+        elif not computer.tailscale_app():
+            computer.open_tailscale()
 
     def _sign_in(self, tool):
         self._step, self._link = "permit", ""

@@ -2,6 +2,7 @@
 """Tests of the computer itself and the person's others: certificates, updates, finding each other, Tailscale, names.
 Needs: setting.py."""
 from setting import *   # noqa: F403
+from go import beside   # (after setting.py, which says where go is)
 
 
 @case
@@ -251,3 +252,74 @@ def what_kind_of_computer_it_is(s):
     says = lambda model: computer.kind_of("Hardware:\n\n    Hardware Overview:\n\n      Model Name: %s\n      Model Identifier: Mac14,3\n" % model)
     same([says("Mac mini"), says("MacBook Pro"), says("iMac"), computer.kind_of("")], ["mini", "laptop", "pc", "pc"])
     assert computer.kind() in ("pc", "laptop", "mini")
+
+
+class Beside(beside.Beside):
+    """Tailscale coming and going with PulseWise Live, on a made-up computer: `app` is the process of its window, `state` what its service says."""
+    def __init__(self, settings, app=0, state="", by_itself=False):
+        self.app, self.state, self.did, self.outlives = app, state, [], False
+        self.real = {n: getattr(computer, n) for n in ("tailscale", "tailnet_state", "tailscale_app", "open_tailscale", "close_tailscale", "opened_by_itself", "call")}
+        computer.tailscale, computer.tailnet_state, computer.tailscale_app = lambda: "tailscale", lambda tool: self.state, lambda: self.app
+        computer.opened_by_itself, computer.open_tailscale, computer.close_tailscale, computer.call = lambda pid: by_itself, self.opens, self.closes, self.calls
+        super().__init__(settings, last_words=0.3, patience=3)
+
+    def opens(self): self.did.append("open"); self.app, self.state = 77, "Stopped" if self._settings.tailscale.get("isDown") else "Running"
+    def closes(self, pid): self.did.append("close"); self.app, self.state = 0, "Running" if self.outlives else ""
+    def calls(self, command): self.did.append(command[1]); self.state = {"up": "Running", "down": "Stopped"}[command[1]]
+
+    def after(self, is_live, seconds=1.2):
+        """What it did once PulseWise Live had started or closed."""
+        self.did = []; self.follow(is_live); time.sleep(seconds); return self.did
+
+    def __enter__(self): return self
+    def __exit__(self, *_):
+        for n, f in self.real.items(): setattr(computer, n, f)
+
+
+def kept_settings(s, **tailscale):
+    s.settings = Settings(os.path.join(s.root, "home")); s.settings.set_public("pc.test.ts.net"); s.settings.note_tailscale(**tailscale); return s.settings
+
+
+@case
+def tailscale_opens_and_closes_with_live(s):
+    with Beside(kept_settings(s)) as b:
+        same((b.after(False), b.after(True), b.after(True)), ([], ["open"], []))                      # once, when Live starts
+        same(b.after(False), ["close"]); same(b.after(True), ["open"])
+        b.did = []; b.follow(False); time.sleep(0.1); b.follow(True); time.sleep(0.8); same(b.did, [])   # Live was back at once (an update of Claude)
+        s.settings.set_public(""); same(b.after(False), ["close"]); same(b.after(True), [])            # only at home: closed as it was opened, not opened again
+
+
+@case
+def a_tailscale_of_the_persons_own_is_left_alone(s):
+    with Beside(kept_settings(s), app=5, state="Running") as b: same((b.after(True), b.after(False)), ([], []))         # opened by hand
+    with Beside(kept_settings(s), app=5, state="Stopped") as b: same((b.after(True), b.after(False)), ([], []))         # switched off by hand: it stays off
+    with Beside(kept_settings(s), app=5, state="Running", by_itself=True) as b: same((b.after(True), b.after(False)), ([], []))   # there before PulseWise Go was
+
+
+@case
+def one_installed_for_the_phones_closes_though_windows_opened_it(s):
+    with Beside(kept_settings(s, isOurs=True), app=5, state="Running", by_itself=True) as b:
+        same(b.after(False), [])                                                                  # the sign-in: Live is still to come
+        same((b.after(True), b.after(False)), ([], ["close"]))
+    with Beside(kept_settings(s, isOurs=True), app=5, state="Running") as b: same((b.after(True), b.after(False)), ([], []))      # the person opened it
+
+
+@case
+def one_that_goes_on_without_its_window_is_switched_off_and_on(s):
+    with Beside(kept_settings(s)) as b:
+        b.outlives = True
+        same((b.after(True), b.after(False, 7)), (["open"], ["close", "down"])); same(s.settings.tailscale["isDown"], True)
+        same(b.after(True), ["open", "up"]); same(Settings(os.path.join(s.root, "home")).tailscale, {"pid": 77, "isDown": False})   # kept over a restart
+
+
+@case
+def a_helper_that_was_away_as_live_closed_still_closes_tailscale(s):
+    with Beside(kept_settings(s, pid=5), app=5, state="Running") as b: same(b.after(False), ["close"])
+
+
+@case
+def beside_is_told_as_live_starts_and_closes(s):
+    s.serve(is_on=False); told = []; s.feed.stop(); feed = Feed(s.chats, s.settings, lambda: s.live_runs, s.start_live, every=0.2); feed.on_live = told.append
+    try:
+        feed.start(); s.live_runs = True; within(6, lambda: len(told) > 1); s.live_runs = False; within(6, lambda: len(told) > 2); same(told, [False, True, False])
+    finally: feed.stop()

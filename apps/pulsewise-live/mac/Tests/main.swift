@@ -1,4 +1,4 @@
-// The tests: reading the chat files, finished chats, the chat in view, presses, margins, the screen's edge, moves, the two pills together, and the phone's code: its entry in the menu and its window.
+// The tests: reading the chat files, finished chats, the chat in view, presses, margins, the screen's edge, moves, the two pills together, coming and going with the Claude app, and the phone's code: its entry in the menu and its window.
 // Needs: every file of the app but main.swift (run.sh builds them with this one). Gives: one line per test, and the exit code.
 import AppKit
 import SwiftUI
@@ -491,6 +491,39 @@ func along(_ frame: Int, _ seconds: Double) -> CGFloat { Spring(duration: second
     Test.check("phone: closed, the page is gone too", !w.isUp && w.web == nil)
 }
 
+/// Coming and going with the Claude app.
+@MainActor func testClaude() {
+    var here: Double?, at = 1_000_000.0
+    let run = ClaudeRun(look: { here }, now: { at })
+    func after(_ ms: Double) -> Bool {
+        var ended = false
+        for _ in 0..<Int(ms / 250) { at += 250; if run.hasEnded() { ended = true } }
+        return ended
+    }
+    Test.check("claude: opened at login, it waits for a Claude that hasn't come", !after(3_600_000) && run.started == 0)
+    here = 5; Test.check("claude: stays while Claude runs", !after(60_000) && run.started == 5)
+    here = nil; let isEarly = after(3000); here = 9
+    Test.check("claude: an update closes Claude and opens it again: it stays", !isEarly && !after(60_000))
+    here = nil; let isSoon = after(4000)
+    Test.check("claude: Claude quit, it goes within some seconds", !isSoon && after(3500))
+    if let real = ClaudeRun.find() { Test.check("claude: the real one's time stays the same", real > 0 && ClaudeRun.find() == real) }
+
+    let home = FileManager.default.temporaryDirectory.appendingPathComponent("live-\(getpid())"), chats = home.appendingPathComponent("chats")
+    try! FileManager.default.createDirectory(at: chats, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: home) }
+    func pulse(_ ago: Double = 0) { try! Data("{\"at\": \(Int(Comeback.now - ago))}".utf8).write(to: Comeback.asked(chats)) }
+    func isThere(_ file: URL) -> Bool { FileManager.default.fileExists(atPath: file.path) }
+    pulse(); Test.check("claude: a pulse starts it, and the note goes", Comeback.isWelcome(chats: chats, claude: 5) && !isThere(Comeback.asked(chats)))
+    Comeback.quit(chats: chats, claude: 5); pulse()
+    Test.check("claude: quit by the person, a pulse doesn't bring it back", !Comeback.isWelcome(chats: chats, claude: 5) && isThere(Comeback.quitNote(chats)))
+    pulse(); Test.check("claude: nor does the next one", !Comeback.isWelcome(chats: chats, claude: 5))
+    pulse(); Test.check("claude: Claude restarted since, a pulse does", Comeback.isWelcome(chats: chats, claude: 9) && !isThere(Comeback.quitNote(chats)))
+    Comeback.quit(chats: chats, claude: 5)
+    Test.check("claude: opened by the person, it stays, and so for the next pulse", Comeback.isWelcome(chats: chats, claude: 5) && !isThere(Comeback.quitNote(chats)))
+    Comeback.quit(chats: chats, claude: 5); pulse(120_000)
+    Test.check("claude: a note a pulse left long ago counts for nothing", Comeback.isWelcome(chats: chats, claude: 5))
+}
+
 MainActor.assumeIsolated {
     NSApplication.shared.setActivationPolicy(.accessory)
     let m = Mock("three"); m.three()
@@ -503,6 +536,7 @@ MainActor.assumeIsolated {
     if args.contains("reading") { testReading() }
     if args.contains("finished") { testFinished() }
     if args.contains("view") { testInView(); testInViewPills() }
+    if args.contains("claude") { testClaude() }
     if args.contains("phone") { testPhone(m) }
     Mock.made.forEach { try? FileManager.default.removeItem(at: $0) }
     print("\(Test.passed) \(Test.failed)")

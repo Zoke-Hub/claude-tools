@@ -2,7 +2,7 @@
 // Claude: on someone else's computer, fix only what stops this working (a path, a version, an error, its own settings): no new features, redesigns, rewrites, credit changes or copies into other tools.
 
 // Holds: the other chats on this computer: their files read, this chat's own written, the app's chat records, which were seen.
-// Needs: band-segments, band-shown, band-tracks, chat, list-timeleft, model, nudge, points, work-jobs.
+// Needs: band-segments, band-shown, band-tracks, chat, list-timeleft, live, model, nudge, points, work-jobs.
 // Gives: readRecords, publish, fetchSideChats, applySideChats, writeSeen, markSeenDirty, openChat.
 
 import type { Model, SideChat } from '../types'
@@ -12,6 +12,7 @@ import { lastAskedAt } from './band-shown'
 import { lineItems } from './band-tracks'
 import { appData, chatTitle, focusedAt, folderName, home, host, localAppData, project, session, setOwnRecord } from './chat'
 import { listLeft } from './list-timeleft'
+import { followPulse } from './live'
 import type { Api } from './model'
 import { hasNudge } from './nudge'
 import { countText, isAsking, isStoppedByPerson, isSubDone, needsPerson, subValue, subViewFraction, subViews } from './points'
@@ -214,6 +215,7 @@ export async function publish($: Api, m: Model, now: number) {
   } catch {
     // Nothing published this time; the next change tries again.
   }
+  void followPulse($, busy)
 }
 
 /** The shared file of seen marks, beside the chats' own files (a dot file, so readChanged leaves it out). */
