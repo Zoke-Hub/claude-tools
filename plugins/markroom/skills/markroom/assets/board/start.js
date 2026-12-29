@@ -8,7 +8,6 @@
   if (RO) {
     document.body.classList.add("ro");
     popText.readOnly = true; overallEl.readOnly = true; $("#popSave").textContent = "Close";
-    $(".notes-head p").textContent = "A saved copy of this board's marks and notes. It is read-only: pan, zoom and click any number to read its note.";
   }
   // A link sent to open one file names it as #open-<file id> (claude.ai passes an anchor of letters, digits and hyphens
   // only). Links to boards whose page came before that name it as a plain #<file id>, and older messages keep them, so a

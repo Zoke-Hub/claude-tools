@@ -134,7 +134,7 @@ test("video: a note typed at the playhead, one with a mark, and one over a range
   ns = (await notes()).sort((x, y) => x.n - y.n);
   assert.deepEqual(ns.map((m) => [m.text, m.items.length]), [["at ten frames", 0], ["this box", 1], ["all of this", 0]]);
   near(ns[1].t, 1.4, 0.001, "marked at"); near(ns[2].t, 1.4, 0.001, "range from"); near(ns[2].t2, 2.4, 0.001, "range to");
-  assert.equal(await p.eval(`document.querySelectorAll("#vpins .vpin").length + "/" + document.querySelectorAll("#vpins .vend").length`), "2/2");
+  assert.equal(await p.eval(`document.querySelectorAll("#vpins .vpin:not(.vend)").length + "/" + document.querySelectorAll("#vpins .vend").length`), "2/2");
   // drag the first pin along the timeline, then take it back
   const r = await p.rect("#vpins .vpin"), tr = await p.rect("#vtrack");
   await p.drag([[r.x + r.w / 2, r.y + r.h / 2], [r.x + r.w / 2 + tr.w / 6, r.y + r.h / 2]]); await p.sleep(200);

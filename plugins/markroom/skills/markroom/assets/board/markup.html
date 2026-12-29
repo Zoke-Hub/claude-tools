@@ -40,14 +40,12 @@
     </div>
     <div class="end">
       <div class="seg zoom" role="toolbar" aria-label="Zoom">
-        <button class="tbtn" id="zout" title="Zoom out{zoomOut}" aria-label="Zoom out"><svg viewBox="0 0 24 24"><path d="M6 12h12"/></svg></button>
+        <button class="tbtn" id="zout" title="Zoom out{zoomOut}" aria-label="Zoom out"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12h12"/></svg></button>
         <span class="zoomval" id="zoomval">100%</span>
-        <button class="tbtn" id="zin" title="Zoom in{zoomIn}" aria-label="Zoom in"><svg viewBox="0 0 24 24"><path d="M6 12h12M12 6v12"/></svg></button>
-        <button class="tbtn" id="fit" title="Fit the whole image{fit}">Fit</button>
-        <button class="tbtn" id="fill" title="Fill the viewer{fill}">Fill</button>
-        <button class="tbtn" id="actual" title="Actual pixels (1:1){actualSize}">1:1</button>
-        <button class="tbtn" id="fullBtn" title="Full screen{fullScreen}" aria-label="Full screen" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
+        <button class="tbtn" id="zin" title="Zoom in{zoomIn}" aria-label="Zoom in"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12h12M12 6v12"/></svg></button>
       </div>
+      <button class="tbtn" id="viewBtn" aria-haspopup="dialog" aria-expanded="false">View<svg class="vchev" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5"/></svg></button>
+      <button class="tbtn" id="fullBtn" title="Full screen{fullScreen}" aria-label="Full screen" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
     </div>
    </div>
    <div class="row2">
@@ -57,19 +55,64 @@
       <button class="tabmore r" id="tabsR" tabindex="-1" title="Scroll the tabs right" aria-label="Scroll the tabs right" hidden><svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button>
       <div class="tabbar" id="tabBar" aria-hidden="true" hidden><i id="tabThumb"></i></div>
     </div>
-    <!-- the Version list: the closed control shows a short form ("r07 · latest"); the menu itself (a native select laid
-         over it, unseen) lists each round's full label -->
-    <label class="vers" id="vers" hidden title="Version. Alt/Option + ↑ / ↓ opens the newer or older one"><span class="vshort" id="versShort" aria-hidden="true"></span><svg class="vchev" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5"/></svg><select id="versSel" aria-label="Version"></select></label>
+    <div class="r2end">
+      <button class="tbtn" id="allBtn" aria-haspopup="dialog" aria-expanded="false" title="Every file on this board" hidden><span id="allLbl"></span><svg class="vchev" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5"/></svg></button>
+      <button class="tbtn" id="closedBtn" aria-haspopup="dialog" aria-expanded="false" title="Files closed on this board" hidden><span id="closedLbl"></span><svg class="vchev" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5"/></svg></button>
+      <!-- while two rounds are compared: the other round, then the one on screen, how they are shown, and Done -->
+      <label class="pick" id="cmpPick" title="Compare with this round" hidden><span id="cmpShort"></span><svg class="vchev" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5"/></svg><select id="cmpSel" aria-label="Compare with"></select></label>
+      <span class="dim" id="cmpWith" hidden>with</span>
+      <button class="tbtn pickbtn" id="versBtn" aria-haspopup="menu" aria-expanded="false" title="Rounds. Alt/Option + ↑ / ↓ opens the newer or older one" hidden><span id="versShort"></span><svg class="vchev" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5"/></svg></button>
+      <div class="seg" id="cmpHow" hidden>
+        <button class="tbtn" id="cmpSlider" title="One over the other, with a slider" aria-label="Slider" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v14H4zM12 3v18"/></svg></button>
+        <button class="tbtn" id="cmpSides" title="Side by side" aria-label="Side by side" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h7v12H4zM13 6h7v12h-7z"/></svg></button>
+        <button class="tbtn" id="cmpDone" title="Stop comparing{compare}">Done</button>
+      </div>
+    </div>
    </div>
   </header>
   <div class="tabpop" id="tabPop" role="dialog" aria-modal="false" hidden></div>
+  <div class="menu" id="viewMenu" role="dialog" aria-label="View" tabindex="-1" hidden>
+    <div id="viewMain">
+      <div class="mi mzoom"><span>Zoom</span><button class="tbtn" data-press="#zout" aria-label="Zoom out"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12h12"/></svg></button><span class="zoomval" id="mzoomval">100%</span><button class="tbtn" data-press="#zin" aria-label="Zoom in"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12h12M12 6v12"/></svg></button></div>
+      <div class="pickrow"><button id="fit" title="Fit the whole image{fit}">Fit</button><button id="fill" title="Fill the viewer{fill}">Fill</button><button id="actual" title="Actual pixels (1:1){actualSize}">Actual</button></div>
+      <hr>
+      <button class="mi" id="swMarks" role="switch" aria-checked="false"><span>Marks</span><span class="keys" data-keys="hideToggle"></span><i class="swt"></i></button>
+      <button class="mi" id="swLast" role="switch" aria-checked="false"><span>Last round’s marks</span><span class="keys" data-keys="lastMarks"></span><i class="swt"></i></button>
+      <button class="mi" id="guidesOpen"><span>Guides</span><span class="dim" id="guidesNow">Off</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
+      <hr>
+      <button class="mi" id="copyFrame"><span id="copyFrameLbl">Copy the image</span><span class="keys" data-keys="copyFrame"></span></button>
+      <button class="mi" id="saveFrame"><span id="saveFrameLbl">Save the image</span><span class="keys" data-keys="saveFrame"></span></button>
+      <p class="tip">Full size, to your Downloads folder</p>
+      <hr>
+      <button class="mi" id="soloMenu"><span>Preview full screen</span><span class="keys" data-keys="previewFull"></span></button>
+      <button class="mi" id="keysOpen"><span>Shortcuts</span></button>
+    </div>
+    <div id="viewGuides" hidden>
+      <button class="mi back" id="guidesBack"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg><b>Guides</b></button>
+      <button class="mi" id="gSafe" role="switch" aria-checked="false"><span>Safe area</span><span class="keys" data-keys=""></span><i class="swt"></i></button>
+      <button class="mi" id="gThirds" role="switch" aria-checked="false"><span>Thirds</span><span class="keys" data-keys=""></span><i class="swt"></i></button>
+      <button class="mi" id="gCentre" role="switch" aria-checked="false"><span>Centre</span><span class="keys" data-keys=""></span><i class="swt"></i></button>
+      <p class="lbl2">Crop</p>
+      <div class="pickrow" id="gCrop" role="group" aria-label="Crop"><button data-crop="">Off</button><button data-crop="9:16">9:16</button><button data-crop="4:5">4:5</button><button data-crop="1:1">1:1</button></div>
+      <p class="lbl2">From Claude</p>
+      <div id="gClaude"></div>
+      <p class="tip">Ask Claude in the chat to add one.</p>
+    </div>
+  </div>
+  <div class="menu" id="versMenu" role="menu" aria-label="Rounds" tabindex="-1" hidden></div>
+  <div class="menu all" id="allMenu" role="dialog" aria-label="All files" tabindex="-1" hidden><label class="find"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 16l4.5 4.5M18 11a7 7 0 11-14 0 7 7 0 0114 0z"/></svg><input id="allFind" type="text" placeholder="Find a file" aria-label="Find a file"></label><ol id="allList"></ol><hr><button class="mi" id="allClosed"><span>Closed files</span><span class="dim" id="allClosedN"></span></button></div>
 
   <div class="work">
   <main class="mainc">
   <div class="viewer t-move" id="viewer" aria-label="Image under review. Scroll to move, pinch or ⌘/Ctrl + scroll to zoom.">
     <div id="stage"><img id="img" src="__FIRST_SRC__" alt="Image under review" draggable="false"><video id="vid" playsinline preload="auto" hidden></video></div>
+    <!-- the other round while comparing: over this one, cut at the slider, or (side by side) in a frame of its own -->
+    <div class="cmppane" id="cmpPane" hidden><div id="cmpStage"><img id="img2" alt="The other round" draggable="false"><video id="vid2" muted playsinline preload="auto" hidden></video></div><span class="cmplab" id="cmpLabA"></span></div>
+    <svg id="gd" aria-hidden="true"></svg>
     <svg id="ov" aria-hidden="true"></svg>
     <div id="labels"></div>
+    <span class="cmplab r" id="cmpLabB" hidden></span>
+    <div class="cmpbar" id="cmpBar" role="slider" tabindex="0" aria-label="Compare slider" aria-valuemin="0" aria-valuemax="100" aria-valuenow="50" hidden><span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 7l-5 5 5 5M15 7l5 5-5 5"/></svg></span></div>
     <div class="loading" id="loading">Loading the image…</div>
     <textarea class="tedit" id="tedit" rows="1" hidden placeholder="Type on the image…" aria-label="Text on the image"></textarea>
     <button class="donebtn" id="doneBtn" hidden title="Finish this group of marks and write its note (Enter)">
@@ -86,65 +129,64 @@
       </div>
     </div>
   </div>
+  <!-- a video's timeline, as wide as the picture, and the player's buttons, beside it (under it in a narrow window) -->
   <div class="transport" id="transport" hidden>
-    <div class="vbeats" id="vbeats" hidden></div>
-    <div class="vtrack" id="vtrack" title="Click or drag to move the playhead"><div id="vticks"></div><div id="vranges"></div><div id="vpins"></div><div class="vin" id="vin" hidden></div><div class="vhead" id="vhead"></div></div>
-    <div class="trow">
-      <div class="seg">
-        <button class="tbtn" id="vprev" title="Previous note" aria-label="Previous note"><svg viewBox="0 0 24 24"><path d="M6 5v14M18 6l-9 6 9 6z"/></svg></button>
+    <div class="tl" id="tline">
+      <div class="vbeats" id="vbeats" hidden></div>
+      <div class="vtrack" id="vtrack" title="Click or drag to move the playhead"><div id="vticks"></div><div id="vranges"></div><div id="vpins"></div><div class="vin" id="vin" hidden></div></div>
+      <div class="wave" id="wave" hidden><canvas id="waveAll"></canvas><canvas id="wavePast"></canvas><div id="wmarks"></div></div>
+      <div class="vhead" id="vhead"></div>
+      <div class="zbar" id="zbar" title="Drag to move along the timeline, or an end to zoom" hidden><i id="zthumb"><b data-end="a"></b><b data-end="b"></b></i></div>
+    </div>
+    <div class="ctl" id="ctl">
+      <label class="vspeed" id="vspeed"><span class="vshort" id="vspeedShort" aria-hidden="true">1×</span><svg class="vchev" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5"/></svg><select id="vspeedSel" aria-label="Playback speed"><option value="0.25">0.25×</option><option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="1.5">1.5×</option><option value="2">2×</option></select></label>
+      <div class="seg play">
+        <button class="tbtn" id="vprev" title="Previous note" aria-label="Previous note"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5v14M18 6l-9 6 9 6z"/></svg></button>
         <button class="tbtn" id="vback" title="Back one frame{frameBack}">−1f</button>
-        <button class="tbtn" id="vplay" title="Play / pause{play}"><svg viewBox="0 0 24 24"><path d="M8 5l11 7-11 7z"/></svg><span class="lbl">Play</span></button>
+        <button class="tbtn" id="vplay" title="Play / pause{play}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5l11 7-11 7z"/></svg><span class="vh lbl">Play</span></button>
         <button class="tbtn" id="vfwd" title="Forward one frame{frameForward}">+1f</button>
-        <button class="tbtn" id="vnext" title="Next note" aria-label="Next note"><svg viewBox="0 0 24 24"><path d="M18 5v14M6 6l9 6-9 6z"/></svg></button>
+        <button class="tbtn" id="vnext" title="Next note" aria-label="Next note"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 5v14M6 6l9 6-9 6z"/></svg></button>
+      </div>
+      <div class="seg last">
+        <button class="tbtn" id="waveBtn" title="Sound wave{waveToggle}" aria-label="Sound wave" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10v4M8 7v10M12 4v16M16 8v8M20 10v4"/></svg></button>
+        <button class="tbtn" id="soloBtn" title="Preview full screen{previewFull}" aria-label="Preview full screen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16v12H4zM13.5 9.5h3V12M10.5 14.5h-3V12"/></svg></button>
       </div>
       <span class="vtc" id="vtc">00:00:00</span>
-      <label class="vspeed" id="vspeed"><span class="vshort" id="vspeedShort" aria-hidden="true">1×</span><svg class="vchev" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5"/></svg><select id="vspeedSel" aria-label="Playback speed"><option value="0.25">0.25×</option><option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="1.5">1.5×</option><option value="2">2×</option></select></label>
-      <button class="btn" id="vsetin" title="Mark where a range starts; the note covers it up to the playhead{range}">Set in</button>
-      <span class="chip" id="vinmsg" hidden></span>
     </div>
   </div>
-  <div class="under">
-    <div class="status">
-      <span id="readout">Point at the image to read its pixel position.</span>
-      <span class="hint">Scroll to move · ⌘/Ctrl + scroll or pinch to zoom · Space + drag to pan<span id="holdHint"></span> · Enter finishes a note</span>
-    </div>
-    <div class="mini" id="mini" title="Click or drag to jump" hidden>
-      <img id="miniImg" src="__FIRST_SRC__" alt="" draggable="false">
-      <div id="mdots"></div>
-      <div class="mview" id="mview"></div>
-    </div>
+  <div class="mini" id="mini" title="Click or drag to jump" hidden>
+    <img id="miniImg" src="__FIRST_SRC__" alt="" draggable="false">
+    <div id="mdots"></div>
+    <div class="mview" id="mview"></div>
   </div>
   </main>
 
   <aside class="side" id="side" aria-label="Notes">
-    <div class="compose" id="compose" hidden>
-      <div class="side-lbl" id="sideLbl">Note</div>
+    <div class="compose" id="compose">
+      <div class="c-head"><span class="side-lbl" id="sideLbl">New note</span><span class="where" id="cWhere"></span><button class="link" id="vsetin" title="Mark where a range starts; the note covers it up to the playhead{range}">Set in</button></div>
       <div id="popDock"></div>
+      <textarea id="newNote" rows="1" placeholder="Write a note, or mark the image" aria-label="New note"></textarea>
     </div>
     <section class="whole" aria-labelledby="ovLabel">
       <div class="overall">
         <div class="ov-head"><label for="overall"><span class="side-lbl" id="ovLabel">Notes on the whole image</span></label><span class="state" id="ovState" hidden></span>
           <span class="ov-saved" id="ovSaved" aria-live="polite"><span aria-hidden="true"></span><span class="vh"></span></span></div>
-        <textarea id="overall" rows="4" placeholder="Anything that applies everywhere: spacing, density, colour, type… It saves as you type; Claude reads it with the other notes. Paste or drop a picture or video to add it."></textarea>
+        <textarea id="overall" rows="1" placeholder="Anything that applies everywhere"></textarea>
         <div class="pics" id="ovPics" hidden></div>
         <div class="reply" id="ovReply" hidden><b>Claude</b><span></span></div>
         <div class="ov-foot" id="ovFoot" hidden><button class="link" id="ovToggle"></button></div>
       </div>
     </section>
-    <section class="notes" aria-labelledby="notesTitle">
-      <div class="notes-head">
-        <h2 id="notesTitle">Notes <span id="count"></span></h2>
-        <p>Every note and the marks that go with it. Notes save as you type, and Claude reads them straight from this page.</p>
-        <div class="filters">
-      <div class="seg" role="group" aria-label="Show notes">
-        <button class="tbtn" data-filter="all" aria-pressed="true">All <span class="k" id="nAll">0</span></button>
-        <button class="tbtn" data-filter="open" aria-pressed="false">Open <span class="k" id="nOpen">0</span></button>
-        <button class="tbtn" data-filter="done" aria-pressed="false">Done <span class="k" id="nDone">0</span></button>
-      </div>
-      <div class="seg" role="group" aria-label="Which files" id="scopeSeg" hidden>
-        <button class="tbtn" data-scope="this" aria-pressed="true">This file</button>
-        <button class="tbtn" data-scope="all" aria-pressed="false">All files</button>
-      </div>
+    <section class="notes" aria-label="Notes">
+      <div class="filters">
+        <div class="seg" role="group" aria-label="Show notes">
+          <button class="tbtn" data-filter="open" aria-pressed="false">Open <span class="k" id="nOpen">0</span></button>
+          <button class="tbtn" data-filter="done" aria-pressed="false">Done <span class="k" id="nDone">0</span></button>
+          <button class="tbtn" data-filter="all" aria-pressed="true">All <span class="k" id="nAll">0</span></button>
+        </div>
+        <div class="seg" role="group" aria-label="Which files" id="scopeSeg" hidden>
+          <button class="tbtn" data-scope="this" aria-pressed="true">This file</button>
+          <button class="tbtn" data-scope="all" aria-pressed="false">All files</button>
         </div>
       </div>
       <div id="notesList">
@@ -152,14 +194,25 @@
         <ol class="cards" id="cards"></ol>
       </div>
       <div class="notes-foot">
-      <button class="btn primary sendbtn" id="sendClaude" title="Tell Claude to start on the open notes shown here"><span id="sendLbl">Send notes to Claude</span><span class="k" id="sendCnt"></span></button>
-        <button class="btn" id="copyAll">Copy all notes</button>
+      <button class="btn primary sendbtn" id="sendClaude" title="Tell Claude to start on the open notes shown here"><span id="sendLbl">Send notes to Claude</span></button>
+        <button class="btn" id="copyAll" title="Copy every note on the board as text">Copy all</button>
         <p class="sentmsg" id="sentMsg" role="status" hidden></p>
       </div>
     </section>
   </aside>
   </div>
 </div>
+<!-- the preview alone, full screen: one slim bar over the picture -->
+<div class="dock" id="dock" hidden>
+  <button class="tbtn" id="dplay" aria-label="Play"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5l11 7-11 7z"/></svg></button><span class="num2" id="dnow"></span>
+  <div class="dline" id="dline"><i id="dpast"></i><div id="dpins"></div><b id="dhead"></b></div>
+  <span class="num2 dim" id="dall"></span><button class="tbtn" id="dexit" title="Leave full screen (Esc)" aria-label="Leave full screen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/></svg></button>
+</div>
+<div class="scrim" id="keysPanel" hidden><div class="dlg" role="dialog" aria-modal="true" aria-label="Shortcuts" tabindex="-1">
+  <header><h2>Shortcuts</h2><label class="find"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 16l4.5 4.5M18 11a7 7 0 11-14 0 7 7 0 0114 0z"/></svg><input id="kFind" type="text" placeholder="Find a shortcut or a key" aria-label="Find a shortcut or a key"></label><button class="tbtn" id="kClose" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17"/></svg></button></header>
+  <div class="kl" id="kList"></div>
+  <footer><button class="btn quiet" id="kReset">Reset all</button><span class="dim" id="kMsg" role="status"></span><button class="btn quiet" id="kCancel">Cancel</button><button class="btn primary" id="kApply">Apply</button></footer>
+</div></div>
 <div class="toasts"><div class="undostack" id="undoStack"></div><div class="toast" id="toast" hidden aria-live="polite"></div></div>
 <div class="hovertip" id="tip" role="tooltip" hidden></div>
 <div class="picview" id="picView" hidden role="dialog" aria-label="Picture or video"><img id="picViewImg" alt="Pasted picture, full size"><video id="picViewVid" controls playsinline preload="metadata" hidden></video></div>

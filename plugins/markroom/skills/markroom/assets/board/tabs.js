@@ -1,7 +1,7 @@
 /* PART tabs.js · MarkRoom · by Zoke · Copyright 2026 Zoke. Free to use and to share unchanged; fixes only, no other changes (see LICENSE).
    Holds: The row of tabs: groups and versions, the Version list, closing and reopening, dragging into another order.
-   Needs: core, keys, files, notes, cards, saving, input, send, start
-   Gives: groupOf, tabOrder, groups, versionsOf, latestOf, tabName, tabState, tabCol, tabDocId, closedGroups, tabShown, renderTabs, tabPopFor, closeTabPop, popDialog, tabDrag, stepTab, stepVersion, moveTab, layoutCol, afterTabsChange */
+   Needs: core, keys, files, notes, cards, saving, input, send, compare, start
+   Gives: groupOf, tabOrder, groups, versionsOf, latestOf, tabName, tabState, tabCol, tabDocId, visGroups, closedGroups, tabShown, renderTabs, openIn, roundShort, tabRow, tabPopFor, closeTabPop, popDialog, pushUndo, openClosedTabs, tabDrag, stepTab, stepVersion, moveTab, layoutCol, afterTabsChange */
   // tabs: one per group. Rounds of the same thing (build_board --group) share a tab; the tab opens the latest round and
   // the Version dropdown beside the tabs opens an older one. Notes stay on the round they were written on.
   const groupOf = (im) => (im && (im.group || im.id)) || "";
@@ -36,7 +36,7 @@
     const nav = $("#imgtabs"), gs = visGroups(), closed = closedGroups(), vers = cur ? versionsOf(groupOf(cur)) : [];
     nav.hidden = gs.length < 2 && vers.length < 2 && !closed.length;
     $("#scopeSeg").hidden = IMAGES.filter((im) => gs.includes(groupOf(im))).length < 2;
-    $("#vers").hidden = nav.hidden || vers.length < 2;
+    $("#versBtn").hidden = vers.length < 2; $("#closedLbl").textContent = "Closed " + closed.length; $("#closedBtn").dataset.n = closed.length;
     if (nav.hidden) { tabCue(); return; }
     const solo = gs.length < 2 || RO, sig = JSON.stringify([gs, gs.map((g) => latestOf(g).id), closed.length, solo]);
     if (nav.dataset.sig !== sig && !tabDrag.on) {              // a change that arrives while a tab is dragged waits for the drop
@@ -45,9 +45,8 @@
       const beside = pairOf("tabLeft", "tabRight"), along = pairOf("tabMoveLeft", "tabMoveRight");
       const tabTip = (beside ? beside + " opens the tab beside it. " : "") + "Drag to move this tab" + (along ? ", or " + along : "") + ".";
       nav.innerHTML = gs.map((gid) => { const im = latestOf(gid), name = tabName(gid);
-        return `<span class="tabw${solo ? " solo" : ""}" data-group="${esc(gid)}"><button class="imgtab" data-group="${esc(gid)}"${solo ? "" : ` title="${esc(tabTip)}"`}><img src="${esc(im.poster || im.src)}" alt="" loading="lazy"><span>${esc((isVid(im) ? "▶ " : "") + name)}</span><span class="cnt"></span></button>`
-          + (solo ? "" : `<button class="tabx" data-close="${esc(gid)}" title="Close this tab" aria-label="Close tab ${esc(name)}">×</button>`) + `</span>`; }).join("")
-        + (closed.length && !RO ? `<button class="closedbtn" id="closedBtn" aria-haspopup="dialog" aria-expanded="false">Closed tabs (${closed.length})</button>` : "");
+        return `<span class="tabw${solo ? " solo" : ""}" data-group="${esc(gid)}"><button class="imgtab" data-group="${esc(gid)}"${solo ? "" : ` title="${esc(tabTip)}"`}><img src="${esc(im.poster || im.src)}" alt="" loading="lazy"><span>${esc(name)}</span><span class="cnt"></span></button>`
+          + (solo ? "" : `<button class="tabx" data-close="${esc(gid)}" title="Close this tab" aria-label="Close tab ${esc(name)}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17"/></svg></button>`) + `</span>`; }).join("");
       nav.querySelectorAll(".imgtab").forEach((b) => {
         b.addEventListener("click", (e) => { if (tabDrag.justDropped) { e.preventDefault(); return; } if (groupOf(cur) !== b.dataset.group) showImage(latestOf(b.dataset.group)); });
         if (solo) return;
@@ -59,24 +58,16 @@
         });
       });
       nav.querySelectorAll(".tabx").forEach((b) => b.addEventListener("click", (e) => { e.stopPropagation(); closeTab(b.dataset.close, !e.detail); }));
-      const cb = $("#closedBtn"); if (cb) cb.addEventListener("click", () => openClosedTabs(cb));
       if (tabPopFor) closeTabPop();
       slide();
     }
     for (const b of nav.querySelectorAll(".imgtab")) {
-      const gid = b.dataset.group, ids = versionsOf(gid).map((im) => im.id);
-      const list = [...marks.values()].filter((m) => ids.includes(m.img)), ovs = ids.filter(ovHas);
-      const open = list.filter((m) => m.status !== "done").length + ovs.filter(ovOpen).length;
-      b.querySelector(".cnt").textContent = list.length || ovs.length ? open + " open" : "";
+      const gid = b.dataset.group;
+      b.querySelector(".cnt").textContent = openIn(gid) || "";
       b.setAttribute("aria-current", String(!!cur && groupOf(cur) === gid));
     }
-    const sel = $("#versSel");
     if (vers.length > 1) {
-      const want = vers.slice().reverse().map((im, i) => { const n = [...marks.values()].filter((m) => m.img === im.id && m.status !== "done").length + (ovOpen(im.id) ? 1 : 0);
-        return `<option value="${esc(im.id)}">${esc(im.label + (i === 0 ? " · latest" : "") + (n ? " · " + n + " open" : ""))}</option>`; }).join("");
-      if (sel.innerHTML !== want) sel.innerHTML = want;
-      sel.value = cur.id;
-      const k = vers.findIndex((im) => im.id === cur.id), short = roundShort(cur, k + 1) + (k === vers.length - 1 ? " · latest" : "");
+      const k = vers.findIndex((im) => im.id === cur.id), short = roundShort(cur, k + 1) + (k === vers.length - 1 ? ", latest" : "");
       if (versShort.textContent !== short) versShort.textContent = short;
     }
     showActiveTab();
@@ -101,6 +92,8 @@
       }
     };
   }
+  // a tab's open notes, on all its rounds, its whole-file boxes with them
+  function openIn(gid) { const ids = versionsOf(gid).map((im) => im.id); return [...marks.values()].filter((m) => ids.includes(m.img) && m.status !== "done").length + ids.filter(ovOpen).length; }
   // the closed Version control's short form of a round: the round number in its label ("r07", "v3"; the last one when
   // there are several), else its place in the tab ("Round 7")
   function roundShort(im, n) {
@@ -145,6 +138,8 @@
     if (tabsR.hidden === r) tabsR.hidden = !r;
     // the thin bar: the thumb placed where the row is scrolled
     if (tabBar.hidden === on) tabBar.hidden = !on;
+    $("#allBtn").hidden = !on; if (on) $("#allLbl").textContent = "All " + visGroups().length;
+    $("#closedBtn").hidden = on || RO || !+$("#closedBtn").dataset.n;     // while the tabs run past the row, closed files are in All files
     if (!on) return;
     tabThumb.style.width = w + "px";
     tabThumb.style.transform = "translateX(" + (x / max * (tw - w)) + "px)";
@@ -189,7 +184,6 @@
     if (!e.deltaY || Math.abs(e.deltaX) > Math.abs(e.deltaY) || tabRow.scrollWidth <= tabRow.clientWidth) return;
     e.preventDefault(); tabRow.scrollLeft += e.deltaY;
   }, { passive: false });
-  $("#versSel").addEventListener("change", (e) => switchVersion(imgById(e.target.value)));
   // the small box beside a button: the Closed tabs list, and Send's questions (window.confirm doesn't work in artifacts)
   const tabPop = $("#tabPop");
   let tabPopFor = null, tabAnchor = null;
@@ -249,11 +243,12 @@
     });
   }
   function undoTimer(u) { clearTimeout(u.timer); u.timer = setTimeout(() => { if (undoHeld()) undoTimer(u); else dropUndo(u); }, UNDO_MS); }
-  function undoToast(gid, seen, byKey) {
+  const undoToast = (gid, seen, byKey) => pushUndo("Closed “" + tabName(gid) + "”", () => { setTabClosed(gid, false); if (seen) showImage(seen); }, gid, byKey);
+  function pushUndo(text, run, gid, byKey) {                    // gid: the closed tab it is about, if any
     const el = document.createElement("div"); el.className = "toast undo"; el.setAttribute("role", "status");
-    el.innerHTML = `<span>Closed “${esc(tabName(gid))}”</span><button type="button">Undo</button>`;
+    el.innerHTML = `<span>${esc(text)}</span><button type="button">Undo</button>`;
     const u = { gid, el, timer: 0 }, btn = el.querySelector("button");
-    btn.addEventListener("click", () => { dropUndo(u); setTabClosed(gid, false); if (seen) showImage(seen); });
+    btn.addEventListener("click", () => { dropUndo(u); run(); });
     if (undos.length >= UNDO_MAX) dropUndo(undos[0]);
     undoRestack(() => { undos.push(u); undoStack.append(el); });
     undoTimer(u);
@@ -263,7 +258,7 @@
     if (tabPopFor === "menu") { closeTabPop(); return; }
     tabPop.innerHTML = `<b>Closed tabs</b><ul>` + closedGroups().map((gid) => {
       const im = latestOf(gid), s = tabState.get(gid) || {}, who = s.by && names[s.by] ? " · " + names[s.by].name : "";
-      return `<li><img src="${esc(im.poster || im.src)}" alt=""><span class="nm">${esc((isVid(im) ? "▶ " : "") + tabName(gid))}<span class="meta">${esc(s.at ? "Closed " + dateText(s.at) + who : "Closed")}</span></span>`
+      return `<li><img src="${esc(im.poster || im.src)}" alt=""><span class="nm">${esc(tabName(gid))}<span class="meta">${esc(s.at ? "Closed " + dateText(s.at) + who : "Closed")}</span></span>`
         + `<button class="btn" data-open="${esc(gid)}">Reopen</button></li>`; }).join("")
       + `</ul><p>Closing a tab only hides it. Its images, versions and notes are all still on the board.</p>`;
     tabPopFor = "menu";
@@ -275,7 +270,7 @@
     placeTabPop(anchor); const first = tabPop.querySelector("[data-open]"); if (first) first.focus();
   }
   tabPop.addEventListener("keydown", (e) => { if (e.key === "Escape") closeTabPop(); if (e.key !== "Tab") e.stopPropagation(); });   // tool keys don't fire in here
-  document.addEventListener("pointerdown", (e) => { if (tabPopFor && !e.target.closest("#tabPop, .tabx, #closedBtn, #sendClaude")) closeTabPop(); });
+  document.addEventListener("pointerdown", (e) => { if (tabPopFor && !e.target.closest("#tabPop, .tabx, #closedBtn, #allBtn, #sendClaude")) closeTabPop(); });
   window.addEventListener("resize", () => { if (tabPopFor) closeTabPop(); });
   window.addEventListener("scroll", () => { if (tabPopFor && tabAnchor && tabAnchor.isConnected) placeTabPop(tabAnchor); }, true);   // the page or the tab row
   function setTabClosed(gid, hide) {
@@ -408,7 +403,7 @@
   // the tab in view was closed (here, by someone else, or by Claude): move to the nearest open tab
   function afterTabsChange(remote) {
     const g = cur && groupOf(cur), vis = visGroups();
-    for (const u of undos.filter((x) => !isClosed(x.gid))) dropUndo(u);      // open again another way: nothing left to undo
+    for (const u of undos.filter((x) => x.gid != null && !isClosed(x.gid))) dropUndo(u);      // open again another way: nothing left to undo
     if (!cur || vis.includes(g)) { renderAll(); return; }
     const gs = groups(), i = gs.indexOf(g), next = vis.find((x) => gs.indexOf(x) > i) || vis[vis.length - 1];
     if (remote) toast("“" + tabName(g) + "” is closed. Reopen it from Closed tabs.");

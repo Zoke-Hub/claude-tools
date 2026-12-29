@@ -47,8 +47,8 @@ test("a wrong entry in the user's file is left out, says so, and the board still
   const made = makeMixedBoard(), { home, board } = made;
   fs.mkdirSync(path.dirname(own(home)), { recursive: true });
   const keys = () => { build(["--append", "--out", board], home); return JSON.parse(/\/\*CFG\*\/(.*?)\/\*\/CFG\*\//s.exec(fs.readFileSync(path.join(board, "index.html"), "utf8"))[1]).keys; };
-  fs.writeFileSync(own(home), JSON.stringify({ marker: ["A"], fit: ["Banana"], fill: ["Q"], what: ["Z"] }));
-  const k = keys(); assert.deepEqual([k.marker, k.arrow, k.fit, k.fill], [["m"], ["a"], ["0"], ["q"]]);
+  fs.writeFileSync(own(home), JSON.stringify({ marker: ["A"], fit: ["Banana"], fill: ["J"], what: ["Z"] }));
+  const k = keys(); assert.deepEqual([k.marker, k.arrow, k.fit, k.fill], [["m"], ["a"], ["0"], ["j"]]);
   fs.writeFileSync(own(home), "{ not json"); assert.deepEqual(keys().fill, ["l"]);
 });
 

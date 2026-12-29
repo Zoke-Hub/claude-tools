@@ -1,6 +1,6 @@
 /* PART files.js · MarkRoom · by Zoke · Copyright 2026 Zoke. Free to use and to share unchanged; fixes only, no other changes (see LICENSE).
    Holds: Which file is on screen: opening one, switching versions, and the place each browser keeps.
-   Needs: core, keys, tabs, marks, notes, cards, saving, send, video
+   Needs: core, tabs, marks, notes, cards, saving, send, video, layout, compare
    Gives: showImage, pendingView, applyRelView, switchVersion, place, placeWait, savePlaceSoon, keptPlace */
   // ---------- image switching ----------
   // keepView: a carry object (from switchVersion, or a kept place) takes that place with it; otherwise a file seen before
@@ -14,7 +14,8 @@
     finish(); draft = null;
     cur = im; W = im.w; H = im.h;
     const v = isVid(im);
-    img.hidden = v; vid.hidden = !v; $("#transport").hidden = !v; $("#compose").hidden = !v;
+    img.hidden = v; vid.hidden = !v; $("#transport").hidden = !v;
+    $("#newNote").hidden = v || RO; $("#compose").hidden = !v && RO; $("#cWhere").hidden = !v; $("#vsetin").hidden = !v || RO; if (!v) $("#sideLbl").textContent = "New note";
     $("#loading").hidden = false; $("#loading").textContent = v ? "Loading the video…" : "Loading the image…";
     if (v) {
       vid.style.width = W + "px"; vid.style.height = H + "px";
@@ -23,7 +24,7 @@
       pendingSeek = carry && carry.t != null ? { t: carry.t, play: carry.play } : null;
       if (pendingSeek && vid.readyState >= 1) applySeek();
       $("#popDock").appendChild(pop); pop.classList.add("docked");
-      popText.placeholder = "Write a note for this frame…" + keyHint("writeNote");
+      popText.placeholder = "Write a note, or mark the frame";
       buildTrack();
     } else {
       vid.pause(); pendingSeek = null; scrubWant = null;           // nothing of the video waits to land on an image tab
@@ -38,7 +39,7 @@
     $("#ovLabel").textContent = v ? "Notes on the whole video" : "Notes on the whole image";
     viewer.setAttribute("aria-label", (v ? "Video" : "Image") + " under review. Scroll to move, pinch or ⌘/Ctrl + scroll to zoom.");
     const mini = $("#mini"); mini.hidden = v || !wide(); mini.style.aspectRatio = W + " / " + H;
-    measure();
+    layoutWindow(); measure();
     const sv = views.get(im.id), kept = !carry && !sv && place.files[im.id] ? place.files[im.id].view : null;
     viewReady = vw > 0 && vh > 0;                              // no size yet: the resize observer sets the first view
     pendingView = viewReady ? null : (carry ? carry.view : kept) || null;
@@ -51,7 +52,7 @@
     overallEl.value = overall.get(im.id) || ""; renderOverallMeta();
     for (const t of document.querySelectorAll(".imgtab")) t.setAttribute("aria-current", String(t.dataset.group === groupOf(im)));
     if (location.hash.slice(1) !== im.id && IMAGES.length > 1) { try { history.replaceState(null, "", "#" + im.id); } catch (_) {} }
-    renderAll();
+    renderAll(); followCompare();
     writePlace();
     // the newest render, or a live round newer than it, is on screen: the next visit needn't bring the viewer to it
     if (NEWEST && (im === NEWEST || (im.added || "") > (NEWEST.added || ""))) markSeenNewest();

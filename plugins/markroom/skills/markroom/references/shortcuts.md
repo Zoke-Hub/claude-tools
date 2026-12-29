@@ -25,3 +25,10 @@ licence (`LICENSE`, section 9), so change them as asked; everything else in Mark
 The user's keys are kept in `~/.claude/markroom/shortcuts.json`, only the actions they changed, so an update of MarkRoom never touches
 them. Everyone who opens a board sees the keys of the computer that built it. Never edit `assets/shortcuts.json` for one user: an update
 replaces it.
+
+## Changed on a board
+
+The board has its own shortcuts window (**View, Shortcuts**): a click on a key, the new key, **Apply**. It works at once on that board
+and only for that viewer, kept in its database as `layout/keys-<user id>` (`data.md`). When you read a board's feedback, list `layout` too:
+if the user's own doc is there and its keys aren't yet in `~/.claude/markroom/shortcuts.json`, offer once to use them on every board, and on
+their yes save them with one `--set` call (`"arrowleft"`-style ids there read as they are: `left`, `shift+z`, `mod+z`).

@@ -1,12 +1,12 @@
 /* PART live.js · MarkRoom · by Zoke · Copyright 2026 Zoke. Free to use and to share unchanged; fixes only, no other changes (see LICENSE).
    Holds: The live board: connecting to the store, its listeners, and rounds added without a republish.
-   Needs: core, files, tabs, notes, attachments, cards, saving, input, send, start
+   Needs: core, files, tabs, notes, attachments, cards, saving, input, send, menus, guides, panel, start
    Gives: connect, busy, linkWait, interacted, arrive */
   // ---------- connecting ----------
   async function connect() {
     if (SNAP) {
       mode = "snapshot";
-      for (const d of SNAP.marks || []) { const m = d && fromDoc(d.id, d); if (m && (m.items.length || m.t != null)) marks.set(d.id, m); }
+      for (const d of SNAP.marks || []) { const m = d && fromDoc(d.id, d); if (isNote(m)) marks.set(d.id, m); }
       for (const [k, v] of Object.entries(SNAP.overall || {})) {
         overall.set(k, v.text || "");
         Object.assign(ovRec(k), { reply: v.reply || "", status: v.status === "done" ? "done" : "open", atts: picIds(v.atts), vids: picIds(v.vids) });
@@ -72,7 +72,7 @@
       if (seen) seen.add(id);
       if (tomb.has(id)) continue;
       const d = ch.doc.data(); if (!d) continue;
-      const remote = fromDoc(id, d); if (!remote.items.length && remote.t == null) continue;     // not a note (a probe doc, say)
+      const remote = fromDoc(id, d); if (!isNote(remote)) continue;
       const s = rec(id);
       if (!(ch.doc.metadata && ch.doc.metadata.hasPendingWrites)) { s.stored = true; s.gone = false; }   // the store has it, not only our own write
       const local = marks.get(id), before = local && local.items;
@@ -121,6 +121,8 @@
   }
   function onLayout(snap) {
     for (const ch of snap.docChanges()) {
+      if (ch.doc.id === "guides") { const d = (ch.type !== "removed" && ch.doc.data()) || {}; claudeGuides = Array.isArray(d.list) ? d.list : []; schedule(); if (menuEl) paintGuideMenu(); continue; }
+      if (ch.doc.id === keysDoc() && !queues.has("__keys") && ch.type !== "removed") { takeKeys(ch.doc.data()); continue; }
       if (ch.doc.id !== "tabs" || queues.has("__taborder") || tabDrag.on) continue;     // our own move in flight, or mid-drag
       const d = (ch.type !== "removed" && ch.doc.data && ch.doc.data()) || {};
       tabOrder = Array.isArray(d.order) ? d.order.map(String) : null;
@@ -144,7 +146,7 @@
     if (d.group) im.group = String(d.group);
     if (d.for) im.for = String(d.for);
     if (d.chat) { im.chat = String(d.chat); if (d.chatName) roundChats[im.chat] = String(d.chatName); }
-    if (d.type === "video") Object.assign(im, { type: "video", poster: blobUrl(d.poster), fps: +d.fps || 25, dur: +d.dur || 0 }, Array.isArray(d.beats) ? { beats: d.beats } : {});
+    if (d.type === "video") Object.assign(im, { type: "video", poster: blobUrl(d.poster), fps: +d.fps || 25, dur: +d.dur || 0 }, Array.isArray(d.beats) ? { beats: d.beats } : {}, d.wave ? { wave: String(d.wave) } : {}, Array.isArray(d.cuts) ? { cuts: d.cuts.map(Number) } : {});
     return im;
   }
   // Tabs that belong together: a file made for another tab's work (build_board.mjs --for "<tab>": a character sheet for an

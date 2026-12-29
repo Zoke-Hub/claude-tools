@@ -1,6 +1,6 @@
 /* PART cards.js · MarkRoom · by Zoke · Copyright 2026 Zoke. Free to use and to share unchanged; fixes only, no other changes (see LICENSE).
    Holds: The list of note cards and its filters.
-   Needs: core, keys, files, tabs, marks, notes, attachments, saving, input, send, video
+   Needs: core, keys, files, tabs, marks, notes, attachments, saving, input, send, video, wave, frame
    Gives: cardEls, names, renderCards, renderAll */
   // ---------- note cards ----------
   const cardEls = new Map();
@@ -11,10 +11,10 @@
     li.className = "card"; li.dataset.id = m.id;
     li.innerHTML = `<div class="card-head"><button class="num" title="Show on the image"></button><span class="kind"></span><span class="who"></span><span class="state"></span><span class="where"></span></div>
       <div class="ontext" hidden></div>
-      <textarea rows="3" id="note-${esc(m.id)}" aria-label="Note" placeholder="What should change here?"></textarea>
+      <textarea rows="1" id="note-${esc(m.id)}" aria-label="Note" placeholder="What should change here?"></textarea>
       <div class="pics" hidden></div>
       <div class="reply" hidden><b>Claude</b><span></span></div>
-      <div class="card-foot"><button class="link show">Show on the image</button><span class="r"><button class="link toggle"></button><button class="link danger del">Delete</button></span></div>`;
+      <div class="card-foot"><button class="link show">Show</button><span class="r"><button class="link toggle"></button><button class="link danger del">Delete</button></span></div>`;
     const id = m.id, ta = li.querySelector("textarea");
     ta.readOnly = RO;
     picDrop(ta, () => marks.get(id));
@@ -44,10 +44,19 @@
     });
     ta.addEventListener("keydown", (e) => { if (!e.isComposing && e.key === "Enter" && !e.shiftKey) { e.preventDefault(); ta.blur(); } });
     ta.addEventListener("focus", () => { if (activeId && activeId !== id) finish(); focusId = id; renderAll(); });
-    ta.addEventListener("blur", () => { if (focusId === id) { focusId = null; renderAll(); } });
+    ta.addEventListener("blur", () => { if (focusId === id) { focusId = null; renderAll(); } const mk = marks.get(id); if (mk && mk.t == null && isEmpty(mk)) deleteNote(id, false); });
     li.addEventListener("mouseenter", () => { hoverId = id; schedule(); });
     li.addEventListener("mouseleave", () => { if (hoverId === id) { hoverId = null; schedule(); } });
     return li;
+  }
+  function showCard(el) {
+    const list = $("#notesList");
+    const box = el && !el.hidden && [list, $("#side")].find((b) => b.scrollHeight > b.clientHeight && getComputedStyle(b).overflowY !== "visible");
+    if (box) {
+      const lb = box.getBoundingClientRect(), cb = el.getBoundingClientRect(), panel = box !== list;
+      const top = panel && VID() ? $("#compose").getBoundingClientRect().bottom : lb.top, bottom = panel ? $(".notes-foot").getBoundingClientRect().top : lb.bottom;
+      if (cb.top < top || cb.bottom > bottom) box.scrollBy({ top: cb.top - top - Math.max(0, bottom - top - cb.height) / 2, behavior: scrollMotion() });
+    }
   }
   let lastSelId = null;
   function renderCards() {
@@ -66,14 +75,13 @@
       el.querySelector(".kind").textContent = summary(m);
       el.querySelector(".who").textContent = authors.size > 1 && m.by ? "· " + ((names[m.by] && names[m.by].name) || "Someone") : "";
       const st = el.querySelector(".state"); st.textContent = done ? "Done" : "Open"; st.classList.toggle("done", done);
-      el.querySelector(".where").textContent = whereText(m, scope === "all");
+      el.querySelector(".where").textContent = m.t != null ? whereText(m, scope === "all") : scope === "all" && IMAGES.length > 1 ? imgById(m.img).label : "";
       const words = textsOf(m), ot = el.querySelector(".ontext");
       ot.hidden = !words.length; ot.textContent = words.length ? "On the image: " + words.map((w) => "“" + w + "”").join(", ") : "";
       const ta = el.querySelector("textarea");
       if (document.activeElement !== ta && ta.value !== m.text) ta.value = m.text;
       const rep = el.querySelector(".reply"); rep.hidden = !m.reply; rep.querySelector("span").textContent = m.reply || "";
       el.querySelector(".toggle").textContent = done ? "Reopen" : "Mark done";
-      el.querySelector(".show").textContent = isVid(imgById(m.img)) ? "Show on the video" : "Show on the image";
       el.classList.toggle("sel", m.id === activeId || m.id === focusId);
       el.classList.toggle("is-done", done);
       paintPics(el.querySelector(".pics"), m, { note: m.id });
@@ -85,18 +93,12 @@
     const selId = activeId || focusId || null;
     if (selId !== lastSelId) {
       lastSelId = selId;
-      const el = selId && cardEls.get(selId), list = $("#notesList");
-      const box = el && !el.hidden && [list, $("#side")].find((b) => b.scrollHeight > b.clientHeight && getComputedStyle(b).overflowY !== "visible");
-      if (box) {
-        const lb = box.getBoundingClientRect(), cb = el.getBoundingClientRect(), panel = box !== list;
-        const top = panel && VID() ? $("#compose").getBoundingClientRect().bottom : lb.top, bottom = panel ? $(".notes-foot").getBoundingClientRect().top : lb.bottom;
-        if (cb.top < top || cb.bottom > bottom) box.scrollBy({ top: cb.top - top - Math.max(0, bottom - top - cb.height) / 2, behavior: scrollMotion() });
-      }
+      // after the next frame: picking a note also changes the box above the list, and with it the list's height
+      if (selId) requestAnimationFrame(() => { if (selId === lastSelId) showCard(cardEls.get(selId)); });
     }
     const open = inScope.filter((m) => m.status !== "done").length;
     $("#nAll").textContent = inScope.length; $("#nOpen").textContent = open; $("#nDone").textContent = inScope.length - open;
     renderSendBtn();
-    $("#count").textContent = all.length ? "(" + all.length + ")" : "";
     const empty = $("#empty");
     empty.hidden = shown > 0;
     if (!shown) empty.innerHTML = inScope.length
@@ -117,7 +119,7 @@
       }, () => { for (const id of unnamed) askedNames.delete(id); });
     }
   }
-  function renderAll() { schedule(); renderCards(); renderMiniDots(); renderTabs(); if (VID()) renderPins(); }
+  function renderAll() { schedule(); renderCards(); renderMiniDots(); renderTabs(); if (VID()) { renderPins(); if (waveOn()) drawWave(); } }
   document.querySelectorAll("[data-filter]").forEach((b) => b.addEventListener("click", () => {
     filter = b.dataset.filter; document.querySelectorAll("[data-filter]").forEach((x) => x.setAttribute("aria-pressed", String(x === b))); renderCards();
   }));

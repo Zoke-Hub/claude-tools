@@ -1,6 +1,6 @@
 /* PART core.js · MarkRoom · by Zoke · Copyright 2026 Zoke. Free to use and to share unchanged; fixes only, no other changes (see LICENSE).
    Holds: The page's setup, video times, the state every part shares, and the geometry and view (pan and zoom).
-   Needs: files, tabs, marks, notes, attachments, saving, send, start
+   Needs: files, tabs, marks, notes, attachments, saving, send, compare, guides, start
    Gives: CFG, IMAGES, roundChats, chatName, COLORS, COLOR_NAMES, okColor, KIND, LOCAL_KEY, NEWEST, SEEN_KEY, markSeenNewest, SNAP, RO, $, viewer, img, svg, labelsEl, pop, popText, doneBtn, tedit, vid, app, isVid, VID, fpsOf, fps, snapT, tcOf, scrubWant, shownT, nowT, dragLock, vdur, rangeIn, cardsEl, overallEl, saveChip, versShort, f, esc, clamp, dateText, scrollMotion, isAssetId, marks, views, cur, W, H, view, vw, vh, tool, color, hoverId, focusId, pulseId, draft, spaceDown, lastDown, hinted, draftId, activeId, ui, hide, holdNo, isHeld, isHidden, tdraft, selMark, selIndex, filter, scope, started, viewReady, undo, tomb, queues, lost, mode, col, ovCol, inflight, myId, users, offline, overall, ovMeta, renderOverallMeta, ovHas, ovOpen, renderOv, imgById, wide, toS, toI, itemBox, anchorI, badgeI, summary, noteKey, noteColor, textsOf, whereText, cloneItems, roundItem, translateItem, measure, fitZ, fillZ, minZ, maxZ, clampView, autoFit, zoomAt, centerOn, setZoomKeepCenter, initialView, raf, schedule, frame */
   const CFG = window.MARKROOM_CFG || { images: [] };
   const IMAGES = CFG.images || [];
@@ -149,6 +149,7 @@
   function whereText(m, withImage) {
     const [x, y] = anchorI(m);
     const im = imgById(m.img);
+    if (m.t == null && !m.items.length) return withImage && IMAGES.length > 1 ? im.label : "";      // a note on an image without a mark
     if (m.t != null) { const fr = fpsOf(im); return (withImage && IMAGES.length > 1 ? im.label + " · " : "") + tcOf(m.t, fr) + (m.t2 != null ? " → " + tcOf(m.t2, fr) : ""); }
     return (withImage && IMAGES.length > 1 ? im.label + " · " : "") + "x " + Math.round(x) + ", y " + Math.round(y);
   }
@@ -196,8 +197,8 @@
   function frame() {
     raf = 0;
     stage.style.transform = `translate(${view.tx}px, ${view.ty}px) scale(${view.z})`;
-    renderMarks(); positionUI(); updateMiniView();
-    $("#zoomval").textContent = Math.round(view.z * 100) + "%";
+    renderMarks(); renderGuides(); placeCompare(); positionUI(); updateMiniView();
+    $("#zoomval").textContent = $("#mzoomval").textContent = Math.round(view.z * 100) + "%";
     savePlaceSoon();                                           // zooms, pans and the playhead, kept for the next visit
   }
 

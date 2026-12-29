@@ -5,9 +5,9 @@ The step numbers go on from `SKILL.md`, "Make a board", step 1 (build).
 ## Publish a new board
 
 2. **Publish**, using exactly what the script prints. Whichever toolset publishes:
-   - the full capability set `{"db": {}, "user": {"scopes": ["profile"]}, "comments": {}, "assets": {}}` (`comments`
+   - the full capability set `{"db": {}, "user": {"scopes": ["profile"]}, "comments": {}, "assets": {}, "downloads": true}` (`comments`
      powers **Send notes to Claude**; `assets` holds pictures and videos pasted into notes and lets later rounds arrive live, without
-     a republish: `SKILL.md`, "Next round")
+     a republish: `SKILL.md`, "Next round"; `downloads` saves the frame or image on screen)
    - `contract: "0.2.96"`, on every publish. On the app's newer runtimes 0.2.98 and 0.2.99, Send notes to Claude is refused
      (`claude_unavailable` just after `canSendToClaude` says "available"); on 0.2.96 it sends. Move to a newer runtime only
      once a real Send has gone through on it.
@@ -49,7 +49,7 @@ is silent. A brand-new board (no url yet) is built and published normally ("Publ
 After a template update, refresh a board's page with
 `build_board.mjs --append --out <board>` (no files).
 With the Artifact tool, republish the same `file_path`. Pass `files` with only the new image (the page is sent anyway), no icon, and **always the
-full capability set** `{"db": {}, "user": {"scopes": ["profile"]}, "comments": {}, "assets": {}}` and `contract: "0.2.96"` ("Publish a new board" above), exactly as the script prints them. A board
+full capability set** `{"db": {}, "user": {"scopes": ["profile"]}, "comments": {}, "assets": {}, "downloads": true}` and `contract: "0.2.96"` ("Publish a new board" above), exactly as the script prints them. A board
 published without `comments` shows the Send button but can't send: it says so and copies the notes instead. Passing the full
 set every time is harmless and keeps that from happening (a non-empty set replaces the stored one, so never leave out `db`
 or `user`). With the server, `publish_files` with `slug`, `base_version` (from `get_artifact`), `contract: "0.2.96"` and

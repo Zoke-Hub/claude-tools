@@ -1,7 +1,7 @@
 /* PART video.js · MarkRoom · by Zoke · Copyright 2026 Zoke. Free to use and to share unchanged; fixes only, no other changes (see LICENSE).
    Holds: The video's transport: playhead, timeline pins and ranges, speed, full screen.
-   Needs: core, keys, marks, notes, cards, saving, input
-   Gives: togglePlay, setVideoTime, seekTo, scrubTo, setRange, toggleRange, buildTrack, renderPins, tickVideo, timed, doubleSpeed, setFull */
+   Needs: core, keys, marks, notes, cards, saving, input, send, layout, wave, compare, solo
+   Gives: vtrack, togglePlay, setVideoTime, seekTo, scrubTo, setRange, toggleRange, buildTrack, drawTrack, renderPins, tickVideo, vdrag, trackTime, pinDrag, timed, doubleSpeed, setFull, refit, screenFull */
   // ---------- video transport ----------
   const vtrack = $("#vtrack");
   function togglePlay() { if (!VID()) return; if (vid.paused) { if (vid.currentTime >= vdur() - 0.05) vid.currentTime = 0; vid.play().catch(() => {}); } else vid.pause(); }
@@ -17,59 +17,62 @@
   vid.addEventListener("emptied", () => { scrubWant = null; });   // another file: nothing of the old one waits
   function setRange(t) {
     rangeIn = t;
-    $("#vsetin").classList.toggle("primary", t != null);
-    const msg = $("#vinmsg"); msg.hidden = t == null; if (t != null) msg.textContent = "Range from " + tcOf(t) + ": move to its end, then write or mark";
+    if (t != null) toast("Range from " + tcOf(t) + ": move to its end, then write or mark");
     tickVideo();
   }
   function toggleRange() { if (!VID() || RO) return; setRange(rangeIn == null ? nowT() : null); }
-  function buildTrack() {
-    const d = cur.dur || vdur() || 1, ticks = $("#vticks");
-    const step = d > 120 ? 30 : d > 40 ? 10 : d > 12 ? 2 : 1;
+  function buildTrack() { resetSpan(); drawWave(); layoutWindow(); }
+  // the timeline over the stretch it shows (wave.js): times, beats, pins and the sound
+  const TICKS = [.1, .2, .5, 1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 1800];
+  function drawTrack() {
+    const d = tdur(), span = tB - tA, px = vtrack.clientWidth || 800, step = TICKS.find((s) => s / span * px >= 56) || 3600;
     let h = "";
-    for (let s = 0; s <= d + 1e-6; s += step) h += `<span class="tick" style="left:${s / d * 100}%"></span>` + (s > 0 && s < d - step / 2 ? `<span class="tlab" style="left:${s / d * 100}%">${s}s</span>` : "");
-    ticks.innerHTML = h;
+    for (let k = Math.ceil(tA / step - 1e-6); k * step <= tB + 1e-6; k++) { const s = k * step, x = tpos(s);
+      h += `<span class="tick" style="left:${x * 100}%"></span>` + (s > 0 && x * px > 16 && x * px < px - 16 ? `<span class="tlab" style="left:${x * 100}%">${+s.toFixed(1)}s</span>` : ""); }
+    $("#vticks").innerHTML = h;
     const beats = cur.beats || [], bl = $("#vbeats");
     bl.hidden = !beats.length;
-    bl.innerHTML = beats.map((b, i) => `<span class="vbeat" data-i="${i}" title="${esc(b.label)}" style="left:${b.a / d * 100}%;width:${(b.b - b.a) / d * 100}%">${esc(b.label)}</span>`).join("");
+    bl.innerHTML = beats.map((b, i) => { const a = clamp(tpos(b.a), 0, 1), z = clamp(tpos(b.b), 0, 1); return z > a ? `<span class="vbeat" data-i="${i}" title="${esc(b.label)}" style="left:${a * 100}%;width:${(z - a) * 100}%">${esc(b.label)}</span>` : ""; }).join("");
     bl.querySelectorAll(".vbeat").forEach((el) => el.addEventListener("click", () => seekTo(beats[+el.dataset.i].a)));
-    renderPins();
+    renderPins(); drawWave(); if (d) tickVideo();
   }
-  // A range note's in and out icons on the timeline: rounded wedges in a 16 × 20 box, each with its flat side on its time
-  // (the in wedge's at x 14, the out wedge's at x 2) and its point outward, away from the range.
-  const RANGE_ICON = {
-    in: '<path d="M14 3.2c0-1-1.1-1.6-1.9-1L3.5 8.8c-.7.5-.7 1.6 0 2.1l8.6 6.6c.8.6 1.9 0 1.9-1z"/>',
-    out: '<path d="M2 3.2c0-1 1.1-1.6 1.9-1l8.6 6.6c.7.5.7 1.6 0 2.1l-8.6 6.6c-.8.6-1.9 0-1.9-1z"/>',
-  };
-  function renderPins() {
-    if (!VID()) return;
-    const d = cur.dur || vdur() || 1, at = (t) => t / d * 100 + "%";
+  // A note on the timeline: a pin at its moment; a range is the pin drawn out, one at each end with a bar between their heads.
+  // pinsOf(at, a, b): the html of the bars and of the pins between a and b, each time placed by at(t) in %
+  function pinsOf(at, a, b) {
     const how = RO ? "" : " · drag to move";
     let p = "", r = "";
     for (const m of onImage()) {
       if (m.t == null) continue;
-      const c = noteColor(m), cls = (m.status === "done" ? " done" : "") + (m.id === activeId || m.id === focusId ? " sel" : "");
-      const id = esc(m.id), about = m.text ? " · " + esc(m.text.slice(0, 80)) : "";
+      const cls = (m.status === "done" ? " done" : "") + (m.id === activeId || m.id === focusId ? " sel" : ""), c = `--c:${noteColor(m)}`;
+      const id = esc(m.id), about = m.text ? " · " + esc(m.text.slice(0, 80)) : "", inside = (t) => t >= a - 1e-6 && t <= b + 1e-6;
       if (m.t2 == null) {
-        p += `<span class="vpin${cls}" data-id="${id}" data-end="t" title="#${m.n} · ${esc(whereText(m, false))}${about}${how}" style="left:${at(m.t)};--c:${c}"></span>`;
+        if (inside(m.t)) p += `<span class="vpin${cls}" data-id="${id}" data-end="t" title="#${m.n} · ${esc(whereText(m, false))}${about}${how}" style="left:${at(m.t)}%;${c}"></span>`;
         continue;
       }
-      r += `<span class="vrng${cls}" data-id="${id}" style="left:${at(m.t)};width:${at(m.t2 - m.t)};--c:${c}"></span>`;
-      for (const [end, side, word] of [["t", "in", "starts"], ["t2", "out", "ends"]]) {
-        p += `<span class="vend ${side}${cls}" data-id="${id}" data-end="${end}" title="#${m.n} ${word} at ${tcOf(m[end])}${about}${RO ? "" : " · drag to move this end; Shift + drag moves the whole range"}"`
-          + ` style="left:${at(m[end])};--c:${c}"><svg viewBox="0 0 16 20" aria-hidden="true">${RANGE_ICON[side]}</svg></span>`;
-      }
+      const x = Math.max(m.t, a), y = Math.min(m.t2, b);
+      if (y > x) r += `<span class="vrng${cls}" data-id="${id}" style="left:${at(x)}%;width:${at(y) - at(x)}%;${c}"></span>`;
+      for (const [end, side, word] of [["t", "in", "starts"], ["t2", "out", "ends"]]) if (inside(m[end]))
+        p += `<span class="vend vpin ${side}${cls}" data-id="${id}" data-end="${end}" title="#${m.n} ${word} at ${tcOf(m[end])}${about}${RO ? "" : " · drag to move this end; Shift + drag moves the whole range"}" style="left:${at(m[end])}%;${c}"></span>`;
     }
-    $("#vranges").innerHTML = r; $("#vpins").innerHTML = p;
+    return [r, p];
+  }
+  function renderPins() {
+    if (!VID()) return;
+    [$("#vranges").innerHTML, $("#vpins").innerHTML] = pinsOf((t) => tpos(t) * 100, tA, tB);
+    if (isSolo()) { const d = tdur(); $("#dpins").innerHTML = pinsOf((t) => t / d * 100, 0, d).join(""); }
   }
   let vraf = 0;
   function tickVideo() {
     if (!VID()) return;
     const t = shownT(), d = vdur() || cur.dur || 1;
+    keepInView(t);
     $("#vtc").innerHTML = tcOf(t) + " <small>/ " + tcOf(d) + "</small>";
-    $("#vhead").style.left = (clamp(t / d, 0, 1) * 100) + "%";
-    const vin = $("#vin"); vin.hidden = rangeIn == null; if (rangeIn != null) vin.style.left = (rangeIn / d * 100) + "%";
+    const at = tpos(t), h = $("#vhead"); h.style.left = clamp(at, 0, 1) * 100 + "%"; h.style.opacity = at < -.001 || at > 1.001 ? 0 : 1;
+    const vin = $("#vin"); vin.hidden = rangeIn == null || rangeIn < tA || rangeIn > tB; if (rangeIn != null) vin.style.left = tpos(rangeIn) * 100 + "%";
+    if (waveOn()) paintPast();
+    syncCompare(); tickSolo();
     const playing = !vid.paused && !vid.ended;
-    $("#vplay").querySelector(".lbl").textContent = playing ? "Pause" : "Play";
+    $("#vplay").querySelector(".lbl").textContent = playing ? "Pause" : "Play"; $("#vplay").classList.toggle("on", playing);
     $("#vplay").querySelector("svg").innerHTML = playing ? '<path d="M8 5v14M16 5v14"/>' : '<path d="M8 5l11 7-11 7z"/>';
     const beats = cur.beats || [];
     $("#vbeats").querySelectorAll(".vbeat").forEach((el) => { const b = beats[+el.dataset.i]; el.classList.toggle("cur", !!b && t >= b.a && t < b.b); });
@@ -79,7 +82,7 @@
   vid.addEventListener("play", () => { if (!vraf) vraf = requestAnimationFrame(loopVideo); });
   ["pause", "seeked", "ended", "durationchange"].forEach((ev) => vid.addEventListener(ev, () => { if (ev === "durationchange" && VID()) buildTrack(); tickVideo(); }));
   let vdrag = false;
-  const trackTime = (e) => { const r = vtrack.getBoundingClientRect(); return clamp((e.clientX - r.left) / r.width, 0, 1) * (cur.dur || vdur()); };
+  const trackTime = (e) => { const r = vtrack.getBoundingClientRect(); return tA + clamp((e.clientX - r.left) / r.width, 0, 1) * (tB - tA); };
   const trackSeek = (e) => scrubTo(trackTime(e));
   const endScrub = () => { if (vdrag) { vdrag = false; dragLock(false); } };
   // A note on the timeline moves by dragging it: a pin moves its note's moment; a range note's in or out icon moves that
@@ -101,10 +104,14 @@
       try { vtrack.setPointerCapture(e.pointerId); } catch (_) {}
       return;
     }
+    startScrub(e);
+  });
+  function startScrub(e) {
     getSelection()?.removeAllRanges();                             // a selection made before goes too
     vdrag = true; dragLock(true);
-    try { vtrack.setPointerCapture(e.pointerId); } catch (_) {} trackSeek(e);
-  });
+    try { e.currentTarget.setPointerCapture(e.pointerId); } catch (_) {} trackSeek(e);
+  }
+  $("#wave").addEventListener("pointerdown", (e) => { if (e.button === 0) startScrub(e); });
   function dragPin(e) {
     const p = pinDrag, m = marks.get(p.id), b = p.before;
     if (!m || RO || (!p.moved && Math.abs(e.clientX - p.x0) < DRAG_PX)) return;
@@ -167,15 +174,18 @@
     app.classList.toggle("full", on);
     const fb = $("#fullBtn"); fb.setAttribute("aria-pressed", String(on)); fb.setAttribute("aria-label", on ? "Exit full screen" : "Full screen");
     fb.removeAttribute("data-tip"); fb.title = on ? "Exit full screen (" + (keysOf("fullScreen") ? keysOf("fullScreen") + " or " : "") + "Esc)" : "Full screen" + keyHint("fullScreen");
+    screenFull(on); refit();
+  }
+  // the picture fitted again, once the page has its new shape
+  function refit() { autoFit = true; requestAnimationFrame(() => { layoutWindow(); measure(); if (vw && vh) { view.z = fitZ(); clampView(); } schedule(); }); }
+  function screenFull(on) {
     try {
       // the whole page, not just .app: the Send and Copy pop-ups, messages and the picture viewer sit outside it
       const root = document.documentElement;
       if (on && !document.fullscreenElement && root.requestFullscreen) root.requestFullscreen().catch(() => {});
       else if (!on && document.fullscreenElement) document.exitFullscreen().catch(() => {});
     } catch (_) {}
-    autoFit = true;
-    requestAnimationFrame(() => { measure(); if (vw && vh) { view.z = fitZ(); clampView(); } schedule(); });
   }
-  document.addEventListener("fullscreenchange", () => { if (!document.fullscreenElement && app.classList.contains("full")) setFull(false); });
+  document.addEventListener("fullscreenchange", () => { if (!document.fullscreenElement) { app.classList.contains("full") && setFull(false); setSolo(false); } });
   $("#fullBtn").addEventListener("click", () => setFull(!app.classList.contains("full")));
 

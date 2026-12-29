@@ -1,7 +1,7 @@
 /* PART notes.js · MarkRoom · by Zoke · Copyright 2026 Zoke. Free to use and to share unchanged; fixes only, no other changes (see LICENSE).
    Holds: Notes: adding marks, deleting, undo, text on the image, the Done button and the comment box.
    Needs: core, files, tabs, marks, attachments, cards, saving, input, send, video
-   Gives: touched, addItem, startTimedNote, removeNote, PULSE_MS, removeMark, release, dropSteps, doUndo, setText, openTextEdit, commitTextEdit, setHint, openComment, finish, positionUI */
+   Gives: touched, addItem, newNote, startTimedNote, removeNote, PULSE_MS, removeMark, deleteNote, release, dropSteps, isEmpty, doUndo, setText, openTextEdit, commitTextEdit, setHint, openComment, finish, positionUI */
   // ---------- notes: add marks / delete / undo ----------
   const nextN = () => Math.max(0, ...[...marks.values()].map((m) => m.n || 0)) + 1;
   const newId = () => "m" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
@@ -202,14 +202,15 @@
     doneBtn.hidden = !collect;
     if (collect) showDone(m);
     pop.classList.toggle("is-new", !on);
+    $("#vsetin").textContent = rangeIn == null ? "Set in" : "Cancel range"; $("#vsetin").hidden = on || RO;
     if (on) {
       fillPopHead(m);
-      $("#sideLbl").textContent = "Note #" + m.n;
+      $("#sideLbl").textContent = "Note " + m.n; $("#cWhere").textContent = whereText(m, false);
     } else {
       const t = nowT();
       $("#popKind").textContent = rangeIn != null ? "New note for a range" : "New note";
       $("#popWhere").textContent = rangeIn != null ? tcOf(Math.min(rangeIn, t)) + " → " + tcOf(Math.max(rangeIn, t)) : tcOf(t);
-      $("#sideLbl").textContent = "Write a note";
+      $("#sideLbl").textContent = $("#popKind").textContent; $("#cWhere").textContent = $("#popWhere").textContent;
       if (document.activeElement !== popText && popText.value) popText.value = "";
     }
   }
@@ -235,6 +236,16 @@
     fillPopHead(m);
     placeBeside(pop, m, POP_SPOTS);
   }
+  // an image's New note box: a note of its own without a mark, made on Enter or on leaving the box
+  const newBox = $("#newNote");
+  function takeNewNote() {
+    const v = newBox.value.trim(); if (!v || RO || !cur || VID()) return;
+    newBox.value = ""; finish();
+    const m = { id: newId(), n: nextN(), img: cur.id, items: [], color, text: v, status: "open", at: new Date().toISOString(), by: myId, reply: "", edited: "" };
+    marks.set(m.id, m); undo.push({ t: "create", id: m.id }); saveNow(m.id, "all"); renderAll();
+  }
+  newBox.addEventListener("keydown", (e) => { if (e.isComposing) return; if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); takeNewNote(); } else if (e.key === "Escape") { newBox.value = ""; newBox.blur(); } });
+  newBox.addEventListener("blur", takeNewNote);
   popText.addEventListener("input", () => {
     let m = marks.get(activeId);
     if (!m && VID() && !RO && popText.value.trim()) { const v = popText.value; m = startTimedNote(); popText.value = v; }

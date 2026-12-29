@@ -1,7 +1,7 @@
 /* PART input.js · MarkRoom · by Zoke · Copyright 2026 Zoke. Free to use and to share unchanged; fixes only, no other changes (see LICENSE).
    Holds: Mouse, touch and wheel on the viewer, hover hints, the tool bar and the keys.
-   Needs: core, keys, files, tabs, marks, notes, cards, saving, send, video
-   Gives: act, mid, tipFor, showTip, hideTip, paintSwatches, carryHeld, pressed */
+   Needs: core, keys, files, tabs, marks, notes, cards, saving, send, video, layout, wave, menus, compare, guides, frame, solo
+   Gives: act, mid, tipFor, showTip, hideTip, paintSwatches, pickColor, toggleHide, carryHeld, pressed */
   // ---------- pointer input on the viewer ----------
   const ptrs = new Map();
   let act = null;
@@ -10,7 +10,7 @@
   const mid = (a, b) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
 
   viewer.addEventListener("pointerdown", (e) => {
-    if (!cur || e.target.closest("#pop, #doneBtn, #tedit") || e.button === 2) return;
+    if (!cur || e.target.closest("#pop, #doneBtn, #tedit, #cmpBar") || e.button === 2) return;
     const p = loc(e);
     ptrs.set(e.pointerId, p);
     try { viewer.setPointerCapture(e.pointerId); } catch (_) {}
@@ -46,7 +46,6 @@
 
   viewer.addEventListener("pointermove", (e) => {
     const p = loc(e);
-    readout(p);
     if (!ptrs.has(e.pointerId)) return;
     ptrs.set(e.pointerId, p);
     if (!act) return;
@@ -112,10 +111,9 @@
   }
   viewer.addEventListener("pointerup", pointerEnd);
   viewer.addEventListener("pointercancel", pointerEnd);
-  viewer.addEventListener("pointerleave", () => { if (!act) $("#readout").textContent = "Point at the image to read its pixel position."; });
   // clicking anywhere else on the page finishes the note in hand
   document.addEventListener("pointerdown", (e) => {
-    if ((activeId || tdraft) && !e.target.closest(".viewer, .tools, .zoom, .cards, .tabsrow, .tabpop, .mini, .copybox, #compose, .transport, .picview")) finish();
+    if ((activeId || tdraft) && !e.target.closest(".viewer, .tools, .end, .cards, .row2, .tabpop, .menu, .mini, .copybox, #compose, .transport, .picview, .toasts, .cmppane")) finish();
   });
 
   viewer.addEventListener("wheel", (e) => {
@@ -128,12 +126,6 @@
     if (H * view.z <= vh + 1 && W * view.z > vw && Math.abs(dy) > Math.abs(dx)) { dx = dy; dy = 0; }   // nothing to scroll vertically: move sideways
     autoFit = false; view.tx -= dx; view.ty -= dy; clampView(); schedule();
   }, { passive: false });
-
-  function readout(p) {
-    const [ix, iy] = toI(p.x, p.y);
-    if (ix < 0 || ix > W || iy < 0 || iy > H) { $("#readout").textContent = "Off the image"; return; }
-    $("#readout").innerHTML = "Pointer at <b>x " + Math.round(ix) + ", y " + Math.round(iy) + "</b> of " + W + " × " + H + (VID() ? " · frame " + tcOf(vid.currentTime || 0) : wide() ? " · " + Math.round(ix / W * 100) + "% along" : "");
-  }
 
   // ---------- instant hover hints, everywhere on the board ----------
   // A title moves to data-tip the moment the pointer (or keyboard focus) reaches it, so the browser's slow tooltip never
@@ -198,7 +190,7 @@
     if (!isHeld() && (next === "peek" || next === "peek-hidden")) holdNo++;   // a new hold: no earlier mark counts as drawn in it
     hide = next;
     viewer.classList.toggle("hide-marks", isHidden());
-    $("#hide").setAttribute("aria-pressed", String(hide !== "shown"));
+    $("#hide").setAttribute("aria-pressed", String(hide !== "shown")); if (menuEl) paintView();
     schedule();
   }
   // the button and Shift + E: hidden on or off, the hold (if any) going on
@@ -243,6 +235,8 @@
     versionNewer: () => cur && stepVersion(1), versionOlder: () => cur && stepVersion(-1),
     play: () => togglePlay(), frameBack: byTime(() => -1 / fps()), frameForward: byTime(() => 1 / fps()), secondBack: byTime(() => -1), secondForward: byTime(() => 1),
     range: () => toggleRange(), writeNote: () => { if (!RO) popText.focus(); }, doubleSpeed: () => doubleSpeed(),
+    cutPrev: () => stepCut(-1), cutNext: () => stepCut(1), timelineIn: () => zoomAtHead(1 / 1.6), timelineOut: () => zoomAtHead(1.6), timelineWhole: () => toggleSpan(), waveToggle: () => toggleWave(),
+    compare: () => toggleCompare(), guides: () => toggleGuides(), lastMarks: () => toggleLast(), copyFrame: (e) => { if (!e.repeat) copyFrame(); }, saveFrame: (e) => { if (!e.repeat) saveFrame(); }, previewFull: (e) => { if (!e.repeat) setSolo(!isSolo()); },
   };
   // what a saved copy leaves out: everything that marks, picks a tool or moves a tab
   const EDIT_KEYS = new Set(["move", "marker", "arrow", "box", "draw", "text", "red", "blue", "green", "black", "undo", "delete", "tabMoveLeft", "tabMoveRight"]);
@@ -253,7 +247,7 @@
     if (typing) { if (e.key === "Escape" && e.target !== popText && e.target !== tedit) e.target.blur(); return; }   // those two handle their own keys
     if (e.key === "Escape") {                                     // a picked mark goes back to its whole note, then the note closes
       if (selIndex(marks.get(activeId)) >= 0) { selMark = null; setHint(); renderAll(); }
-      else if (activeId) finish(); else if (app.classList.contains("full")) setFull(false);
+      else if (menuEl) closeMenu(true); else if (isSolo()) setSolo(false); else if (activeId) finish(); else if (cmp) stopCompare(); else if (app.classList.contains("full")) setFull(false);
       return;
     }
     if (VID() && e.key === "Enter" && !(e.target.closest && e.target.closest("button")) && !RO) { e.preventDefault(); popText.focus(); return; }   // video: Enter goes to the note box
@@ -263,6 +257,7 @@
       return;
     }
     const a = actionOf(e);
+    if (isSolo() && !["play", "previewFull", "fullScreen", "copyFrame", "saveFrame", "doubleSpeed", "cutPrev", "cutNext"].includes(a) && !/^(frame|second)/.test(a)) return;
     if (RO && EDIT_KEYS.has(a)) return;
     if (a === "delete" && !activeId) return;
     if (a) { e.preventDefault(); DO[a](e); return; }

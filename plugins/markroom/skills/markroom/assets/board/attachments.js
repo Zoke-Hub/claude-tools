@@ -1,6 +1,6 @@
 /* PART attachments.js · MarkRoom · by Zoke · Copyright 2026 Zoke. Free to use and to share unchanged; fixes only, no other changes (see LICENSE).
    Holds: Pictures and videos pasted or dropped into notes, and their large view.
-   Needs: core, notes, cards, saving, send
+   Needs: core, notes, cards, saving, send, frame
    Gives: assetsNs, assetsP, assetUrls, picIds, attCount, paintPics, picDrop */
   // ---------- pictures and videos in notes ----------
   // Paste (⌘V) or drop a picture or a video into any note box: it goes to the artifact's asset store (only editors of the

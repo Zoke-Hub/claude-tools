@@ -51,7 +51,7 @@
 import fs from "fs";
 import os from "os";
 import path from "path";
-import { execFileSync } from "child_process";
+import { execFileSync, spawnSync } from "child_process";
 import { fileURLToPath } from "url";
 import { ASSET_ID, boardTemplate, checkTemplate, entryOf, fillTemplate } from "./page.mjs";
 
@@ -263,6 +263,21 @@ function prepVideo(src, id) {
   if (fs.existsSync(side)) beats = JSON.parse(fs.readFileSync(side, "utf8"));
   return { dst, poster, info, o, beats };
 }
+// What the timeline shows of a video: `wave`, its loudness along the way, one character ("0" silent to "o" full) for each
+// step, 50 a second and 6000 at most (none for a video without sound); and `cuts`, the seconds where the picture changes at once.
+function readTimeline(file, dur) {
+  const run = (a) => { const r = spawnSync(FFMPEG, a, { maxBuffer: 512 * 1024 * 1024 }); return r.status === 0 ? r : null; }, out = {};
+  const pcm = run(["-v", "error", "-i", file, "-map", "0:a:0", "-ac", "1", "-ar", "8000", "-f", "s16le", "-"]);
+  if (pcm && pcm.stdout.length > 1600) {
+    const b = pcm.stdout, n = b.length >> 1, steps = Math.min(6000, Math.max(1, Math.round(dur * 50))), per = dur * 8000 / steps, v = [];
+    for (let i = 0; i < steps; i++) { let m = 0; for (let k = Math.floor(i * per); k < Math.min(n, (i + 1) * per); k++) m = Math.max(m, Math.abs(b.readInt16LE(k * 2))); v.push(m); }
+    const top = Math.max(...v);
+    if (top > 60) out.wave = v.map((x) => String.fromCharCode(48 + Math.round(Math.pow(x / top, .8) * 63))).join("");
+  }
+  const cut = run(["-v", "info", "-i", file, "-an", "-vf", "scale=320:-2,select='gt(scene,0.3)',showinfo", "-f", "null", "-"]);
+  if (cut) out.cuts = [...cut.stderr.toString().matchAll(/pts_time:([\d.]+)/g)].map((m) => +(+m[1]).toFixed(3)).filter((t) => t > .1).slice(0, 2000);
+  return out;
+}
 
 // ---------- image headers ----------
 function probe(file) {
@@ -337,6 +352,7 @@ for (const spec of opt.images) {
     const im = { id, label, type: "video", src: "img/" + path.basename(v.dst), poster: "img/" + path.basename(v.poster), w: v.o.w, h: v.o.h,
       fps: v.o.fps, dur: v.o.dur, source: src, scale: +(v.o.w / v.info.w).toFixed(6), added: new Date().toISOString() };
     if (v.beats) im.beats = v.beats;
+    Object.assign(im, readTimeline(v.dst, im.dur));
     addRound(im);
     continue;
   }
@@ -385,6 +401,9 @@ for (const spec of opt.assets) {
 // The page shows no board name or subtitle (the artifact's own title names the board): older boards' subtitle fields go.
 delete board.subtitle; delete board.subtitleAuto;
 
+// videos added before the timeline showed their sound and cuts get them now, from the copies in img/
+if (HAS_FFMPEG) for (const im of board.images) if (im.type === "video" && !im.cuts && fs.existsSync(path.join(out, im.src))) Object.assign(im, { cuts: [] }, readTimeline(path.join(out, im.src), im.dur));
+
 // ---------- page ----------
 // a live round is in the page only once its file is in the asset store (served at /_blob/<id>); until then the page gets
 // it from the `rounds` collection, or not at all
@@ -411,7 +430,7 @@ const toPublish = !board.url ? board.images : board.publishedAt ? board.images.f
 const files = Object.fromEntries(toPublish.flatMap((im) => [[im.src, path.join(out, im.src)], ...(im.poster ? [[im.poster, path.join(out, im.poster)]] : [])]));
 console.log(`Board: ${board.title}`);
 for (const im of added) console.log(`  + ${im.id}: ${im.type === "video" ? "video · " : ""}${im.label} · ${im.w}×${im.h}${im.type === "video" ? ` · ${im.dur}s @ ${im.fps}fps` : ""} · ${(fs.statSync(path.join(out, im.src)).size / 1048576).toFixed(1)} MB${im.scale !== 1 ? ` · scaled ${im.scale}` : ""}`);
-const CAPS = '{"db": {}, "user": {"scopes": ["profile"]}, "comments": {}, "assets": {}}';   // comments: Send to Claude; assets: live rounds and pictures or videos pasted into notes
+const CAPS = '{"db": {}, "user": {"scopes": ["profile"]}, "comments": {}, "assets": {}, "downloads": true}';   // comments: Send to Claude; assets: live rounds and pictures or videos pasted into notes; downloads: Save the frame
 // The Claude app's artifact runtime every board is published on. On 0.2.98 and 0.2.99 the app refuses Send notes to Claude
 // (claude_unavailable just after canSendToClaude says "available"); on 0.2.96 it sends. Move it only once a newer one is
 // checked with a real Send.

@@ -1,7 +1,7 @@
 /* PART marks.js · MarkRoom · by Zoke · Copyright 2026 Zoke. Free to use and to share unchanged; fixes only, no other changes (see LICENSE).
    Holds: Drawing the marks over the picture, and the minimap.
-   Needs: core
-   Gives: sorted, onImage, placeBeside, DONE_SPOTS, POP_SPOTS, renderMarks, mini, updateMiniView, renderMiniDots */
+   Needs: core, guides
+   Gives: shapeSVG, sorted, onImage, placeBeside, DONE_SPOTS, POP_SPOTS, renderMarks, mini, updateMiniView, renderMiniDots */
   // ---------- drawing the marks (screen space: lines and numbers keep their size at every zoom) ----------
   const HL = 'style="stroke:var(--accent)"';
   function strokeSet(d, c, hl, hit, op) {
@@ -95,7 +95,7 @@
     return t >= m.t - half && t <= Math.max(m.t2 != null ? m.t2 : m.t, m.t + 0.4) + half;
   }
   function renderMarks() {
-    let s = "", h = "";
+    let [s, h] = ghostMarks();                                 // the last round's, under this one's
     for (const m of onImage()) {
       if (!shownNow(m)) continue;
       const hl = m.id === activeId || m.id === hoverId || m.id === focusId, op = m.status === "done" && !hl ? 0.45 : 1, one = selIndex(m);
@@ -125,7 +125,7 @@
     Object.assign(mview.style, { left: (l / W * 100) + "%", top: (t / H * 100) + "%", width: (Math.max(0, r - l) / W * 100) + "%", height: (Math.max(0, b - t) / H * 100) + "%" });
   }
   function renderMiniDots() {
-    mdots.innerHTML = onImage().map((m) => { const [x, y] = anchorI(m); return `<span class="mdot" style="left:${x / W * 100}%;top:${y / H * 100}%;--c:${noteColor(m)}"></span>`; }).join("");
+    mdots.innerHTML = onImage().filter((m) => m.items.length).map((m) => { const [x, y] = anchorI(m); return `<span class="mdot" style="left:${x / W * 100}%;top:${y / H * 100}%;--c:${noteColor(m)}"></span>`; }).join("");
   }
   let miniDrag = false;
   const miniJump = (e) => { const r = mini.getBoundingClientRect(); centerOn((e.clientX - r.left) / r.width * W, (e.clientY - r.top) / r.height * H); };

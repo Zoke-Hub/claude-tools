@@ -1,7 +1,7 @@
 /* PART saving.js · MarkRoom · by Zoke · Copyright 2026 Zoke. Free to use and to share unchanged; fixes only, no other changes (see LICENSE).
    Holds: Saving: what is written when, each note's save state, and the whole-file box.
-   Needs: core, tabs, marks, notes, attachments, cards, input, send
-   Gives: GROUPS, itemDoc, fromDoc, setSave, showSave, stillConnecting, sizeChip, sleep, enqueue, flushAll, saves, rec, isDirty, addPending, saveSoon, saveNow, flush, writeNote, removeNow, remoteRemoved, saveLocal, loadLocal, ovSeen, ovRec, ovMine, paintOvSaid, ovSave */
+   Needs: core, tabs, marks, notes, attachments, cards, input, send, panel
+   Gives: GROUPS, itemDoc, isNote, fromDoc, setSave, showSave, stillConnecting, sizeChip, sleep, enqueue, flushAll, saves, rec, isDirty, addPending, saveSoon, saveNow, flush, writeNote, removeNow, remoteRemoved, saveLocal, loadLocal, ovSeen, ovRec, ovMine, paintOvSaid, ovSave */
   // ---------- saving: the page writes only the fields it changed, so Claude's replies are never overwritten ----------
   const GROUPS = { text: ["text", "edited"], items: ["items", "v"], color: ["color"], status: ["status"], time: ["t", "t2", "tc"], atts: ["atts", "vids"] };
   function itemDoc(it) {
@@ -24,6 +24,7 @@
     o.vids = (m.vids || []).slice();
     return o;
   }
+  const isNote = (m) => !!(m && (m.items.length || m.t != null || (m.text || "").trim()));   // not a probe doc, say
   const isNum = (v) => typeof v === "number" && isFinite(v);
   function itemFrom(o) {
     if (!o || !KIND[o.kind]) return null;
@@ -219,11 +220,12 @@
     try {
       const d = JSON.parse(localStorage.getItem(LOCAL_KEY) || "null");
       if (!d) return;
-      for (const o of d.marks || []) if (!marks.has(o.id)) { const m = fromDoc(o.id, o); if (m.items.length || m.t != null) marks.set(o.id, m); }
+      for (const o of d.marks || []) if (!marks.has(o.id)) { const m = fromDoc(o.id, o); if (isNote(m)) marks.set(o.id, m); }
       for (const [k, v] of Object.entries(d.overall || {})) overall.set(k, v);
       for (const [k, v] of Object.entries(d.tabs || {})) tabState.set(k, v);
       if (Array.isArray(d.tabOrder)) tabOrder = d.tabOrder.map(String);
       if (cur) overallEl.value = overall.get(cur.id) || "";
+      takeKeys(JSON.parse(localStorage.getItem(KEYS_KEY) || "null"));
     } catch (_) {}
     afterTabsChange(false);
   }

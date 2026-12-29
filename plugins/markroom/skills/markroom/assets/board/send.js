@@ -1,6 +1,6 @@
 /* PART send.js · MarkRoom · by Zoke · Copyright 2026 Zoke. Free to use and to share unchanged; fixes only, no other changes (see LICENSE).
    Holds: Copy all notes, and Send notes to Claude.
-   Needs: core, tabs, marks, saving, input
+   Needs: core, tabs, marks, saving, input, layout, frame, panel
    Gives: commentsNs, commentsP, renderSendBtn, toast */
   // ---------- copy all ----------
   function notesText() {
@@ -12,7 +12,7 @@
       if (ov) lines.push("Whole " + (isVid(im) ? "video" : "image") + ": " + ov + picsNote(ovMeta.get(im.id)));
       for (const m of list) {
         const [ax, ay] = anchorI(m), words = textsOf(m);
-        lines.push("#" + m.n + " " + summary(m) + " (" + m.status + ") at " + whereText(m, false) + (m.t != null && m.items.length ? ", x " + Math.round(ax) + ", y " + Math.round(ay) : "")
+        lines.push("#" + m.n + " " + summary(m) + " (" + m.status + ")" + (whereText(m, false) ? " at " + whereText(m, false) : "") + (m.t != null && m.items.length ? ", x " + Math.round(ax) + ", y " + Math.round(ay) : "")
           + " · note: " + (m.text.trim() || "(no note)") + picsNote(m) + (words.length ? " · text on image: " + words.map((w) => "“" + w + "”").join(", ") : "")
           + (m.reply ? "\n   Claude: " + m.reply : ""));
       }
@@ -56,8 +56,7 @@
   }
   function renderSendBtn() {
     const all = allScope(), { notes, ovs } = openSet(all), n = notes.length + ovs.length;
-    $("#sendLbl").textContent = all ? "Send all open comments" : "Send notes to Claude";
-    $("#sendCnt").textContent = n ? String(n) : "";
+    $("#sendLbl").innerHTML = "Send " + (n ? n + " " : "") + (n === 1 ? "note" : "notes") + `<span class="w"> to Claude</span>`;
     sendBtn.disabled = !n || RO;
     sendBtn.title = !n ? "No open notes " + (all ? "on this board" : "here") : "Tell Claude to start on " + (all ? "every open note on this board" : "the open notes on this file");
   }
@@ -87,7 +86,7 @@
       if (!list.length && !ov) continue;
       if (all) body.push("— " + tabTitle(im) + " (id " + im.id + ")" + by(im));
       if (ov) body.push("Whole " + (isVid(im) ? "video" : "image") + ": " + clip(overall.get(im.id) || "(attachments only)", 220) + picsNote(ovMeta.get(im.id)));
-      for (const m of list) body.push("#" + m.n + " at " + whereText(m, false) + ": " + clip(m.text || "(no comment, marks only)", 180) + picsNote(m));
+      for (const m of list) body.push("#" + m.n + (whereText(m, false) ? " at " + whereText(m, false) : "") + ": " + clip(m.text || "(no comment, marks only)", 180) + picsNote(m));
     }
     const LIMIT = 3900;                                          // a comment holds 4 KiB
     let kept = body.length;

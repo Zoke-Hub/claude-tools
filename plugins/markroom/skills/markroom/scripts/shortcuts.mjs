@@ -33,6 +33,11 @@ export const ACTIONS = {
   play: ["Play or pause", "video"], frameBack: ["Back one frame", "video"], frameForward: ["Forward one frame", "video"],
   secondBack: ["Back one second", "video"], secondForward: ["Forward one second", "video"],
   range: ["Start a range", "video"], writeNote: ["Write the note", "video"], doubleSpeed: ["2× speed while it plays, and back", "video"],
+  cutPrev: ["Previous cut", "video"], cutNext: ["Next cut", "video"],
+  timelineIn: ["Zoom in on the timeline", "video"], timelineOut: ["Zoom out on the timeline", "video"], timelineWhole: ["The whole video on the timeline, and back", "video"],
+  waveToggle: ["Sound wave on or off", "video"],
+  compare: ["Compare with the round before", "any"], guides: ["Guides on or off", "any"], lastMarks: ["The last round's marks on or off", "any"],
+  copyFrame: ["Copy the image or frame", "any"], saveFrame: ["Save the image or frame", "any"], previewFull: ["The preview alone, full screen", "any"],
 };
 
 const MODS = { shift: "shift", alt: "alt", option: "alt", opt: "alt", mod: "mod", ctrl: "mod", control: "mod", cmd: "mod", command: "mod", meta: "mod", "⌘": "mod" };

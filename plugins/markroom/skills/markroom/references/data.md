@@ -20,17 +20,22 @@ Database collections (the page subscribes to all five):
   reply: "Claude's reply",    // written by Claude only
   awaiting: "<round label>" } // written by Claude only: replied, done once that round is up (SKILL.md, "Reply and resolve")
 // video notes add: t (seconds, frame-rounded), tc ("MM:SS:FF"), t2 (end of a range, optional).
-// A video note may have no marks at all (items: []) - a comment at a timecode.
+// A note may have no marks at all (items: []): on a video a comment at a timecode, on an image one written in New note.
 // overall/<image id>: the "Notes on the whole image / video" box
 { img, text, atts, vids, at, status: "open" | "done", reply, edited, awaiting }   // reply, awaiting and status written by Claude; atts, vids as in marks
 // rounds/<round id>: a round added live (SKILL.md, "Next round"), without republishing the page
-{ id, label, src: "<asset id>", w, h, added: ISO, group?, chat?: "<chat key>", chatName?: "<name> [<ref>]", type?: "video", poster?: "<asset id>", fps?, dur?, beats? }
+{ id, label, src: "<asset id>", w, h, added: ISO, group?, chat?: "<chat key>", chatName?: "<name> [<ref>]", type?: "video", poster?: "<asset id>", fps?, dur?, beats?, wave?, cuts? }   // wave, cuts: the sound and the cuts on the timeline (build_board.mjs works them out)
 // tabs/<tab id with runs of other than [A-Za-z0-9._-] turned into "_">: a closed (or reopened) tab
 { id: "<group name, or image id for an ungrouped tab>", label, hidden: true | false, at: ISO, by: "<user id>" | "claude" }
 ```
 ```js
 // layout/tabs: the tab order, set by dragging a tab along the row (or Alt + Shift + ← / →, which moves the open tab); the same for everyone
 { order: ["<group or image id>", ...], at: ISO, by: "<user id>" }
+// layout/guides: guides you add when the user asks for one ("add a line where the captions sit"); on for everyone, and each viewer
+// can switch one off in View, Guides. Numbers are shares of the picture (0 to 1); `for` keeps one to a single tab. Write the whole list.
+{ list: [{ label: "Caption line", h: 0.84 }, { label: "Logo edge", v: 0.92 }, { label: "Face", box: [x, y, w, h], for: "<tab>" }], at: ISO }
+// layout/keys-<user id>: the shortcuts that viewer changed in the board's own shortcuts window (shortcuts.md, "Changed on a board")
+{ keys: { marker: ["p"], compare: ["y"] }, at: ISO }
 ```
 - `board.json` also records the chats posting to the board: `chats` (`{ "<key>": { name, ref, last } }`, the key being the
   chat's session id, or its ref where the shell doesn't give the id), each file's `chat`, and `project` (the chat's working

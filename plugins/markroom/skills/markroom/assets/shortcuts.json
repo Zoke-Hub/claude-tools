@@ -35,5 +35,17 @@
   "secondForward": ["Shift+Right"],
   "range": ["I"],
   "writeNote": ["C"],
-  "doubleSpeed": ["N"]
+  "doubleSpeed": ["N"],
+  "cutPrev": ["Up"],
+  "cutNext": ["Down"],
+  "timelineIn": ["."],
+  "timelineOut": [","],
+  "timelineWhole": [";"],
+  "waveToggle": ["R"],
+  "compare": ["Q"],
+  "guides": ["G"],
+  "lastMarks": ["W"],
+  "copyFrame": ["S"],
+  "saveFrame": ["Shift+S"],
+  "previewFull": ["Shift+F"]
 }

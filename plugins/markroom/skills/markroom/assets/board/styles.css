@@ -6,44 +6,43 @@
    URIs where build_board.mjs fills the next line (page.mjs, from assets/fonts/), so a published board needs no font
    server; the system fonts at the end of each stack are the fallback. */
 /*UI-FONTS*/
-/* MarkRoom: a light-table viewer for one image or video at a time (pan + zoom), a minimap for wide strips, and beside it
-   the notes panel: one numbered note per group of marks, with Open / Done status and Claude's reply.
-   Layout: a slim header (name, file tabs, save status), the frame with its tool bar on the left, notes on the right. */
+/* MarkRoom: one ground for the whole window, with the picture as the only shape on it. On top the tools and the files; the
+   picture sets the layout (layout.js), as large as the height allows; the notes take what is left beside it. Under the
+   picture, a video's timeline, as wide as the picture, and the player's buttons beside it. */
 :root {
-  --bg: #F3F1EE; --surface: #FFFFFF; --fg: #1F1C1A; --muted: #6C6560; --line: #DAD4CC; --chip: #EAE5DF;
-  --accent: #2A55D0; --accent-ink: #FFFFFF; --danger: #B42318; --ok: #23864F; --reply: #EEF2FC;
-  --stage: #2A2725; --stage-fg: #CFC8C1;
-  --halo: #FFFFFF;
-  --mark: #D1242F; --on: #E2DCD5;                 /* the MarkRoom mark's red; a pressed header button's ground */
+  --bg: #F6F4F1; --surface: #FFFFFF; --fg: #1F1C1A; --muted: #655E59; --faint: #6F6862; --line: #DDD7CF; --chip: #EAE6E0;
+  --accent: #2A55D0; --accent-ink: #FFFFFF; --danger: #B42318; --ok: #23864F;
+  --stage: #EAE6E0; --stage-fg: #655E59; --halo: #FFFFFF; --mark: #D1242F; --swt: #A59C93; --wave: #B0A79E;
+  --shadow: 0 16px 40px rgba(31,28,26,.18), 0 0 0 1px var(--line);
   --f-ui: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --f-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
-    --bg: #161514; --surface: #201E1C; --fg: #EDE9E4; --muted: #A29B94; --line: #37332F; --chip: #2A2724;
-    --accent: #86A2FF; --accent-ink: #0E1222; --danger: #FF8A7E; --ok: #5BCB8A; --reply: #1E2436;
-    --stage: #0D0C0B; --stage-fg: #B7B0A9; --mark: #F0524A; --on: #36322E;
+    --bg: #171615; --surface: #262422; --fg: #EFEBE6; --muted: #A9A29B; --faint: #8C857E; --line: #38342F; --chip: #2B2826;
+    --accent: #86A2FF; --accent-ink: #0E1222; --danger: #FF8A7E; --ok: #5BCB8A;
+    --stage: #0F0E0E; --stage-fg: #B7B0A9; --mark: #F0524A; --swt: #57514B; --wave: #6B645D; --shadow: 0 20px 48px rgba(0,0,0,.55), 0 0 0 1px var(--line);
     color-scheme: dark;
   }
 }
 :root[data-theme="dark"] {
-  --bg: #161514; --surface: #201E1C; --fg: #EDE9E4; --muted: #A29B94; --line: #37332F; --chip: #2A2724;
-  --accent: #86A2FF; --accent-ink: #0E1222; --danger: #FF8A7E; --ok: #5BCB8A; --reply: #1E2436;
-  --stage: #0D0C0B; --stage-fg: #B7B0A9; --mark: #F0524A; --on: #36322E;
+  --bg: #171615; --surface: #262422; --fg: #EFEBE6; --muted: #A9A29B; --faint: #8C857E; --line: #38342F; --chip: #2B2826;
+  --accent: #86A2FF; --accent-ink: #0E1222; --danger: #FF8A7E; --ok: #5BCB8A;
+  --stage: #0F0E0E; --stage-fg: #B7B0A9; --mark: #F0524A; --swt: #57514B; --wave: #6B645D; --shadow: 0 20px 48px rgba(0,0,0,.55), 0 0 0 1px var(--line);
   color-scheme: dark;
 }
 
 [hidden] { display: none !important; }
-body { margin: 0; background: var(--bg); color: var(--fg); font: 14px/1.45 var(--f-ui); }
-.app { height: 100vh; height: 100dvh; min-height: 560px; display: grid; grid-template-rows: auto minmax(0, 1fr); }
+body { margin: 0; background: var(--bg); color: var(--fg); font: 14px/20px var(--f-ui); }
+.app { height: 100vh; height: 100dvh; min-height: 480px; display: grid; grid-template-rows: auto minmax(0, 1fr); background: var(--bg); }
+.dim { color: var(--muted); font-size: 13px; }
 
-/* header: two slim rows. Row 1 (38 px): the MarkRoom lockup with the save state beside it, the mark-up tools centred, and
-   the zoom and full screen at the far right. Row 2 (36 px): the file tabs, and the Version list at its right end. No board
-   name: the artifact's own title names the board. */
-.top { background: var(--surface); border-bottom: 1px solid var(--line); min-width: 0; }
-.row1, .row2 { display: grid; align-items: center; column-gap: 12px; padding: 0 12px; min-width: 0; }
-.row1 { grid-template-columns: 1fr auto 1fr; height: 38px; }
-.row2 { grid-template-columns: minmax(0, 1fr) auto; height: 36px; border-top: 1px solid var(--line); }
+/* row 1 (44 px): the lockup with the save state, the tools centred, then the zoom, View and full screen.
+   Row 2 (40 px): the files, and at its end all files, closed files and the round. */
+.top { min-width: 0; }
+.row1 { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; column-gap: 16px; height: 44px; padding: 0 16px; }
+.row2 { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: 16px; height: 32px; padding: 0 16px 8px; }
+.r2end { display: flex; align-items: center; gap: 4px; margin-right: -8px; }
 /* The lockup (the same in every tool): the bare M, then the name (drawn as a shape: Bespoke Sans 800's outlines, 14 px,
    letter-spacing -0.02em; its font file may not ship) over "by Zoke" in Hubot Sans 400, the
    two line boxes stacked with no gap. The M's viewBox is cropped to its ink, so its box is its ink: it runs from the top
@@ -58,39 +57,31 @@ body { margin: 0; background: var(--bg); color: var(--fg); font: 14px/1.45 var(-
   --name: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 76.57 16'%3E%3Cpath transform='translate(0 12.97)' d='M5.53 0L3.71-5.39L3.4 0L0.7 0L1.74-9.8L4.56-9.8L7.14-2.9L9.59-9.8L12.49-9.8L13.54 0L10.7 0L10.26-5.35L8.4 0ZM22.2-0.24Q21.84 0.03 21.21 0.11Q20.94 0.17 20.59 0.17Q19.49 0.17 18.93-0.52Q17.75 0.18 16.62 0.18Q15.68 0.18 15.05-0.3Q14.42-0.78 14.31-1.61Q14.29-1.71 14.29-1.92Q14.29-4.09 17.67-4.24L18.34-4.27Q18.34-4.45 18.3-4.58Q18.13-5.35 17.09-5.35Q16.37-5.35 15.25-5.07L14.91-7.06Q16.65-7.59 17.98-7.59Q19.6-7.59 20.33-6.97Q21.06-6.36 21.13-4.8Q21.14-4.68 21.14-4.41L21.14-2.73Q21.14-2.37 21.25-2.14Q21.45-1.82 21.9-1.82L22.2-1.82ZM16.95-2.17Q16.95-1.61 17.53-1.54Q17.58-1.53 17.7-1.53Q18-1.53 18.45-1.64Q18.34-2.23 18.34-2.84L17.75-2.84Q16.95-2.84 16.95-2.17ZM28.15-5.03Q26.82-5.03 25.84-4.79L25.84 0L22.97 0L22.97-7.04L25.7-7.59L25.7-6.29Q26.24-6.9 26.93-7.26Q27.62-7.62 28.25-7.59ZM36.78-7.42L34.78-4.06L37.14 0L33.8 0L32.03-3.36L32.03 0L29.16 0L29.16-10.12L32.03-10.67L32.03-3.84L33.91-7.42ZM40.78-3.39L40.78 0L37.84 0L37.84-9.8Q39.41-9.97 40.95-9.97Q43.23-9.97 44.39-9.11Q45.54-8.26 45.54-6.87Q45.54-5.03 43.95-4.05L46 0L42.83 0L41.26-3.39ZM40.78-5.33L41.3-5.33Q41.43-5.33 41.62-5.36Q42.11-5.45 42.36-5.8Q42.6-6.16 42.6-6.65Q42.6-7.21 42.29-7.54Q41.99-7.87 41.44-7.87L40.78-7.87ZM53.24-0.9Q53.24-0.9 52.7-0.36Q52.15 0.17 50.34 0.17Q48.54 0.17 47.45-0.9Q46.35-1.96 46.35-3.71Q46.35-5.46 47.45-6.52Q48.54-7.59 50.34-7.59Q52.15-7.59 53.24-6.52Q54.33-5.46 54.33-3.71Q54.33-1.96 53.24-0.9ZM49.25-3.71Q49.25-3.71 49.25-2.86Q49.25-2 50.34-2Q51.44-2 51.44-3.71Q51.44-5.42 50.34-5.42Q49.25-5.42 49.25-3.71ZM61.92-0.9Q61.92-0.9 61.38-0.36Q60.83 0.17 59.02 0.17Q57.22 0.17 56.13-0.9Q55.03-1.96 55.03-3.71Q55.03-5.46 56.13-6.52Q57.22-7.59 59.02-7.59Q60.83-7.59 61.92-6.52Q63.01-5.46 63.01-3.71Q63.01-1.96 61.92-0.9ZM57.93-3.71Q57.93-3.71 57.93-2.86Q57.93-2 59.02-2Q60.12-2 60.12-3.71Q60.12-5.42 59.02-5.42Q57.93-5.42 57.93-3.71ZM67.76-5.35Q67.33-5.35 66.79-5.03L66.79 0L63.92 0L63.92-7.04L66.65-7.59L66.65-6.64Q67.48-7.42 68.49-7.55Q68.73-7.59 68.98-7.59Q70.46-7.59 71.06-6.47Q72.14-7.59 73.56-7.59Q74.47-7.59 75.1-7.1Q75.74-6.62 75.91-5.71Q75.95-5.43 75.95-5.14L75.95 0L73.08 0L73.08-3.98Q73.08-4.76 72.92-5.05Q72.76-5.35 72.34-5.35Q71.9-5.35 71.37-5.03L71.37 0L68.5 0L68.5-3.98Q68.5-4.76 68.34-5.05Q68.18-5.35 67.76-5.35Z'/%3E%3C/svg%3E");
   -webkit-mask: var(--name) 0 0 / 100% 100% no-repeat; mask: var(--name) 0 0 / 100% 100% no-repeat; }
 .brand .by { font: 400 10.5px/12px "MarkRoom Hubot Sans", var(--f-ui); letter-spacing: .01em; color: var(--muted); }
-.top .end { justify-self: end; display: flex; align-items: center; gap: 10px; }   /* its own width at least: where the
-   row is short the tools move off centre rather than run under the save state */
-/* the mark-up tools and the zoom: flat buttons on the header, the pressed tool on a grey ground */
+.brand #save { margin-left: 8px; }
+.top .end { justify-self: end; display: flex; align-items: center; gap: 4px; margin-right: -8px; }
+.seg { display: flex; align-items: center; gap: 2px; }
+.tbtn { appearance: none; border: 0; background: transparent; color: var(--muted); height: 32px; min-width: 32px; padding: 0 8px; border-radius: 8px; box-sizing: border-box;
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px; font: 500 13px var(--f-ui); white-space: nowrap; cursor: pointer; }
+.tbtn:hover { color: var(--fg); background: color-mix(in srgb, var(--chip) 60%, transparent); }
+.tbtn[aria-pressed="true"], .tbtn[aria-expanded="true"] { background: var(--chip); color: var(--fg); }
+.tbtn:focus-visible, .btn:focus-visible, .sw:focus-visible, .num:focus-visible, .link:focus-visible, .imgtab:focus-visible, .mi:focus-visible, .pickrow button:focus-visible, .kcap:focus-visible,
+.pick:has(select:focus-visible), .vspeed:has(select:focus-visible) { outline: 2px solid var(--accent); outline-offset: 1px; }
+.tbtn svg, .mi svg, .find svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+.vchev { flex: none; width: 16px !important; height: 16px !important; margin: 0 -4px; fill: none; stroke: var(--muted); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.tbtn .k { color: var(--muted); font-weight: 400; margin-left: -2px; font-variant-numeric: tabular-nums; }
 .top .tools { display: flex; align-items: center; gap: 2px; }
-.top .seg { flex-wrap: nowrap; gap: 2px; padding: 0; background: transparent; border: 0; border-radius: 0; }
-.top .tbtn { height: 28px; min-width: 28px; padding: 0 8px; gap: 5px; border-radius: 6px; color: var(--muted); font: 500 12px var(--f-ui); }
-.top .tbtn:hover { background: var(--chip); color: var(--fg); }
-.top .tbtn[aria-pressed="true"] { background: var(--on); color: var(--fg); }
-.top .tbtn svg { width: 15px; height: 15px; }
-.top .tools > * + * { margin-left: 6px; padding-left: 6px; border-left: 1px solid var(--line); }   /* the thin dividers between the groups */
-.top .swatches { gap: 4px; padding-right: 4px; }
-.top .sw { width: 16px; height: 16px; border-width: 2px; border-color: var(--surface); }
-.top .zoomval { min-width: 40px; font: 12px var(--f-ui); }
-/* the save state: dim text, shown only while there is something to say (see setSave) */
-.top #save { flex: none; padding: 0; background: none; font: 11px var(--f-ui); color: var(--muted); }
-.top #save[data-state="idle"] { display: none; }
-
-.seg { display: flex; flex-wrap: wrap; gap: 2px; padding: 2px; background: var(--surface); border: 1px solid var(--line); border-radius: 9px; }
-.tbtn { appearance: none; border: 0; background: transparent; color: var(--fg); height: 32px; min-width: 34px; padding: 0 9px;
-  border-radius: 7px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; font: 500 13px var(--f-ui); cursor: pointer; }
-.tbtn:hover { background: var(--chip); }
-.tbtn[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); }
-.tbtn:focus-visible, .btn:focus-visible, .sw:focus-visible, .num:focus-visible, .link:focus-visible, .imgtab:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.tbtn svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex: none; }
-.tbtn .k { font: 11px var(--f-mono); opacity: .6; }
-.zoomval { font: 12px var(--f-mono); min-width: 48px; text-align: center; color: var(--muted); font-variant-numeric: tabular-nums; align-self: center; }
-.swatches { display: flex; gap: 7px; align-items: center; padding: 0 4px; }
-.sw { width: 22px; height: 22px; border-radius: 50%; padding: 0; border: 2px solid var(--surface); background: var(--c); box-shadow: 0 0 0 1px var(--line); cursor: pointer; }
-.sw[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--fg); }
-.chip { font: 12px var(--f-ui); color: var(--muted); padding: 5px 11px; border-radius: 999px; background: var(--chip); white-space: nowrap; }
-.chip[data-state="error"], .chip[data-state="lost"] { color: var(--danger); white-space: normal; max-width: 300px; }
-#save { box-sizing: border-box; text-align: center; }   /* as wide as its widest typing label (see sizeChip), so it never resizes on a save */
-.chip[data-state="saved"]::before { content: ""; display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--ok); margin-right: 6px; vertical-align: 1px; }
+.top .tools .tbtn { padding: 0 10px; }
+.top .tools > .seg:last-child .tbtn { padding: 0; width: 32px; }
+.zoomval { min-width: 40px; text-align: center; color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; }
+.swatches { display: flex; align-items: center; gap: 4px; }
+.top .swatches { margin: 0 10px; }
+.sw { appearance: none; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 50%; background: transparent; display: grid; place-items: center; cursor: pointer; }
+.sw::before { content: ""; width: 14px; height: 14px; border-radius: 50%; background: var(--c); box-shadow: 0 0 0 1px color-mix(in srgb, var(--fg) 22%, transparent); }
+.sw[aria-pressed="true"] { box-shadow: inset 0 0 0 2px var(--fg); } .sw[aria-pressed="true"]::before { box-shadow: none; }
+#save { flex: none; font: 12px var(--f-ui); color: var(--muted); white-space: nowrap; }
+#save[data-state="idle"] { display: none; }
+#save[data-state="error"], #save[data-state="lost"] { color: var(--danger); white-space: normal; max-width: 260px; line-height: 14px; }
+#save[data-state="saved"]::before { content: ""; display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--ok); margin-right: 6px; vertical-align: 1px; }
 
 /* image switcher */
 /* the tab row scrolls sideways (a wheel or a trackpad, see tabRow's wheel handler) with no native scroll bar, so the slim
@@ -104,41 +95,28 @@ body { margin: 0; background: var(--bg); color: var(--fg); font: 14px/1.45 var(-
 .imgtabs::-webkit-scrollbar { display: none; }
 .imgtabs.more-l { --l0: 26px; --l1: 64px; }
 .imgtabs.more-r { --r0: 26px; --r1: 64px; }
-.tabmore { position: absolute; top: 50%; z-index: 1; display: grid; place-items: center; width: 24px; height: 24px; margin-top: -12px; padding: 0;
-  border: 1px solid var(--line); border-radius: 6px; background: var(--surface); color: var(--muted); cursor: pointer; }
-.tabmore:hover { color: var(--fg); background: var(--chip); }
-.tabmore svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
-.tabmore.l { left: 0; }
-.tabmore.r { right: 0; }
+.tabmore { position: absolute; top: 0; z-index: 1; display: grid; place-items: center; width: 28px; height: 32px; padding: 0; border: 0; border-radius: 8px; background: transparent; color: var(--fg); cursor: pointer; }
+.tabmore svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.tabmore.l { left: -4px; }
+.tabmore.r { right: -4px; }
 /* a thin scroll bar under the tabs, only while they overflow: its 3 px thumb lies in the 4 px between the tabs and the
-   header's bottom line (laid over, so the header keeps its height and the labels stay clear); its grab area runs on down
+   picture (laid over, so the header keeps its height and the labels stay clear); its grab area runs on down
    into the gap above the image. It shows where the row is scrolled and can be dragged; a click on its track pages. */
 .tabbar { position: absolute; left: 0; right: 0; top: calc(100% + 1px); height: 10px; z-index: 1; touch-action: none; }
 .tabbar::before { content: ""; position: absolute; inset: 0 0 auto; height: 3px; border-radius: 2px; background: var(--line); opacity: .45; }
 .tabbar > i { position: absolute; top: 0; left: 0; height: 3px; border-radius: 2px; background: var(--muted); opacity: .55; cursor: default; }
 .tabbar:hover > i, .tabbar.drag > i { opacity: .9; }
-.row2 .vers { grid-column: 2; }                  /* at the right end, also when a board of one file shows no tabs */
-.brand #save { margin-left: 4px; }               /* the save state beside the MarkRoom lockup */
+.imgtabs { margin-left: -4px; }
+.imgtab { appearance: none; flex: none; display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 12px 0 4px; border: 0; border-radius: 8px; background: transparent; color: var(--muted); font: 500 13px var(--f-ui); cursor: pointer; }
 .imgtab > span { white-space: nowrap; }
-/* the Version list sits at the far right of the header, outside the tab row, so it never scrolls away with the tabs */
-/* Closed, it shows a short form of the round ("r07 · latest"); the native select lies over it, unseen, so a click or a key
-   opens the system menu, which lists every round's full label. */
-.top .vers { position: relative; flex: none; display: flex; align-items: center; gap: 4px; height: 28px; box-sizing: border-box; padding: 0 6px 0 9px;
-  border: 1px solid var(--line); border-radius: 6px; background: var(--surface); color: var(--fg); font: 500 12px var(--f-ui); cursor: pointer; }
-.top .vers:hover { background: var(--chip); }
-.top .vers:has(select:focus-visible), .vspeed:has(select:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
-.top .vers .vshort { white-space: nowrap; font-variant-numeric: tabular-nums; }
-.top .vers .vchev, .vspeed .vchev { flex: none; width: 16px; height: 16px; fill: none; stroke: var(--muted); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
-.top .vers select, .vspeed select { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; font: 13px var(--f-ui); color: var(--fg); background: var(--surface); }
-.imgtab { appearance: none; flex: none; display: flex; align-items: center; gap: 8px; height: 28px; padding: 0 10px 0 3px; border: 0;
-  border-radius: 6px; background: transparent; color: var(--muted); font: 500 12px var(--f-ui); cursor: pointer; }
-.imgtab:hover { color: var(--fg); background: var(--chip); }
-.imgtab img { width: 26px; height: 17px; object-fit: cover; border-radius: 3px; max-width: none; }
-.imgtab .cnt { font: 11px var(--f-mono); color: var(--muted); }
+.imgtab:hover { color: var(--fg); }
+.imgtab img { width: 40px; height: 24px; object-fit: cover; border-radius: 5px; max-width: none; }
+.imgtab .cnt { color: var(--muted); font-weight: 400; font-variant-numeric: tabular-nums; }
+.imgtab .cnt:empty { display: none; }
 .imgtab[aria-current="true"] { color: var(--fg); background: var(--chip); font-weight: 600; }
 /* closing a tab hides it (with all its versions) for everyone; Closed tabs brings it back. Images and notes stay. */
 .tabw { flex: none; position: relative; display: flex; }
-.tabw .imgtab { padding-right: 28px; }
+.tabw .imgtab { padding-right: 32px; }
 .tabw.dragging { z-index: 2; }
 .tabw.dragging .imgtab { cursor: grabbing; background: var(--chip); box-shadow: 0 4px 14px rgba(0,0,0,.28); }
 /* the tabs that make way slide; the dragged one follows the pointer with nothing in between */
@@ -146,16 +124,18 @@ body { margin: 0; background: var(--bg); color: var(--fg); font: 14px/1.45 var(-
 .imgtabs.reordering, .imgtabs.reordering * { cursor: grabbing !important; }
 /* while a tab or the playhead is dragged, no text anywhere on the page gets selected */
 html.drag-lock, html.drag-lock * { user-select: none !important; -webkit-user-select: none !important; }
-.tabw.solo .imgtab { padding-right: 10px; }
-.tabx { appearance: none; position: absolute; right: 4px; top: 50%; transform: translateY(-50%); width: 20px; height: 20px; padding: 0; border: 0;
-  border-radius: 6px; background: transparent; color: var(--muted); font: 16px/1 var(--f-ui); cursor: pointer; display: grid; place-items: center; }
-.tabx:hover { background: var(--chip); color: var(--fg); }
-.closedbtn { appearance: none; flex: none; height: 28px; margin-left: auto; padding: 0 10px; border: 1px dashed var(--line); border-radius: 6px;
-  background: transparent; color: var(--muted); font: 500 12px var(--f-ui); cursor: pointer; white-space: nowrap; }
-.closedbtn:hover, .closedbtn[aria-expanded="true"] { color: var(--fg); border-color: var(--muted); }
-.tabx:focus-visible, .closedbtn:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.tabw.solo .imgtab { padding-right: 12px; }
+.tabx { appearance: none; position: absolute; right: 4px; top: 4px; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 6px; background: transparent; color: var(--muted); cursor: pointer; display: grid; place-items: center; }
+.tabx svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }
+.tabx:hover { background: color-mix(in srgb, var(--fg) 12%, transparent); color: var(--fg); }
+.tabx:focus-visible { outline: 2px solid var(--accent); }
+/* a list laid over its short form, unseen: the system's own menu opens */
+.pick, .vspeed { position: relative; display: inline-flex; align-items: center; gap: 8px; height: 32px; padding: 0 8px; border-radius: 8px; color: var(--fg); font: 500 13px var(--f-ui); white-space: nowrap; cursor: pointer; }
+.pick:hover, .vspeed:hover { background: color-mix(in srgb, var(--chip) 60%, transparent); }
+.pick select, .vspeed select { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; font: 13px var(--f-ui); color: var(--fg); background: var(--surface); }
+.pickbtn { color: var(--fg); }
 .tabpop { position: fixed; z-index: 30; width: 300px; max-width: calc(100vw - 24px); box-sizing: border-box; background: var(--surface); color: var(--fg);
-  border: 1px solid var(--line); border-radius: 11px; box-shadow: 0 14px 36px rgba(0,0,0,.3); padding: 12px; display: grid; gap: 10px; font: 13px/1.4 var(--f-ui); }
+  border-radius: 14px; box-shadow: var(--shadow); padding: 16px; display: grid; gap: 10px; font: 13px/1.4 var(--f-ui); }
 .tabpop p { margin: 0; color: var(--muted); }
 .tabpop .row { display: flex; justify-content: flex-end; gap: 8px; }
 .tabpop ul { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; max-height: 50vh; overflow: hidden auto; }
@@ -165,21 +145,70 @@ html.drag-lock, html.drag-lock * { user-select: none !important; -webkit-user-se
 .tabpop li .nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
 .tabpop li .meta { display: block; overflow: hidden; text-overflow: ellipsis; color: var(--muted); font: 11px var(--f-mono); font-weight: 400; }
 
-/* viewer */
-.viewer { position: relative; min-height: 0; background: var(--stage); border-radius: 12px; overflow: hidden;
+/* what View, the rounds and All files open */
+.menu { position: fixed; z-index: 30; width: 288px; max-height: calc(100vh - 100px); box-sizing: border-box; overflow: hidden auto; scrollbar-width: thin; padding: 8px; border-radius: 14px; background: var(--surface); box-shadow: var(--shadow); outline: none; }
+.mi { appearance: none; width: 100%; box-sizing: border-box; display: flex; align-items: center; gap: 8px; min-height: 36px; padding: 0 8px; border: 0; border-radius: 8px; background: none; color: var(--fg); font: 14px var(--f-ui); text-align: left; cursor: pointer; }
+.mi:hover, .mi[aria-current="true"] { background: var(--chip); }
+.mi > :first-child { margin-right: auto; }
+.mi.back > :first-child { margin-right: 0; } .mi.back b { font-weight: 600; }
+.mzoom, .mzoom:hover { background: none; cursor: default; display: none; }
+.menu hr { height: 1px; border: 0; margin: 8px; background: var(--line); }
+.menu .tip { margin: 0; padding: 4px 8px 8px; font-size: 12px; line-height: 16px; color: var(--muted); }
+.lbl2 { margin: 0; padding: 12px 8px 4px; font-size: 12px; line-height: 16px; color: var(--muted); }
+.swt { position: relative; flex: none; width: 32px; height: 20px; border-radius: 10px; background: var(--swt); }
+.swt::after { content: ""; position: absolute; left: 2px; top: 2px; width: 16px; height: 16px; border-radius: 50%; background: #fff; transition: transform .14s; }
+[aria-checked="true"] > .swt { background: var(--accent); } [aria-checked="true"] > .swt::after { transform: translateX(12px); }
+.pickrow { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 2px; padding: 2px; margin: 4px 8px 8px; border-radius: 9px; background: var(--chip); }
+.pickrow button { appearance: none; height: 28px; padding: 0; border: 0; border-radius: 7px; background: transparent; color: var(--muted); font: 500 13px var(--f-ui); cursor: pointer; }
+.pickrow button:hover, .pickrow button[aria-pressed="true"] { color: var(--fg); } .pickrow button[aria-pressed="true"] { background: var(--bg); }
+kbd { min-width: 24px; height: 24px; box-sizing: border-box; padding: 0 7px; border-radius: 6px; background: var(--chip); display: inline-flex; align-items: center; justify-content: center; font: 500 12px/1 var(--f-ui); color: var(--fg); white-space: nowrap; }
+.mi:hover kbd { background: var(--line); }
+.keys { display: inline-flex; gap: 4px; }
+.menu.all { width: 320px; } .menu.all ol { list-style: none; margin: 0; padding: 0; }
+.all .mi { min-height: 40px; gap: 12px; } .all .mi img { width: 48px; height: 28px; object-fit: cover; border-radius: 5px; flex: none; margin-right: 0; } .all .mi .nm { margin-right: auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.all .mi .dim { flex: none; }
+.find { display: flex; align-items: center; gap: 8px; height: 36px; box-sizing: border-box; padding: 0 12px; border-radius: 10px; background: var(--chip); color: var(--muted); }
+.all .find { margin-bottom: 8px; } .find svg { width: 16px; height: 16px; }
+.find input { flex: 1; min-width: 0; border: 0; padding: 0; background: none; color: var(--fg); font: 14px var(--f-ui); outline: none; } .find:focus-within { outline: 2px solid var(--accent); outline-offset: -1px; }
+.find input::placeholder { color: var(--muted); }
+
+/* the window under the header: --pw and --ph, the picture's room, come from layout.js */
+.work { display: grid; min-height: 0; box-sizing: border-box; padding: 0 16px 16px; align-content: start; overflow: hidden;
+  grid-template-columns: var(--pw, 70%) minmax(0, 1fr); grid-template-rows: var(--ph, minmax(0, 1fr)) auto; column-gap: 24px; }
+.mainc, .transport { display: contents; }
+.viewer { grid-column: 1; grid-row: 1; position: relative; min-width: 0; min-height: 0; background: var(--stage); border-radius: 10px; overflow: hidden;
   touch-action: none; user-select: none; -webkit-user-select: none; cursor: grab; }
+.side { grid-column: 2; grid-row: 1; display: flex; flex-direction: column; min-width: 0; min-height: 0; margin: 0 -12px; padding: 0 12px; overflow: hidden auto; scrollbar-width: thin; }
+.app.is-image .side { grid-row: 1 / -1; }
+.tl { grid-column: 1; grid-row: 2; position: relative; margin-top: 16px; min-width: 0; }
+.ctl { grid-column: 2; grid-row: 2; align-self: center; margin-top: 16px; min-width: 0; }
+.app.one .tl, .app.one .ctl { margin-top: 12px; }
+.mini { grid-column: 1; grid-row: 2; margin-top: 12px; }
+/* side by side: two frames, the timeline under them, the notes away until Done */
+.app.sides .work { grid-template-columns: calc(50% - 6px) 12px minmax(0, 1fr) 24px 304px; column-gap: 0; }
+.app.sides .viewer { grid-column: 3 / -1; } .app.sides .cmppane { grid-column: 1; grid-row: 1; position: relative; border-radius: 10px; }
+.app.sides .tl { grid-column: 1 / 4; } .app.sides .ctl { grid-column: 5; } .app.sides .side, .app.sides .mini { display: none; }
 .viewer.t-pin, .viewer.t-arrow, .viewer.t-box, .viewer.t-pen { cursor: var(--tool-cursor, crosshair); }   /* a crosshair with the tool's sign, in its colour (toolCursor) */
 .viewer.t-text { cursor: text; }
 .viewer.grab, .viewer.grab * { cursor: grab !important; }
 .viewer.panning, .viewer.panning * { cursor: grabbing !important; }
 #stage { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
-#img { display: block; max-width: none; box-shadow: 0 0 0 1px rgba(0,0,0,.45), 0 24px 70px rgba(0,0,0,.4); }
+#img { display: block; max-width: none; }
+#vid { display: block; max-width: none; background: #000; }
+#gd { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 #ov { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; }
 #ov .hit { pointer-events: stroke; }
 .viewer.t-move #ov .hit { cursor: move; }
 #labels { position: absolute; inset: 0; pointer-events: none; }
 .viewer.hide-marks #ov, .viewer.hide-marks #labels { display: none; }
 .loading { position: absolute; inset: 0; display: grid; place-items: center; color: var(--stage-fg); font: 13px var(--f-mono); pointer-events: none; padding: 16px; text-align: center; }
+.cmppane { position: absolute; inset: 0; overflow: hidden; background: var(--stage); pointer-events: none; }
+#cmpStage { position: absolute; left: 0; top: 0; transform-origin: 0 0; } #cmpStage img, #cmpStage video { display: block; max-width: none; background: #000; object-fit: fill; }
+.cmplab { position: absolute; left: 12px; bottom: 12px; z-index: 3; padding: 4px 8px; border-radius: 6px; background: rgba(13,12,11,.72); color: #F3F0EC; font: 500 12px/16px var(--f-ui); pointer-events: none; } .viewer > .cmplab { left: auto; right: 12px; }
+.cmpbar { position: absolute; z-index: 3; top: 0; bottom: 0; width: 24px; margin-left: -12px; cursor: ew-resize; touch-action: none; outline: none; }
+.cmpbar::before { content: ""; position: absolute; left: 11px; top: 0; bottom: 0; width: 2px; background: #fff; }
+.cmpbar span { position: absolute; left: -6px; top: 50%; width: 36px; height: 36px; margin-top: -18px; border-radius: 50%; background: #fff; color: #1F1C1A; display: grid; place-items: center; box-shadow: 0 2px 10px rgba(0,0,0,.3); }
+.cmpbar svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; } .cmpbar:focus-visible span { outline: 2px solid var(--accent); outline-offset: 2px; }
 
 /* marks over the image (always on the image, so the halo stays white in both themes) */
 .pin { position: absolute; width: 0; height: 0; }
@@ -225,7 +254,7 @@ html.drag-lock, html.drag-lock * { user-select: none !important; -webkit-user-se
 
 /* popover note */
 .pop { position: absolute; z-index: 5; width: 300px; max-width: calc(100% - 16px); box-sizing: border-box; background: var(--surface); color: var(--fg);
-  border: 1px solid var(--line); border-radius: 11px; box-shadow: 0 14px 36px rgba(0,0,0,.38); padding: 10px; display: grid; gap: 8px; cursor: auto;
+  border-radius: 14px; box-shadow: var(--shadow); padding: 12px; display: grid; gap: 8px; cursor: auto;
   user-select: text; -webkit-user-select: text; }
 .pop-head { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .pop-head .kind { font-weight: 600; min-width: 0; }
@@ -247,96 +276,142 @@ textarea.drop-on { outline: 2px dashed var(--accent); outline-offset: -2px; }
 .picview video { width: min(960px, 100%); height: auto; cursor: auto; background: #000; }   /* a small clip still gets room for its controls */
 .pop-foot { display: flex; align-items: center; gap: 8px; }
 .pop-foot .swatches { padding: 0; margin-right: auto; }
-.pop-foot .sw { width: 18px; height: 18px; }
+.pop-foot .sw { width: 22px; height: 22px; } .pop-foot .sw::before { width: 12px; height: 12px; }
+/* last round's marks: what was asked for then, dashed and out of the way */
+.ghost { opacity: .85; } .gnum { position: absolute; transform: translate(-50%, -50%); min-width: 22px; height: 22px; box-sizing: border-box; padding: 0 4px; border-radius: 11px; border: 1.5px dashed #fff; background: #24211F; color: #fff; font: 600 11px/19px var(--f-ui); text-align: center; }
 
-/* minimap + status */
-.under { display: grid; gap: 8px; margin-top: 8px; }
 .mini { position: relative; justify-self: center; width: 100%; max-width: 940px; border-radius: 6px; overflow: hidden;
   border: 1px solid var(--line); cursor: pointer; touch-action: none; background: var(--stage); }
 .mini img { display: block; width: 100%; height: 100%; max-width: 100%; pointer-events: none; user-select: none; }
 .mview { position: absolute; border: 2px solid var(--accent); border-radius: 3px; background: rgba(42,85,208,.10); pointer-events: none; box-sizing: border-box; }
 .mdot { position: absolute; width: 8px; height: 8px; border-radius: 50%; background: var(--c); transform: translate(-50%, -50%); box-shadow: 0 0 0 1.5px var(--halo); pointer-events: none; }
-/* two fixed lines: the pointer readout, then the shortcuts. The height never changes, so the frame above stays put as the
-   pointer moves on and off the image */
-.status { display: grid; grid-template-rows: 16px 16px; height: 32px; overflow: hidden; white-space: nowrap; color: var(--muted); font: 11px/16px var(--f-mono); }
-.status > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.status #readout { font-variant-numeric: tabular-nums; }
-.status b { color: var(--fg); font-weight: 500; }
 
-/* notes panel: the right column, its list scrolls between a fixed head and a fixed foot with Send */
-.work { display: grid; grid-template-columns: minmax(0, 1fr) clamp(320px, 27vw, 400px); min-height: 0; }
-.mainc { display: grid; grid-template-rows: minmax(0, 1fr) auto auto; min-width: 0; min-height: 0; padding: 14px 20px 12px; }
-.side { display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--surface); border-left: 1px solid var(--line); }
-.compose { flex: none; display: grid; gap: 8px; padding: 16px 20px; border-bottom: 1px solid var(--line); box-shadow: inset 3px 0 0 var(--accent); }
-.compose .side-lbl { color: var(--accent); }
-.notes { flex: 1; min-height: 0; display: flex; flex-direction: column; }
-.notes-head { flex: none; display: grid; gap: 8px; padding: 16px 20px 12px; }
-.notes-head h2 { margin: 0; font: 600 15px/1.3 var(--f-ui); }
-.notes-head h2 span { color: var(--muted); font-weight: 500; }
-.notes-head p { margin: 0 0 2px; color: var(--muted); font-size: 12px; line-height: 1.45; }
-.filters { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; align-items: center; }
-.filters .seg { background: var(--bg); }
-#notesList { flex: 1; min-height: 0; overflow: auto; display: grid; gap: 10px; align-content: start; padding: 2px 20px 20px; }
-.notes-foot { flex: none; position: sticky; bottom: 0; z-index: 1; display: flex; flex-wrap: wrap; gap: 8px; padding: 12px 20px calc(12px + env(safe-area-inset-bottom, 0px)); background: var(--surface); border-top: 1px solid var(--line); }
-.notes-foot .sendbtn { flex: 1000 0 auto; justify-content: center; height: 40px; font-size: 14px; }
-.notes-foot #copyAll { flex: 1 0 auto; height: 40px; }   /* beside Send at its own width; a full row under it where both don't fit */
-/* what became of the last Send, under the buttons: the hint that shows above a button under the pointer would cover it */
-.sentmsg { flex: 1 0 100%; margin: 0; color: var(--muted); font-size: 12px; line-height: 1.45; }
-.sentmsg[data-state="failed"] { color: var(--danger); }
-.sendbtn { display: inline-flex; align-items: center; gap: 7px; }
-.sendbtn .k { font: 11px var(--f-mono); opacity: .75; }
-.sendbtn:disabled { opacity: .5; cursor: default; }
-.ro .sendbtn { display: none !important; }
-.btn { appearance: none; border: 1px solid var(--line); background: var(--surface); color: var(--fg); height: 32px; padding: 0 13px; border-radius: 8px;
-  font: 500 13px var(--f-ui); cursor: pointer; white-space: nowrap; }
-.btn:hover { border-color: var(--muted); }
-.btn.primary { background: var(--accent); color: var(--accent-ink); border-color: transparent; }
-/* notes on the whole image: always in view under the note being written, a quiet tinted block so the active note (blue rule) stands apart */
-.whole { flex: none; padding: 14px 20px; background: var(--bg); border-bottom: 1px solid var(--line); }
-.overall { display: grid; gap: 8px; }
-.overall textarea { min-height: calc(4 * 1.45em + 18px); max-height: 30vh; field-sizing: content; }   /* grows to fit the hint or the note, so no line is cut */
-.overall .ov-head .side-lbl { font-weight: 600; }
-/* The heading row is the Open chip's height (18 px) whether the chip shows or not, so nothing moves while typing. The save
-   status beside it is one short word, sized to fit the narrowest notes column (320 px) beside the heading and the chip;
-   its full sentence is the hover hint and what screen readers hear. A failed save shows its whole sentence on its own
-   line under the heading, in the warning colour: the only state that makes the heading taller. */
-.ov-head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-width: 0; min-height: 18px; }
-.ov-head label, .ov-head .state { flex: none; }
-.ov-head .state { line-height: 14px; }
-.ov-saved { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 11px var(--f-ui); color: var(--muted); font-weight: 400 !important; }
-.ov-saved[data-state="failed"] { flex: 1 0 100%; overflow: visible; white-space: normal; color: var(--danger); }
+/* the notes: a new note, the note on the whole file, then every note */
+.compose, .whole { flex: none; }
+.compose { background: var(--bg); }
+.whole { margin-top: 16px; }
+.c-head, .ov-head { display: flex; align-items: center; gap: 8px 12px; min-height: 20px; margin-bottom: 6px; flex-wrap: wrap; }
+.side-lbl { font-weight: 600; font-size: 13px; }
+.c-head .where { margin-left: auto; font: 12px var(--f-mono); color: var(--muted); font-variant-numeric: tabular-nums; }
+.c-head .link { padding: 0; }
+.ov-head .state { margin-left: auto; }
+.ov-saved { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: var(--muted); }
+.ov-saved[data-state="failed"] { flex: 1 0 100%; white-space: normal; color: var(--danger); }
+.overall .reply { margin-top: 6px; } .ov-foot { margin-top: 4px; }
 .vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }   /* for screen readers only */
-.ov-foot { display: flex; gap: 14px; align-items: center; }
-textarea { width: 100%; box-sizing: border-box; min-height: 64px; resize: vertical; font: 14px/1.45 var(--f-ui); color: var(--fg); background: var(--surface);
-  border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; }
-textarea:focus { outline: 2px solid var(--accent); outline-offset: -1px; border-color: transparent; }
+textarea { width: 100%; box-sizing: border-box; min-height: 40px; max-height: 30vh; resize: none; field-sizing: content; font: 14px/20px var(--f-ui); color: var(--fg); background: var(--chip); border: 0; border-radius: 10px; padding: 10px 12px; display: block; }
+@supports not (field-sizing: content) { textarea { min-height: 60px; resize: vertical; } }
+textarea:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
 textarea::placeholder { color: var(--muted); }
-.cards { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
-.card { min-width: 0; background: var(--bg); border: 1px solid transparent; border-radius: 11px; padding: 12px; display: grid; gap: 8px; align-content: start; }
-.card.sel { background: var(--surface); border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
-.card.is-done > textarea { opacity: .7; }
-.card-head { display: flex; align-items: center; gap: 8px; min-width: 0; flex-wrap: wrap; }
-.num { appearance: none; border: 0; background: var(--c); color: #fff; min-width: 26px; height: 26px; padding: 0 7px; border-radius: 13px;
-  font: 600 13px var(--f-ui); cursor: pointer; flex: none; }
-.card-head .kind { font-weight: 600; }
-.card-head .who { color: var(--muted); font-size: 12px; }
-.card-head .where { margin-left: auto; color: var(--muted); font: 12px var(--f-mono); text-align: right; min-width: 0; }
-.ontext { font-size: 13px; color: var(--muted); overflow-wrap: anywhere; white-space: pre-wrap; }
-.state { font: 600 11px var(--f-ui); letter-spacing: .04em; text-transform: uppercase; padding: 2px 8px; border-radius: 999px; background: var(--chip); color: var(--muted); }
-.state.done { background: var(--ok); color: #fff; }
-.reply { background: var(--reply); border-radius: 8px; padding: 8px 10px; font-size: 13px; white-space: pre-wrap; overflow-wrap: anywhere; }
-.reply b { display: block; font: 600 11px var(--f-ui); letter-spacing: .05em; text-transform: uppercase; color: var(--accent); margin-bottom: 2px; }
-.card-foot { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
-.card-foot .r { display: flex; gap: 14px; }
-.link { appearance: none; border: 0; background: none; padding: 3px 0; color: var(--accent); font: 500 13px var(--f-ui); cursor: pointer; }
-.link.danger { color: var(--danger); }
-.empty { border: 1px dashed var(--line); border-radius: 11px; padding: 16px; color: var(--muted); font-size: 13px; }
-.empty b { color: var(--fg); }
+.pop textarea { background: var(--chip); min-height: 60px; }
+.pop.docked { position: static; width: auto; max-width: none; padding: 0; border-radius: 0; box-shadow: none; background: none; z-index: auto; }
+.pop.docked .pop-head, .pop.docked .pop-hint, .pop.is-new .pop-foot { display: none; } .pop.docked textarea { min-height: 40px; }
+.notes { flex: 1 0 180px; min-height: 0; display: flex; flex-direction: column; }
+.filters { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 4px; margin: 16px -4px 4px -8px; background: var(--bg); }
+.filters .tbtn { height: 28px; }
+.filters #scopeSeg .tbtn { padding: 0 6px; } .filters #scopeSeg .tbtn[aria-pressed="true"] { background: none; text-decoration: underline; text-underline-offset: 4px; text-decoration-thickness: 2px; }
+#notesList { flex: 1; min-height: 0; overflow: hidden auto; scrollbar-width: thin; margin: 0 -12px; padding: 0 12px 16px; }
+.cards { list-style: none; margin: 0 -12px; padding: 0; }
+.card { position: relative; min-width: 0; padding: 8px 12px 10px 46px; border-radius: 10px; }
+.card:hover { background: color-mix(in srgb, var(--chip) 45%, transparent); }
+.card.sel { background: var(--chip); }
+.card-head { display: flex; align-items: center; gap: 6px; min-height: 24px; min-width: 0; font-size: 13px; color: var(--muted); }
+.card-head .kind { font-weight: 500; } .card.sel .kind { color: var(--fg); }
+.card-head .where { margin-left: auto; font: 12px var(--f-mono); text-align: right; min-width: 0; font-variant-numeric: tabular-nums; }
+.num { appearance: none; border: 0; background: var(--c); color: #fff; min-width: 24px; height: 24px; padding: 0 5px; border-radius: 12px; font: 600 12px var(--f-ui); cursor: pointer; flex: none; }
+.card .num { position: absolute; left: 12px; top: 8px; }
+.card > textarea { background: none; border-radius: 4px; padding: 0; min-height: 20px; max-height: none; } .card > textarea:focus { outline: none; }
+.card.is-done > textarea, .card.is-done .kind { opacity: .65; } .card.is-done .num { opacity: .55; }
+.card .pics { margin-top: 6px; }
+.ontext { font-size: 13px; line-height: 18px; color: var(--muted); overflow-wrap: anywhere; white-space: pre-wrap; }
+.state { font-size: 12px; color: var(--muted); } .state.done { color: var(--ok); font-weight: 500; } .state:not(.done) { display: none; }
+.reply { margin-top: 4px; font-size: 13px; line-height: 18px; color: var(--muted); white-space: pre-wrap; overflow-wrap: anywhere; }
+.reply b { color: var(--accent); font-weight: 600; margin-right: 6px; }
+.card-foot { display: none; justify-content: space-between; gap: 16px; margin-top: 6px; } .card.sel .card-foot, .card:focus-within .card-foot { display: flex; }
+.card-foot .r { display: flex; gap: 16px; flex: 1; justify-content: space-between; }
+.link { appearance: none; border: 0; background: none; min-height: 24px; padding: 2px 0; color: var(--accent); font: 500 13px var(--f-ui); cursor: pointer; }
+.link:hover { text-decoration: underline; text-underline-offset: 3px; } .link.danger { color: var(--danger); }
+.empty { padding: 8px 0; color: var(--muted); font-size: 13px; line-height: 18px; } .empty b { color: var(--fg); font-weight: 600; }
+.notes-foot { flex: none; position: sticky; bottom: 0; z-index: 1; display: flex; flex-wrap: wrap; gap: 8px; padding-top: 8px; background: var(--bg); }
+.btn { appearance: none; border: 0; background: var(--chip); color: var(--fg); height: 36px; padding: 0 12px; border-radius: 8px; font: 500 13px var(--f-ui); white-space: nowrap; cursor: pointer; }
+.btn:hover { background: var(--line); }
+.btn.primary { background: var(--accent); color: var(--accent-ink); font-weight: 600; padding: 0 16px; } .btn.primary:hover { background: color-mix(in srgb, var(--accent) 88%, var(--fg)); }
+.btn.quiet { background: none; } .btn.quiet:hover { background: var(--chip); }
+.btn:disabled { background: var(--chip); color: var(--muted); cursor: default; }
+.sendbtn { flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 6px; } .sendbtn .k { font-variant-numeric: tabular-nums; }
+.ro .sendbtn { display: none !important; }
+.sentmsg { flex: 1 0 100%; margin: 0; color: var(--muted); font-size: 12px; line-height: 16px; } .sentmsg[data-state="failed"] { color: var(--danger); }
+
+/* a video's timeline: the track with its times and pins, the sound under it, and while it is zoomed a bar to move along it */
+.vbeats { position: relative; height: 18px; margin-bottom: 6px; }
+.vbeat { position: absolute; top: 0; height: 17px; box-sizing: border-box; border-radius: 4px; background: var(--chip); border: 1px solid var(--line); color: var(--muted);
+  font: 11px/15px var(--f-ui); padding: 0 6px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; cursor: pointer; }
+.vbeat.cur { color: var(--fg); border-color: var(--accent); }
+.vtrack { position: relative; height: 32px; border-radius: 8px; background: var(--chip); cursor: pointer; touch-action: none; }
+.tl { user-select: none; -webkit-user-select: none; }
+.vtrack .tick { position: absolute; top: 0; height: 6px; border-left: 1px solid var(--faint); opacity: .5; }
+.vtrack .tlab { position: absolute; bottom: 2px; transform: translateX(-50%); font: 11px/12px var(--f-mono); color: var(--muted); pointer-events: none; }
+/* a note at one moment is a pin; a range is the same pin drawn out: one where it starts, one where it ends, a bar between
+   their heads. Pins drag sideways (a press that doesn't move opens the note); Shift + drag slides the whole range */
+.vpin { position: absolute; z-index: 2; top: 5px; width: 13px; height: 13px; margin-left: -6.5px; border-radius: 50% 50% 50% 0; transform: rotate(-45deg); background: var(--c); box-shadow: 0 0 0 1.5px var(--pinbg, var(--chip)); cursor: ew-resize; }
+.vpin.done { opacity: .5; } .vpin.sel { box-shadow: 0 0 0 2px var(--pinbg, var(--chip)), 0 0 0 4px var(--accent); z-index: 3; }
+.vrng { position: absolute; z-index: 1; top: 9px; height: 5px; background: var(--c); opacity: .6; }
+.vrng.done { opacity: .3; } .vrng.sel { opacity: .9; }
+.vrng::before { content: ""; position: absolute; left: 0; right: 0; top: -5px; bottom: -5px; }
+.vtrack.shift .vrng, .vtrack.shift .vend { cursor: grab; }
+.ro .vpin { cursor: pointer; }
+.vhead { position: absolute; z-index: 4; width: 2px; margin-left: -1px; border-radius: 1px; background: var(--accent); pointer-events: none; }
+.vin { position: absolute; top: 0; bottom: 0; border-left: 2px dashed var(--accent); pointer-events: none; }
+.wave { position: relative; height: 32px; margin-top: 6px; cursor: pointer; touch-action: none; overflow: hidden; }
+.wave canvas { position: absolute; inset: 0; width: 100%; height: 100%; } #wavePast { clip-path: inset(0 100% 0 0); }
+.wcut { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--fg); opacity: .22; } .wrng { position: absolute; top: 0; bottom: 0; border-radius: 4px; background: color-mix(in srgb, var(--c) 26%, transparent); }
+.zbar { position: relative; height: 6px; margin-top: 8px; border-radius: 3px; background: var(--chip); touch-action: none; } .zbar::before { content: ""; position: absolute; inset: -5px 0; }
+.zbar i { position: absolute; top: 0; bottom: 0; min-width: 24px; border-radius: 3px; background: var(--faint); cursor: grab; } .zbar i::before { content: ""; position: absolute; inset: -5px 0; }
+.zbar b { position: absolute; top: -5px; width: 14px; height: 16px; cursor: ew-resize; } .zbar b[data-end="a"] { left: -4px; } .zbar b[data-end="b"] { right: -4px; }
+.zbar b::after { content: ""; position: absolute; top: 6px; width: 4px; height: 4px; border-radius: 50%; background: var(--bg); } .zbar b[data-end="a"]::after { left: 7px; } .zbar b[data-end="b"]::after { right: 7px; }
+/* the player: two rows beside a timeline with its sound, one row when the sound is off, and in a narrow window */
+.ctl { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; }
+.ctl .seg { gap: 0; } .ctl .tbtn { padding: 0 4px; } .ctl .vspeed { justify-self: start; margin-left: -8px; color: var(--muted); } .ctl .last { justify-self: end; margin-right: -6px; }
+#vplay { width: 40px; height: 40px; margin: 0 4px; border-radius: 50%; background: var(--fg); color: var(--bg); } #vplay svg { fill: currentColor; }
+#vplay.on svg { stroke-width: 3; }
+#waveBtn[aria-pressed="true"] { background: none; color: var(--accent); }
+.vtc { grid-column: 1 / -1; justify-self: center; margin-top: 6px; font: 500 14px/20px var(--f-mono); font-variant-numeric: tabular-nums; white-space: nowrap; } .vtc small { color: var(--muted); font-size: 12px; font-weight: 400; }
+.app.one .vtc { grid-column: 1; grid-row: 1; justify-self: start; margin: 0; } .app.one .ctl .play { grid-column: 2; grid-row: 1; } .app.one .ctl .last { grid-column: 3; grid-row: 1; }
+.app.one .ctl .vspeed { grid-column: 3; grid-row: 1; justify-self: end; margin: 0 62px 0 0; } .app.one #vplay { width: 36px; height: 36px; }
+.app.mid .vtc small { display: none; }
+.app.tight .vtc { display: none; } .app.tight .ctl .vspeed { grid-column: 1; justify-self: start; margin: 0 0 0 -8px; }
+
+/* the preview alone: the picture on black, one slim bar over it that goes while nothing moves */
+.app.solo { position: fixed; inset: 0; z-index: 15; background: #000; display: block; min-height: 0; }
+.app.solo .top, .app.solo .side, .app.solo .tl, .app.solo .ctl, .app.solo .mini, .app.solo #ov, .app.solo #labels, .app.solo #gd, .app.solo .donebtn, .app.solo .pop:not(.docked) { display: none !important; }
+.app.solo .work { display: block; padding: 0; height: 100%; } .app.solo .viewer { height: 100%; border-radius: 0; background: #000; cursor: default; }
+.dock { --pinbg: #1B1918; position: fixed; z-index: 16; left: 24px; right: 24px; bottom: calc(24px + env(safe-area-inset-bottom, 0px)); height: 48px; box-sizing: border-box; padding: 0 10px; border-radius: 14px; display: flex; align-items: center; gap: 12px;
+  color: #fff; background: rgba(20,18,17,.78); backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px); transition: opacity .2s; }
+.dock .tbtn { color: #fff; } .dock .tbtn:hover { background: rgba(255,255,255,.14); } #dplay svg { fill: currentColor; stroke: none; width: 22px; height: 22px; } #dplay.on svg { stroke: currentColor; stroke-width: 3; }
+.num2 { font: 500 13px var(--f-mono); font-variant-numeric: tabular-nums; } .dock .dim { color: rgba(255,255,255,.66); }
+.dline { position: relative; flex: 1; height: 32px; cursor: pointer; touch-action: none; } .dline::before, .dline i { content: ""; position: absolute; left: 0; right: 0; top: 19px; height: 4px; border-radius: 2px; background: rgba(255,255,255,.24); } .dline i { right: auto; background: #fff; }
+.dline .vpin { top: 2px; cursor: pointer; } .dline .vrng { top: 6px; } .dline b { position: absolute; top: 14px; width: 14px; height: 14px; margin-left: -7px; border-radius: 50%; background: #fff; pointer-events: none; }
+body:has(.app.solo) .toasts { bottom: 88px; }
+body.idle .dock { opacity: 0; } body.idle .app.solo .viewer { cursor: none; }
+
+/* the shortcuts: every one at once, one cap for each key */
+.scrim { position: fixed; inset: 0; z-index: 40; display: grid; place-items: center; background: rgba(31,28,26,.36); } :root[data-theme="dark"] .scrim { background: rgba(10,9,9,.62); }
+.dlg { width: 1160px; max-width: calc(100vw - 32px); max-height: calc(100vh - 32px); box-sizing: border-box; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; overflow: hidden; border-radius: 18px; background: var(--bg); box-shadow: var(--shadow); outline: none; }
+.dlg header { display: flex; align-items: center; gap: 16px; padding: 20px 20px 8px 28px; } .dlg h2 { margin: 0; font: 600 18px/24px var(--f-ui); } .dlg .find { width: 304px; min-width: 0; margin-left: auto; }
+.kl { padding: 8px 28px 0; overflow: hidden auto; scrollbar-width: thin; }
+.kcols { columns: 3; column-gap: 56px; }
+.kl section { break-inside: avoid; padding-bottom: 20px; } .kl h3 { margin: 0; padding-bottom: 4px; font: 400 12px/16px var(--f-ui); color: var(--muted); }
+.kr { position: relative; display: flex; align-items: center; gap: 4px; min-height: 32px; margin: 0 -8px; padding: 0 8px; border-radius: 8px; } .kr:hover { background: var(--chip); }
+.kr .nm2 { margin-right: auto; } .kr .dot { width: 10px; height: 10px; margin: 0 2px 0 1px; border-radius: 50%; background: var(--c); box-shadow: 0 0 0 1px var(--faint); }
+.kcap { appearance: none; border: 0; min-width: 24px; height: 24px; padding: 0 7px; border-radius: 6px; background: var(--chip); color: var(--fg); font: 500 12px/1 var(--f-ui); white-space: nowrap; cursor: pointer; } .kr:hover .kcap, .kcap:hover { background: var(--line); }
+.kcap.none { background: none !important; color: var(--muted); font-weight: 400; } .kcap.new { background: var(--accent) !important; color: var(--accent-ink); } .kcap.rec { height: 28px; background: var(--bg) !important; color: var(--accent); box-shadow: 0 0 0 2px var(--accent); font-weight: 600; }
+.clash { flex: 1 0 100%; } .kr.wrap { flex-wrap: wrap; background: var(--chip); padding-bottom: 12px; } .clash p { margin: 4px 0 8px; } .clash .btn { height: 32px; background: var(--line); }
+.dlg footer { display: flex; align-items: center; gap: 8px; padding: 12px 20px 20px; } #kMsg { margin-left: auto; margin-right: 8px; }
 
 /* a new round added while the board is open opens by itself; this notice says so (with Back), or that it waits for the note being written */
 .newround { position: fixed; left: 16px; bottom: calc(16px + env(safe-area-inset-bottom, 0px)); z-index: 21; max-width: min(380px, calc(100% - 32px));
   box-sizing: border-box; display: flex; align-items: center; gap: 10px; padding: 10px 12px; background: var(--surface); color: var(--fg);
-  border: 1px solid var(--line); border-left: 3px solid var(--accent); border-radius: 10px; box-shadow: 0 10px 28px rgba(0,0,0,.25); font: 13px/1.35 var(--f-ui); }
+  border-radius: 12px; box-shadow: var(--shadow); font: 13px/1.35 var(--f-ui); }
 .newround span { flex: 1; min-width: 0; }
 .newround .btn { flex: none; }
 /* every hover hint on the board: shown the moment the pointer is on it, gone the moment it leaves
@@ -360,115 +435,36 @@ textarea::placeholder { color: var(--muted); }
 
 /* saved copy (read-only snapshot) */
 .ro [data-tool]:not([data-tool="move"]), .ro #swatches, .ro #undo, .ro .card .toggle, .ro .card .del, .ro #popDel, .ro #popSw, .ro #popHint { display: none !important; }
-.ro textarea[readonly] { background: var(--bg); }
+.ro textarea[readonly] { background: var(--chip); }
 
-/* ---------- video tabs: same tools on top, a transport under the frame, the note composer at the top of the notes panel;
-   full screen gives the frame and the panel the whole screen ---------- */
-#vid { display: block; max-width: none; background: #000; box-shadow: 0 0 0 1px rgba(0,0,0,.45), 0 24px 70px rgba(0,0,0,.4); }
-.side-lbl { font: 600 11px var(--f-ui); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
-.pop.docked { position: static; width: auto; max-width: none; box-shadow: none; z-index: auto; }
-.pop.docked textarea { min-height: 96px; }
-.pop.is-new .num, .pop.is-new #popDel, .pop.is-new #popSw { display: none; }
-.transport { display: grid; gap: 6px; margin-top: 10px; background: var(--surface); border: 1px solid var(--line); border-radius: 11px; padding: 8px 14px; }   /* 14: room for a range's wedge at the clip's very start or end */
-.trow { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
-.vtc { font: 500 16px var(--f-mono); font-variant-numeric: tabular-nums; margin-inline: 2px; }
-.vtc small { color: var(--muted); font-size: 12px; }
-/* the playback speed: looks like the bar's other buttons and shows the speed ("1×"); the native select lies over it,
-   unseen, so a click or a key opens the system menu; it shares the Version list's chevron, overlay and focus ring */
-.vspeed { position: relative; display: inline-flex; align-items: center; gap: 4px; height: 32px; box-sizing: border-box; padding: 0 8px 0 11px;
-  border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--fg); font: 500 13px var(--f-mono); font-variant-numeric: tabular-nums; cursor: pointer; }
-.vspeed:hover { border-color: var(--muted); }
-.vspeed .vshort { min-width: 5ch; text-align: center; }   /* as wide as "0.25×", so the bar never shifts on a change */
-.vbeats { position: relative; height: 18px; }
-.vbeat { position: absolute; top: 0; height: 17px; box-sizing: border-box; border-radius: 4px; background: var(--chip); border: 1px solid var(--line); color: var(--muted);
-  font: 11px/15px var(--f-ui); padding: 0 6px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; cursor: pointer; }
-.vbeat.cur { color: var(--fg); border-color: var(--accent); }
-.vtrack { position: relative; height: 32px; border-radius: 7px; background: var(--chip); cursor: pointer; touch-action: none; }
-/* clicking or double-clicking the timeline never selects its labels (and html.drag-lock covers the page while dragging) */
-.vtrack, .vbeats { user-select: none; -webkit-user-select: none; }
-.vtrack .tick { position: absolute; top: 0; height: 6px; border-left: 1px solid var(--line); }
-.vtrack .tlab { position: absolute; bottom: 1px; transform: translateX(-50%); font: 10px var(--f-mono); color: var(--muted); pointer-events: none; }
-/* a note at one moment is a pin; a range note is its in and out icons with a bar between. Pins and ends drag sideways
-   (a press that doesn't move opens the note); Shift + drag on an end or the bar slides the whole range */
-.vpin { position: absolute; top: 6px; width: 13px; height: 13px; margin-left: -6.5px; border-radius: 50% 50% 50% 0; transform: rotate(-45deg); background: var(--c);
-  box-shadow: 0 0 0 1.5px var(--surface); cursor: ew-resize; }
-.vpin.done { opacity: .45; } .vpin.sel { box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--accent); }
-.vrng { position: absolute; top: 10px; height: 5px; border-radius: 3px; background: var(--c); opacity: .55; }
-.vrng::before { content: ""; position: absolute; left: 0; right: 0; top: -5px; bottom: -5px; }   /* an easier target for Shift + drag */
-.vend { position: absolute; top: 2px; width: 20px; height: 22px; margin-left: -16px; cursor: ew-resize; }
-.vend.out { margin-left: -4px; }                     /* each wedge's flat side (x 14 in, x 2 out) on the time, its point outward */
-.vend svg { position: absolute; left: 2px; top: 1px; width: 16px; height: 20px; overflow: visible; }
-.vend path { fill: var(--c); stroke: var(--surface); stroke-width: 1.5; paint-order: stroke; }
-.vend.done { opacity: .45; } .vrng.sel { opacity: .9; }
-.vend.sel svg { filter: drop-shadow(0 0 1px var(--accent)) drop-shadow(0 0 1px var(--accent)) drop-shadow(0 0 .5px var(--accent)); }   /* a ring that follows the icon */
-.vtrack.shift .vrng, .vtrack.shift .vend { cursor: grab; }
-.ro .vpin, .ro .vend { cursor: pointer; }
-.vhead { position: absolute; top: -3px; bottom: -3px; width: 2px; margin-left: -1px; background: var(--accent); pointer-events: none; }
-.vin { position: absolute; top: 0; bottom: 0; border-left: 2px dashed var(--accent); pointer-events: none; }
-.app.full { position: fixed; inset: 0; z-index: 15; min-height: 0; overflow: hidden; background: var(--bg); grid-template-rows: auto minmax(0, 1fr);
-  padding-block: env(safe-area-inset-top, 0px) env(safe-area-inset-bottom, 0px); }
-.app.full .status { display: none; }
-/* the notes panel keeps its share of a full screen's width (about the share it has in the page), so the frame takes the
-   extra room */
-.app.full .work { grid-template-columns: minmax(0, 1fr) clamp(300px, 19vw, 360px); }
+/* full screen: the same window with nothing of the browser round it */
+.app.full { position: fixed; inset: 0; z-index: 15; min-height: 0; padding-block: env(safe-area-inset-top, 0px) env(safe-area-inset-bottom, 0px); }
 
-/* the header's first row with the save state showing needs about 1052 px: tighter buttons below that, then icons only (the
-   tooltips keep the names) */
-@media (max-width: 1080px) {
-  .top .tbtn { padding-inline: 5px; }
-}
+/* the tools lose their names, then the zoom goes into View */
+@media (max-width: 1240px) { .top .tbtn .lbl { display: none; } .top .tools .tbtn { padding: 0 7px; } .kcols { columns: 2; } }
+/* a very short window: the panel scrolls as one, under the box a note is written in */
+@media (min-width: 1001px) and (max-height: 600px) { .notes { flex: 1 0 auto; } #notesList { overflow: visible; } .compose { position: sticky; top: 0; z-index: 1; padding-bottom: 8px; } }
+/* the side panel and other narrow windows: the picture edge to edge, then the timeline, the player and the notes, scrolling
+   as one with Send kept in reach */
 @media (max-width: 1000px) {
-  .top .tbtn .lbl { display: none; }
+  .row1 { column-gap: 8px; } .top .zoom { display: none; } .mzoom { display: flex; }
+  .work { display: flex; flex-direction: column; padding: 0; overflow: hidden auto; scrollbar-width: thin; }
+  .viewer { flex: none; width: 100%; height: var(--ph, 50vh); border-radius: 0; }
+  .tl, .ctl, .mini { flex: none; margin: 12px 16px 0 !important; } .ctl { margin-top: 8px !important; align-self: auto; } .mini { width: auto; }
+  .side { flex: 1 0 auto; overflow: visible; margin: 0; padding: 16px 16px 0; display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: auto 1fr; column-gap: 16px; }
+  .whole { margin-top: 0; }
+  .notes { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-content: start; }
+  .filters { position: sticky; top: 0; z-index: 2; justify-content: flex-start; gap: 4px; margin: 0 0 0 -8px; padding: 12px 0 4px; }
+  .notes-foot { grid-column: 2; grid-row: 1; position: sticky; top: 0; bottom: auto; z-index: 2; align-self: start; flex-wrap: nowrap; padding: 10px 0 4px; } .notes-foot .btn { height: 32px; } .sentmsg { display: none; }
+  #notesList { grid-column: 1 / -1; overflow: visible; }
+  .app.sides .work { display: flex; } .app.sides .cmppane { flex: none; height: var(--ph); border-radius: 0; } .app.sides .viewer { margin-top: 4px; }
+  .dock { left: 12px; right: 12px; bottom: 12px; }
 }
-/* two columns: where the panel's boxes leave no room for the list (a long whole-file note, say), the panel scrolls, with Send
-   kept in reach, so the page never runs past the window */
-@media (min-width: 1001px) {
-  .side { overflow: hidden auto; scrollbar-width: thin; }
-  .notes { flex: 1 0 240px; }
+@media (max-width: 700px) {
+  .brand .stack { display: none; } .row1 { padding: 0 8px 0 12px; } .row2 { padding: 0 12px 8px; } .top .tools .tbtn { padding: 0; width: 30px; min-width: 30px; } .top .tools > .seg:last-child .tbtn { width: 30px; } .top .swatches { margin: 0 2px; gap: 0; } #hide, .brand #save[data-state="connecting"], .brand #save[data-state="saving"], .brand #save[data-state="saved"] { display: none; }
+  .tl, .ctl, .mini { margin-inline: 12px !important; } .side { grid-template-columns: 1fr; padding-inline: 12px; row-gap: 12px; } .vtc small, .app.one .ctl .vspeed { display: none; }
+  .filters #scopeSeg { display: none; } .sendbtn .w { display: none; }
+  .kcols { columns: 1; } .kl { padding-inline: 20px; } .dlg header { padding-left: 20px; }
 }
-/* a short window (a laptop's): the panel gives up its explanation and scrolls as one, the list with it (one scroll bar),
-   under the box a video note is written in, which stays in place */
-@media (min-width: 1001px) and (max-height: 840px) {
-  .notes { flex: 1 0 auto; }
-  #notesList { overflow: visible; }
-  .notes-head { padding-top: 12px; }
-  .notes-head p { display: none; }
-  .compose, .whole { padding-block: 12px; }
-  .compose { position: sticky; top: 0; z-index: 1; background: var(--surface); }
-}
-@media (min-width: 1001px) and (max-width: 1360px) {
-  .notes-foot { padding-inline: 12px; }
-  .notes-foot .btn { padding-inline: 8px; }
-}
-/* narrow windows: one column that scrolls, the frame first, the notes under it with Send kept in reach */
-@media (max-width: 1000px) {
-  .app { height: auto; min-height: 100vh; grid-template-rows: auto auto; }
-  .work { grid-template-columns: minmax(0, 1fr); }
-  .mainc { grid-template-rows: auto auto auto; padding: 12px 16px; }
-  .viewer { height: clamp(300px, 62vh, 760px); }
-  .side { border-left: 0; border-top: 1px solid var(--line); }
-  .notes-head, .compose, .whole { padding-inline: 16px; }
-  #notesList { overflow: visible; padding-inline: 16px; }
-  .notes-foot { padding-inline: 16px; }
-  .status .hint { display: none; }
-  .app.full { height: 100vh; height: 100dvh; grid-template-rows: auto minmax(0, 1fr); }
-  .app.full .work { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) minmax(0, 38%); min-height: 0; }
-  .app.full .mainc { grid-template-rows: minmax(0, 1fr) auto auto; min-height: 0; }
-  .app.full .viewer { height: auto; }
-  .app.full .side { min-height: 0; }
-  .app.full #notesList { overflow: auto; }
-  .app.full .notes-foot { position: static; }
-}
-/* narrower: the video's buttons drop to icons too */
-@media (max-width: 860px) {
-  .tbtn .lbl { display: none; }
-}
-@media (max-width: 720px) {
-  .viewer { height: 52vh; }
-}
-/* a phone, or a window as narrow: the mark-up tools take a row of their own under the lockup and the zoom (one row with the
-   save state showing needs about 725 px) */
-@media (max-width: 730px) {
-  .row1 { grid-template-columns: auto 1fr; height: auto; row-gap: 4px; padding-block: 6px; }
-  .row1 .tools { grid-row: 2; grid-column: 1 / -1; justify-self: center; }
-}
+/* a phone: the tools take a row of their own */
+@media (max-width: 480px) { .row1 { grid-template-columns: auto 1fr; height: auto; padding-block: 6px; row-gap: 4px; } .row1 .tools { grid-row: 2; grid-column: 1 / -1; justify-self: center; } }

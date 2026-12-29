@@ -3,19 +3,20 @@
 The keys named here are the ones MarkRoom comes with. The user may have changed some: `node "${CLAUDE_SKILL_DIR}/scripts/shortcuts.mjs"`
 lists the ones in force (`shortcuts.md`).
 
-**Header**: two slim rows. Row 1: the MarkRoom lockup (the red mark beside "MarkRoom" over "by Zoke") with the save state
-beside it, the mark-up tools centred (Move, Marker, Arrow, Box, Draw, Text, the colours, Undo, Hide marks; icons only in a
-narrow window, the tooltips keep the names), and the zoom and full screen at the right. Row 2: the file tabs (they scroll
-sideways), and the Version list at the right end. No board name: the artifact's own title names the board.
+**The window**: one ground, with the picture as the only shape on it. Row 1: the MarkRoom lockup (the red mark beside "MarkRoom" over "by
+Zoke") with the save state, the tools in the middle, and at the right the zoom, **View** and **Full screen** (F). Row 2: the file tabs, and at
+its end the round on screen. The picture sets the layout: as large as the height allows, the notes beside it. In a narrow window (the app's
+side panel) the picture runs edge to edge and the timeline, the player and the notes follow under it.
 
-**Viewer**
-- Pan and zoom the image.
-  - Scroll moves the view. On a wide strip, a vertical scroll moves sideways.
-  - ⌘/Ctrl + scroll or a pinch zooms.
-  - Hold Space and drag to pan.
-  - **Fit** (0), **Fill** (L) and **1:1** zoom buttons, and **Full screen** (F).
-- A minimap appears under images at least 2.2 times wider than they are tall.
-- The status line shows the pixel under the pointer.
+**View** holds what is needed now and then: Fit (0), Fill (L) and actual size; the marks, on or off; the **last round's marks** (W), dashed in
+their place on this round; **Guides** (G): safe area, thirds, centre, a 9:16, 4:5 or 1:1 crop, and any you added for the user (`data.md`,
+`layout/guides`); **Copy** (S) and **Save** (Shift + S) the image or frame at full size, without marks (saving goes to the browser's Downloads
+folder: a page can't choose another; the name says what it is, `Bridge film r04 00-41-12.png`); the preview alone, full screen; the shortcuts.
+
+**Compare** (Q, or in the round list): another round of the same file over this one with a slider, or side by side; a video's two rounds stay
+on the same frame. Notes and marks are those of the round on screen. **Done**, Q or Esc ends it.
+
+**Viewer**: scroll moves, ⌘/Ctrl + scroll or a pinch zooms, Space + drag pans; a very wide strip has a small map under it.
 
 **Tools**
 
@@ -142,7 +143,7 @@ newest render.
 **Closing tabs.** Each tab has a small × at its right edge. Clicking it hides that tab at once, with every version
 in its dropdown, for everyone on the board, and a message at the foot of the page says "Closed “Intro Preview”" with **Undo**. Several
 closed one after another stack, three messages at most (a fourth pushes the oldest out); each goes by itself after 6 seconds. Nothing is deleted:
-the image or video files, the notes and the whole-image box all stay. A **Closed tabs (N)** button at the end of the tab row lists
+the image or video files, the notes and the whole-image box all stay. A **Closed N** button at the end of the row (in **All N** while the tabs run past it) lists
 the closed ones with **Reopen**. The board always keeps one tab open: the × disappears when only one is left. If the tab in view
 is closed (here, by another viewer, or by Claude), the page moves to the nearest open tab and says so. Closed tabs are left out of
 Shift + ←/→, the "All files" note filter and **Copy all notes** (which names them at the end).
@@ -150,22 +151,19 @@ Shift + ←/→, the "All files" note filter and **Copy all notes** (which names
 **Video tabs** (same page, same tools; the layout follows the image tabs)
 - Top: the same header (Move, Marker, Arrow, Box, Draw, Text, colours, undo, hide marks, zoom). Marks are drawn on the paused
   frame; drawing pauses the video.
-- Middle: the frame on the left, the **note box docked on the right**. It is the comment box for writing only: with no note in
-  hand it says "New note · 00:05:12" and typing starts a note at the playhead; marks drawn on the frame join that note.
-  While marking, a **Done** button sits beside the marks (as on images); Done, Enter or C puts the cursor in the docked box.
-  Enter or **Save** there saves the note (so does Esc; a note started there and left empty is thrown away). The box never opens on top of the video, and it is the only place a new note is
-  written: the note joins the cards (and the full-screen list) only once it is saved, never as a draft card while it is being
-  drawn or typed. It is still stored as you go, so nothing is lost on a reload.
-- Under the frame, a transport: previous / next note, −1 / +1 frame, play, timecode MM:SS:FF, the playback
-  **speed** (0.25× to 2×, kept across video tabs and versions; audio keeps its pitch), **Set in (I)** for a note that
-  covers a range, an optional lane of named beats (scene sections), and the scrub track with a pin per note at one
-  moment, and for a range note an in wedge and an out wedge (each with its flat side on its time, pointing outward) with
-  a bar between. Click a pin or a wedge to open its note. Drag a pin, or a wedge, sideways to move that note's moment or
-  that end of its range (an end never passes the other); Shift + drag on a wedge or the bar slides the whole range,
-  keeping its length. The frame follows while dragging; the move saves the note's times (a note Claude replied to is
-  marked edited, a done note opens again) and ⌘Z / Ctrl+Z undoes it. A plain press on the bar moves the playhead.
-  Dragging the playhead shows the frames as it goes (one seek at a time, always to the newest spot) and never selects text.
-- The notes panel on the right holds the cards, the same as images (timecode instead of x/y; **Show on the video** seeks to the note).
+- The **New note** box is at the top of the notes, never over the video: typing starts a note at the playhead, and marks drawn on the frame join
+  it. While marking, **Done** sits beside the marks (as on images); Done, Enter or C puts the cursor in the box. Enter or **Save** saves the
+  note (so does Esc; one left empty is thrown away). It joins the cards only once it is saved, but is stored as you go. On an image the box
+  makes a note without a mark, on Enter.
+- Under the picture, as wide as it: an optional lane of named beats, then the timeline with a pin for each note, and a range as the same pin drawn
+  out, one where it starts and one where it ends. Click a pin to open its note, drag it to move that moment or end (an end never passes the
+  other), Shift + drag on a range to slide it whole. The frame follows, ⌘Z / Ctrl+Z takes it back.
+- **Sound wave** (R, or its button): the sound under the timeline, with the video's cuts. Off, its room goes to the picture. ↑ / ↓ go to
+  the cut before or after.
+- **Zoom the timeline**: `.` and `,`, or ⌘/Ctrl + scroll on it; `;` shows the whole video, and back. A bar under it shows the stretch: drag it, or an end.
+- Beside it the player: speed (0.25× to 2×, kept for the visit), previous / next note, −1f, play, +1f, next. **Set in** (I) starts a range.
+- **Preview full screen** (Shift + F): the picture alone, with one slim bar (play, time, seek line with the notes' pins). Esc comes back.
+- The notes panel on the right holds the cards, the same as images (**Show** seeks to the note).
 - A note's marks show on its frame (or across its range, and 0.4 s after a single frame), and whenever the note is selected.
   Moving the playhead and marking again starts a new note.
 - **Full screen** (F, or the button at the end of the tool bar; images and videos alike): the frame and the notes panel take

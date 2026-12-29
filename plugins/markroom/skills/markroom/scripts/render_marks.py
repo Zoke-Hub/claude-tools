@@ -83,7 +83,7 @@ def load_notes(path):
         if not isinstance(body, dict) or not ("items" in body or "kind" in body):
             continue
         note = as_note(body)
-        if not note["items"] and not isinstance(note.get("t"), (int, float)):
+        if not note["items"] and not isinstance(note.get("t"), (int, float)) and not (note.get("text") or "").strip():
             continue
         note.setdefault("id", it.get("id") or os.path.splitext(os.path.basename(f))[0])
         notes.append(note)
