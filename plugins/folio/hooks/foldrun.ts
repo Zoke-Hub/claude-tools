@@ -3,7 +3,7 @@
 
 // The fold itself, in Claude Code's compaction hook: fold by the plan, rebuild, or leave the compaction to Claude Code.
 // Needs: actions, again, chunks, debug, dot, fold, foldauto, foldhistory, foldnote, held, map, measure, private, quiet, ready, rereads, settings, store, storeshape, strip, sync.
-// Gives: resetActions, CompactNext, onRefused, onCompact, isSameChat.
+// Gives: resetActions, CompactNext, onRefused, onCompact, isSameChat, didWords.
 
 import type { EngineInterface, SessionCompactInput, SessionCompactResult, SessionMessage } from 'claude-code'
 
@@ -271,6 +271,16 @@ async function summariesFirst($: EngineInterface, budget?: { remainingMs: number
 // Whether a compaction's answer is the chat it was given, handed back as it was.
 export function isSameChat(e: SessionCompactInput, done: SessionCompactResult): boolean {
   return done.skip === undefined && done.messages === e.messages
+}
+
+// What a compaction did, in a few words for the chat. `isFolio`: Folio's own fold or rebuild stood, not a summary of Claude Code's.
+export function didWords(e: SessionCompactInput, done: SessionCompactResult, isFolio = oursOf(e) !== null): string {
+  if (isSameChat(e, done)) return 'Chat not folded this time'
+  if (done.skip !== undefined) return /^Nothing to fold/.test(String(done.skip)) ? 'Nothing to fold yet' : 'Chat not folded this time'
+  const freed = (done.tokensBefore ?? 0) - (done.tokensAfter ?? 0)
+  const what = !isFolio ? 'Chat compacted' : oursOf(e) === REBUILD_ASK ? 'Chat updated' : 'Chat folded'
+
+  return done.tokensAfter === undefined || freed < 1000 ? what : `${what}, about ${shortTokens(freed)} tokens freed`
 }
 
 // The chat's state with the context as Claude Code measures it, measured now

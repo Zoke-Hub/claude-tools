@@ -3,7 +3,7 @@
 
 // The question a compaction closed, asked again word for word.
 // Needs: actions, chunks, debug.
-// Gives: AGAIN_CALL, isAgain, Question, questionIn, resetAgain, dropQuestion, askAgainAfter, startAgain, isAgainTurn, endAgain, noteSuggestion, noteAgainCall.
+// Gives: AGAIN_CALL, didIn, isAgain, Question, questionIn, resetAgain, dropQuestion, askAgainAfter, startAgain, isAgainTurn, endAgain, noteAgainCall.
 
 import type { EngineInterface, SessionMessage, TurnStepChunk, TurnStepInput, TurnStepResult } from 'claude-code'
 
@@ -12,9 +12,8 @@ import { AGAIN, isPrompt } from './chunks'
 import { errorText, logEvent, note } from './debug'
 
 // The desktop app draws Claude's question (wrap_up's box, with its buttons)
-// and the suggested reply only for the newest prompt in the chat. A fold there
-// is a /compact prompt, so the question from just before it goes away
-// unanswered. Once the compaction is over, Folio sends one short prompt of its
+// only for the newest prompt in the chat. A fold there is a /compact prompt,
+// so the question from just before it goes away unanswered. Once the compaction is over, Folio sends one short prompt of its
 // own (AGAIN) and answers that turn itself: the same wrap_up call Claude made,
 // with the same words and buttons. No request goes to the model, so it costs
 // nothing and can't come back worded otherwise.
@@ -22,7 +21,9 @@ import { errorText, logEvent, note } from './debug'
 // Another tool can tell the two are one question: the turn's prompt holds
 // AGAIN, the call's id starts with AGAIN_CALL, and its input is the same.
 export const AGAIN_CALL = 'toolu_folio_again_'
-const PROMPT = `${AGAIN}. A compaction closed the question that was open in this chat, so Folio asks the same one again, word for word. It is one question, not two.`
+// `did`: what the compaction did, in the words the chat shows for this prompt (rows.ts).
+const promptOf = (did: string) => `${AGAIN}. [${did}] That closed the question that was open in this chat, so Folio asks the same one again, word for word. It is one question, not two.`
+export const didIn = (text: string) => /the question again\. \[([^\]]+)\]/.exec(text)?.[1] ?? 'Chat folded'
 export const isAgain = (text: string) => text.includes(AGAIN)
 
 // The prompt goes once the /compact is out of the way.
@@ -65,15 +66,10 @@ let timer = { cancel: () => {} }
 let turn: string | null = null
 let isRefused = false
 let calls = 0
-// The reply suggested after Claude's last turn, for the same turn asked again.
-let suggested: string | null = null
-let isBack = false
 
 export function resetAgain() {
   dropQuestion()
   turn = null
-  suggested = null
-  isBack = false
 }
 
 // The person (or another chat) has said something: nothing is asked again.
@@ -85,7 +81,7 @@ export function dropQuestion() {
 // A /compact is done, whoever asked for it and whether it changed the chat:
 // the question it closed is asked again, unless the chat moves on first or
 // another compaction of Folio's follows (that one asks it).
-export function askAgainAfter($: EngineInterface, messages: readonly SessionMessage[]) {
+export function askAgainAfter($: EngineInterface, messages: readonly SessionMessage[], did: string) {
   const question = questionIn(messages)
   // With no box of the app's, words in a terminal are still on screen.
   if (question === null || (question.call === null && !isPromptOnlySession())) return
@@ -93,7 +89,7 @@ export function askAgainAfter($: EngineInterface, messages: readonly SessionMess
   open = question
   timer = $.clock.after(AFTER_MS, () => {
     if (open !== question || isClaudeReplying() || isAskOut()) return
-    void $.prompt.submit({ text: PROMPT }).then(
+    void $.prompt.submit({ text: promptOf(did) }).then(
       done => void logEvent($, 'question-again', { sent: done.drop === undefined, in: question.text === null ? 'box' : 'text', ...(done.drop === undefined ? {} : { why: done.drop }) }),
       (err: unknown) => note($, `the question could not be asked again: ${errorText(err)}`),
     )
@@ -102,10 +98,8 @@ export function askAgainAfter($: EngineInterface, messages: readonly SessionMess
 
 // A turn of the main chat starts.
 export function startAgain(text: string, turnId: string) {
-  isBack = isAgain(text)
-  turn = isBack ? turnId : null
+  turn = isAgain(text) ? turnId : null
   isRefused = false
-  if (!isBack) suggested = null
 }
 
 export const isAgainTurn = (turnId: string) => turn === turnId
@@ -113,15 +107,6 @@ export const isAgainTurn = (turnId: string) => turn === turnId
 export function endAgain() {
   turn = null
   open = null
-}
-
-// The reply Claude Code suggests: kept after Claude's own turn, and given
-// again after the question's second one.
-export function noteSuggestion(text: string): string {
-  if (isBack) return suggested ?? text
-  suggested = text
-
-  return text
 }
 
 // How the app took the call: one it refuses (an action that no longer holds) is said in words.
@@ -144,6 +129,14 @@ function inWords(q: Question): string {
   return [askOf(input) ?? '', options.map((l, i) => `${i + 1}. ${l}`).join('\n')].filter(t => t !== '').join('\n\n')
 }
 
+function lastWords(): string {
+  if (open === null) return 'Nothing is waiting for your answer.'
+  if (open.text !== null || isRefused) return inWords(open)
+  const actions = open.call?.input.actions
+
+  return Array.isArray(actions) && actions.length > 0 ? 'Pick an answer below.' : 'Waiting for your answer.'
+}
+
 // Folio's answer to its own prompt, in place of the model's: the call, then one
 // line: with no words at all Claude Code asks for some, in a message of its own.
 export async function* answerAgain($: EngineInterface, e: TurnStepInput): AsyncGenerator<TurnStepChunk, TurnStepResult> {
@@ -160,7 +153,7 @@ export async function* answerAgain($: EngineInterface, e: TurnStepInput): AsyncG
 
     return { ...base, answer: '', toolUses: [{ name: call.tool, input: call.input }], stopReason: 'tool_use' }
   }
-  const answer = open === null ? 'Nothing is waiting for your answer.' : open.text !== null || isRefused ? inWords(open) : 'The same question as before.'
+  const answer = lastWords()
   yield { kind: 'text', index: 0, text: answer }
   yield { kind: 'stop', stopReason: 'end_turn', usage: null }
 

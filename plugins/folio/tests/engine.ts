@@ -81,6 +81,8 @@ type StubOptions = {
   env?: Record<string, string>
   // An answer of its own to whether a path is there.
   exists?: (path: string) => boolean
+  // Command names another plugin or the person has already.
+  taken?: ReadonlySet<string>
   // Files that are there but can't be read just now.
   locked?: ReadonlySet<string>
   // The chat, as the session holds it.
@@ -136,7 +138,11 @@ export function stubEngine(on: On, o: StubOptions = {}) {
   const prompts: string[] = []
   const systems: string[] = []
   const opened: string[] = []
-  on('command.register', () => ({ value: { command: 'folio' } }))
+  on('command.register', (_, e) => {
+    if (o.taken?.has(e.name) === true) throw new Error(`/${e.name} is taken`)
+
+    return { value: { command: e.name } }
+  })
   on('tool.register', () => ({ value: { tool: 'mcp__folio__recall' } }))
   on('session.start', (_, e) => ({ cwd: e.cwd }))
   on('session.id', () => ({ value: o.id?.() ?? 'test-session' }))

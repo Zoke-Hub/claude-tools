@@ -9,10 +9,10 @@ import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register } from 'claude-code'
 
 import { compactNow, FOLD_ASK, foldTyped, isClaudeReplying, isFoldPending, noteCard, REBUILD_ASK, sendQueued, setReplying, showFolding } from './actions'
-import { AGAIN_CALL, answerAgain, askAgainAfter, dropQuestion, endAgain, isAgain, isAgainTurn, noteAgainCall, noteSuggestion, startAgain } from './again'
+import { AGAIN_CALL, answerAgain, askAgainAfter, dropQuestion, endAgain, isAgain, isAgainTurn, noteAgainCall, startAgain } from './again'
 import { afterTurn, armIdle, coldFold } from './foldauto'
 import { currentHistory } from './foldhistory'
-import { isSameChat, onCompact, onRefused, resetActions } from './foldrun'
+import { didWords, isSameChat, onCompact, onRefused, resetActions } from './foldrun'
 import { carryOn } from './carry'
 import { currentChat, shortTokens } from './chunks'
 import { noteRequest, refreshContext, setDueTokens } from './measure'
@@ -61,6 +61,7 @@ const open = atom({ plugin: 'folio', key: 'open' } as const, [])
 
 const COMMAND = 'folio'
 const FOLD_COMMAND = 'fold'
+let hasFold = false
 const PANEL = 'folio-panel'
 const TITLE = 'Folio'
 
@@ -227,8 +228,15 @@ export const register: Register = (on, options) => {
   on('session.start', async ($, e, next) => {
     const started = await next(e)
     await $.command.register({ name: COMMAND, description: 'Open Folio, which keeps long chats small' })
-    // Another plugin or the person may have a /fold already: theirs stays.
-    await $.command.register({ name: FOLD_COMMAND, description: 'Fold this chat now with Folio' }).catch(err => note($, `/fold could not be added: ${errorText(err)}`))
+    // Another plugin or the person may have a /fold already: theirs stays, and runs.
+    hasFold = await $.command.register({ name: FOLD_COMMAND, description: 'Fold this chat now with Folio' }).then(
+      () => true,
+      (err: unknown) => {
+        void note($, `/fold could not be added: ${errorText(err)}`)
+
+        return false
+      },
+    )
     await $.tool.register({ name: 'recall', description: RECALL_DESCRIPTION, inputSchema: RECALL_SCHEMA, isDeferred: false })
     await $.tool.register({ name: 'import_pack', description: IMPORT_DESCRIPTION, inputSchema: IMPORT_SCHEMA, isDeferred: true })
     // The person's folder structure, changed by asking Claude; only with the project-folders rule on.
@@ -289,7 +297,8 @@ export const register: Register = (on, options) => {
 
   // The panel's Fold now, typed. The fold starts once this has answered: a
   // chat can't compact under the hook of a running command.
-  on('command.run', { command: FOLD_COMMAND }, async ($, e) => {
+  on('command.run', { command: FOLD_COMMAND }, async ($, e, next) => {
+    if (!hasFold) return next(e)
     await ensureSession($)
     if (isFoldPending()) return { text: 'Folding already.', isTextDisplayOnly: true }
     $.clock.after(0, () => {
@@ -302,7 +311,7 @@ export const register: Register = (on, options) => {
     })
 
     return { text: 'Folding this chat.', isTextDisplayOnly: true }
-  }).catch(() => ({ text: "The fold couldn't start. Try Fold now in Folio's panel." }))
+  }).catch(($, e, next) => (hasFold ? { text: "The fold couldn't start. Try Fold now in Folio's panel." } : next(e)))
 
   on('turn.start', async ($, e, next) => {
     if (e.agentId === undefined) {
@@ -516,7 +525,7 @@ export const register: Register = (on, options) => {
     // A /compact closes the question before it (again.ts), folded or not.
     const isPromptRun = e.agentId === undefined && e.trigger === 'manual'
     const done = await onCompact($, e, next, { foldNote: options.foldNote === true })
-    if (isPromptRun) askAgainAfter($, e.messages)
+    if (isPromptRun) askAgainAfter($, e.messages, didWords(e, done))
     // What recall gave this agent may have left its context now (a compaction
     // worked out ahead of time, or the same messages handed back, changes nothing).
     if (e.trigger !== 'precompute' && done.skip === undefined && !isSameChat(e, done)) noteCut(e.agentId)
@@ -526,13 +535,10 @@ export const register: Register = (on, options) => {
     return done
   }).catch(async ($, e, next) => {
     const done = await onRefused($, e, next, next.error)
-    if (e.agentId === undefined && e.trigger === 'manual') askAgainAfter($, e.messages)
+    if (e.agentId === undefined && e.trigger === 'manual') askAgainAfter($, e.messages, didWords(e, done, false))
 
     return done
   })
-
-  // The suggested reply that stood beside a question comes back with it.
-  on('prompt.suggest', ($, e, next) => next(e.origin.kind === 'suggestion' ? { ...e, text: noteSuggestion(e.text) } : e))
 
   // The recall line, the project-folders rule (unless the setting is off), and
   // once parts have folded, their history. After a
@@ -655,7 +661,7 @@ export const register: Register = (on, options) => {
     }
   })
 
-  // Folio's own messages in the chat: its /compact reads /fold, and the prompt that brings a question back isn't drawn.
+  // Folio's own messages in the chat: its /compact reads /fold, and the prompt that brings a question back says what the fold did.
   on('ui.render', { component: 'UserMessage', props: { text: OWN_ROW } }, ($, e, next) => {
     const text = rowText(e.props.text, e.props.origin.kind === 'plugin')
 

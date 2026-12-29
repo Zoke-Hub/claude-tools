@@ -319,6 +319,8 @@ async function send($: EngineInterface, asks: Ask[], why: FoldWhy | null, isAske
 // prompt and runs it within milliseconds of the first quiet moment, sooner than
 // Folio could ask again. A refusal is logged, and said unless it is asked again.
 function byPrompt($: EngineInterface, id: number, ask: Ask, isReady: boolean): Outcome {
+  const args = ask === FOLD_ASK && isTyped ? `${ask}${TYPED}` : ask
+  if (ask === FOLD_ASK) isTyped = false
   // Whether a reply ran, or began, while Claude Code had the prompt.
   let isHeld = () => false
   $.clock.after(0, () => {
@@ -333,8 +335,6 @@ function byPrompt($: EngineInterface, id: number, ask: Ask, isReady: boolean): O
       const [wasReplying, set] = [isReplying, replySet]
       isHeld = () => wasReplying || set !== replySet
       if (wasReplying) void logEvent($, 'fold-wait', { why: 'a new reply started first: Claude Code runs it at the next quiet moment', asks: request.asks, ready: isReady })
-      const args = ask === FOLD_ASK && isTyped ? `${ask}${TYPED}` : ask
-      isTyped = false
       await $.command.run({ command: 'compact', args })
     })().catch((err: unknown) => {
       const why = `Claude Code didn't run /compact (${errorText(err)}).`

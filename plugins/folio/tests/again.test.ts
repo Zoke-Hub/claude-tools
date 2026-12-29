@@ -74,7 +74,7 @@ test('a fold asks the open question again: the same call, and no request to the 
   expect(call[0]?.name).toBe(WRAP)
   expect(String(call[0]?.id).startsWith(AGAIN_CALL)).toBe(true)
   expect(JSON.parse(String(call[1]?.json))).toEqual(BOX)
-  expect((await c.step(1))[0]?.text).toBe('The same question as before.')
+  expect((await c.step(1))[0]?.text).toBe('Pick an answer below.')
   // The model beneath answers with a size of its own; Folio's answer has none.
   expect(call.at(-1)?.usage).toBe(null)
 })
@@ -123,22 +123,4 @@ test("the question's turn ends with no fold of its own, so one can't bring the n
   await $.turn.complete({ reason: 'answer', answer: 'done', durationMs: 20, isAborted: false, turnId: 'again' })
   await c.clock.advance(5000)
   expect(c.sent).toHaveLength(1)
-})
-
-test('the suggested reply comes back as it was', async ($, on) => {
-  const shown: string[] = []
-  on('prompt.suggest', (_, e) => {
-    shown.push(e.text)
-
-    return { isShown: true }
-  })
-  const c = await chat($, on, [user('Build it'), claude('It is built.', BOX)])
-  await $.turn.start({ text: 'Build it', turnId: 'first' } as never)
-  const suggest = (text: string) => $.prompt.suggest({ text, origin: { kind: 'suggestion' } } as never)
-  await suggest('install it')
-  await c.begin(AGAIN)
-  await suggest('what was that?')
-  await $.turn.start({ text: 'Something new', turnId: 'next' } as never)
-  await suggest('and now?')
-  expect(shown).toEqual(['install it', 'install it', 'and now?'])
 })

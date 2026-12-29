@@ -6,20 +6,20 @@
 // Gives: OWN_ROW, rowText.
 
 import { FOLD_ASK, TYPED } from './actions'
-import { isAgain } from './again'
+import { didIn, isAgain } from './again'
 
 // The rows looked at: a prompt of Folio's own, or its /compact. In the app a
 // fold is a /compact prompt with Folio's ask after it, drawn as a message.
 export const OWN_ROW = /folio: (?:fold|the question again)/
 const COMPACT = /^\s*(?:\/compact\s+|<command-name>\/?compact<[\s\S]*<command-args>\s*)(folio: fold[^<]*?)\s*(?:<\/command-args>\s*)?$/
 
-// What the row reads instead: '' leaves it out, null keeps it as it is.
+// What the row reads instead; null keeps it as it is. Never empty: the app draws the bubble all the same.
 export function rowText(text: string, isFromPlugin: boolean): string | null {
-  // The question itself is back right under it.
-  if (isFromPlugin && isAgain(text)) return ''
+  // The question itself is back in its own box under it.
+  if (isFromPlugin && isAgain(text)) return didIn(text)
   const ask = COMPACT.exec(text)?.[1]
   // After a typed /fold that line stands there already.
-  if (ask === `${FOLD_ASK}${TYPED}`) return ''
+  if (ask === `${FOLD_ASK}${TYPED}`) return 'Folding with Folio'
 
   return ask === FOLD_ASK ? '/fold' : null
 }

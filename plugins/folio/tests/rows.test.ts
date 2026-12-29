@@ -4,22 +4,37 @@
 import { expect } from 'claude-code/testing'
 
 import { AGAIN } from '../hooks/chunks'
+import { didWords } from '../hooks/foldrun'
 import { OWN_ROW, rowText } from '../hooks/rows'
 import { seed, start, stubEngine, talk, test } from './engine'
 
 // What the chat shows of Folio's own messages (hooks/rows.ts), and /fold.
 
-test("Folio's /compact reads /fold, once, and the prompt for a question isn't drawn", () => {
+test("Folio's /compact reads /fold, once, and the prompt for a question says what the fold did", () => {
   expect(rowText('/compact folio: fold', false)).toBe('/fold')
   expect(rowText('<command-name>/compact</command-name>\n  <command-message>compact</command-message>\n  <command-args>folio: fold</command-args>', true)).toBe('/fold')
   // After a typed /fold.
-  expect(rowText('/compact folio: fold (typed)', false)).toBe('')
-  expect(rowText(`${AGAIN}. A compaction closed it.`, true)).toBe('')
+  expect(rowText('/compact folio: fold (typed)', false)).toBe('Folding with Folio')
+  expect(rowText(`${AGAIN}. [Chat folded, about 201k tokens freed] That closed it.`, true)).toBe('Chat folded, about 201k tokens freed')
+  // One sent before the words were in it.
+  expect(rowText(`${AGAIN}. A compaction closed it.`, true)).toBe('Chat folded')
 })
 
 test("the person's own words stay as they are, those that name Folio's too", () => {
   for (const said of [`why does "${AGAIN}" show?`, 'what does /compact folio: fold do?', '/compact folio: fold and then go on', '/compact keep the plan']) expect(rowText(said, false)).toBe(null)
   expect(OWN_ROW.test('please fold it')).toBe(false)
+})
+
+test('the words say what really happened, with the real amount', () => {
+  const of = (instructions: string | undefined, done: Record<string, unknown>, isFolio?: boolean) => didWords({ instructions, messages: [] } as never, { messages: [], ...done } as never, isFolio)
+  expect(of('folio: fold', { tokensBefore: 340_481, tokensAfter: 139_366 })).toBe('Chat folded, about 201k tokens freed')
+  expect(of('folio: fold (typed)', { tokensBefore: 340_481, tokensAfter: 139_366 })).toBe('Chat folded, about 201k tokens freed')
+  expect(of('folio: rebuild', { tokensBefore: 90_000, tokensAfter: 90_000 })).toBe('Chat updated')
+  expect(of('folio: fold', { skip: 'Nothing to fold: all new.' })).toBe('Nothing to fold yet')
+  expect(of('folio: fold', { skip: 'Claude Code did not take the fold.' })).toBe('Chat not folded this time')
+  // The person's own /compact, and a fold Claude Code turned down and summarised itself.
+  expect(of(undefined, { tokensBefore: 200_000, tokensAfter: 20_000 })).toBe('Chat compacted, about 180k tokens freed')
+  expect(of('folio: fold', {}, false)).toBe('Chat compacted')
 })
 
 test('the chat draws the row that way, and leaves every other message alone', async ($, on) => {
@@ -37,7 +52,7 @@ test('the chat draws the row that way, and leaves every other message alone', as
   await draw('/compact folio: fold', 'sdk')
   await draw(`${AGAIN}. A compaction closed it.`, 'plugin')
   await draw('hello', 'composer')
-  expect(drawn).toEqual(['/fold', '', 'hello'])
+  expect(drawn).toEqual(['/fold', 'Chat folded', 'hello'])
 })
 
 test('/fold folds as Fold now does, and says it was typed', async ($, on) => {
@@ -50,4 +65,15 @@ test('/fold folds as Fold now does, and says it was typed', async ($, on) => {
   expect(said.text).toBe('Folding this chat.')
   await engine.clock.advance(3000)
   expect(engine.commands.filter(c => c.startsWith('compact'))).toEqual(['compact folio: fold (typed)'])
+})
+
+test("a /fold that is someone else's stays theirs", async ($, on) => {
+  const messages = talk(10)
+  const engine = stubEngine(on, { files: seed(messages, 'watch'), messages, model: () => null, taken: new Set(['fold']) })
+  await start($)
+  await engine.clock.advance(1000)
+  const said = (await $.command.run({ command: 'fold' } as never)) as { text?: string }
+  expect(said.text).toBe('')
+  await engine.clock.advance(3000)
+  expect(engine.commands).toEqual(['fold '])
 })
