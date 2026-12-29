@@ -15,6 +15,7 @@ date: the entries after the date a tool's copy was installed on a computer are n
 
 - **Your question comes back.** In the desktop app a fold (or any /compact) closed the question Claude had just asked: its box, its buttons and the suggested reply. Folio
   now asks the same one again right after, word for word, without the model, so it costs nothing. If you or another chat write something first, it isn't asked again.
+  The suggested reply may come back worded differently: in the app that text is Claude Code's own.
 - A box the app can't show again, because one of its buttons no longer applies, comes back as words with its options.
 - A question card left open for more than 30 minutes no longer counts as the end of Claude's reply, so no fold is sent while it waits.
 
