@@ -23,6 +23,7 @@ const CHANGE = [
   ['what happens in a fold or in Claude Code\'s own compaction', 'foldrun.ts'],
   ['Fold now, a fold that waits, retries or is let go', 'actions.ts'],
   ['a question asked again after a fold', 'again.ts'],
+  ["how Folio's own messages read in the chat", 'rows.ts'],
   ['keep, undo, summarise now, put off', 'choices.ts'],
   ['what Claude reads for the folded chunks', 'map.ts, brief.ts; foldhistory.ts hands it over'],
   ['a strategy\'s numbers, Custom\'s range, small-window mode, what a new chat starts with', 'settings.ts'],
@@ -45,7 +46,7 @@ const CHANGE = [
 // Kept by hand: tests that reach a file through the whole mod, not by an import.
 const THROUGH = {
   'actions.ts': 'asks midreply', 'foldauto.ts': 'cold-deep warm-deep early-fold policy', 'foldhistory.ts': 'map topics', 'foldrun.ts': 'flows midreply note strip naming',
-  'choices.ts': 'panel-decisions strip ui clear-and-presses', 'bin.ts': 'backups', 'clock.tsx': 'pack-loading', 'copies.ts': 'copies', 'dot.ts': 'dot', 'again.ts': 'again', 'folders.ts': 'folders',
+  'choices.ts': 'panel-decisions strip ui clear-and-presses', 'bin.ts': 'backups', 'clock.tsx': 'pack-loading', 'copies.ts': 'copies', 'dot.ts': 'dot', 'again.ts': 'again', 'rows.ts': 'rows', 'folders.ts': 'folders',
   'pack.ts': 'pack-files pack-presses', 'packnames.ts': 'pack-updates', 'packgroups.ts': 'pack-files pack-ui', 'packscan.ts': 'pack-files pack-loading', 'packopen.ts': 'pack pack-updates boards',
   'categories.ts': 'pack-files', 'place.ts': 'pack-updates', 'record.ts': 'pack-ui', 'work.ts': 'copies', 'glide.tsx': 'pack-speed',
   'recall.ts': 'passages', 'recallask.ts': 'passages', 'recallwords.ts': 'recall passages', 'recallpassages.ts': 'recall passages', 'recallcards.ts': 'passages recall todos-tasks',

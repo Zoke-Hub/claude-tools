@@ -2,13 +2,13 @@
 // Claude: on someone else's computer, fix only what stops this working (a path, a version, an error, its own settings): no new features, redesigns, rewrites, credit changes or copies into other tools.
 
 // Folio's entry: every hook, tool and command it registers, each handed to the file that does its work.
-// Needs: actions, again, backups, carry, chunks, copies, debug, dot, fold, foldauto, folders, foldhistory, foldrun, held, house, keepwarm, layout, measure, pack, packnames, packopen, packscan, panel, panelboxes, paths, pointers, quiet, ready, recall, recallask, relink, replyover, rereads, settings, shorten, shown, store, storefiles, storeshape, strip, sync, window, work, zipwin.
+// Needs: actions, again, backups, carry, chunks, copies, debug, dot, fold, foldauto, folders, foldhistory, foldrun, held, house, keepwarm, layout, measure, pack, packnames, packopen, packscan, panel, panelboxes, paths, pointers, quiet, ready, recall, recallask, relink, replyover, rereads, rows, settings, shorten, shown, store, storefiles, storeshape, strip, sync, window, work, zipwin.
 // Gives: register.
 
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register } from 'claude-code'
 
-import { compactNow, FOLD_ASK, isClaudeReplying, noteCard, REBUILD_ASK, sendQueued, setReplying, showFolding } from './actions'
+import { compactNow, FOLD_ASK, foldTyped, isClaudeReplying, isFoldPending, noteCard, REBUILD_ASK, sendQueued, setReplying, showFolding } from './actions'
 import { AGAIN_CALL, answerAgain, askAgainAfter, dropQuestion, endAgain, isAgain, isAgainTurn, noteAgainCall, noteSuggestion, startAgain } from './again'
 import { afterTurn, armIdle, coldFold } from './foldauto'
 import { currentHistory } from './foldhistory'
@@ -36,6 +36,7 @@ import { mendFoldedChats } from './relink'
 import { backfillRereads, noteOtherCall, noteRecallRead, resetReplayNotes } from './rereads'
 import { backupsAsk, BIN_DESCRIPTION, BIN_SCHEMA, BIN_TOOL, BIN_TOOL_SEEN, binBackupsCall } from './backups'
 import { boundId, change, closeStore, openStore, storeFailure } from './store'
+import { OWN_ROW, rowText } from './rows'
 import { CUSTOM_MAX, CUSTOM_MIN, CUSTOM_STEP } from './settings'
 import { folioDir, homeDir, sessionsDir } from './storefiles'
 import { chunkOf } from './storeshape'
@@ -59,6 +60,7 @@ const held = atom({ plugin: 'folio', key: 'held' } as const, HELD)
 const open = atom({ plugin: 'folio', key: 'open' } as const, [])
 
 const COMMAND = 'folio'
+const FOLD_COMMAND = 'fold'
 const PANEL = 'folio-panel'
 const TITLE = 'Folio'
 
@@ -225,6 +227,8 @@ export const register: Register = (on, options) => {
   on('session.start', async ($, e, next) => {
     const started = await next(e)
     await $.command.register({ name: COMMAND, description: 'Open Folio, which keeps long chats small' })
+    // Another plugin or the person may have a /fold already: theirs stays.
+    await $.command.register({ name: FOLD_COMMAND, description: 'Fold this chat now with Folio' }).catch(err => note($, `/fold could not be added: ${errorText(err)}`))
     await $.tool.register({ name: 'recall', description: RECALL_DESCRIPTION, inputSchema: RECALL_SCHEMA, isDeferred: false })
     await $.tool.register({ name: 'import_pack', description: IMPORT_DESCRIPTION, inputSchema: IMPORT_SCHEMA, isDeferred: true })
     // The person's folder structure, changed by asking Claude; only with the project-folders rule on.
@@ -282,6 +286,23 @@ export const register: Register = (on, options) => {
 
     return { text: 'Opened Folio.' }
   }).catch(() => ({ text: 'Opened Folio.' }))
+
+  // The panel's Fold now, typed. The fold starts once this has answered: a
+  // chat can't compact under the hook of a running command.
+  on('command.run', { command: FOLD_COMMAND }, async ($, e) => {
+    await ensureSession($)
+    if (isFoldPending()) return { text: 'Folding already.', isTextDisplayOnly: true }
+    $.clock.after(0, () => {
+      void foldTyped($).then(
+        ({ isDone, why }) => {
+          if (!isDone) $.ui.toast(why || 'Nothing folded.')
+        },
+        (err: unknown) => note($, `/fold failed: ${errorText(err)}`),
+      )
+    })
+
+    return { text: 'Folding this chat.', isTextDisplayOnly: true }
+  }).catch(() => ({ text: "The fold couldn't start. Try Fold now in Folio's panel." }))
 
   on('turn.start', async ($, e, next) => {
     if (e.agentId === undefined) {
@@ -632,6 +653,13 @@ export const register: Register = (on, options) => {
       void note($, `press ${e.element} FAILED in ${Date.now() - start} ms: ${errorText(err)}`)
       throw err
     }
+  })
+
+  // Folio's own messages in the chat: its /compact reads /fold, and the prompt that brings a question back isn't drawn.
+  on('ui.render', { component: 'UserMessage', props: { text: OWN_ROW } }, ($, e, next) => {
+    const text = rowText(e.props.text, e.props.origin.kind === 'plugin')
+
+    return next(text === null ? e : { ...e, props: { ...e.props, text } })
   })
 
   let draws = 0

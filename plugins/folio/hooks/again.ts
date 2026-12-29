@@ -144,7 +144,8 @@ function inWords(q: Question): string {
   return [askOf(input) ?? '', options.map((l, i) => `${i + 1}. ${l}`).join('\n')].filter(t => t !== '').join('\n\n')
 }
 
-// Folio's answer to its own prompt, in place of the model's: the call, then one line.
+// Folio's answer to its own prompt, in place of the model's: the call, then one
+// line: with no words at all Claude Code asks for some, in a message of its own.
 export async function* answerAgain($: EngineInterface, e: TurnStepInput): AsyncGenerator<TurnStepChunk, TurnStepResult> {
   // Sent behind another turn after all: the question open now, if there is one.
   open ??= questionIn(await $.session.messages().catch(() => []))

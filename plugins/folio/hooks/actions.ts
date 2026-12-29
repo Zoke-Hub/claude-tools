@@ -3,7 +3,7 @@
 
 // Folio's fold or rebuild from the ask to Claude Code's answer: whether Claude is replying, the ask that waits or runs, and how it is sent.
 // Needs: debug, dot, held, sync.
-// Gives: FOLD_ASK, REBUILD_ASK, Ask, setReplying, noteCard, isClaudeReplying, isFoldPending, isAskOut, isAskQueued, isAskRunning, sendQueued, dropWaitingFold, askUnderWay, showFolding, resetAsks, isPromptOnlySession, compactNow, settle, takeAsks.
+// Gives: FOLD_ASK, REBUILD_ASK, Ask, TYPED, setReplying, noteCard, isClaudeReplying, isFoldPending, isAskOut, isAskQueued, isAskRunning, sendQueued, dropWaitingFold, askUnderWay, showFolding, resetAsks, isPromptOnlySession, compactNow, foldTyped, settle, takeAsks.
 
 import { atom, update } from 'claude-code'
 import type { EngineInterface } from 'claude-code'
@@ -24,6 +24,9 @@ const folding = atom({ plugin: 'folio', key: 'folding' } as const, false)
 export const FOLD_ASK = 'folio: fold'
 export const REBUILD_ASK = 'folio: rebuild'
 export type Ask = typeof FOLD_ASK | typeof REBUILD_ASK
+// Behind the ask in the /compact a typed /fold sends (rows.ts).
+export const TYPED = ' (typed)'
+let isTyped = false
 
 // Whether Claude is replying now: a chat compacts only between replies. The
 // main thread's turn.start and turn.complete set it. A reply whose end never
@@ -169,6 +172,7 @@ export async function showFolding($: EngineInterface) {
 // The asks' part of a new session (resetActions).
 export function resetAsks() {
   request = { kind: 'idle' }
+  isTyped = false
   isReplying = false
   cards = 0
   replySet += 1
@@ -196,6 +200,13 @@ const isHeadless = (err: unknown) => /headless|not available|no implementation/i
 // wait for.
 export async function compactNow($: EngineInterface, ask: Ask, isAsked = true, why: FoldWhy = 'asked', isReady = false): Promise<Outcome> {
   return shown($, enqueue($, ask, isAsked, ask === FOLD_ASK ? why : null, isReady))
+}
+
+// The person typed /fold.
+export function foldTyped($: EngineInterface): Promise<Outcome> {
+  isTyped = true
+
+  return compactNow($, FOLD_ASK)
 }
 
 // An ask on its way, with Fold now's state drawn as it starts and as it ends.
@@ -322,7 +333,9 @@ function byPrompt($: EngineInterface, id: number, ask: Ask, isReady: boolean): O
       const [wasReplying, set] = [isReplying, replySet]
       isHeld = () => wasReplying || set !== replySet
       if (wasReplying) void logEvent($, 'fold-wait', { why: 'a new reply started first: Claude Code runs it at the next quiet moment', asks: request.asks, ready: isReady })
-      await $.command.run({ command: 'compact', args: ask })
+      const args = ask === FOLD_ASK && isTyped ? `${ask}${TYPED}` : ask
+      isTyped = false
+      await $.command.run({ command: 'compact', args })
     })().catch((err: unknown) => {
       const why = `Claude Code didn't run /compact (${errorText(err)}).`
       void note($, `fold by /compact refused: ${why}`)

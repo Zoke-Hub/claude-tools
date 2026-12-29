@@ -21,7 +21,7 @@ original stays on your computer word for word, and Claude can bring any of it ba
 - **The footer and the panel.** "Folio" sits at the right of the prompt footer, with the tokens saved so far: the
   chat's whole total, across every session id Claude Code has given it (a chat carried on under a new id keeps its
   record, and two records already split are joined once). Press it,
-  or type `/folio`, to open the panel beside the chat. Its meter shows the work a fold can take, in red once it is
+  or type `/folio`, to open the panel beside the chat. `/fold` folds the chat now, as the panel's Fold now does. Its meter shows the work a fold can take, in red once it is
   past the point where a fold starts, with the whole context small at its right and the tokens saved under the bar.
   Button missing? Send a message or type `/folio`. If it stays away, quit the Claude app and open it again.
 - **Watch or Automatic.** In Watch, Folio shows what it would fold and you press **Fold now**. In Automatic it folds the
@@ -63,7 +63,8 @@ original stays on your computer word for word, and Claude can bring any of it ba
   when you have seen Claude's last reply: the chat was on screen as it ended, you have opened it since, or you pressed
   something in Folio's panel. Otherwise the dot stays, as it may be that reply's own.
   Such a prompt also closes the question Claude had just asked, with its buttons and the suggested reply. Folio asks the
-  same one again right after the fold, word for word and without the model, so it costs nothing. If you write something
+  same one again right after the fold, word for word and without the model, so it costs nothing. The message it sends for
+  that isn't drawn in the chat, and the fold's own `/compact` line reads `/fold`. If you write something
   first, it isn't asked again. The suggested reply may come back worded differently: in the app that text is Claude Code's.
   On a model that takes a million tokens, Automatic also sets Claude Code's window: `/autocompact 750000` while the fold
   point is 500k or less, so a very long reply folds on its way, at about 717k; `/autocompact 1000000` above that.

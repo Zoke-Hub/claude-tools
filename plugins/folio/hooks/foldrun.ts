@@ -8,7 +8,7 @@
 import type { EngineInterface, SessionCompactInput, SessionCompactResult, SessionMessage } from 'claude-code'
 
 import type { ActivityItem, ChunkRecord, FoldWhy, MapState, PickerView } from '../types'
-import { askUnderWay, compactNow, dropWaitingFold, FOLD_ASK, isClaudeReplying, REBUILD_ASK, resetAsks, settle, showFolding, takeAsks } from './actions'
+import { askUnderWay, compactNow, dropWaitingFold, FOLD_ASK, isClaudeReplying, REBUILD_ASK, resetAsks, settle, showFolding, takeAsks, TYPED } from './actions'
 import type { Ask } from './actions'
 import { currentChat, shortTokens, textTokens } from './chunks'
 import { errorText, later, logEvent, note } from './debug'
@@ -105,7 +105,7 @@ function chunkItems(v: PickerView, ids: string[], how: 'fold' | 'trim'): Activit
 // Folio's own ask, by its words: they arrive from the mod, or as the /compact
 // prompt it sends where a mod can't compact directly, and are Folio's alone.
 function oursOf(e: SessionCompactInput): Ask | null {
-  const ask = e.instructions?.trim()
+  const ask = e.instructions?.trim().replace(TYPED, '')
 
   return ask === FOLD_ASK || ask === REBUILD_ASK ? ask : null
 }

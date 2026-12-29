@@ -11,8 +11,10 @@ date: the entries after the date a tool's copy was installed on a computer are n
 - **Tablets.** The page now fits every size: two columns on a tablet held upright, and on its side the chats on the left with the open one beside them. A phone on its side uses its width too.
 - A question that Folio asks again after a fold is the same question to PulseWise: no second "Needs you", and one you closed stays closed.
 
-## 2026-12-30 · Folio: a question stays after a fold
+## 2026-12-30 · Folio: a question stays after a fold, and /fold
 
+- **`/fold`** folds the chat now, as Fold now in Folio's panel does. The line a fold leaves in the chat reads `/fold` too, no longer `/compact folio: fold`.
+- The message Folio sends to bring a question back isn't shown in the chat any more: only the question returns, under one short line.
 - **Your question comes back.** In the desktop app a fold (or any /compact) closed the question Claude had just asked: its box, its buttons and the suggested reply. Folio
   now asks the same one again right after, word for word, without the model, so it costs nothing. If you or another chat write something first, it isn't asked again.
   The suggested reply may come back worded differently: in the app that text is Claude Code's own.
