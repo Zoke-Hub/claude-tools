@@ -39,20 +39,27 @@ export async function open(PORT) {
     if (m.method === 'Log.entryAdded' && m.params.entry.source === 'security') faults.push(m.params.entry.text);
   };
   const cdp = (method, params = {}) => new Promise(r => { waiting.set(++id, r); socket.send(JSON.stringify({ id, method, params })); });
-  const run = async js => { const { result } = await cdp('Runtime.evaluate', { expression: js, awaitPromise: true, returnByValue: true }); if (result.exceptionDetails) throw new Error(result.exceptionDetails.exception?.description); return result.result.value; };
+  // (While the page changes the browser answers with an error and no result. Who only looks, looks again; a press that got none has to be known.)
+  const look = async (js, isSure = false) => {
+    const { result, error } = await cdp('Runtime.evaluate', { expression: js, awaitPromise: true, returnByValue: true });
+    if (error && isSure) throw new Error(`the browser gave no answer (${error.message}): ${js}`);
+    if (result?.exceptionDetails) throw new Error(result.exceptionDetails.exception?.description);
+    return result?.result.value;
+  };
+  const run = js => look(js, true);
   for (const d of ['Page', 'Runtime', 'Network', 'Log', 'ServiceWorker']) await cdp(d + '.enable');
   await cdp('Emulation.setTouchEmulationEnabled', { enabled: true });
-  const text = () => run('document.getElementById("page")?.innerText ?? ""');   // (none for a moment while it loads anew)
+  const text = async () => await look('document.getElementById("page")?.innerText ?? ""') ?? '';   // (none for a moment while it loads anew)
   const go = async (hash, where = '/') => {
     await run('window.isOld = true'); await cdp('Page.navigate', { url: 'about:blank' });
     // (A browser keeps 50 steps, and with more of them "back" goes wrong. Before the page opens: later, the page's own steps would go too.)
     await cdp('Page.resetNavigationHistory');
     await cdp('Page.navigate', { url: `http://127.0.0.1:${PORT}${where}#${hash}` });
-    for (let i = 0; i < 700 && !await run('!window.isOld && location.href !== "about:blank" && document.readyState !== "loading"'); i++) await sleep(20);
+    for (let i = 0; i < 700 && !await look('!window.isOld && location.href !== "about:blank" && document.readyState !== "loading"'); i++) await sleep(20);
   };
   // (Waits only as long as it takes: the limit is for a computer that is busy with something else.)
   async function until(js, within = 15000) {
-    for (const end = Date.now() + within; Date.now() < end; await sleep(50)) if (await run(js)) return;
+    for (const end = Date.now() + within; Date.now() < end; await sleep(50)) if (await look(js)) return;
     throw new Error(`not within ${within} ms: ${js}\n   the page says: ${(await text()).replace(/\n+/g, ' | ')}`);
   }
   const has = words => `!!document.getElementById("page")?.innerText.includes(${JSON.stringify(words)})`;

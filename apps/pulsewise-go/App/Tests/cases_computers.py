@@ -439,17 +439,18 @@ def a_kept_tailscale_opens_at_the_sign_in_too(s):
 @case
 def the_entry_that_opens_tailscale_at_the_sign_in(s):
     if computer.IS_WINDOWS: assert os.path.isdir(os.path.dirname(computer._own_at_sign_in())) and computer._own_at_sign_in().endswith("\\Tailscale (PulseWise Go).lnk")
-    link, own, real = os.path.join(s.root, "StartUp.lnk"), os.path.join(s.root, "agents", "own"), {n: getattr(computer, n) for n in ("_at_sign_in", "_own_at_sign_in", "tailscale", "IS_WINDOWS", "_powershell")}
+    link, own, real = os.path.join(s.root, "StartUp.lnk"), os.path.join(s.root, "agents", "own"), {n: getattr(computer, n) for n in ("_at_sign_in", "_own_at_sign_in", "_this_persons", "tailscale", "IS_WINDOWS", "_powershell")}
     did = []
     def made(*lines): did.append(lines); os.makedirs(os.path.dirname(own), exist_ok=True); open(own, "w").close()
     try:
-        computer._at_sign_in, computer._own_at_sign_in, computer.tailscale, computer._powershell = lambda: link, lambda: own, lambda: os.path.join(s.root, "tailscale.exe"), made
+        computer._at_sign_in, computer._own_at_sign_in, computer.tailscale, computer._powershell, computer._this_persons = lambda: link, lambda: own, lambda: os.path.join(s.root, "tailscale.exe"), made, lambda: os.path.join(s.root, "mine.lnk")
         computer.IS_WINDOWS = True
         open(os.path.join(s.root, "Tailscale.lnk"), "w").close()
         computer.open_at_sign_in(s.root, True); same((os.path.exists(link), did), (True, []))           # its own goes back to its place
         os.remove(link); os.remove(os.path.join(s.root, "Tailscale.lnk"))
         computer.open_at_sign_in(s.root, True); computer.open_at_sign_in(s.root, True); same((len(did), os.path.exists(own)), (1, True)); assert "--autostart" in did[0][2]
         open(link, "w").close(); computer.open_at_sign_in(s.root, True); same(os.path.exists(own), False)   # never both
+        os.remove(link); open(computer._this_persons(), "w").close(); same((computer.open_at_sign_in(s.root, True), len(did)), (False, 1))   # one of the person's own does it
         computer.IS_WINDOWS = False
         computer.open_at_sign_in(s.root, True)
         with open(own, "rb") as f: same(plistlib.load(f)["ProgramArguments"], ["/usr/bin/open", "-g", "-a", "Tailscale"])

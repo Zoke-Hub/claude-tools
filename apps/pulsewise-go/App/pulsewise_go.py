@@ -4,12 +4,13 @@
 """PulseWise Go, by Zoke: this computer's PulseWise pulses on a phone, over the home Wi-Fi.
 
   pulsewise_go.py code        shows the code to scan (and starts PulseWise Go when it isn't running)
-  pulsewise_go.py install     copies it to ~/.claude/pulsewise-go, and starts it now and at every sign-in
+  pulsewise_go.py install     copies it to ~/.claude/pulsewise-go, and starts it; from then on PulseWise Live does
   pulsewise_go.py uninstall   stops it and takes it away again
   pulsewise_go.py away        sets it up for away from home, with notifications (also on the code page, and in PulseWise Live's menu)
   pulsewise_go.py home        back to the home Wi-Fi only
-  pulsewise_go.py run         the waiting helper itself (what the sign-in entry starts)
-  pulsewise_go.py quit        stops the helper until the next sign-in
+  pulsewise_go.py keep-tailscale on|off   whether Tailscale opens at the sign-in and stays open, or opens and closes with PulseWise Live
+  pulsewise_go.py run         the waiting helper itself (what PulseWise Live has the system start)
+  pulsewise_go.py quit        stops the helper until PulseWise Live starts again
 
 Needs: Python 3.9 or newer, nothing else."""
 import argparse

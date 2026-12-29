@@ -1,6 +1,6 @@
 # PulseWise Go, by Zoke. Copyright 2026 Zoke. See LICENSE.
 """What differs between Windows and the Mac, and what the computer knows about itself: its addresses, whether PulseWise Live runs,
-starting that, and starting PulseWise Go when the person signs in.
+starting that, and what the system starts by itself or when asked: PulseWise Go's helper, and Tailscale.
 Gives: put, trust, learn_certificates, own_name, plain, address, local_name, own_hosts, is_home, live_is_running, start_live, show_in_live, tailscale, tailscale_app, open_tailscale, close_tailscale, opened_by_itself, keep_from_sign_in, back_at_sign_in, open_at_sign_in, as_command, call, tailnet, tailnet_state, public_name, quiet_python, live_starts_us, set_startup, leave_sign_in, set_entry."""
 import csv
 import ctypes
@@ -276,7 +276,7 @@ def open_at_sign_in(folder, is_on):
     entry of PulseWise Go's own opens it there: open already, it just stays. Says whether that own entry is there now."""
     own = _own_at_sign_in()
     if is_on and IS_WINDOWS:
-        is_on = not _put_back(folder)
+        is_on = not _put_back(folder) and not os.path.exists(_this_persons())   # (one is enough)
     if not is_on:
         if os.path.exists(own):
             os.remove(own)
