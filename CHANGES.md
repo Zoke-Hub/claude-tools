@@ -3,13 +3,18 @@
 Newest first, each entry dated. A version number can stay the same from one entry to the next, so an update goes by the
 date: the entries after the date a tool's copy was installed on a computer are new there.
 
+## 2026-12-29 (b) · Nothing has to open with the computer
+
+- **PulseWise Live 0.9.9 (Windows; the Mac's app follows)** brings PulseWise Go with it, and that brings Tailscale, so none of them has to open when you sign in.
+  "Open at login" is still in PulseWise Live's menu for those who want it, and off unless you turned it on.
+- **PulseWise Go 0.9.4** no longer starts at every sign-in, once PulseWise Live is 0.9.9 or newer. On Windows, where PulseWise Go installed Tailscale, Tailscale's own
+  start at the sign-in goes too; taking PulseWise Go off the computer puts it back. On a Mac you switch that off in Tailscale's settings.
+
 ## 2026-12-29 · PulseWise Live and Tailscale come and go with Claude
 
-- **Nothing has to open with the computer any more:** PulseWise Live brings PulseWise Go and Tailscale with it. "Open at login" is still in PulseWise Live's menu, for those who want it.
-  Tailscale's own start at the sign-in is switched off on Windows where PulseWise Go installed it; on a Mac you switch it off in Tailscale's settings.
-- **PulseWise Live 0.9.9 (Windows; the Mac's app follows):** where you have set it up, it starts by itself when a chat begins to work, and closes when you quit the Claude app.
+- **PulseWise Live 0.9.8 (Windows; the Mac's app follows):** where you have set it up, it starts by itself when a chat begins to work, and closes when you quit the Claude app.
   Quit it yourself and it stays closed until you open it, or until Claude has been restarted.
-- **PulseWise Go 0.9.4:** set up for away from home, Tailscale opens with PulseWise Live and closes with it. One you opened yourself is left alone.
+- **PulseWise Go 0.9.3:** set up for away from home, Tailscale opens with PulseWise Live and closes with it. One you opened yourself is left alone.
   When a phone can't reach a computer, it says that Claude may be closed there.
 - **PulseWise** starts PulseWise Live, and does nothing where that isn't set up.
 
