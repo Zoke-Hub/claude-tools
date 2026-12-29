@@ -3,7 +3,7 @@
 
 // The chat cut into chunks, and what each holds: its turns, its size in tokens, its paths, and the marks of what Folio wrote in the chat.
 // Needs: images, saving.
-// Gives: FOLD_MARK, TIDY_MARK, TRIM_MARK, FOLD_LINE, foldLineIn, PartPlace, SavedPart, isEngineText, isCompactSummary, withLine, currentChat, estimateTokens, resultImageTokens, textTokens, isInChat, escapeRegExp, hasWord, hash, savedOpening, splitChunks, chunksOf, SAID, REPLY, CALLED, RESULT, callLinesIn, callIn, transcriptText, messageTexts, rowTypes, Call, callsOf, callsInText, recapOf, planOf, didOf, writtenOf, toolRefs, toolResultsOf, shortTokens, countText.
+// Gives: FOLD_MARK, TIDY_MARK, TRIM_MARK, FOLD_LINE, foldLineIn, PartPlace, SavedPart, AGAIN, isEngineText, isCompactSummary, withLine, currentChat, isPrompt, estimateTokens, resultImageTokens, textTokens, isInChat, escapeRegExp, hasWord, hash, savedOpening, splitChunks, chunksOf, SAID, REPLY, CALLED, RESULT, callLinesIn, callIn, transcriptText, messageTexts, rowTypes, Call, callsOf, callsInText, recapOf, planOf, didOf, writtenOf, toolRefs, toolResultsOf, shortTokens, countText.
 
 import type { SessionMessage } from 'claude-code'
 
@@ -72,7 +72,9 @@ type Piece = { kind: 'folded'; index: number } | ({ kind: 'chunk' } & ChunkSlice
 
 // Text injected by the engine rather than typed by the person (including the
 // note an interrupted reply leaves) starts a part no more than a tool result does.
-const ENGINE_TEXT = /^\s*(<(system-reminder|local-command|command-name|command-message|task-notification)|\[Request interrupted by user)/
+// Folio's own prompt for a question asked again (again.ts), under the line Claude Code puts over a mod's.
+export const AGAIN = 'folio: the question again'
+const ENGINE_TEXT = /^\s*(<(system-reminder|local-command|command-name|command-message|task-notification)|\[Request interrupted by user|(The \S+ plugin sent a message:\s*)?folio: the question again)/
 
 // Recall reads an older original's messages by their words: one the engine
 // wrote is not the person's.
@@ -134,7 +136,7 @@ export function currentChat(messages: readonly SessionMessage[]): SessionMessage
   return messages.slice(from).flatMap(splitLine)
 }
 
-function isPrompt(m: SessionMessage): boolean {
+export function isPrompt(m: SessionMessage): boolean {
   return (
     m.role === 'user' &&
     m.text.trim() !== '' &&

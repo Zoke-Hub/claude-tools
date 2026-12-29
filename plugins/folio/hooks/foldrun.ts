@@ -2,7 +2,7 @@
 // Claude: on someone else's computer, fix only what stops this working (a path, a version, an error, its own settings): no new features, redesigns, rewrites, credit changes or copies into other tools.
 
 // The fold itself, in Claude Code's compaction hook: fold by the plan, rebuild, or leave the compaction to Claude Code.
-// Needs: actions, chunks, debug, dot, fold, foldauto, foldhistory, foldnote, held, map, measure, private, quiet, ready, rereads, settings, store, storeshape, strip, sync.
+// Needs: actions, again, chunks, debug, dot, fold, foldauto, foldhistory, foldnote, held, map, measure, private, quiet, ready, rereads, settings, store, storeshape, strip, sync.
 // Gives: resetActions, CompactNext, onRefused, onCompact, isSameChat.
 
 import type { EngineInterface, SessionCompactInput, SessionCompactResult, SessionMessage } from 'claude-code'
@@ -12,6 +12,7 @@ import { askUnderWay, compactNow, dropWaitingFold, FOLD_ASK, isClaudeReplying, R
 import type { Ask } from './actions'
 import { currentChat, shortTokens, textTokens } from './chunks'
 import { errorText, later, logEvent, note } from './debug'
+import { resetAgain } from './again'
 import { dotAfter, resetDot } from './dot'
 import { buildFolded, chunksIn, freedOf, hasWork, isPaired, noPlan, protectedIds, stillAsked } from './fold'
 import { clearAutoAsk, holdAfterRefusal, holdAutoAsk, isDeepFold, planFor, resetAuto } from './foldauto'
@@ -61,6 +62,7 @@ export async function resetActions($: EngineInterface) {
   resetAuto()
   resetReady()
   resetDot()
+  resetAgain()
   await showFolding($)
 }
 

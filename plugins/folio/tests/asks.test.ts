@@ -159,6 +159,30 @@ test('a reply whose end never comes is taken as over once no request has come fo
   await ui.unmount()
 })
 
+test("a question card open in a reply keeps the reply going, however long the person takes", async ($, on) => {
+  let answer = () => {}
+  const answered = new Promise<void>(go => (answer = go))
+  on('tool.call', { tool: 'AskUserQuestion' }, async () => {
+    await answered
+
+    return { result: 'The blue one' }
+  })
+  const { clock, files, ...engine } = await steered($, on, 'watch', ['run'])
+  const ui = await mountPanel($)
+  await $.turn.start({ text: 'go on', turnId: 't1' })
+  await request($, engine, 100_000)
+  await ui.press({ key: 'fold-now' })
+  const card = callTool($, { tool: 'AskUserQuestion', questions: [] })
+  await clock.advance(95 * MINUTE)
+  expect(saved(files).folds ?? 0).toBe(0)
+  answer()
+  await card
+  // Answered, and no request since: the reply is over as before.
+  await clock.advance(35 * MINUTE)
+  expect(saved(files).folds).toBe(1)
+  await ui.unmount()
+})
+
 test('a cold fold the idle timer finds a rebuild in the way of is looked for again', async ($, on) => {
   const { clock, files, toasts, ...engine } = await steered($, on, 'auto', ['hang', 'run'])
   // Under the ceiling (320k in context here), 80k over the floor (170k); the cache's life is an hour.

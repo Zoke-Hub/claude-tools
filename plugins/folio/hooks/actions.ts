@@ -3,7 +3,7 @@
 
 // Folio's fold or rebuild from the ask to Claude Code's answer: whether Claude is replying, the ask that waits or runs, and how it is sent.
 // Needs: debug, dot, held, sync.
-// Gives: FOLD_ASK, REBUILD_ASK, Ask, setReplying, isClaudeReplying, isFoldPending, isAskOut, isAskQueued, isAskRunning, sendQueued, dropWaitingFold, askUnderWay, showFolding, resetAsks, compactNow, settle, takeAsks.
+// Gives: FOLD_ASK, REBUILD_ASK, Ask, setReplying, noteCard, isClaudeReplying, isFoldPending, isAskOut, isAskQueued, isAskRunning, sendQueued, dropWaitingFold, askUnderWay, showFolding, resetAsks, isPromptOnlySession, compactNow, settle, takeAsks.
 
 import { atom, update } from 'claude-code'
 import type { EngineInterface } from 'claude-code'
@@ -45,6 +45,12 @@ export function setReplying($: EngineInterface, is: boolean, isOwn = false) {
   replyTimer?.cancel()
   replyTimer = is ? lookAtReply($, replySet, REPLY_QUIET_MS) : null
 }
+// A question card (AskUserQuestion) open in the middle of a reply: no request
+// comes while it waits, and the reply isn't over however long that is.
+let cards = 0
+export function noteCard(step: 1 | -1) {
+  cards = Math.max(0, cards + step)
+}
 export function isClaudeReplying(): boolean {
   return isReplying
 }
@@ -57,8 +63,8 @@ function lookAtReply($: EngineInterface, set: number, after: number) {
       const lastAt = (await readView()).real.lastAt
       const quiet = (await $.clock.now()) - (lastAt ?? -Infinity)
       if (set !== replySet || !isReplying) return
-      if (quiet < REPLY_QUIET_MS) {
-        replyTimer = lookAtReply($, set, REPLY_QUIET_MS - quiet)
+      if (quiet < REPLY_QUIET_MS || cards > 0) {
+        replyTimer = lookAtReply($, set, cards > 0 ? REPLY_QUIET_MS : REPLY_QUIET_MS - quiet)
 
         return
       }
@@ -164,6 +170,7 @@ export async function showFolding($: EngineInterface) {
 export function resetAsks() {
   request = { kind: 'idle' }
   isReplying = false
+  cards = 0
   replySet += 1
   replyTimer?.cancel()
   replyTimer = null
@@ -174,6 +181,8 @@ export function resetAsks() {
 // compaction runs only as a /compact prompt. Once seen, Folio asks that way. ("No
 // implementation" is the test kit's word for a session that has none.)
 let isPromptOnly = false
+// Whether Folio's folds are /compact prompts here, as in the desktop app.
+export const isPromptOnlySession = () => isPromptOnly
 const isHeadless = (err: unknown) => /headless|not available|no implementation/i.test(errorText(err))
 
 // Asks for a fold or a rebuild. Where a mod can't compact directly, it runs

@@ -3,6 +3,13 @@
 Newest first, each entry dated. A version number can stay the same from one entry to the next, so an update goes by the
 date: the entries after the date a tool's copy was installed on a computer are new there.
 
+## 2026-12-30 · Folio: a question stays after a fold
+
+- **Your question comes back.** In the desktop app a fold (or any /compact) closed the question Claude had just asked: its box, its buttons and the suggested reply. Folio
+  now asks the same one again right after, word for word, without the model, so it costs nothing. If you or another chat write something first, it isn't asked again.
+- A box the app can't show again, because one of its buttons no longer applies, comes back as words with its options.
+- A question card left open for more than 30 minutes no longer counts as the end of Claude's reply, so no fold is sent while it waits.
+
 ## 2026-12-29 (f) · PulseWise: "Needs you" goes after 5 minutes when nothing was asked
 
 - **PulseWise:** a chat where Claude only stopped with points still open says "Needs you" for 5 minutes, then leaves quietly: no "Done", no message to your phone. Its list is

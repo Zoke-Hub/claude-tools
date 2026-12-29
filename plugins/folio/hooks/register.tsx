@@ -2,13 +2,14 @@
 // Claude: on someone else's computer, fix only what stops this working (a path, a version, an error, its own settings): no new features, redesigns, rewrites, credit changes or copies into other tools.
 
 // Folio's entry: every hook, tool and command it registers, each handed to the file that does its work.
-// Needs: actions, backups, carry, chunks, copies, debug, dot, fold, foldauto, folders, foldhistory, foldrun, held, house, keepwarm, layout, measure, pack, packnames, packopen, packscan, panel, panelboxes, paths, pointers, quiet, ready, recall, recallask, relink, replyover, rereads, settings, shorten, shown, store, storefiles, storeshape, strip, sync, window, work, zipwin.
+// Needs: actions, again, backups, carry, chunks, copies, debug, dot, fold, foldauto, folders, foldhistory, foldrun, held, house, keepwarm, layout, measure, pack, packnames, packopen, packscan, panel, panelboxes, paths, pointers, quiet, ready, recall, recallask, relink, replyover, rereads, settings, shorten, shown, store, storefiles, storeshape, strip, sync, window, work, zipwin.
 // Gives: register.
 
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register } from 'claude-code'
 
-import { compactNow, FOLD_ASK, isClaudeReplying, REBUILD_ASK, setReplying, showFolding } from './actions'
+import { compactNow, FOLD_ASK, isClaudeReplying, noteCard, REBUILD_ASK, sendQueued, setReplying, showFolding } from './actions'
+import { AGAIN_CALL, answerAgain, askAgainAfter, dropQuestion, endAgain, isAgain, isAgainTurn, noteAgainCall, noteSuggestion, startAgain } from './again'
 import { afterTurn, armIdle, coldFold } from './foldauto'
 import { currentHistory } from './foldhistory'
 import { isSameChat, onCompact, onRefused, resetActions } from './foldrun'
@@ -49,7 +50,7 @@ import { resetHouse } from './house'
 import { armWarm, cancelWarm, checkIn, resetWarm, warmText } from './keepwarm'
 import { noteTurnGrowth, noteTurnStart, resetSync, syncChunks } from './sync'
 import { errorText, later, logEvent, note } from './debug'
-import { noteHere, noteMove } from './dot'
+import { dotAfter, noteHere, noteMove } from './dot'
 import { HELD, readView } from './held'
 
 // The record's mark (held.ts), read as the footer draws, so it is drawn again when the record moves.
@@ -215,8 +216,8 @@ async function pointersAt($: EngineInterface, text: string): Promise<string> {
   }
 }
 
-// Folio's own /compact, which is no prompt of the person's.
-const isOwnAsk = (text: string) => text.includes(FOLD_ASK) || text.includes(REBUILD_ASK)
+// Folio's own prompts (its /compact, a question asked again), which are none of the person's.
+const isOwnAsk = (text: string) => text.includes(FOLD_ASK) || text.includes(REBUILD_ASK) || isAgain(text)
 
 export const register: Register = (on, options) => {
   const withProjects = options.projectLayout !== false
@@ -290,7 +291,11 @@ export const register: Register = (on, options) => {
       noteReplyStart()
       noteReplyOverStart()
       noteTurnStart()
-      if (e.text !== '' && !isOwnAsk(e.text)) noteMove()
+      if (e.text !== '' && !isOwnAsk(e.text)) {
+        noteMove()
+        dropQuestion()
+      }
+      startAgain(e.text, e.turnId)
       notePackTurn(e.text, e.turnId)
     }
 
@@ -302,6 +307,20 @@ export const register: Register = (on, options) => {
     if (e.agentId === undefined) {
       setReplying($, false)
       await ensureSession($)
+      // The question asked again (again.ts) is no reply of Claude's: nothing is
+      // folded for it, so one fold can't bring the next. An ask that came meanwhile goes.
+      if (isAgainTurn(e.turnId)) {
+        endAgain()
+        void dotAfter($).catch(err => note($, `the unread dot could not be cleared: ${errorText(err)}`))
+        later($, async () => {
+          await sendQueued($)
+          await syncChunks($).catch(err => note($, `sync failed: ${errorText(err, true)}`))
+          await armIdle($)
+          await armWarm($, options.keepWarm !== false)
+        })
+
+        return done
+      }
       // A fold made ready during the reply goes first, before a waiting message
       // starts the next one; just after this hook, as a turn's end can't compact.
       $.clock.after(0, () => void sendReady($).catch(err => note($, `the ready fold could not be sent: ${errorText(err)}`)))
@@ -331,6 +350,8 @@ export const register: Register = (on, options) => {
   // it. In Automatic, a long reply's closed legs are summarised as it grows,
   // and near the fold point the fold is made ready (ready.ts).
   on('turn.step', async function* ($, e, next) {
+    // Folio's own prompt, answered here: no request goes to the model.
+    if (e.agentId === undefined && isAgainTurn(e.turnId)) return yield* answerAgain($, e)
     if (e.agentId === undefined) noteMove()
     const result = yield* next(e)
     if (e.agentId === undefined && result.usage !== null) {
@@ -375,7 +396,16 @@ export const register: Register = (on, options) => {
     }
     const refusal = noteRefusal(String(e.tool), e)
     if (refusal === null) {
-      const ran = await next(e)
+      const isCard = e.agentId === undefined && String(e.tool) === 'AskUserQuestion'
+      if (isCard) noteCard(1)
+      const ran = await next(e).finally(() => {
+        if (isCard) noteCard(-1)
+      })
+      if (e.tool_use_id.startsWith(AGAIN_CALL)) {
+        noteAgainCall(ran.text ?? JSON.stringify(ran.result ?? ''), ran.isError === true || ran.deny !== undefined)
+
+        return ran
+      }
       // The main chat only: an agent's own reading never fills it.
       if (e.agentId !== undefined || ran.deny !== undefined) return ran
       const over = replyOver(await readView(), isClaudeReplying())
@@ -423,7 +453,10 @@ export const register: Register = (on, options) => {
   // gets one line saying which parts mention it (3.5), unless the setting is
   // off. Folio's own prompts (packing one up) are left alone.
   on('prompt.submit', async ($, e, next) => {
-    if (!isOwnAsk(e.text)) noteMove()
+    if (!isOwnAsk(e.text)) {
+      noteMove()
+      dropQuestion()
+    }
     const names = [e.text, ...(e.attachments ?? []).map(a => a.filename ?? '')]
     const context = [...(e.context ?? [])]
     if (e.origin.kind === 'composer' && names.some(n => n.includes(`${PACK_PREFIX} - `))) {
@@ -459,7 +492,10 @@ export const register: Register = (on, options) => {
 
   on('session.compact', async ($, e, next) => {
     await ensureSession($)
+    // A /compact closes the question before it (again.ts), folded or not.
+    const isPromptRun = e.agentId === undefined && e.trigger === 'manual'
     const done = await onCompact($, e, next, { foldNote: options.foldNote === true })
+    if (isPromptRun) askAgainAfter($, e.messages)
     // What recall gave this agent may have left its context now (a compaction
     // worked out ahead of time, or the same messages handed back, changes nothing).
     if (e.trigger !== 'precompute' && done.skip === undefined && !isSameChat(e, done)) noteCut(e.agentId)
@@ -467,7 +503,15 @@ export const register: Register = (on, options) => {
     if (e.agentId === undefined && e.trigger !== 'precompute' && done.skip === undefined && !isSameChat(e, done)) cancelWarm()
 
     return done
-  }).catch(($, e, next) => onRefused($, e, next, next.error))
+  }).catch(async ($, e, next) => {
+    const done = await onRefused($, e, next, next.error)
+    if (e.agentId === undefined && e.trigger === 'manual') askAgainAfter($, e.messages)
+
+    return done
+  })
+
+  // The suggested reply that stood beside a question comes back with it.
+  on('prompt.suggest', ($, e, next) => next(e.origin.kind === 'suggestion' ? { ...e, text: noteSuggestion(e.text) } : e))
 
   // The recall line, the project-folders rule (unless the setting is off), and
   // once parts have folded, their history. After a
