@@ -160,7 +160,7 @@ test("zoomed in close, a tick stands for each frame, a roof as wide as the frame
   const fw = await roof(); near(fw, 40, 2, "the closest is a frame 40 px wide"); assert.equal(steps.at(-1), steps.at(-2), "and no closer");
   const by = steps.map((s, i) => steps[i - 1] / s).filter((k) => k > 1.01); assert.ok(by[0] < 1.55 && by.at(-2) < by[0] - .1, "smaller steps on the way in: " + by.map((k) => k.toFixed(2)));
   assert.ok(await p.eval(`document.querySelectorAll("#vticks .fr").length`) > 15); assert.match(await p.eval(`document.querySelector("#vticks .tlab").textContent`), /^\d\d:\d\d:\d\d$/);
-  const h = await p.rect("#vhead"), t = await at(); await p.click(h.x + 1 + fw * 2.9, (await p.rect("#vtrack")).y + 26); near(await at(), t + 2 / 25, .005, "late in a frame is still that frame");
+  const h = await p.rect("#vhead"), t = await at(); await p.click(h.x + 1 + fw * 2.9, (await p.rect("#vtrack")).y + 20); near(await at(), t + 2 / 25, .005, "late in a frame is still that frame");
   const z = await p.rect('#zthumb b[data-end="b"]'), bar = await p.rect("#zbar"); await p.drag([[z.x + z.w / 2, z.y + z.h / 2], [bar.x + bar.w, z.y + z.h / 2]]); await p.sleep(100); assert.ok(await span() > 50, "an end of the bar zooms out");
   assert.deepEqual(p.errors, []);
 });

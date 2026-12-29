@@ -9,7 +9,7 @@ date: the entries after the date a tool's copy was installed on a computer are n
 - **Compare:** another round of the same file with a slider or side by side, the newer one on the left, a video's two rounds on the same frame (Q). The last round's
   notes can show faintly over the new one, on the frame and on the timeline (W).
 - **The timeline** shows the sound wave (R) and the video's cuts (↑ and ↓ go to them), and zooms down to single frames: pull an end of the bar under it, or press . and ,
-  A range is the note's own marker, drawn out from start to end.
+  A range is one solid clip, from where it starts to where it ends.
 - **Guides** (G): safe area, thirds, centre and crops, and any you ask Claude to add. **Copy** (⌘ or Ctrl + C) and **Save** (Shift + S) the frame or image at full size.
   **The preview alone**, full screen (Shift + F).
 - **Shortcuts** have a window on the board: click a key, press the new one. The keys you know stay, but for one: Shift + ← / → no longer

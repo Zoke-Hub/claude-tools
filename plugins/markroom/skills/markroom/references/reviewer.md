@@ -154,8 +154,8 @@ Alt/Option + ←/→, the "All files" note filter and **Copy all** (which names 
   it. While marking, **Done** sits beside the marks (as on images); Done, Enter or C puts the cursor in the box. Enter or **Save** saves the
   note (so does Esc; one left empty is thrown away). It joins the cards only once it is saved, but is stored as you go. On an image the box
   makes a note without a mark, on Enter.
-- Under the picture, as wide as it: an optional lane of named beats, then the timeline with a pin for each note, and a range as that pin opened
-  in two halves, one on each end, its head drawn out between them. Click a pin to open its note, drag it to move that moment or end (an end never passes the
+- Under the picture, as wide as it: an optional lane of named beats, then the timeline with a pin for each note, and a range as one solid
+  clip in its colour, from where it starts to where it ends. Click a pin or an end of a clip to open its note, drag it to move that moment or end (an end never passes the
   other), Shift + drag on a range to slide it whole. The frame follows, ⌘Z / Ctrl+Z takes it back.
 - **Sound wave** (R, or its button): the sound under the timeline, with the video's cuts. Off, its room goes to the picture. ↑ / ↓ go to
   the cut before or after.

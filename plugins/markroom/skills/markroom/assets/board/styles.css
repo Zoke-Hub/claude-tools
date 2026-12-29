@@ -12,7 +12,7 @@
 :root {
   --bg: #F6F4F1; --surface: #FFFFFF; --fg: #1F1C1A; --muted: #655E59; --faint: #6F6862; --line: #DDD7CF; --chip: #EAE6E0;
   --accent: #2A55D0; --accent-ink: #FFFFFF; --danger: #B42318; --ok: #23864F;
-  --stage: #EAE6E0; --stage-fg: #655E59; --halo: #FFFFFF; --mark: #D1242F; --swt: #A59C93; --wave: #B0A79E; --scrim: rgba(31,28,26,.36);
+  --stage: #EAE6E0; --stage-fg: #655E59; --halo: #FFFFFF; --mark: #D1242F; --swt: #A59C93; --wave: #B0A79E; --scrim: rgba(31,28,26,.36); --inkring: var(--chip);
   --shadow: 0 16px 40px rgba(31,28,26,.18), 0 0 0 1px var(--line);
   --f-ui: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --f-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
@@ -21,14 +21,14 @@
   :root:not([data-theme="light"]) {
     --bg: #171615; --surface: #262422; --fg: #EFEBE6; --muted: #A9A29B; --faint: #8C857E; --line: #38342F; --chip: #2B2826;
     --accent: #86A2FF; --accent-ink: #0E1222; --danger: #FF8A7E; --ok: #5BCB8A;
-    --stage: #0F0E0E; --stage-fg: #B7B0A9; --mark: #F0524A; --swt: #57514B; --wave: #6B645D; --scrim: rgba(10,9,9,.62); --shadow: 0 20px 48px rgba(0,0,0,.55), 0 0 0 1px var(--line);
+    --stage: #0F0E0E; --stage-fg: #B7B0A9; --mark: #F0524A; --swt: #57514B; --wave: #6B645D; --scrim: rgba(10,9,9,.62); --inkring: #A9A29B; --shadow: 0 20px 48px rgba(0,0,0,.55), 0 0 0 1px var(--line);
     color-scheme: dark;
   }
 }
 :root[data-theme="dark"] {
   --bg: #171615; --surface: #262422; --fg: #EFEBE6; --muted: #A9A29B; --faint: #8C857E; --line: #38342F; --chip: #2B2826;
   --accent: #86A2FF; --accent-ink: #0E1222; --danger: #FF8A7E; --ok: #5BCB8A;
-  --stage: #0F0E0E; --stage-fg: #B7B0A9; --mark: #F0524A; --swt: #57514B; --wave: #6B645D; --scrim: rgba(10,9,9,.62); --shadow: 0 20px 48px rgba(0,0,0,.55), 0 0 0 1px var(--line);
+  --stage: #0F0E0E; --stage-fg: #B7B0A9; --mark: #F0524A; --swt: #57514B; --wave: #6B645D; --scrim: rgba(10,9,9,.62); --inkring: #A9A29B; --shadow: 0 20px 48px rgba(0,0,0,.55), 0 0 0 1px var(--line);
   color-scheme: dark;
 }
 
@@ -40,8 +40,8 @@ body { margin: 0; background: var(--bg); color: var(--fg); font: 14px/20px var(-
 /* row 1 (38 px): the lockup with the save state, the tools centred, then the zoom, View, the shortcuts and full screen.
    Row 2 (36 px): the files, and at its end all files and the round. */
 .top { min-width: 0; }
-.row1 { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; column-gap: 16px; height: 38px; padding: 0 16px; }
-.row2 { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: 16px; height: 36px; padding: 0 16px; }
+.row1 { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; column-gap: 16px; height: 34px; padding: 0 12px; }
+.row2 { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: 16px; height: 32px; padding: 0 12px; }
 .r2end { display: flex; align-items: center; gap: 6px; }
 /* The lockup (the same in every tool): the bare M, then the name (drawn as a shape: Bespoke Sans 800's outlines, 14 px,
    letter-spacing -0.02em; its font file may not ship) over "by Zoke" in Hubot Sans 400, the
@@ -172,20 +172,19 @@ kbd { min-width: 24px; height: 24px; box-sizing: border-box; padding: 0 7px; bor
 .find input::placeholder { color: var(--muted); }
 
 /* the window under the header: --pw and --ph, the picture's room, come from layout.js */
-.work { display: grid; min-height: 0; box-sizing: border-box; padding: 0 16px 16px; align-content: start; overflow: hidden;
-  grid-template-columns: var(--pw, 70%) minmax(0, 1fr); grid-template-rows: var(--ph, minmax(0, 1fr)) auto minmax(0, 1fr); column-gap: 24px; }
+.work { display: grid; min-height: 0; box-sizing: border-box; padding: 0 12px 12px; align-content: start; overflow: hidden;
+  grid-template-columns: var(--pw, 70%) minmax(0, 1fr); grid-template-rows: var(--ph, minmax(0, 1fr)) auto minmax(0, 1fr); column-gap: 20px; }
 .mainc, .transport { display: contents; }
 .viewer { grid-column: 1; grid-row: 1; position: relative; min-width: 0; min-height: 0; background: var(--stage); border-radius: 10px; overflow: hidden;
   touch-action: none; user-select: none; -webkit-user-select: none; cursor: grab; }
 .side { grid-column: 2; grid-row: 1; display: flex; flex-direction: column; min-width: 0; min-height: 0; margin: 0 -12px; padding: 0 12px; overflow: hidden auto; scrollbar-width: thin; }
 .app.is-image .side { grid-row: 1 / -1; }
-.tl { grid-column: 1; grid-row: 2; align-self: start; position: relative; margin-top: 16px; min-width: 0; }
-.ctl { grid-column: 2; grid-row: 2; align-self: center; margin-top: 16px; min-width: 0; }
-.app.one .tl, .app.one .ctl { margin-top: 12px; }
+.tl { grid-column: 1; grid-row: 2; align-self: start; position: relative; margin-top: 11px; min-width: 0; }
+.ctl { grid-column: 2; grid-row: 2; align-self: center; margin-top: 11px; min-width: 0; }
 .mini { grid-column: 1; grid-row: 2; margin-top: 12px; }
 /* side by side: two frames, the timeline under them, and the notes under that, the cards beside each other (.under); where there
    is no height for them they are away until Done */
-.app.sides .work { grid-template-columns: calc(50% - 6px) 12px minmax(0, 1fr) 24px 304px; column-gap: 0; }
+.app.sides .work { grid-template-columns: calc(50% - 6px) 12px minmax(0, 1fr) 20px 304px; column-gap: 0; }
 .app.sides .viewer { grid-column: 3 / -1; } .app.sides .cmppane { grid-column: 1; grid-row: 1; position: relative; border-radius: 10px; }
 .app.sides .cmppane { pointer-events: auto; } .app.sides.cur-left .viewer { grid-column: 1; } .app.sides.cur-left .cmppane { grid-column: 3 / -1; }
 .app.sides .tl { grid-column: 1 / 4; } .app.sides .ctl { grid-column: 5; } .app.sides .mini, .app.sides:not(.under) .side { display: none; }
@@ -320,7 +319,7 @@ textarea::placeholder { color: var(--muted); }
 .notes { flex: 1 0 180px; min-height: 0; display: flex; flex-direction: column; }
 .filters { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 4px; margin: 16px -4px 4px -8px; background: var(--bg); }
 .filters .tbtn { height: 28px; padding: 0 7px; }
-.filters #scopeSeg .tbtn { padding: 0 5px; } .filters #scopeSeg .tbtn[aria-pressed="true"] { background: none; text-decoration: underline; text-underline-offset: 4px; text-decoration-thickness: 2px; }
+.filters #scopeSeg .tbtn { padding: 0 5px; } .app.slim .sendbtn .w { display: none; } .app.slim .filters { gap: 0; } .app.slim .filters .tbtn { padding: 0 5px; } .app.slim .filters #scopeSeg .tbtn { padding: 0 3px; } .app.slim .filters .seg { gap: 0; } .filters #scopeSeg .tbtn[aria-pressed="true"] { background: none; text-decoration: underline; text-underline-offset: 4px; text-decoration-thickness: 2px; }
 #notesList { flex: 1; min-height: 0; overflow: hidden auto; scrollbar-width: thin; margin: 0 -12px; padding: 0 12px 16px; }
 .cards { list-style: none; margin: 0 -12px; padding: 0; }
 .card { position: relative; min-width: 0; padding: 8px 12px 10px 46px; border-radius: 10px; }
@@ -358,25 +357,24 @@ textarea::placeholder { color: var(--muted); }
 .vbeat { position: absolute; top: 0; height: 17px; box-sizing: border-box; border-radius: 4px; background: var(--chip); border: 1px solid var(--line); color: var(--muted);
   font: 11px/15px var(--f-ui); padding: 0 6px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; cursor: pointer; }
 .vbeat.cur { color: var(--fg); border-color: var(--accent); }
-.vtrack { position: relative; height: var(--th, 32px); border-radius: 8px; background: var(--chip); cursor: pointer; touch-action: none; }
+.vtrack { position: relative; height: var(--th, 26px); border-radius: 7px; background: var(--chip); cursor: pointer; touch-action: none; }
 .tl { user-select: none; -webkit-user-select: none; }
-.vtrack .tick { position: absolute; top: 0; height: 6px; border-left: 1px solid var(--faint); opacity: .5; } .vtrack .tick.fr { height: 3px; }
-.vtrack .tlab { position: absolute; bottom: 2px; transform: translateX(-50%); font: 11px/12px var(--f-mono); color: var(--muted); pointer-events: none; }
-/* a note at one moment is a pin; a range is that pin opened in two halves (.vend), one at each end with its flat side on its
-   time, and its head drawn out between them, tinted. Pins drag sideways (a press that doesn't move opens the note); Shift + drag slides the whole range */
-.vpin { position: absolute; z-index: 2; top: 5px; width: 13px; height: 13px; margin-left: -6.5px; border-radius: 50% 50% 50% 0; transform: rotate(-45deg); background: var(--c); box-shadow: 0 0 0 1.5px var(--pinbg, var(--chip)); cursor: ew-resize; }
-.vpin.done { opacity: .5; } .vpin.sel { box-shadow: 0 0 0 2px var(--pinbg, var(--chip)), 0 0 0 4px var(--accent); z-index: 3; }
-.vpin.vend { width: 7px; height: 16px; margin-left: -7px; border-radius: 0; transform: none; background: none; box-shadow: none; }
-.vpin.vend.out { margin-left: 0; transform: scaleX(-1); }
+.vtrack .tick { position: absolute; top: 0; height: 5px; border-left: 1px solid var(--faint); opacity: .5; } .vtrack .tick.fr { height: 3px; }
+.vtrack .tlab { position: absolute; bottom: 0; transform: translateX(-50%); font: 10px/11px var(--f-mono); color: var(--muted); pointer-events: none; }
+/* a note at one moment is a pin; a range is a solid clip of the same height and colour, square where it starts and ends, so the
+   edges are its times. .vend is the end's grip, inside the clip; its grab area runs on outside. .from / .on: it goes on past the view. */
+.vpin { position: absolute; z-index: 2; top: 2px; width: 12px; height: 12px; margin-left: -6px; border-radius: 50% 50% 50% 0; transform: rotate(-45deg); background: var(--c); box-shadow: 0 0 0 1.5px var(--pinbg, var(--chip)); cursor: ew-resize; }
+.vrng { position: absolute; z-index: 1; top: 2px; height: 13px; min-width: 3px; border-radius: 3.5px; background: var(--c); box-shadow: 0 0 0 1.5px var(--pinbg, var(--chip)); }
+.vrng.from { border-top-left-radius: 0; border-bottom-left-radius: 0; } .vrng.on { border-top-right-radius: 0; border-bottom-right-radius: 0; }
+.vpin.vend { width: 9px; height: 13px; margin-left: 0; border-radius: 0; transform: none; background: none; box-shadow: none; }
+.vpin.vend.out { margin-left: -9px; transform: scaleX(-1); } .vpin.vend.thin { width: 3px; } .vpin.vend.thin.out { margin-left: -3px; }
+.vend::before { content: ""; position: absolute; left: 4px; top: 3.5px; width: 1.5px; height: 6px; border-radius: 1px; background: #fff; opacity: .75; } .vend.thin::before, .vend.last::before { display: none; }
 .vend::after { content: ""; position: absolute; inset: -5px -1px -5px -8px; }
-.vend svg { position: absolute; left: -4px; top: -4px; width: 15px; height: 24px; overflow: visible; pointer-events: none; }
-.vend path { fill: none; stroke-linejoin: round; } .vend .body { fill: var(--c); } .vend .ring { stroke: var(--pinbg, var(--chip)); stroke-width: 3; } .vend.sel .ring { stroke-width: 4; } .vend.sel .ring2 { stroke: var(--accent); stroke-width: 8; }
-.vrng { position: absolute; z-index: 1; top: 5px; height: 13px; background: color-mix(in srgb, var(--c) 45%, transparent); }
-.vrng.done { opacity: .5; }
-/* the last round's notes: the same shapes, hollow and faint */
-.vpin.last { z-index: 1; opacity: .55; cursor: pointer; background: none; box-shadow: inset 0 0 0 1.5px var(--c); }
-.vpin.vend.last { box-shadow: none; } .vend.last .body { fill: none; stroke: var(--c); stroke-width: 1.5; } .vend.last .ring { stroke: none; }
-.vrng.last { z-index: 0; opacity: .55; background: none; box-sizing: border-box; border: solid var(--c); border-width: 1.5px 0; cursor: pointer; }
+.vpin.ink, .vrng.ink { --pinbg: var(--inkring); }
+.vpin.done, .vrng.done { opacity: .5; } .vpin.sel:not(.vend), .vrng.sel { box-shadow: 0 0 0 1.5px var(--pinbg, var(--chip)), 0 0 0 3.5px var(--accent); z-index: 3; } .vend.sel { z-index: 4; }
+/* the last round's: the same shapes, hollow and faint; a click goes to that frame */
+.vpin.last { z-index: 1; opacity: .55; cursor: pointer; background: none; box-shadow: inset 0 0 0 1.5px var(--c); } .vpin.vend.last { box-shadow: none; }
+.vrng.last { z-index: 0; opacity: .55; background: none; box-shadow: inset 0 0 0 1.5px var(--c); cursor: pointer; }
 .vrng::before { content: ""; position: absolute; left: 0; right: 0; top: -2px; bottom: -2px; }
 .vtrack.shift .vrng, .vtrack.shift .vend { cursor: grab; }
 .ro .vpin { cursor: pointer; }
@@ -386,26 +384,26 @@ textarea::placeholder { color: var(--muted); }
 .vhead::before { content: ""; position: absolute; left: -5px; top: -9px; width: 12px; height: 11px; background: var(--accent); border-radius: 2px 2px 0 0; clip-path: polygon(0 0, 100% 0, 100% 50%, 50% 100%, 0 50%); pointer-events: auto; cursor: ew-resize; }
 #vframe { position: absolute; left: 1px; top: 0; bottom: 0; border-top: 3px solid var(--accent); background: color-mix(in srgb, var(--accent) 22%, transparent); box-sizing: border-box; } #vframe[style*="width: 0"] { display: none; }
 .vin { position: absolute; top: 0; bottom: 0; border-left: 2px dashed var(--accent); pointer-events: none; }
-.wave { position: relative; height: var(--wh, 32px); margin-top: 6px; cursor: pointer; touch-action: none; overflow: hidden; }
+.wave { position: relative; height: var(--wh, 22px); margin-top: 4px; cursor: pointer; touch-action: none; overflow: hidden; }
 .wave canvas { position: absolute; inset: 0; width: 100%; height: 100%; } #wavePast { clip-path: inset(0 100% 0 0); }
-.wcut { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--fg); opacity: .22; } .wrng { position: absolute; top: 0; bottom: 0; border-radius: 4px; background: color-mix(in srgb, var(--c) 26%, transparent); }
+.wcut { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--fg); opacity: .22; } .wrng { position: absolute; top: 0; bottom: 0; border-radius: 4px; background: color-mix(in srgb, var(--c) 16%, transparent); }
 /* the bar that zooms: its thumb is the stretch on show, a ring at each end to pull */
-.zbar { position: relative; height: 10px; margin-top: 8px; border-radius: 5px; background: var(--chip); touch-action: none; } .zbar::before { content: ""; position: absolute; inset: -4px 0; }
-.zbar i { position: absolute; top: 0; bottom: 0; min-width: 32px; border-radius: 5px; background: var(--swt); cursor: grab; } .zbar i:active { cursor: grabbing; } .zbar.all i { cursor: default; }
+.zbar { position: relative; height: 6px; margin-top: 7px; border-radius: 3px; background: var(--chip); touch-action: none; } .zbar::before { content: ""; position: absolute; inset: -5px 0; }
+.zbar i { position: absolute; top: 0; bottom: 0; min-width: 32px; border-radius: 3px; background: var(--swt); cursor: grab; } .zbar i:active { cursor: grabbing; } .zbar.all i { cursor: default; }
 .zbar:hover i, .zbar i:active { background: var(--faint); }
-.zbar b { position: absolute; top: -5px; width: 18px; height: 20px; cursor: ew-resize; } .zbar b[data-end="a"] { left: -4px; } .zbar b[data-end="b"] { right: -4px; }
+.zbar b { position: absolute; top: -7px; width: 18px; height: 20px; cursor: ew-resize; } .zbar b[data-end="a"] { left: -4px; } .zbar b[data-end="b"] { right: -4px; }
 .zbar b::after { content: ""; position: absolute; top: 5px; width: 10px; height: 10px; box-sizing: border-box; border-radius: 50%; border: 2px solid var(--fg); background: var(--bg); } .zbar b[data-end="a"]::after { left: 4px; } .zbar b[data-end="b"]::after { right: 4px; }
 /* the player: two rows beside a timeline with its sound, one row when the sound is off, and in a narrow window */
 .ctl { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; }
 .ctl .seg { gap: 0; } .ctl .tbtn { min-width: 28px; padding: 0 4px; } .ctl .vspeed { justify-self: start; margin-left: -8px; color: var(--muted); } .ctl .last { justify-self: end; margin-right: -6px; }
-#vplay { width: 40px; height: 40px; margin: 0 4px; border-radius: 50%; background: var(--fg); color: var(--bg); } #vplay svg { fill: currentColor; }
+#vplay { width: 36px; height: 36px; margin: 0 4px; border-radius: 50%; background: var(--fg); color: var(--bg); } #vplay svg { fill: currentColor; }
 #vplay.on svg { stroke-width: 3; }
 #waveBtn[aria-pressed="true"] { background: none; color: var(--accent); }
-.vtc { grid-column: 1 / -1; justify-self: center; margin-top: 6px; font: 500 14px/20px var(--f-mono); font-variant-numeric: tabular-nums; white-space: nowrap; } .vtc small { color: var(--muted); font-size: 12px; font-weight: 400; }
+.vtc { grid-column: 1 / -1; justify-self: center; margin-top: 3px; font: 500 13px/18px var(--f-mono); font-variant-numeric: tabular-nums; white-space: nowrap; } .vtc small { color: var(--muted); font-size: 11.5px; font-weight: 400; }
 .app.one .vtc { grid-column: 1; grid-row: 1; justify-self: start; margin: 0; } .app.one .ctl .play { grid-column: 2; grid-row: 1; } .app.one .ctl .last { grid-column: 3; grid-row: 1; }
-.app.one .ctl .vspeed { grid-column: 3; grid-row: 1; justify-self: end; margin: 0 62px 0 0; } .app.one #vplay { width: 36px; height: 36px; }
+.app.one .ctl .vspeed { grid-column: 3; grid-row: 1; justify-self: end; margin: 0 62px 0 0; }
 .app.mid .vtc small { display: none; }
-.app.tight .vtc { display: none; } .app.tight .ctl .vspeed { grid-column: 1; justify-self: start; margin: 0 0 0 -8px; }
+.app.tight .vtc, .app.tight .vspeed .vchev { display: none; } .app.tight .ctl .tbtn { min-width: 26px; padding: 0 2px; } .app.tight .ctl .vspeed { grid-column: 1; justify-self: start; margin: 0 0 0 -8px; }
 
 /* the preview alone: the picture on black, one slim bar over it that goes while nothing moves */
 .app.solo { position: fixed; inset: 0; z-index: 15; background: #000; display: block; min-height: 0; }
@@ -447,7 +445,8 @@ body.idle .dock { opacity: 0; } body.idle .app.solo .viewer { cursor: none; }
 /* short messages at the foot of the page: one at a time (#toast), and above it the closed tabs with Undo, three at most */
 .toasts { position: fixed; left: 50%; bottom: calc(22px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); z-index: 20; width: max-content;
   max-width: calc(100% - 32px); display: grid; justify-items: center; gap: 8px; pointer-events: none; }
-@media (min-width: 1001px) { body:has(.app.is-video) .toasts { bottom: 128px; } }                   /* over the timeline, not on it */
+/* over the timeline, not on it: --foot is the height under the picture (layout.js) */
+@media (min-width: 1001px) { body:has(.app.is-video:not(.solo)) .toasts, body:has(.app.is-video:not(.solo)) .newround { bottom: calc(var(--foot, 100px) + 12px); } body:has(.app.is-video:not(.solo)) .newround { left: 24px; } }
 .undostack { position: relative; display: grid; gap: 8px; }
 .undostack:empty { display: none; }
 .toast { background: var(--fg); color: var(--bg); padding: 8px 14px; border-radius: 8px; font: 13px var(--f-ui); max-width: 100%; box-sizing: border-box; pointer-events: auto; }

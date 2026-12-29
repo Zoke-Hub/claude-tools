@@ -1,7 +1,7 @@
 /* PART solo.js · MarkRoom · by Zoke · Copyright 2026 Zoke. Free to use and to share unchanged; fixes only, no other changes (see LICENSE).
    Holds: The preview alone, full screen, with its seek bar.
    Needs: core, notes, video, layout, wave, menus, compare
-   Gives: dock, setSolo, tickSolo */
+   Gives: dock, dline, setSolo, tickSolo */
   // ---------- the preview alone ----------
   // The picture fills the screen, without its marks; a video has one slim bar over it: play, the time, a line to seek along
   // with the notes' pins, and the way out. The bar goes while nothing moves. A click on the picture plays or pauses.

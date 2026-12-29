@@ -26,7 +26,7 @@ All of it is tested together, on the built page: `tests/board`, `tests/input`, `
 
 | Part | Lines | Holds | Needs |
 |---|---|---|---|
-| styles.css | 498 | Every style of the page: header, tabs, viewer, marks, notes panel, windows of every size. | - |
+| styles.css | 497 | Every style of the page: header, tabs, viewer, marks, notes panel, windows of every size. | - |
 | markup.html | 220 | The page's elements. | - |
 | core.js | 204 | The page's setup, video times, the state every part shares, and the geometry and view (pan and zoom). | files, tabs, marks, notes, attachments, saving, send, compare, guides, start |
 | keys.js | 63 | The keyboard shortcuts: which action a key press asks for, and how each action's keys are written on the page. | core, tabs, cards, saving, input, video |
@@ -41,7 +41,7 @@ All of it is tested together, on the built page: `tests/board`, `tests/input`, `
 | input.js | 272 | Mouse, touch and wheel on the viewer, hover hints, the tool bar and the keys. | core, keys, files, tabs, marks, notes, cards, saving, send, video, layout, wave, menus, compare, guides, frame, solo |
 | send.js | 193 | Copy all notes, and Send notes to Claude. | core, tabs, marks, saving, input, layout, frame, panel |
 | video.js | 204 | The video's transport: playhead, timeline pins and ranges, speed, full screen. | core, keys, marks, notes, cards, saving, input, send, layout, wave, compare, guides, solo |
-| layout.js | 41 | How the window is shared out: the picture's size, the notes beside it, the player's rows. | core, marks, input, video, wave, compare |
+| layout.js | 42 | How the window is shared out: the picture's size, the notes beside it, the player's rows. | core, marks, input, video, wave, compare |
 | wave.js | 114 | The timeline's zoom, the sound wave under it, and the cuts. | core, marks, input, send, video, layout |
 | menus.js | 74 | What View, the rounds and All files open. | core, keys, files, tabs, input, compare, guides, frame, panel |
 | compare.js | 63 | Two rounds of one file at once: over each other with a slider, or side by side. | core, tabs, input, send, video, layout, start |

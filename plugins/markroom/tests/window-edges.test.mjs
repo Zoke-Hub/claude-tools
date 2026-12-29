@@ -81,6 +81,12 @@ test("a round added without its length shows the whole of itself on the timeline
   assert.equal(await p.eval(`document.getElementById("zbar").classList.contains("all")`), true); assert.deepEqual(p.errors, []);
 });
 
+test("a new round's notice sits over the picture, never on the timeline", { skip }, async () => {
+  await open("Film"); await p.eval(`document.getElementById("newRound").hidden = false; document.getElementById("nrText").textContent = "New round: Film r03."; true`);
+  for (let i = 0; i < 2; i++) { await p.sleep(200); const n = await p.rect("#newRound"), v = await p.rect("#viewer"); assert.ok(n.w > 0 && n.y + n.h <= v.y + v.h, "wave " + (i ? "off" : "on")); await key("r"); }
+  assert.deepEqual(p.errors, []);
+});
+
 test("changing round while comparing keeps the zoom, and the wheel works over either side", { skip }, async () => {
   await open("Shot");
   await key("q"); await p.sleep(300); await p.press("#cmpSides"); await p.sleep(400);
