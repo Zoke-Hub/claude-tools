@@ -83,7 +83,7 @@ def load_notes(path):
         if not isinstance(body, dict) or not ("items" in body or "kind" in body):
             continue
         note = as_note(body)
-        if not note["items"] and not isinstance(note.get("t"), (int, float)) and not (note.get("text") or "").strip():
+        if not note["items"] and not isinstance(note.get("t"), (int, float)) and not (note.get("text") or "").strip() and not note.get("atts") and not note.get("vids"):
             continue
         note.setdefault("id", it.get("id") or os.path.splitext(os.path.basename(f))[0])
         notes.append(note)
@@ -326,6 +326,9 @@ def main():
         sc = im.get("scale", 1) or 1
 
         for m in mine:
+            if not m["items"]:                 # a note written without a mark: it is about the image as a whole
+                lines.append(f"- **#{m.get('n')}** Note without a mark ({m.get('status', 'open')})\n" + note_line(m) + pics_line(m) + reply_lines(m))
+                continue
             x0, y0, x1, y1 = note_bbox(m, u)
             if any(it["kind"] == "pin" for it in m["items"]):
                 y0 -= u * 13

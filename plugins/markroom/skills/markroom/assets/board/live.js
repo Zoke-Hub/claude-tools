@@ -1,6 +1,6 @@
 /* PART live.js · MarkRoom · by Zoke · Copyright 2026 Zoke. Free to use and to share unchanged; fixes only, no other changes (see LICENSE).
    Holds: The live board: connecting to the store, its listeners, and rounds added without a republish.
-   Needs: core, files, tabs, notes, attachments, cards, saving, input, send, menus, guides, panel, start
+   Needs: core, files, tabs, notes, attachments, cards, saving, input, send, menus, compare, guides, panel, start
    Gives: connect, busy, linkWait, interacted, arrive */
   // ---------- connecting ----------
   async function connect() {
@@ -30,10 +30,11 @@
     if (users) { try { myId = await users.id(); } catch (_) { myId = null; } for (const m of marks.values()) if (!m.by) m.by = myId; }
     if (!db) {
       mode = "local"; offline = failedDb;
+      try { takeKeys(JSON.parse(localStorage.getItem(KEYS_KEY) || "null")); } catch (_) {}      // shortcuts changed here without a store
       if (offline) renderAll(); else loadLocal();               // after a failed connect only this visit's notes show (see saveLocal)
       flushAll(); renderOv(); showSave();
       toast(offline ? "Couldn't reach this board's notes. Notes you make now stay in this browser only; reload to try again."
-        : "Notes are kept in this browser only here. Use Copy all notes to send them to Claude.");
+        : "Notes are kept in this browser only here. Use Copy all to send them to Claude.");
       return;
     }
     col = db.collection("marks"); ovCol = db.collection("overall"); tabCol = db.collection("tabs"); layoutCol = db.collection("layout");
@@ -175,7 +176,7 @@
         if (i < 0 || !IMAGES[i].live || IMAGES.length < 2) continue;
         const g = groupOf(IMAGES[i]); IMAGES.splice(i, 1);
         if (nrFor && nrFor.id === id) hideNewRound();               // its notice goes too: a waiting one would open it later
-        if (cur && cur.id === id) showImage(latestOf(g) || IMAGES[IMAGES.length - 1]);
+        if (cur && cur.id === id) showImage(latestOf(g) || IMAGES[IMAGES.length - 1]); else if (cmp && cmp.im.id === id) followCompare();
         continue;
       }
       const im = roundFrom(id, (ch.doc.data && ch.doc.data()) || {});

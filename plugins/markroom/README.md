@@ -10,9 +10,14 @@ same page as soon as its change is made, so you can read them while the work goe
 is up. New rounds of the same file land in the same tab, with older rounds a click away, and video
 notes are pinned to a timecode or a range.
 
+- **Compare two rounds** with a slider or side by side, a video's two rounds on the same frame, or show the last round's notes faintly over the new one.
+- **A timeline that zooms** down to single frames, with the video's sound wave and its cuts.
+- **Guides** over the picture: safe area, thirds, centre, crops, and any you ask Claude to add.
+- **Copy or save the frame** you are on, or the image, at full size.
+
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/markroom-board-dark.png">
-  <img alt="A MarkRoom board on a frame of an explainer video: four numbered notes with their marks, one being written in its comment box on the image, and a note on the whole image" src="images/markroom-board-light.png">
+  <img alt="A MarkRoom board on a video: a frame with numbered marks, the notes beside it, and under it the timeline with the notes' markers, a range and the sound wave" src="images/markroom-board-light.png">
 </picture>
 
 ## Install
@@ -39,7 +44,7 @@ when an update keeps the version number; the repository's `UPDATE.md` reinstalls
 ## What it needs
 
 - **Claude Code**, tested with 2.1.309 in the desktop app.
-- **A claude.ai account whose artifacts can use a database, comments, file uploads and the viewer's profile** (Claude
+- **A claude.ai account whose artifacts can use a database, comments, file uploads, downloads and the viewer's profile** (Claude
   uses them through its Artifact tools or the claude-artifacts server). Without the database a board can't save notes; it
   then offers to copy them as text instead.
 - **Node.js** 18 or later, to build boards (no npm packages).
@@ -55,8 +60,9 @@ when an update keeps the version number; the repository's `UPDATE.md` reinstalls
 - Notes, replies, closed tabs and tab order live in that artifact's database on claude.ai; pictures and videos pasted into
   notes and live rounds go to its file store. What Claude reads back is saved under the board folder (`feedback/`,
   `feedback-render/`).
-- Your browser keeps a few conveniences (which round you last saw, where you left off, notes made where the board has
-  no database) in its local storage.
+- Shortcuts you change on a board are kept with that board. Your browser keeps a few conveniences (which round you last
+  saw, where you left off, your guides, the sound wave on or off, notes made where the board has no database) in its local storage.
+- **Save** puts the frame or image in your browser's Downloads folder.
 - **Send notes to Claude** posts one comment on the artifact for the Claude chat watching the board. The page's fonts
   are inside the page itself, so it loads nothing from elsewhere. Nothing else leaves your computer or claude.ai.
 
@@ -74,8 +80,8 @@ Boards you made stay in your claude.ai artifacts and project folders.
 
 ## Change the shortcuts
 
-Ask Claude in the chat, for example "in MarkRoom, make Z and X move one frame back and forward". Your keys stay through updates, and the
-buttons' hints show them. The shortcuts are not under the licence: change them as you like.
+On a board, the keyboard button beside **View** shows every shortcut: click a key and press the new one. For every board, ask Claude in the
+chat, for example "in MarkRoom, make Z and X move one frame back and forward". Your keys stay through updates, and the buttons' hints show them. The shortcuts are not under the licence: change them as you like.
 
 ## Licence
 

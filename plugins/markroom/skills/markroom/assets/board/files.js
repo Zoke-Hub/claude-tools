@@ -1,6 +1,6 @@
 /* PART files.js · MarkRoom · by Zoke · Copyright 2026 Zoke. Free to use and to share unchanged; fixes only, no other changes (see LICENSE).
    Holds: Which file is on screen: opening one, switching versions, and the place each browser keeps.
-   Needs: core, tabs, marks, notes, cards, saving, send, video, layout, compare
+   Needs: core, tabs, marks, notes, cards, saving, send, video, layout, compare, solo
    Gives: showImage, pendingView, applyRelView, switchVersion, place, placeWait, savePlaceSoon, keptPlace */
   // ---------- image switching ----------
   // keepView: a carry object (from switchVersion, or a kept place) takes that place with it; otherwise a file seen before
@@ -14,7 +14,7 @@
     finish(); draft = null;
     cur = im; W = im.w; H = im.h;
     const v = isVid(im);
-    img.hidden = v; vid.hidden = !v; $("#transport").hidden = !v;
+    img.hidden = v; vid.hidden = !v; $("#transport").hidden = !v; $("#dock").hidden = !v || !isSolo();
     $("#newNote").hidden = v || RO; $("#compose").hidden = !v && RO; $("#cWhere").hidden = !v; $("#vsetin").hidden = !v || RO; if (!v) $("#sideLbl").textContent = "New note";
     $("#loading").hidden = false; $("#loading").textContent = v ? "Loading the video…" : "Loading the image…";
     if (v) {

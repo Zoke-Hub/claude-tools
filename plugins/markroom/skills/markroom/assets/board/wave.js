@@ -6,7 +6,7 @@
   // tA to tB, the whole video unless zoomed in. The keys zoom around the playhead, Ctrl / ⌘ + scroll around the pointer; a
   // plain scroll moves along it. The bar under the timeline shows which stretch it is: drag it, or an end of it to zoom.
   // The closest is a frame 40 px wide, and the steps get smaller on the way there.
-  let tA = 0, tB = 0, spanOf = "", lastSpan = null;
+  let tA = 0, tB = 0, spanD = 0, spanOf = "", lastSpan = null;     // spanD: the video's length when the stretch was set
   const FRAME_MAX = 40;
   const tdur = () => (cur && cur.dur) || vdur() || 1;
   const tpos = (t) => (t - tA) / (tB - tA || 1);
@@ -15,7 +15,7 @@
   const framePx = () => $("#vtrack").clientWidth / ((tB - tA || 1) * fps());      // how wide one frame is on the timeline
   function setSpan(a, b) {
     const d = tdur(), s = clamp(b - a, minSpan(), d);
-    tA = clamp(a, 0, d - s); tB = tA + s;
+    tA = clamp(a, 0, d - s); tB = tA + s; spanD = d;
     if (isZoomed()) lastSpan = [tA, tB];
     $("#zbar").classList.toggle("all", !isZoomed());
     Object.assign($("#zthumb").style, { left: tA / d * 100 + "%", width: s / d * 100 + "%" });
@@ -24,7 +24,7 @@
   function resetSpan() {                                       // another file: the whole of it; the same one keeps its stretch
     const d = tdur();
     if (spanOf !== cur.id) { spanOf = cur.id; lastSpan = null; setSpan(0, d); }
-    else if (tB > d || !isZoomed() || !(tB > tA)) setSpan(0, d); else setSpan(tA, tB);
+    else if (tB > d || tB - tA >= spanD - 1e-3 || !(tB > tA)) setSpan(0, d); else setSpan(tA, tB);
   }
   function zoomSpan(k, t) { const s = (tB - tA) * k, at = tpos(t); setSpan(t - at * s, t - at * s + s); }
   // how far out it is: 1 with the whole video, 0 at the closest
@@ -33,8 +33,10 @@
   const zoomAtHead = (dir) => { if (VID()) aroundHead((1.18 + .3 * farOut()) ** -dir); };      // dir: 1 in, -1 out
   function toggleSpan() { if (!VID()) return; if (isZoomed()) setSpan(0, tdur()); else if (lastSpan) setSpan(...lastSpan); else aroundHead(1 / 6); }
   // the playhead left the stretch in view (playing on, a note opened, a key): the stretch goes with it
-  function keepInView(t) {
-    if (!isZoomed() || vdrag || pinDrag || (t >= tA && t <= tB)) return;
+  // (a file can run a hair past the length the board has for it, and setSpan comes back here: the end counts as in view)
+  function keepInView(at) {
+    const t = Math.min(at, tdur());
+    if (!isZoomed() || vdrag || pinDrag || (t >= tA - 1e-3 && t <= tB + 1e-3)) return;
     const s = tB - tA, a = vid.paused ? t - s / 2 : t - s * .04;
     setSpan(a, a + s);
   }
@@ -96,7 +98,9 @@
   }
   const paintPast = () => { $("#wavePast").style.clipPath = `inset(0 ${100 - clamp(tpos(shownT()), 0, 1) * 100}% 0 0)`; };
   $("#waveBtn").addEventListener("click", toggleWave);
-  matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => { if (VID()) drawWave(); });
+  const recolor = () => { if (cur && VID()) drawWave(); };        // the wave is painted, so it takes the new colours only when drawn again
+  matchMedia("(prefers-color-scheme: dark)").addEventListener("change", recolor);
+  new MutationObserver(recolor).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
   new ResizeObserver(() => { if (cur && VID() && !isSolo()) drawTrack(); }).observe($("#vtrack"));
   new ResizeObserver(() => { if (cur && VID() && !isSolo() && waveOn()) drawWave(); }).observe($("#wave"));
 

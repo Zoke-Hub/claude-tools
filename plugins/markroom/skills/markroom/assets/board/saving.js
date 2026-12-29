@@ -1,6 +1,6 @@
 /* PART saving.js · MarkRoom · by Zoke · Copyright 2026 Zoke. Free to use and to share unchanged; fixes only, no other changes (see LICENSE).
    Holds: Saving: what is written when, each note's save state, and the whole-file box.
-   Needs: core, tabs, marks, notes, attachments, cards, input, send, panel
+   Needs: core, tabs, marks, notes, attachments, cards, input, send
    Gives: GROUPS, itemDoc, isNote, fromDoc, setSave, showSave, stillConnecting, sizeChip, sleep, enqueue, flushAll, saves, rec, isDirty, addPending, saveSoon, saveNow, flush, writeNote, removeNow, remoteRemoved, saveLocal, loadLocal, ovSeen, ovRec, ovMine, paintOvSaid, ovSave */
   // ---------- saving: the page writes only the fields it changed, so Claude's replies are never overwritten ----------
   const GROUPS = { text: ["text", "edited"], items: ["items", "v"], color: ["color"], status: ["status"], time: ["t", "t2", "tc"], atts: ["atts", "vids"] };
@@ -24,7 +24,7 @@
     o.vids = (m.vids || []).slice();
     return o;
   }
-  const isNote = (m) => !!(m && (m.items.length || m.t != null || (m.text || "").trim()));   // not a probe doc, say
+  const isNote = (m) => !!(m && (m.items.length || m.t != null || (m.text || "").trim() || attCount(m)));   // not a probe doc, say
   const isNum = (v) => typeof v === "number" && isFinite(v);
   function itemFrom(o) {
     if (!o || !KIND[o.kind]) return null;
@@ -225,7 +225,6 @@
       for (const [k, v] of Object.entries(d.tabs || {})) tabState.set(k, v);
       if (Array.isArray(d.tabOrder)) tabOrder = d.tabOrder.map(String);
       if (cur) overallEl.value = overall.get(cur.id) || "";
-      takeKeys(JSON.parse(localStorage.getItem(KEYS_KEY) || "null"));
     } catch (_) {}
     afterTabsChange(false);
   }
@@ -248,8 +247,8 @@
   const OV_SAID = {
     saving: ["Saving…", "Saving. Claude reads it with the other notes once it's saved."],
     saved: ["Saved", "Saved. Claude reads it with the other notes."],
-    local: ["Local", "Saved in this browser only: this copy has no database, so Claude can't read it. Copy all notes to send them."],
-    offline: ["Local", "Saved in this browser only: the board couldn't reach its database this visit, so Claude can't read it yet. Copy all notes to send them."],
+    local: ["Local", "Saved in this browser only: this copy has no database, so Claude can't read it. Copy all to send them."],
+    offline: ["Local", "Saved in this browser only: the board couldn't reach its database this visit, so Claude can't read it yet. Copy all to send them."],
     failed: ["Not saved yet. Check your connection; it's tried again.", "Not saved yet. Check your connection; it's tried again."],
   };
   function paintOvSaid(state) {

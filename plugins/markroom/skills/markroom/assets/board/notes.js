@@ -40,11 +40,15 @@
   // a new note on the file in view, made the active one and saved; on a video it is stamped with the playhead (or the range).
   // uiState: the `ui` it opens in ("collect" or "edit")
   function newNote(items, uiState) {
-    const m = { id: newId(), n: nextN(), img: cur.id, items, color: items[0] ? items[0].color : color, text: "", status: "open", at: new Date().toISOString(), by: myId, reply: "", edited: "" };
-    if (VID()) stampTime(m);
-    marks.set(m.id, m); undo.push({ t: "create", id: m.id });
+    const m = makeNote(items);
     activeId = m.id; ui = uiState; selMark = null;
     saveNow(m.id, "all");
+    return m;
+  }
+  function makeNote(items, text = "") {
+    const m = { id: newId(), n: nextN(), img: cur.id, items, color: items[0] ? items[0].color : color, text, status: "open", at: new Date().toISOString(), by: myId, reply: "", edited: "" };
+    if (VID()) stampTime(m);
+    marks.set(m.id, m); undo.push({ t: "create", id: m.id });
     return m;
   }
   // a note written on the right without marking the frame (video tabs only)
@@ -58,7 +62,7 @@
     deleteNote(id); toast("Note #" + m.n + " deleted. Undo with ⌘Z / Ctrl+Z.");
   }
   const PULSE_MS = 400;                                       // how long a note shown from its card keeps .pulse (the swell is .3s)
-  const keepsEmpty = (m) => m.t != null;                       // a note at a moment of a video stands without marks; on an image it can't
+  const keepsEmpty = (m) => m.t != null;                       // a note at a moment of a video stands without marks
   // the mark picked inside a note goes and the note stays; its only mark takes the note with it unless it keeps empty
   function removeMark(m, i) {
     selMark = null;
@@ -111,7 +115,7 @@
       // the mark this step added: the same object, or (once a copy came in from the store) the last mark just like it
       let i = m.items.indexOf(op.it); if (i < 0) i = m.items.map((x) => JSON.stringify(itemDoc(x))).lastIndexOf(op.sig);
       if (i < 0) toast("That mark has changed since, so it stays.");
-      else { m.items.splice(i, 1); if (!m.items.length && !keepsEmpty(m)) deleteNote(m.id, false); else saveNow(m.id, "items"); }
+      else { m.items.splice(i, 1); if (isEmpty(m) && !keepsEmpty(m)) deleteNote(m.id, false); else saveNow(m.id, "items"); }
     } else if (op.t === "items") { m.items = op.before; saveNow(m.id, "items"); }
     else if (op.t === "color") { m.color = op.before; saveNow(m.id, "color"); if (activeId === m.id) paintPopSw(m); }
     else if (op.t === "time") {                                    // a note moved along the timeline goes back
@@ -165,7 +169,7 @@
   function setHint() {
     $("#popHint").textContent = document.activeElement === popText ? "Enter saves · Shift + Enter adds a line · paste or drop a picture or video to add it"
       : selIndex(marks.get(activeId)) >= 0 ? "Delete removes this mark · drag moves it · Esc picks the whole note again"
-      : VID() ? "Mark the frame to point at things; the marks join this note · C to type" : "Draw to add more marks to this note · Enter to finish";
+      : "Draw to add more marks to this note · Enter to finish";
   }
   // open a note's comment box. Focused, the reviewer types straight away; unfocused, new marks still join this note.
   function openComment(id, focus) {
@@ -236,16 +240,21 @@
     fillPopHead(m);
     placeBeside(pop, m, POP_SPOTS);
   }
-  // an image's New note box: a note of its own without a mark, made on Enter or on leaving the box
+  // an image's New note box: a note of its own without a mark, made on Enter or on leaving the box. When only the window
+  // loses the focus (a look at the chat), the words are saved but stay in the box, and what follows joins the same note.
   const newBox = $("#newNote");
-  function takeNewNote() {
-    const v = newBox.value.trim(); if (!v || RO || !cur || VID()) return;
-    newBox.value = ""; finish();
-    const m = { id: newId(), n: nextN(), img: cur.id, items: [], color, text: v, status: "open", at: new Date().toISOString(), by: myId, reply: "", edited: "" };
-    marks.set(m.id, m); undo.push({ t: "create", id: m.id }); saveNow(m.id, "all"); renderAll();
+  let boxNote = null;                                          // the id of the note whose words are still in the box
+  function takeNewNote(stay) {
+    const v = newBox.value.trim(); let m = marks.get(boxNote);
+    if ((!v && !m) || RO || !cur || VID()) return;
+    if (!m) { finish(); m = makeNote([], v); saveNow(m.id, "all"); } else if (m.text !== v) setText(m, v);
+    boxNote = stay ? m.id : null;
+    if (!stay) { newBox.value = ""; discard(m.id); }           // discard: only a note left with nothing in it
+    renderAll();
   }
-  newBox.addEventListener("keydown", (e) => { if (e.isComposing) return; if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); takeNewNote(); } else if (e.key === "Escape") { newBox.value = ""; newBox.blur(); } });
-  newBox.addEventListener("blur", takeNewNote);
+  newBox.addEventListener("keydown", (e) => { if (e.isComposing) return; if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); takeNewNote(false); } else if (e.key === "Escape") { newBox.value = ""; newBox.blur(); } });
+  newBox.addEventListener("blur", () => takeNewNote(document.activeElement === newBox));
+  addEventListener("pagehide", () => takeNewNote(true), true);
   popText.addEventListener("input", () => {
     let m = marks.get(activeId);
     if (!m && VID() && !RO && popText.value.trim()) { const v = popText.value; m = startTimedNote(); popText.value = v; }

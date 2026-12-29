@@ -3,6 +3,22 @@
 Newest first, each entry dated. A version number can stay the same from one entry to the next, so an update goes by the
 date: the entries after the date a tool's copy was installed on a computer are new there.
 
+## 2026-12-29 (e) · MarkRoom: a new window, compare, and a timeline down to the frame
+
+- **MarkRoom's window** is new: the picture as large as your window allows, the notes beside it, and nothing left empty. In a narrow window the notes follow under it.
+- **Compare:** another round of the same file with a slider or side by side, the newer one on the left, a video's two rounds on the same frame (Q). The last round's
+  notes can show faintly over the new one, on the frame and on the timeline (W).
+- **The timeline** shows the sound wave (R) and the video's cuts (↑ and ↓ go to them), and zooms down to single frames: pull an end of the bar under it, or press . and ,
+  A range is the note's own marker, drawn out from start to end.
+- **Guides** (G): safe area, thirds, centre and crops, and any you ask Claude to add. **Copy** (⌘ or Ctrl + C) and **Save** (Shift + S) the frame or image at full size.
+  **The preview alone**, full screen (Shift + F).
+- **Shortcuts** have a window on the board: click a key, press the new one. The keys you know stay, but for one: Shift + ← / → no longer
+  switches files on an image. Alt + ← / → does, on images and videos alike.
+  A key you chose yourself stays yours, even where MarkRoom now uses it for something new.
+- **Tabs:** × closes one at once, with Undo; closed ones wait in the file list. A dragged tab follows the pointer and the others slide aside.
+- **An image** can have a note without a mark.
+- Boards already made get all this when they are next refreshed.
+
 ## 2026-12-29 (d) · PulseWise: a list leaves once your answer is in
 
 - **PulseWise:** a list whose last count never came stayed on the bar, "waiting for your reply", after you had answered Claude's question. It leaves now when that turn is

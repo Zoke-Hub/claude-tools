@@ -126,6 +126,8 @@ export async function openBrowser() {
       for (let i = 1; i < points.length; i++) { const [a, z] = [points[i - 1], points[i]]; for (let k = 1; k <= 4; k++) await ev("mouseMoved", [a[0] + (z[0] - a[0]) * k / 4, a[1] + (z[1] - a[1]) * k / 4], 1); }
       await ev("mouseReleased", points[points.length - 1], 0);
     },
+    // the mouse wheel at page coordinates; `held` as in drag
+    async wheel(x, y, deltaY, held = 0) { await send("Input.dispatchMouseEvent", { type: "mouseWheel", x, y, deltaX: 0, deltaY, modifiers: held }); },
     // a real key: down and up (`up: false` keeps it down, `down: false` only lets it go); `held` as in drag
     async key(key, { code = key.length === 1 && /[a-z]/i.test(key) ? "Key" + key.toUpperCase() : key, held = 0, down = true, up = true, text } = {}) {
       const vk = { Enter: 13, Escape: 27, Delete: 46, Backspace: 8, ArrowLeft: 37, ArrowUp: 38, ArrowRight: 39, ArrowDown: 40, " ": 32 }[key] || key.toUpperCase().charCodeAt(0);

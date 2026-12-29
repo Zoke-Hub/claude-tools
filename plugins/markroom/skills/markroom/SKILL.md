@@ -96,7 +96,7 @@ working folder (or add `--project <folder>`): that folder is the project the boa
    node "${CLAUDE_SKILL_DIR}/scripts/build_board.mjs" --out <project>/Work/MarkRoom/<name> --title "<Name> MarkRoom" \
      --chat "<name> [<ref>]" [--group "<tab name>"] <image|video>[=<label>] [<image|video>[=<label>] ...]
    ```
-   - `--group` puts the files of this call into one tab as rounds (the dropdown). Use it for every round of a preview.
+   - `--group` puts the files of this call into one tab as rounds. Use it for every round of a preview.
    - `--for "<tab>"` marks the files of this call as made for another tab's work (a character variation sheet for an
      animation's tab, a storyboard for a scene): the two tabs are related, so a new round in either comes forward for a
      viewer on the other. Give it whenever a file serves another tab; without it, a new round only comes forward in its
@@ -196,7 +196,7 @@ One `batch` takes many writes: `ArtifactData` `action: "batch"`, `url`, `writes:
 ## Next round
 
 Add the new render as a new round on the **same** board, so old notes stay attached to the round they were written on,
-and the older rounds stay one click away in the Version dropdown.
+and the older rounds stay one click away, in the list of the round's button.
 
 **A board this account can't update.** A board published from another Claude account (its `url` in `board.json`) refuses
 this account's publishes and uploads. Then make a new board for the round ("Make a board"), save its `url` in `board.json` in place of

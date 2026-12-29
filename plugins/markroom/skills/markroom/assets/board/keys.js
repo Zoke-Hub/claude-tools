@@ -56,6 +56,8 @@
     $("#hide").setAttribute("aria-keyshortcuts", ariaKeys(["hideHold", "hideToggle"]));
     $("#vspeedSel").setAttribute("aria-keyshortcuts", ariaKeys(["doubleSpeed"]));
     $("#vspeed").title = "Speed" + (keysOf("doubleSpeed") ? " (" + keysOf("doubleSpeed") + " toggles 2×)" : "");
+    const rounds = pairOf("versionNewer", "versionOlder");
+    $("#versBtn").title = "Rounds" + (rounds ? ". " + rounds + " opens the newer or older one" : "");
     if (started) { pickColor(color); tabRow.dataset.sig = ""; renderAll(); }
   }
   paintHints();

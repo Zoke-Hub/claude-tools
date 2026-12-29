@@ -28,7 +28,7 @@ replaces it.
 
 ## Changed on a board
 
-The board has its own shortcuts window (**View, Shortcuts**): a click on a key, the new key, **Apply**. It works at once on that board
+The board has its own shortcuts window (the keyboard button beside **View**): a click on a key, the new key, **Apply**. It works at once on that board
 and only for that viewer, kept in its database as `layout/keys-<user id>` (`data.md`). When you read a board's feedback, list `layout` too:
 if the user's own doc is there and its keys aren't yet in `~/.claude/markroom/shortcuts.json`, offer once to use them on every board, and on
-their yes save them with one `--set` call (`"arrowleft"`-style ids there read as they are: `left`, `shift+z`, `mod+z`).
+their yes save them with one `--set` call (the ids there, such as `left`, `shift+z` and `mod+z`, go in as they are).

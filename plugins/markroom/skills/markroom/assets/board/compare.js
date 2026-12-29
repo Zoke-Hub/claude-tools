@@ -1,6 +1,6 @@
 /* PART compare.js · MarkRoom · by Zoke · Copyright 2026 Zoke. Free to use and to share unchanged; fixes only, no other changes (see LICENSE).
    Holds: Two rounds of one file at once: over each other with a slider, or side by side.
-   Needs: core, tabs, input, send, video, layout
+   Needs: core, tabs, input, send, video, layout, start
    Gives: cmp, cmpHow, cmpBar, cmpDefault, startCompare, stopCompare, toggleCompare, followCompare, placeCompare, syncCompare, slide */
   // ---------- comparing two rounds ----------
   // The newer of the two is always on the left. cmp.im is the other round, drawn at the size and place of the one on screen; a video's other round follows the playhead without its sound. Notes and marks stay those of the round on screen.
@@ -12,13 +12,14 @@
   function startCompare(im = cmpDefault(), how = cmp ? cmp.how : "slider") {
     if (!cur) return;
     if (!im) { toast("This file has one round, so there is nothing to compare it with."); return; }
+    const fresh = !cmp || cmp.how !== how;                     // another round in the same layout keeps the zoom
     cmp = { im, how };
     const v = isVid(im), sides = how === "sides";
     (sides ? viewer.parentNode : viewer).insertBefore(pane, sides ? viewer : $("#gd"));
     pane.hidden = false; img2.hidden = v; vid2.hidden = !v; cmpBar.hidden = sides; $("#cmpLabB").hidden = false;
     const el = v ? vid2 : img2; el.style.width = W + "px"; el.style.height = H + "px";
     if (el.getAttribute("src") !== im.src) el.src = im.src;
-    paintCompare(); layoutWindow(); refit(); syncCompare();
+    paintCompare(); layoutWindow(); if (fresh) refit(); else schedule(); syncCompare();
   }
   function stopCompare() { if (!cmp) return; cmp = null; pane.hidden = cmpBar.hidden = $("#cmpLabB").hidden = true; vid2.pause(); paintCompare(); layoutWindow(); refit(); }
   const toggleCompare = () => (cmp ? stopCompare() : startCompare());
@@ -42,7 +43,8 @@
   }
   function syncCompare() {
     if (!cmp || !VID() || vid2.readyState < 1) return;
-    const t = Math.min(vid.currentTime || 0, Math.max(0, (vid2.duration || 0) - .02)), on = !vid.paused && !vid.ended;
+    // a shorter round waits on its last frame
+    const end = Math.max(0, (vid2.duration || 0) - .02), now = vid.currentTime || 0, t = Math.min(now, end), on = !vid.paused && !vid.ended && now < end;
     if (on) { vid2.playbackRate = vid.playbackRate; if (vid2.paused) { vid2.currentTime = t; vid2.play().catch(() => {}); } else if (Math.abs(vid2.currentTime - t) > .12 && !vid2.seeking) vid2.currentTime = t; }
     else { if (!vid2.paused) vid2.pause(); if (!vid2.seeking && Math.abs(vid2.currentTime - t) > .4 / fps()) vid2.currentTime = t; }
   }

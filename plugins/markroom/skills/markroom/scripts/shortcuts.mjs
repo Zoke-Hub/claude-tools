@@ -35,7 +35,7 @@ export const ACTIONS = {
   cutPrev: ["Previous cut", "video"], cutNext: ["Next cut", "video"],
   timelineIn: ["Zoom in on the timeline", "video"], timelineOut: ["Zoom out on the timeline", "video"], timelineWhole: ["The whole video on the timeline, and back", "video"],
   waveToggle: ["Sound wave on or off", "video"],
-  compare: ["Compare with the round before", "any"], guides: ["Guides on or off", "any"], lastMarks: ["The last round's marks on or off", "any"],
+  compare: ["Compare with the round before", "any"], guides: ["Guides on or off", "any"], lastMarks: ["The last round's notes on or off", "any"],
   copyFrame: ["Copy the image or frame", "any"], saveFrame: ["Save the image or frame", "any"], previewFull: ["The preview alone, full screen", "any"],
 };
 
@@ -69,16 +69,19 @@ const read = (f) => JSON.parse(fs.readFileSync(f, "utf8").replace(/^\uFEFF/, "")
 const meet = (a, b) => a === "any" || b === "any" || a === b;
 
 // The keys in force: the user's own over MarkRoom's, as { action: [key ids] }. An entry of theirs that can't work (an unknown
-// action or key, or a key another action has) is left out, that action keeps MarkRoom's keys, and `problems` says so in words.
+// action or key, or a key another entry of theirs has) is left out, that action keeps MarkRoom's keys, and `problems` says so in
+// words. A key of theirs that MarkRoom gives another action (a new one, after an update) stays theirs: `yields` lists each as
+// { own, other, key }, the other action going without it.
+const GONE = new Set(["imageTabLeft", "imageTabRight"]);        // actions that are no more: an old file's entries for them are passed over
 export function shortcuts(own) {
-  const base = read(DEFAULTS), problems = [], mine = {}, ids = {};
+  const base = read(DEFAULTS), problems = [], yields = [], mine = {}, ids = {};
   if (own === undefined) {
     try { own = fs.existsSync(ownFile()) ? read(ownFile()) : {}; } catch (e) { own = {}; problems.push(`${ownFile()} can't be read (${e.message}), so MarkRoom's own are used`); }
   }
   if (!own || typeof own !== "object" || Array.isArray(own)) own = {};
   for (const a of Object.keys(ACTIONS)) ids[a] = base[a].map(keyId);
   for (const [a, v] of Object.entries(own)) {
-    if (a === "about") continue;
+    if (a === "about" || GONE.has(a)) continue;
     if (!Object.hasOwn(ACTIONS, a)) { problems.push(`${a}: no such action`); continue; }
     try {
       const l = [...new Set((Array.isArray(v) ? v : [v]).map(keyId))];
@@ -91,33 +94,39 @@ export function shortcuts(own) {
     let clash = null;
     for (let i = 0; i < names.length && !clash; i++) for (let j = i + 1; j < names.length && !clash; j++)
       if (meet(ACTIONS[names[i]][1], ACTIONS[names[j]][1])) { const k = now[names[i]].find((x) => now[names[j]].includes(x)); if (k) clash = [names[i], names[j], k]; }
-    if (!clash) return { keys: now, own: Object.keys(mine), problems };
-    const [a, b, k] = clash, out = mine[b] ? b : a;
+    if (!clash) return { keys: now, own: Object.keys(mine), problems, yields };
+    const [a, b, k] = clash;
+    if (!mine[a] !== !mine[b]) { const [mineA, other] = mine[a] ? [a, b] : [b, a]; ids[other] = ids[other].filter((x) => x !== k); yields.push({ own: mineA, other, key: k }); continue; }
+    const out = mine[b] ? b : a;
     problems.push(`${out}: ${k} already belongs to ${out === a ? b : a} (${ACTIONS[out === a ? b : a][0]}); give that one another key too`);
     delete mine[out];
   }
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const args = process.argv.slice(2), fail = (t) => { console.error(t); process.exit(1); };
+  const args = process.argv.slice(2), set = new Set(), fail = (t) => { console.error(t); process.exit(1); };
   if (args.length) {
     let own = {};
     if (fs.existsSync(ownFile())) try { own = read(ownFile()); } catch (e) { fail(`${ownFile()} can't be read (${e.message}): put it right first, nothing was changed.`); }
+    const before = new Set(shortcuts(own).problems);            // what was wrong already doesn't stop a change to another action
     for (let i = 0; i < args.length; i += 2) {
       const [flag, val] = [args[i], args[i + 1]], m = /^(\w+)=(.*)$/s.exec(val || "");
-      if (flag === "--set" && m) { if (!Object.hasOwn(ACTIONS, m[1])) fail(`${m[1]}: no such action. Run without arguments for the list.`); own[m[1]] = m[2].split(",").map((s) => s.trim()).filter(Boolean); }
+      if (flag === "--set" && m) { if (!Object.hasOwn(ACTIONS, m[1])) fail(`${m[1]}: no such action. Run without arguments for the list.`); set.add(m[1]); own[m[1]] = m[2].split(",").map((s) => s.trim()).filter(Boolean); }
       else if (flag === "--reset" && val === "all") own = {};
-      else if (flag === "--reset" && Object.hasOwn(ACTIONS, val || "")) delete own[val];
+      else if (flag === "--reset" && (Object.hasOwn(ACTIONS, val || "") || GONE.has(val))) delete own[val];
       else fail("Use --set <action>=<key>[,<key>…] or --reset <action>|all. Run without arguments for the list.");
     }
-    const { problems } = shortcuts(own);
+    for (const a of GONE) delete own[a];
+    const now = shortcuts(own), problems = now.problems.filter((p) => !before.has(p) || set.has(p.split(":")[0]))
+      .concat(now.yields.filter((y) => set.has(y.own)).map((y) => `${y.own}: ${y.key} already belongs to ${y.other} (${ACTIONS[y.other][0]}); give that one another key too`));
     if (problems.length) fail("Nothing was changed:\n  " + problems.join("\n  "));
     fs.mkdirSync(path.dirname(ownFile()), { recursive: true });
     fs.writeFileSync(ownFile(), JSON.stringify(own, null, 2) + "\n");
     console.log(`Saved in ${ownFile()}. Pages built from now on have it; a published board gets it at its next republish.\n`);
   }
-  const { keys, own, problems } = shortcuts();
+  const { keys, own, problems, yields } = shortcuts();
   const shown = (id) => id.replace(/\?$/, "shift+/").replace(/(^|\+)([a-z])/g, (_, p, c) => p + c.toUpperCase());
   for (const [a, [what, where]] of Object.entries(ACTIONS)) console.log(`${a.padEnd(14)} ${(keys[a].map(shown).join(", ") || "(none)").padEnd(22)} ${what}${where === "any" ? "" : `, ${where} tabs`}${own.includes(a) ? " · yours" : ""}`);
+  for (const y of yields) console.log(`\n${y.other}: MarkRoom gives it ${shown(y.key)}, which is yours for ${y.own}, so it goes without`);
   if (problems.length) console.log("\nLeft out of your own shortcuts:\n  " + problems.join("\n  "));
 }

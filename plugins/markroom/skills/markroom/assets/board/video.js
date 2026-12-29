@@ -21,7 +21,7 @@
     tickVideo();
   }
   function toggleRange() { if (!VID() || RO) return; setRange(rangeIn == null ? nowT() : null); }
-  function buildTrack() { resetSpan(); drawWave(); layoutWindow(); }
+  function buildTrack() { resetSpan(); layoutWindow(); }
   // the timeline over the stretch it shows (wave.js): times, beats, pins and the sound
   // in seconds while it shows much, in frames once a frame is wide enough: a tick for each, and its timecode on every few
   const TICKS = [1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 1800];

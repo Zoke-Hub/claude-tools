@@ -19,7 +19,7 @@
   const latestOf = (gid) => { const v = versionsOf(gid); return v[v.length - 1]; };
   const tabName = (gid) => { const im = latestOf(gid); return (im && (im.group || im.label)) || gid; };
   // closed tabs: tabs/<tabDocId(group)> = { id: <group or image id>, label, hidden: true | false, at, by }. Closing hides the tab and
-  // all of its versions for everyone; the images and notes stay. Closed tabs (end of the tab row) reopens one. One tab always stays open.
+  // all of its versions for everyone; the images and notes stay. All files (end of the tab row) reopens one. One tab always stays open.
   const tabState = new Map();                  // group id -> { hidden, at, by, label, src: doc id }
   let tabCol = null;
   const tabDocId = (gid) => String(gid).replace(/[^\w.-]+/g, "_").slice(0, 120) || "_";
@@ -215,7 +215,7 @@
   }
   // The messages of closed tabs stack above the page's foot, the newest at the bottom and three at most: a fourth pushes the
   // oldest out, and the others slide to their new places. Each goes by itself after a while, but not while the pointer or the
-  // focus is on the stack. Closed tabs still brings back any of them.
+  // focus is on the stack. All files still brings back any of them.
   const undoStack = $("#undoStack"), UNDO_MS = 6000, UNDO_MAX = 3, undos = [];      // [{ gid, el, timer }], oldest first
   const undoHeld = () => undoStack.matches(":hover") || undoStack.contains(document.activeElement);
   function undoRestack(change) {                               // run `change`, then slide the messages that stay from where they were
@@ -253,7 +253,7 @@
     if (byKey) btn.focus();                                    // closed with the keyboard: its × is gone, so the focus goes to Undo
   }
   tabPop.addEventListener("keydown", (e) => { if (e.key === "Escape") closeTabPop(); if (e.key !== "Tab") e.stopPropagation(); });   // tool keys don't fire in here
-  document.addEventListener("pointerdown", (e) => { if (tabPopFor && !e.target.closest("#tabPop, .tabx, #sendClaude")) closeTabPop(); });
+  document.addEventListener("pointerdown", (e) => { if (tabPopFor && !e.target.closest("#tabPop, #sendClaude")) closeTabPop(); });
   window.addEventListener("resize", () => { if (tabPopFor) closeTabPop(); });
   window.addEventListener("scroll", () => { if (tabPopFor && tabAnchor && tabAnchor.isConnected) placeTabPop(tabAnchor); }, true);   // the page or the tab row
   function setTabClosed(gid, hide) {
@@ -389,7 +389,7 @@
     for (const u of undos.filter((x) => x.gid != null && !isClosed(x.gid))) dropUndo(u);      // open again another way: nothing left to undo
     if (!cur || vis.includes(g)) { renderAll(); return; }
     const gs = groups(), i = gs.indexOf(g), next = vis.find((x) => gs.indexOf(x) > i) || vis[vis.length - 1];
-    if (remote) toast("“" + tabName(g) + "” is closed. Reopen it from Closed tabs.");
+    if (remote) toast("“" + tabName(g) + "” is closed. Reopen it from All files.");
     showImage(latestOf(next));
   }
 

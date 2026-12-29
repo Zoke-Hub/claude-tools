@@ -27,6 +27,7 @@
     try {
       const blob = await frameBlob(), name = frameName("png"), inApp = !!(window.claude && window.claude.use);
       const d = inApp ? await Promise.race([downloadsP = downloadsP || window.claude.use("downloads").catch(() => null), sleep(5000).then(() => null)]) : null;
+      if (!d) downloadsP = null;                               // asked again next time
       if (d) await d.save({ filename: name, data: blob });
       else if (inApp) { toast("This board can't save files yet. Ask Claude to update the board's page."); return; }
       else { const a = document.createElement("a"); a.download = name; a.href = URL.createObjectURL(blob); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); }

@@ -4,7 +4,7 @@
    Gives: cardEls, names, renderCards, renderAll */
   // ---------- note cards ----------
   const cardEls = new Map();
-  const names = {};                            // user id -> profile, for the names on the cards and in Closed tabs
+  const names = {};                            // user id -> profile, for the names on the cards and in All files
   const askedNames = new Set();                // user ids whose profile has been asked for
   function makeCard(m) {
     const li = document.createElement("li");

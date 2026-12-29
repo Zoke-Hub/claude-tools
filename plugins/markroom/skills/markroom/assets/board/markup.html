@@ -62,7 +62,7 @@
       <!-- while two rounds are compared: the other round, then the one on screen, how they are shown, and Done -->
       <label class="pick pickbtn" id="cmpPick" title="Compare with this round" hidden><span id="cmpShort"></span><svg class="vchev" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5"/></svg><select id="cmpSel" aria-label="Compare with"></select></label>
       <span class="dim" id="cmpWith" hidden>with</span>
-      <button class="tbtn pickbtn" id="versBtn" aria-haspopup="menu" aria-expanded="false" title="Rounds. Alt/Option + ↑ / ↓ opens the newer or older one" hidden><span id="versShort"></span><svg class="vchev" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5"/></svg></button>
+      <button class="tbtn pickbtn" id="versBtn" aria-haspopup="menu" aria-expanded="false" title="Rounds" hidden><span id="versShort"></span><svg class="vchev" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5"/></svg></button>
       <div class="seg" id="cmpHow" hidden>
         <button class="tbtn" id="cmpSlider" title="One over the other, with a slider" aria-label="Slider" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v14H4zM12 3v18"/></svg></button>
         <button class="tbtn" id="cmpSides" title="Side by side" aria-label="Side by side" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h7v12H4zM13 6h7v12h-7z"/></svg></button>
@@ -89,9 +89,9 @@
     </div>
     <div id="viewGuides" hidden>
       <button class="mi back" id="guidesBack"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg><b>Guides</b></button>
-      <button class="mi" id="gSafe" role="switch" aria-checked="false"><span>Safe area</span><span class="keys" data-keys=""></span><i class="swt"></i></button>
-      <button class="mi" id="gThirds" role="switch" aria-checked="false"><span>Thirds</span><span class="keys" data-keys=""></span><i class="swt"></i></button>
-      <button class="mi" id="gCentre" role="switch" aria-checked="false"><span>Centre</span><span class="keys" data-keys=""></span><i class="swt"></i></button>
+      <button class="mi" id="gSafe" role="switch" aria-checked="false"><span>Safe area</span><i class="swt"></i></button>
+      <button class="mi" id="gThirds" role="switch" aria-checked="false"><span>Thirds</span><i class="swt"></i></button>
+      <button class="mi" id="gCentre" role="switch" aria-checked="false"><span>Centre</span><i class="swt"></i></button>
       <p class="lbl2">Crop</p>
       <div class="pickrow" id="gCrop" role="group" aria-label="Crop"><button data-crop="">Off</button><button data-crop="9:16">9:16</button><button data-crop="4:5">4:5</button><button data-crop="1:1">1:1</button></div>
       <p class="lbl2">From Claude</p>
@@ -139,7 +139,7 @@
       <div class="zbar" id="zbar" title="Drag an end to zoom the timeline, the middle to move along it. Double-click shows the whole video."><i id="zthumb"><b data-end="a"></b><b data-end="b"></b></i></div>
     </div>
     <div class="ctl" id="ctl">
-      <label class="vspeed" id="vspeed"><span class="vshort" id="vspeedShort" aria-hidden="true">1×</span><svg class="vchev" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5"/></svg><select id="vspeedSel" aria-label="Playback speed"><option value="0.25">0.25×</option><option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="1.5">1.5×</option><option value="2">2×</option></select></label>
+      <label class="vspeed" id="vspeed"><span id="vspeedShort" aria-hidden="true">1×</span><svg class="vchev" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5"/></svg><select id="vspeedSel" aria-label="Playback speed"><option value="0.25">0.25×</option><option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="1.5">1.5×</option><option value="2">2×</option></select></label>
       <div class="seg play">
         <button class="tbtn" id="vprev" title="Previous note" aria-label="Previous note"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5v14M18 6l-9 6 9 6z"/></svg></button>
         <button class="tbtn" id="vback" title="Back one frame{frameBack}">−1f</button>

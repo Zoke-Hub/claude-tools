@@ -71,8 +71,9 @@ function uiFontFaces() {
 // The keyboard shortcuts go into the config here, for a board and a saved copy alike (CFG.keys).
 export function fillTemplate(html, cfg, { title, firstSrc }) {
   checkTemplate(html);
-  const { keys, problems } = shortcuts();
+  const { keys, problems, yields } = shortcuts();
   for (const p of problems) console.warn("note, your own shortcuts: " + p + " (left out)");
+  for (const y of yields) console.warn(`note, your own shortcuts: ${y.key} stays yours for ${y.own}; ${y.other}, which MarkRoom gives it to, goes without it`);
   cfg = Object.assign({}, cfg, { keys });
   html = html.replace("/*UI-FONTS*/", () => uiFontFaces());
   html = html.replace("/*LOCKUP-FONTS*/", () => lockupFontFaces());

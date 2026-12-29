@@ -1,12 +1,12 @@
 # What the reviewer gets
 
 The keys named here are the ones MarkRoom comes with. The user may have changed some: `node "${CLAUDE_SKILL_DIR}/scripts/shortcuts.mjs"`
-lists the ones in force (`shortcuts.md`).
+lists the ones in force (`shortcuts.md`), and the board shows them in its shortcuts window (the keyboard button beside View).
 
 **The window**: one ground, with the picture as the only shape on it. Row 1: the MarkRoom lockup (the red mark beside "MarkRoom" over "by
 Zoke") with the save state, the tools in the middle, and at the right the zoom, **View** and **Full screen** (F). Row 2: the file tabs, and at
-its end the round on screen. The keyboard button beside View opens the shortcuts. The picture sets the layout: as large as the height allows,
-the notes beside it, and no height left empty. In a narrow window (the app's side panel) the picture runs edge to edge and the timeline, the
+its end the round on screen. The picture sets the layout: as large as the height allows, the notes
+beside it, and no height left empty. In a narrow window (the app's side panel) the picture runs edge to edge and the timeline, the
 player and the notes follow under it.
 
 **View** holds what is needed now and then: Fit (0), Fill (L) and actual size; the marks, on or off; the **last round's notes** (W), faint: hollow
@@ -49,16 +49,15 @@ on the same frame. The newer round is on the left. Side by side, the notes come 
 - A **Done** button sits at the frame's corner. Click it, or press Enter, and the comment box opens beside the group, ready to type.
 - In the comment box, Enter saves and closes the note, and Shift + Enter adds a new line. Clicking anywhere outside the box also
   closes it, and that click does nothing else. The next mark then starts a new note.
-- Clicking any mark later (or **Show on the image** on its card) selects the whole note and opens its comment box. While it is
+- Clicking any mark later (or **Show** on its card) selects the whole note and opens its comment box. While it is
   selected, new marks join that note. Click into the box to edit the comment; Enter, Esc or a click outside finishes.
-- Each note also has a card in the panel below. The card shows the number, what marks it has (e.g. "2 Markers + Arrow"), the
-  position, any text written on the image, **Open / Done**, and Claude's reply. The card's box edits the same comment.
-- Card actions: **Show on the image**, **Mark done / Reopen**, **Delete**.
+- Each note also has a card in the notes panel. The card shows the number, what marks it has (e.g. "2 Markers + Arrow"), a video
+  note's timecode, any text written on the image, **Done** once it is, and Claude's reply. The card's box edits the same comment.
+- Card actions, on the card in hand: **Show**, **Mark done / Reopen**, **Delete**.
 - Filters: All / Open / Done, plus This file / All files (the item on screen, or every open tab) when the board has several images or videos.
 - Editing a note that is marked Done, or adding a mark to it, reopens it.
-- There is also a "Notes on the whole image" (or video) box per file. It stays in view at the top of the notes panel, under
-  the note being written on a video (which has a blue rule down its left edge and a blue label), in a quiet tinted block,
-  above the list of notes, which scrolls on its own.
+- There is also a "Notes on the whole image" (or video) box per file. It stays in view near the top of the notes panel, under
+  **New note** and above the list of notes, which scrolls on its own.
 - **Pictures and videos in notes:** paste (⌘V) or drop a picture (PNG, JPEG, GIF or WebP) or a video (MP4, MOV or WebM),
   up to 20 MB each (the file store's limit; a bigger file is refused with a plain message), into any note box: the comment
   box beside the marks, the docked video note box, a card's box or the whole-image box. It is stored in the board's file
@@ -66,7 +65,7 @@ on the same frame. The newer round is on the left. Side by side, the notes come 
   or plays the video there with its controls (Space plays or pauses, Escape or a click beside it closes), and × takes it
   off the note (the stored file stays). Only editors of the board can add them, on a board published with `assets`;
   anyone else is told why. Copy all notes and Send to Claude list them as "[+2 pictures, +1 video]".
-- **Copy all notes** gives a plain-text list. It's the fallback when the page has no database, such as a local copy or a signed-out viewer, and notes then stay in that browser.
+- **Copy all** gives a plain-text list. It's the fallback when the page has no database, such as a local copy or a signed-out viewer, and notes then stay in that browser.
 - **Saving.** Notes and the whole-image box save after a 0.6 s typing pause, and at once when the page is left or hidden;
   the chip at the top shows only while there is something to say: Connecting…, Saving…, then "Saved" for a moment before
   it goes. A change that didn't go keeps the chip on "Last change not saved"
@@ -77,9 +76,8 @@ on the same frame. The newer round is on the left. Side by side, the notes come 
   doesn't answer at first, the page asks again for a few seconds before keeping notes in this browser for that visit
   (showing only that visit's notes; earlier ones kept in the browser stay stored). While it is still connecting, Send and
   pasting a picture or video say so.
-- **Send notes to Claude** sits beside This file / All files, with the number of open notes it will send. With **This file** it
-  sends the open notes of the round in view (plus its whole-image box when that is open); with **All files** it reads
-  **Send all open comments** and sends every open note and open whole-image/video box on the board, closed tabs left out.
+- **Send notes to Claude** sits at the foot of the notes panel, with the number of open notes it will send. With **This file** it
+  sends the open notes of the round in view (plus its whole-image box when that is open); with **All files** it sends every open note and open whole-image/video box on the board, closed tabs left out.
   Notes marked Done, and a video note still being drafted, are never sent. A confirm opens inside the page first. The send is
   ONE comment on the artifact (comments capability, `sendToClaude`), anchored on the button, that names the board (title and
   url), the file(s) and each note's number, position or timecode and comment, so the Claude session watching the board starts
@@ -97,10 +95,10 @@ open tab along the row. When the tabs are wider than the board, the row scrolls 
 chevron on a faded edge, shown only on a side with more tabs, or the thin bar under the row, which can be dragged), and it keeps the open tab in view: when
 the board opens, when another tab opens, and when the row changes under it (a new round or tab arriving, the window
 resized); a row the reviewer scrolled stays where it is until then. Numbers run across the whole board, so "#7" is unambiguous.
-Rounds of the same thing (built with `--group`) share **one tab**: the tab opens the latest round, and a **Version** dropdown
-at the right end of the tabs' row (outside the scrolling tabs, so it never scrolls away) opens an older one. Closed, it shows a
-short form of the round ("r07 · latest": the label's round number, else "Round 7"); its menu lists each round's full
-label with its open-note count. Alt/Option + ↑/↓ steps to the newer or older
+Rounds of the same thing (built with `--group`) share **one tab**: the tab opens the latest round, and the round's button
+at the right end of the tabs' row (outside the scrolling tabs, so it never scrolls away) opens an older one. It shows a
+short form of the round ("r07 · latest": the label's round number, else "Round 7"); its list has each round's full
+label with its open-note count, and Compare. Alt/Option + ↑/↓ steps to the newer or older
 version. Notes stay on the round they were written on. None of these keys act while a note or field is being typed in.
 Switching versions keeps your place, so the same part can be compared round to round: the other round opens at the same
 zoom and on the same spot (mapped by proportion when the two are different sizes; an untouched, fitted view stays fitted).
@@ -141,13 +139,13 @@ a tab the reviewer closes after that stays closed. The page remembers per browse
 it last showed, the place above and the last link followed; where storage is blocked, the board always opens on the
 newest render.
 
-**Closing tabs.** Each tab has a small × at its right edge. Clicking it hides that tab at once, with every version
-in its dropdown, for everyone on the board, and a message at the foot of the page says "Closed “Intro Preview”" with **Undo**. Several
+**Closing tabs.** Each tab has a small × at its right edge. Clicking it hides that tab at once, with every round
+in it, for everyone on the board, and a message at the foot of the page says "Closed “Intro Preview”" with **Undo**. Several
 closed one after another stack, three messages at most (a fourth pushes the oldest out); each goes by itself after 6 seconds. Nothing is deleted:
 the image or video files, the notes and the whole-image box all stay. A **list button** beside the round (there only while a file is closed or the tabs run past the row) opens All files, which lists
 the closed ones with **Reopen**. The board always keeps one tab open: the × disappears when only one is left. If the tab in view
 is closed (here, by another viewer, or by Claude), the page moves to the nearest open tab and says so. Closed tabs are left out of
-Alt/Option + ←/→, the "All files" note filter and **Copy all notes** (which names them at the end).
+Alt/Option + ←/→, the "All files" note filter and **Copy all** (which names them at the end).
 
 **Video tabs** (same page, same tools; the layout follows the image tabs)
 - Top: the same header (Move, Marker, Arrow, Box, Draw, Text, colours, undo, hide marks, zoom). Marks are drawn on the paused
@@ -171,4 +169,4 @@ Alt/Option + ←/→, the "All files" note filter and **Copy all notes** (which 
   Moving the playhead and marking again starts a new note.
 - **Full screen** (F, or the button at the end of the tool bar; images and videos alike): the frame and the notes panel take
   the screen, the slim header stays so the tabs still switch files, and switching tabs stays in full screen. Esc or the button exits.
-- Keys: Space or K play/pause · ←/→ one frame · Shift + ←/→ one second · I range in · N plays at 2×, and back to normal on N or a pause · C or Enter type the note · F full screen.
+- Keys: Space or K play/pause · ←/→ one frame · Shift + ←/→ one second · ↑/↓ the cut before or after · I range in · N plays at 2×, and back to normal on N or a pause · C or Enter type the note · F full screen.
