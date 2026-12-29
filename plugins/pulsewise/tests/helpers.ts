@@ -42,6 +42,14 @@ export const inProject = (on: On) => {
   on('session.root', () => ({ value: '/projects/demo' }))
 }
 
+/** What the band draws while Claude isn't at work, as text. */
+export const drawnIdle = async ($: Engine) => {
+  const ui = await $.ui.mount({ ...BAND, props: { ...BAND.props, isWorking: false }, surface: 'desktop' })
+  const drawn = await drawnText(ui)
+  await ui.unmount()
+  return drawn
+}
+
 /** Everything a drawing holds, as text: Text rows, labels, and the pictures' descriptions. */
 export const drawnText = async (ui: { drawn: () => Promise<unknown> }) => JSON.stringify(await ui.drawn())
 

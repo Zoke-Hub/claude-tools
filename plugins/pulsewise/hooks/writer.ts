@@ -11,7 +11,7 @@ import { isBusy } from './band-segments'
 import { noteOwed } from './band-shown'
 import { appData, jobsDir, session } from './chat'
 import { appendEtaLog, logList } from './list-timelog'
-import { settleWrapped } from './list-turnend'
+import { followAsk, settleWrapped } from './list-turnend'
 import { copy, EMPTY, TOAST_AFTER_MS } from './model'
 import type { Api, Effect, JobFile } from './model'
 import { isAtRest } from './points'
@@ -61,9 +61,10 @@ export async function mutate($: Api, fn: (m: Model, now: number, fx: Effect[]) =
 function settle(before: Model, m: Model, now: number, fx: Effect[]) {
   // Points Claude's wrap_up (or its turn's end) left open while their work ran: ticked once it ended (wrapUp).
   settleWrapped(m, now)
+  followAsk(m, now)
   // Every point ticked: the list goes to the time log.
   if (m.points.length && m.points.every(p => p.state === 'done')) logList(m, now, fx)
-  // A list left at a short count (isAtRest) is not finished: it goes at once, with no flash.
+  // A list left at a short count, or whose asking faded (isAtRest), is not finished: it goes at once, with no flash.
   if (isBusy(m) || isAtRest(m)) m.finishedAt = null
   else if (m.finishedAt === null && (m.points.length || m.tasks.length)) m.finishedAt = now
   if (before.finishedAt === null && m.finishedAt !== null && isLongFinish(m, now)) fx.push({ kind: 'attention' })
@@ -153,8 +154,8 @@ function drawAttention($: Api, now: number) {
 
 /** The part of the model kept with the conversation: the list and its counts, times and estimate (the work is read again). */
 function keptPart(m: Model): KeptList {
-  const { points, list, plan, labels, turn, listTurn, calls, waitFrom, phase, phaseAt, finishedAt, closedJobs, wrapTurn, isLeft, hasWrapUp, asked, longToldList } = m
-  return { points, list, plan, labels, turn, listTurn, calls, waitFrom, phase, phaseAt, finishedAt, closedJobs, wrapTurn, isLeft, hasWrapUp, asked, longToldList, session }
+  const { points, list, plan, labels, turn, listTurn, calls, waitFrom, asksFrom, isFaded, phase, phaseAt, finishedAt, closedJobs, wrapTurn, isLeft, hasWrapUp, asked, longToldList } = m
+  return { points, list, plan, labels, turn, listTurn, calls, waitFrom, asksFrom, isFaded, phase, phaseAt, finishedAt, closedJobs, wrapTurn, isLeft, hasWrapUp, asked, longToldList, session }
 }
 
 /**

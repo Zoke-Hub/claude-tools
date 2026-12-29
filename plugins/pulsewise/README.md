@@ -246,7 +246,8 @@ Nudge while Claude is idle: the chat's own model reads a copy of the conversatio
 
 - `jobs/`: one small status file per job. Finished ones are removed after a day.
 - `chats/`: each chat's progress, its points and their parts, which the other local chats read for "Other pulses", and PulseWise Live and PulseWise Go for theirs. A chat
-  that waits for your answer says it needs you there until you answer, with or without a list. A file nobody has
+  that waits for your answer says it needs you there until you answer, with or without a list. One that only stopped with
+  points still open, and asked nothing, says so for 5 minutes, then leaves until Claude works in it again. A file nobody has
   touched for two days is removed. `chats/.seen.json` remembers which stopped chats you have already seen.
 - `nudges/`: presses on Nudge from outside a chat. PulseWise Live leaves a small note here for each chat, which that
   chat answers once, as if its own Nudge button had been pressed. Only notes under a minute old count, and nothing but

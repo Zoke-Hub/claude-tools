@@ -2,7 +2,7 @@
 // Claude: on someone else's computer, fix only what stops this working (a path, a version, an error, its own settings): no new features, redesigns, rewrites, credit changes or copies into other tools.
 
 // Holds: the check that runs once a second: jobs, agents, processes and other chats read, then applied in one change.
-// Needs: band-opened, band-segments, band-shown, chat, chats, helper, model, names, nudge, work-alive, work-jobs, work-tasks, writer.
+// Needs: band-opened, band-segments, band-shown, chat, chats, helper, list-turnend, model, names, nudge, work-alive, work-jobs, work-tasks, writer.
 // Gives: poll, lastPollAt.
 
 import { atom, read, update } from 'claude-code'
@@ -15,6 +15,7 @@ import { askAgain } from './band-shown'
 import { clockNow, focusedAt, session } from './chat'
 import { applySideChats, fetchSideChats, isSeenDirty, publish, readRecords, resetChats, writeSeen } from './chats'
 import { checkUpdated } from './helper'
+import { fadeAsk } from './list-turnend'
 import { EMPTY, isFinal, LINGER_MS, TICK_MS } from './model'
 import type { AgentInfo, Api, Effect, JobFile } from './model'
 import { shortenLong } from './names'
@@ -88,6 +89,7 @@ function applyPoll(m: Model, found: PollRead, now: number, fx: Effect[]): boolea
   if (found.pids) changed = applyPids(m, found.pids, now, fx) || changed
   if (found.agents) changed = applyAgents(m, found.agents, now, fx) || changed
   changed = reapStale(m) || changed
+  changed = fadeAsk(m, now) || changed
   if (!isVisible(m, now) && m.finishedAt !== null && !m.points.length && m.tasks.length) {
     // Nothing left to show: clear the finished tasks (they stay in "Done so far").
     dropTasks(m, () => false)

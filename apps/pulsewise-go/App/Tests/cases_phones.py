@@ -100,6 +100,16 @@ def one_that_waits_with_no_list_says_no_percentage(s):
 
 
 @case
+def one_that_asked_long_enough_leaves_without_a_word(s):
+    # (PulseWise says of a chat left with points open that it needs the person, for 5 minutes; then its file says stopped.)
+    now, _, see = told_of(s); s.sent.words(APPLE); shown = lambda: s.chats.read()
+    s.made.chat("a", "Move the files", needs=True, left=None); see(shown(), now + 1); see(shown(), now + 9); same([t for t, _ in s.sent.words(APPLE)], ["\U0001F7E1 Move the files needs you"])
+    s.made.chat("a", "Move the files", busy=False, stopped=True, left=None); same(shown(), []); see(shown(), now + 20); see(shown(), now + 40); same(s.sent.words(APPLE), [])
+    s.made.chat("a", "Move the files", left=None); see(shown(), now + 50); s.made.chat("a", "Move the files", needs=True, left=None); see(shown(), now + 60); see(shown(), now + 70)
+    same([t for t, _ in s.sent.words(APPLE)], ["\U0001F7E1 Move the files needs you"])   # Claude worked again, and stopped again
+
+
+@case
 def progress_can_come_with_each_beat(s):
     now, chat, see = told_of(s, by="beats"); beats = lambda n: [{"name": "B%d" % i, "began": now * 1000, "state": "done" if i < n else "pending"} for i in range(4)]
     see([chat(beats=beats(0), pct=5)], now + 1); see([chat(beats=beats(0), pct=60)], now + 2); same(s.sent.words(APPLE), [])   # the percentages say nothing then

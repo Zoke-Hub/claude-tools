@@ -3,7 +3,7 @@
 
 // Holds: the end of Claude's turn: which points are ticked, which run on in the background, which wait for the person.
 // Needs: band-segments, band-shown, list, model, points, tell-tools.
-// Gives: wrapUp, isOnlyShort, wrapNote, tickRefused, tickCounted, settleWrapped, barState.
+// Gives: wrapUp, isOnlyShort, wrapNote, tickRefused, tickCounted, settleWrapped, followAsk, fadeAsk, barState.
 
 import type { Model } from '../types'
 
@@ -11,7 +11,7 @@ import { isVisible } from './band-segments'
 import { isUnasked } from './band-shown'
 import { endPoint, hasRun } from './list'
 import { isAnyWorkRunning, isPaused, pointTasks } from './model'
-import { isCountOpen } from './points'
+import { isAsking, isCountOpen, isWaitingForReply } from './points'
 import { COUNT_TOOL } from './tell-tools'
 
 /** What the end of a turn left open, by point number (wrapUp). */
@@ -96,6 +96,28 @@ export function settleWrapped(m: Model, now: number): boolean {
     changed = true
   })
   return changed
+}
+
+// Points left open with no question asked: how long the chat says it needs the person.
+const ASKS_FOR_MS = 5 * 60_000
+
+/**
+ * After a change: since when only points left open ask for the person. Claude's turn over and nothing of its own running,
+ * so work that ran on after the turn starts it as it ends. A question, or Claude at work again, ends it.
+ */
+export function followAsk(m: Model, now: number) {
+  if (isWaitingForReply(m) && !m.isLeft && !isAsking(m)) m.asksFrom ??= now
+  else {
+    m.asksFrom = null
+    m.isFaded = false
+  }
+}
+
+/** The chat asked long enough: it stops, and leaves without a word (publish: isStopped). True when that is now. */
+export function fadeAsk(m: Model, now: number): boolean {
+  if (m.isFaded || m.asksFrom == null || now - m.asksFrom < ASKS_FOR_MS) return false
+  m.isFaded = true
+  return true
 }
 
 /** Whether the band has the bar to show now (the rule the drawing follows). */

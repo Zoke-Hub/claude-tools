@@ -191,8 +191,9 @@ export async function publish($: Api, m: Model, now: number) {
         ? (lineItems(m, now, isWorking)[0]?.text ?? '')
         : '',
     needsInput,
-    // With no list there is nothing to call done: once answered, the chat leaves as a stopped one does, without a word.
-    isStopped: !busy && (isStoppedByPerson(m) || (!segs.length && m.finishedAt === null)),
+    // With no list there is nothing to call done: once answered, the chat leaves as a stopped one does, without a word. So
+    // does one that asked long enough with points left open.
+    isStopped: !busy && (isStoppedByPerson(m) || !!m.isFaded || (!segs.length && m.finishedAt === null)),
     finishedAt: busy ? null : m.finishedAt,
     focusedAt,
     // PulseWise Live presses Nudge only where a chat says it can (readNudgeNote).

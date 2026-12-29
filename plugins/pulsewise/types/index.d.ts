@@ -243,6 +243,10 @@ export type Model = {
   calls?: number
   /** When Claude's turn ended with points open and nothing of its own running: it waits on the person from then. */
   waitFrom?: number | null
+  /** Since when only points left open ask for the person, with no question of Claude's (followAsk); null while they don't. */
+  asksFrom?: number | null
+  /** That went on for ASKS_FOR_MS (fadeAsk): the chat asks no more, and leaves until Claude works again (isAtRest). */
+  isFaded?: boolean
   /** The current list: when it was written, Claude's estimate for all of it (minutes) and when that came, its held time. */
   list?: ListInfo | null
   /** Short labels for names longer than the bar shows whole, written by a small model (Haiku): name -> label. */
@@ -272,7 +276,7 @@ export type Model = {
 }
 
 /** The part of the model kept with the conversation (keptPart): the list, its counts, times and estimate. */
-export type KeptList = Pick<Model, 'points' | 'list' | 'plan' | 'labels' | 'turn' | 'listTurn' | 'calls' | 'waitFrom' | 'phase' | 'phaseAt' | 'finishedAt' | 'closedJobs' | 'wrapTurn' | 'isLeft' | 'hasWrapUp' | 'asked' | 'longToldList'> & {
+export type KeptList = Pick<Model, 'points' | 'list' | 'plan' | 'labels' | 'turn' | 'listTurn' | 'calls' | 'waitFrom' | 'asksFrom' | 'isFaded' | 'phase' | 'phaseAt' | 'finishedAt' | 'closedJobs' | 'wrapTurn' | 'isLeft' | 'hasWrapUp' | 'asked' | 'longToldList'> & {
   /** The conversation that kept it (its session id). */
   session?: string
 }

@@ -9,7 +9,7 @@ import type { On } from 'claude-code'
 import { expect, mock } from 'claude-code/testing'
 import type { Engine } from 'claude-code/testing'
 
-import { BAND, COUNT, countedChat, drawnText, inProject, pathOf, PLAN, realWait, test } from './helpers'
+import { BAND, COUNT, countedChat, drawnIdle, drawnText, inProject, MIN, pathOf, PLAN, realWait, test } from './helpers'
 
 // The test runner has setTimeout; the type check knows only the engine's names.
 declare const setTimeout: (callback: (...args: never[]) => void, ms: number) => unknown
@@ -508,6 +508,55 @@ test('a question at the end of a finished list says the chat needs the person, u
   expect(await state()).toBe('works')
   await end('t3')
   expect(await state()).toBe('done')
+})
+
+// 2026-12-29: a chat that only ended with a point open, its question in its text, said "Needs you" for ever. (The app was
+// restarted here, with a list that has waited since `waited` ms ago: a test can't move the system's time.)
+const restartedChat = async ($: Engine, on: On, waited: number, more: Record<string, unknown> = {}) => {
+  const from = Date.now() - waited
+  const kept = {
+    points: [{ name: 'Look up the pages', state: 'done', started: from - MIN, ended: from }, { name: 'Move the files', state: 'pending', started: null, ended: null }],
+    list: { started: from - MIN, estimateMin: null, heldMs: 0 },
+    turn: 1, listTurn: 1, phase: 'awaitingReply', phaseAt: from, waitFrom: from, asksFrom: from, finishedAt: null, closedJobs: {}, ...more,
+  }
+  const clock = mock.clock(on, { now: Date.now() })
+  mock.env(on, { HOME: '/home/me', CLAUDE_CODE_HOST_SESSION_ID: 'local_x' })
+  inProject(on)
+  const written: Record<string, unknown>[] = []
+  on('fs.list', () => ({ value: [] }))
+  on('fs.write', (_, e) => {
+    if (pathOf(e).endsWith('/chats/chat-1.json')) written.push(JSON.parse(String((e as { text?: unknown }).text)))
+    return { value: undefined }
+  })
+  on('state.get', (_, e, next) => ((e as { key?: string }).key === 'kept' ? ({ value: { value: kept, version: 1 } } as never) : next(e)))
+  on('turn.start', (_, e) => ({ turnId: (e as { turnId?: string }).turnId ?? 't' }) as never)
+  on('turn.complete', () => ({ text: '' }) as never)
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  const file = async (wait = 3100) => {
+    await realWait(wait)
+    await clock.advance(1100)
+    return written.at(-1)
+  }
+  return { file, written }
+}
+
+test('points left open ask for 5 minutes in all, then the chat leaves as a stopped one, and is back when Claude works', async ($, on) => {
+  const { file } = await restartedChat($, on, 5 * MIN - 2500)
+  expect(await file(0)).toMatchObject({ busy: true, needsInput: true })
+  expect(await drawnIdle($)).toContain('Move the files')
+  // No word of an end: not finished, so nothing green and no message.
+  expect(await file()).toMatchObject({ busy: false, needsInput: false, isStopped: true, finishedAt: null })
+  expect(await drawnIdle($)).not.toContain('Move the files')
+  await $.turn.start({ turnId: 't2' } as never)
+  expect(await file()).toMatchObject({ busy: true, needsInput: false, isStopped: false })
+  await $.turn.complete({ answer: 'Shall I?', durationMs: 1000, isAborted: false, turnId: 't2', reason: 'answer' } as never)
+  expect(await file()).toMatchObject({ busy: true, needsInput: true })
+})
+
+test("wrap_up's question over a point left open still needs the person after an hour", async ($, on) => {
+  const { file } = await restartedChat($, on, 60 * MIN, { asked: 'open', asksFrom: null })
+  await file(0)
+  expect(await file()).toMatchObject({ busy: true, needsInput: true })
 })
 
 // 2026-12-29: a list with a short count went on saying so after the answer, on the phone and the pill as well.

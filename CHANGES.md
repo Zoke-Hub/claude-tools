@@ -3,6 +3,11 @@
 Newest first, each entry dated. A version number can stay the same from one entry to the next, so an update goes by the
 date: the entries after the date a tool's copy was installed on a computer are new there.
 
+## 2026-12-29 (f) · PulseWise: "Needs you" goes after 5 minutes when nothing was asked
+
+- **PulseWise:** a chat where Claude only stopped with points still open says "Needs you" for 5 minutes, then leaves quietly: no "Done", no message to your phone. Its list is
+  back as it was when Claude works there again. A question Claude asked with a card or at the end of its turn stays until you answer. PulseWise Live and PulseWise Go follow this by themselves.
+
 ## 2026-12-29 (e) · MarkRoom: a new window, compare, and a timeline down to the frame
 
 - **MarkRoom's window** is new: the picture as large as your window allows, the notes beside it, and nothing left empty. In a narrow window the notes follow under it.

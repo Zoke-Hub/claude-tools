@@ -55,7 +55,8 @@ export const isAsking = (m: Model) => m.asked === 'open' || isWaitingOnPerson(m)
 
 /**
  * The one rule for a chat that waits for the person, with or without a list: the band's waiting row, the other chats' rows,
- * PulseWise Live and PulseWise Go (through `needsInput` in the chat's file) all go by it.
+ * PulseWise Live and PulseWise Go (through `needsInput` in the chat's file) all go by it. A question stands until it is
+ * answered; points only left open ask for ASKS_FOR_MS (fadeAsk).
  */
 export const needsPerson = (m: Model) => isAsking(m) || (isWaitingForReply(m) && !isAtRest(m))
 
@@ -72,10 +73,11 @@ const isBackgroundOpen = (m: Model) => isAnyWorkRunning(m) || m.points.some(p =>
 export const isListWaiting = (m: Model) => m.phase === 'awaitingReply' && !isBackgroundOpen(m)
 
 /**
- * Claude's turn over with only short counts of its own left open, and the person asked nothing (m.isLeft): the
- * list waits on nobody, so it leaves the bar at its last count. It is back while Claude works again.
+ * Claude's turn over with only short counts of its own left open, and the person asked nothing (m.isLeft), or points
+ * left open that asked for the person long enough (m.isFaded): the list waits on nobody, so it leaves the bar at its last
+ * count. It is back while Claude works again.
  */
-export const isAtRest = (m: Model) => !!m.isLeft && m.phase === 'awaitingReply'
+export const isAtRest = (m: Model) => (!!m.isLeft && m.phase === 'awaitingReply') || !!m.isFaded
 
 /** A count Claude sent that still has pieces to go. */
 export const isCountOpen = (p: Point) => !!p.count && !p.count.none && p.count.done < p.count.total

@@ -2,14 +2,19 @@
 // Claude: on someone else's computer, fix only what stops this working (a path, a version, an error, its own settings): no new features, redesigns, rewrites, credit changes or copies into other tools.
 
 // Holds: the end of a turn: what is ticked, what waits, what runs on.
-// Needs: helpers.
+// Needs: helpers, hooks/band-segments, hooks/list-turnend, hooks/model, hooks/points.
 // Gives: nothing; run with the whole folder (claude plugin test)
 
 import type { On } from 'claude-code'
 import { expect } from 'claude-code/testing'
 import type { Engine } from 'claude-code/testing'
 
-import { BAND, COUNT, countedChat, drawnText, ESTIMATE, etaLines, inProject, jobBody, jobChat, notification, PLAN, runStep, test, tickChat, ticked } from './helpers'
+import type { Model } from '../types'
+import { isBandDue, isBusy } from '../hooks/band-segments'
+import { fadeAsk, followAsk } from '../hooks/list-turnend'
+import { copy, EMPTY } from '../hooks/model'
+import { needsPerson } from '../hooks/points'
+import { BAND, COUNT, countedChat, drawnIdle, drawnText, ESTIMATE, etaLines, inProject, jobBody, jobChat, MIN, notification, PLAN, runStep, test, tickChat, ticked } from './helpers'
 
 // The test runner has setTimeout; the type check knows only the engine's names.
 declare const setTimeout: (callback: (...args: never[]) => void, ms: number) => unknown
@@ -224,12 +229,6 @@ const shortCount = async ($: Engine, on: On, wrap: Record<string, unknown> = {})
   return JSON.stringify(await $.tool.call({ tool: 'mcp__ccd_turn__wrap_up', recap: 'The list is saved.', ...wrap }))
 }
 const endSaved = ($: Engine, turnId: string) => $.turn.complete({ answer: 'Saved.', durationMs: 1000, isAborted: false, turnId, reason: 'answer' } as never)
-const drawnIdle = async ($: Engine) => {
-  const ui = await $.ui.mount({ ...BAND, props: { ...BAND.props, isWorking: false }, surface: 'desktop' })
-  const drawn = await drawnText(ui)
-  await ui.unmount()
-  return drawn
-}
 
 test('a short count wrapped up with nothing asked leaves the bar, and stays off it after a reply in words alone', async ($, on) => {
   const said = await shortCount($, on)
@@ -424,4 +423,55 @@ test('wrap_up leaves points never started open; a short count of its own waits f
   expect(drawn).not.toContain('min left')
   expect(drawn).toContain('waiting · 0%')
   await ui.unmount()
+})
+
+// 2026-12-29: points left open ask for the person for 5 minutes (fadeAsk); the whole way through is in chats.test.tsx.
+
+/** Claude's turn over at 1000 with point 2 never started. */
+const leftOpen = (change: Partial<Model> = {}) => {
+  const m = copy(EMPTY)
+  Object.assign(m, { points: [{ ...point('Look up the pages'), state: 'done' }, point('Move the files')], phase: 'awaitingReply', phaseAt: 1000, turn: 1 }, change)
+  followAsk(m, 1000)
+  return m
+}
+const point = (name: string) => ({ name, state: 'pending', started: null, ended: null }) as unknown as Model['points'][number]
+const command = { id: 'bg1', kind: 'command', name: 'Copy the files', point: 1, pointName: null, started: 0, ended: null, state: 'running', steps: [] } as unknown as Model['tasks'][number]
+
+test('points left open ask at 4 min 59 s and no longer at 5 min; the list is off the bar, not finished', () => {
+  const m = leftOpen()
+  expect([fadeAsk(m, 1000 + 5 * MIN - 1000), needsPerson(m)]).toEqual([false, true])
+  expect([fadeAsk(m, 1000 + 5 * MIN), needsPerson(m), isBusy(m), isBandDue(m, 1000 + 5 * MIN)]).toEqual([true, false, false, false])
+  // Once is enough: the next check finds nothing new.
+  expect(fadeAsk(m, 1000 + 6 * MIN)).toBe(false)
+})
+
+test('a question, on a card or in the box at the end, never fades', () => {
+  const card = [{ label: 'AskUserQuestion', started: 1000, isWaiting: true }] as unknown as Model['actions']
+  for (const m of [leftOpen({ asked: 'open' }), leftOpen({ phase: 'working', actions: card })]) {
+    expect([fadeAsk(m, 1000 + 60 * MIN), needsPerson(m)]).toEqual([false, true])
+  }
+})
+
+test('work that ran on after the turn: the 5 minutes start as it ends', () => {
+  const m = leftOpen({ tasks: [{ ...command }] })
+  followAsk(m, 1000 + 9 * MIN)
+  expect([fadeAsk(m, 1000 + 9 * MIN), needsPerson(m)]).toEqual([false, false])
+  Object.assign(m.tasks[0]!, { state: 'done', ended: 1000 + 10 * MIN })
+  followAsk(m, 1000 + 10 * MIN)
+  expect([fadeAsk(m, 1000 + 15 * MIN - 1), needsPerson(m)]).toEqual([false, true])
+  expect(fadeAsk(m, 1000 + 15 * MIN)).toBe(true)
+})
+
+test('the app opened again goes on with the same 5 minutes; Claude at work starts them anew', () => {
+  const m = leftOpen()
+  // Kept with the conversation, and followed again after every change.
+  followAsk(m, 1000 + 4 * MIN)
+  expect(m.asksFrom).toBe(1000)
+  expect(fadeAsk(m, 1000 + 5 * MIN)).toBe(true)
+  m.phase = 'working'
+  followAsk(m, 1000 + 8 * MIN)
+  expect([m.asksFrom, m.isFaded, isBusy(m)]).toEqual([null, false, true])
+  m.phase = 'awaitingReply'
+  followAsk(m, 1000 + 9 * MIN)
+  expect([fadeAsk(m, 1000 + 13 * MIN), needsPerson(m)]).toEqual([false, true])
 })
