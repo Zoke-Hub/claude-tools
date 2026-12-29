@@ -1,6 +1,6 @@
 /* PART tabs.js · MarkRoom · by Zoke · Copyright 2026 Zoke. Free to use and to share unchanged; fixes only, no other changes (see LICENSE).
    Holds: The row of tabs: groups and versions, the Version list, closing and reopening, dragging into another order.
-   Needs: core, keys, files, cards, saving, input, send
+   Needs: core, keys, files, notes, cards, saving, input, send, start
    Gives: groupOf, tabOrder, groups, versionsOf, latestOf, tabName, tabState, tabCol, tabDocId, closedGroups, tabShown, renderTabs, tabPopFor, closeTabPop, popDialog, tabDrag, stepTab, stepVersion, moveTab, layoutCol, afterTabsChange */
   // tabs: one per group. Rounds of the same thing (build_board --group) share a tab; the tab opens the latest round and
   // the Version dropdown beside the tabs opens an older one. Notes stay on the round they were written on.
@@ -39,7 +39,8 @@
     $("#vers").hidden = nav.hidden || vers.length < 2;
     if (nav.hidden) { tabCue(); return; }
     const solo = gs.length < 2 || RO, sig = JSON.stringify([gs, gs.map((g) => latestOf(g).id), closed.length, solo]);
-    if (nav.dataset.sig !== sig) {
+    if (nav.dataset.sig !== sig && !tabDrag.on) {              // a change that arrives while a tab is dragged waits for the drop
+      const slide = tabsNow(nav);
       nav.dataset.sig = sig;
       const beside = pairOf("tabLeft", "tabRight"), along = pairOf("tabMoveLeft", "tabMoveRight");
       const tabTip = (beside ? beside + " opens the tab beside it. " : "") + "Drag to move this tab" + (along ? ", or " + along : "") + ".";
@@ -57,9 +58,10 @@
           moveTab(b.dataset.group, a === "tabMoveRight" ? 1 : -1);
         });
       });
-      nav.querySelectorAll(".tabx").forEach((b) => b.addEventListener("click", (e) => { e.stopPropagation(); askCloseTab(b.dataset.close, b); }));
+      nav.querySelectorAll(".tabx").forEach((b) => b.addEventListener("click", (e) => { e.stopPropagation(); closeTab(b.dataset.close, !e.detail); }));
       const cb = $("#closedBtn"); if (cb) cb.addEventListener("click", () => openClosedTabs(cb));
       if (tabPopFor) closeTabPop();
+      slide();
     }
     for (const b of nav.querySelectorAll(".imgtab")) {
       const gid = b.dataset.group, ids = versionsOf(gid).map((im) => im.id);
@@ -78,6 +80,26 @@
       if (versShort.textContent !== short) versShort.textContent = short;
     }
     showActiveTab();
+  }
+  // The row is about to be drawn again (a drop, a move by key, a closed or reopened tab): remembers where each tab is on
+  // screen, and the function it returns slides each one from there to its new place, keeping the pictures already loaded.
+  const TAB_EASE = { duration: 200, easing: "cubic-bezier(.2, 0, 0, 1)" };
+  function tabsNow(nav) {
+    const was = new Map([...nav.querySelectorAll(".tabw")].map((w) => [w.dataset.group, { x: w.getBoundingClientRect().left, img: w.querySelector("img"), up: w.classList.contains("dragging") }]));
+    return () => {
+      const move = was.size && scrollMotion() === "smooth";
+      const now = [...nav.querySelectorAll(".tabw")].map((w) => [w, was.get(w.dataset.group), w.getBoundingClientRect().left]);
+      for (const [w, o, x] of now) {
+        const img = w.querySelector("img");
+        if (o && o.img && o.img.getAttribute("src") === img.getAttribute("src")) img.replaceWith(o.img);
+        if (!move) continue;
+        if (!o) w.animate([{ opacity: 0 }, { opacity: 1 }], TAB_EASE);
+        else if (Math.abs(o.x - x) > .5) {
+          if (o.up) w.style.zIndex = 2;                         // the dropped tab stays on top until it has landed
+          w.animate([{ transform: `translateX(${o.x - x}px)` }, { transform: "none" }], TAB_EASE).onfinish = () => { w.style.zIndex = ""; };
+        }
+      }
+    };
   }
   // the closed Version control's short form of a round: the round number in its label ("r07", "v3"; the last one when
   // there are several), else its place in the tab ("Round 7")
@@ -168,7 +190,7 @@
     e.preventDefault(); tabRow.scrollLeft += e.deltaY;
   }, { passive: false });
   $("#versSel").addEventListener("change", (e) => switchVersion(imgById(e.target.value)));
-  // the in-page confirm for closing a tab, and the Closed tabs list (window.confirm doesn't work in artifacts)
+  // the small box beside a button: the Closed tabs list, and Send's questions (window.confirm doesn't work in artifacts)
   const tabPop = $("#tabPop");
   let tabPopFor = null, tabAnchor = null;
   function placeTabPop(anchor) {
@@ -191,15 +213,51 @@
     for (const b of buttons) tabPop.querySelector(`[data-act="${b.act}"]`).addEventListener("click", () => { closeTabPop(); if (b.run) b.run(); });
     placeTabPop(anchor); tabPop.querySelector(".btn.primary").focus();
   }
-  function askCloseTab(gid, anchor) {
-    if (tabPopFor === "close:" + gid) { closeTabPop(); return; }
+  // a click on a tab's × closes it at once; a message with Undo takes it back
+  function closeTab(gid, byKey) {
     if (stillConnecting()) return;
     if (visGroups().length < 2) { toast("A board keeps at least one tab open."); return; }
-    const ids = versionsOf(gid).map((im) => im.id), n = ids.length, name = tabName(gid);
-    const open = [...marks.values()].filter((m) => ids.includes(m.img) && m.status !== "done").length + ids.filter(ovOpen).length;
-    popDialog("close:" + gid, "Close this tab?", `<b>Close “${esc(name)}”?</b>`
-      + `<p>It disappears for everyone on this board${n > 1 ? ", with all " + n + " versions" : ""}. ${open ? "Its " + open + " open note" + (open > 1 ? "s stay" : " stays") + " saved" : "Its notes stay saved"}, and <b>Closed tabs</b> brings it back.</p>`,
-      [{ act: "cancel", text: "Cancel" }, { act: "close", text: "Close tab", primary: true, run: () => setTabClosed(gid, true) }], anchor);
+    const seen = cur && groupOf(cur) === gid ? cur : null;     // closed while in view: Undo shows it again, on the same version
+    setTabClosed(gid, true);
+    undoToast(gid, seen, byKey);
+  }
+  // The messages of closed tabs stack above the page's foot, the newest at the bottom and three at most: a fourth pushes the
+  // oldest out, and the others slide to their new places. Each goes by itself after a while, but not while the pointer or the
+  // focus is on the stack. Closed tabs still brings back any of them.
+  const undoStack = $("#undoStack"), UNDO_MS = 6000, UNDO_MAX = 3, undos = [];      // [{ gid, el, timer }], oldest first
+  const undoHeld = () => undoStack.matches(":hover") || undoStack.contains(document.activeElement);
+  function undoRestack(change) {                               // run `change`, then slide the messages that stay from where they were
+    const was = new Map(undos.map((u) => [u.el, u.el.getBoundingClientRect().top]));
+    change();
+    if (scrollMotion() !== "smooth") return;
+    for (const u of undos) {
+      const y0 = was.get(u.el), y = u.el.getBoundingClientRect().top;
+      if (y0 == null) u.el.animate([{ opacity: 0, transform: "translateY(12px)" }, { opacity: 1, transform: "none" }], TAB_EASE);
+      else if (Math.abs(y0 - y) > .5) u.el.animate([{ transform: `translateY(${y0 - y}px)` }, { transform: "none" }], TAB_EASE);
+    }
+  }
+  function dropUndo(u) {
+    const i = undos.indexOf(u); if (i < 0) return;
+    clearTimeout(u.timer);
+    undoRestack(() => {
+      undos.splice(i, 1);
+      if (scrollMotion() !== "smooth") { u.el.remove(); return; }
+      const r = u.el.getBoundingClientRect(), s = undoStack.getBoundingClientRect();   // it fades where it stood while the others move
+      Object.assign(u.el.style, { position: "absolute", left: r.left - s.left + "px", bottom: s.bottom - r.bottom + "px", pointerEvents: "none" });
+      u.el.inert = true;
+      u.el.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 140, fill: "forwards" }).onfinish = () => u.el.remove();
+    });
+  }
+  function undoTimer(u) { clearTimeout(u.timer); u.timer = setTimeout(() => { if (undoHeld()) undoTimer(u); else dropUndo(u); }, UNDO_MS); }
+  function undoToast(gid, seen, byKey) {
+    const el = document.createElement("div"); el.className = "toast undo"; el.setAttribute("role", "status");
+    el.innerHTML = `<span>Closed “${esc(tabName(gid))}”</span><button type="button">Undo</button>`;
+    const u = { gid, el, timer: 0 }, btn = el.querySelector("button");
+    btn.addEventListener("click", () => { dropUndo(u); setTabClosed(gid, false); if (seen) showImage(seen); });
+    if (undos.length >= UNDO_MAX) dropUndo(undos[0]);
+    undoRestack(() => { undos.push(u); undoStack.append(el); });
+    undoTimer(u);
+    if (byKey) btn.focus();                                    // closed with the keyboard: its × is gone, so the focus goes to Undo
   }
   function openClosedTabs(anchor) {
     if (tabPopFor === "menu") { closeTabPop(); return; }
@@ -226,13 +284,15 @@
     tabState.set(gid, Object.assign({ src: tabDocId(gid) }, doc));
     if (mode === "db") enqueue("__tab_" + gid, () => tabCol.doc(tabDocId(gid)).set(doc));
     else if (mode === "local") saveLocal();
-    if (hide) toast("Closed “" + doc.label + "”. Reopen it from Closed tabs.");
     afterTabsChange(false);
   }
   // ---------- moving tabs ----------
-  // Drag a tab along the row and drop it: the others make way as it passes their middle. With a mouse the drag starts after a
-  // few pixels; on touch, hold the tab a moment first (a plain swipe still scrolls the row). The new order saves for everyone.
-  const tabDrag = { el: null, gid: null, x0: 0, y0: 0, on: false, timer: 0, id: null, touch: false, justDropped: false, before: null };
+  // Drag a tab along the row and drop it: it stays under the pointer the whole way, and the others slide aside as its edge
+  // passes their middle. Nothing in the row really moves until the drop: the tabs are only shifted (transform), so their places
+  // stay put while they are measured against. With a mouse the drag starts after a few pixels; on touch, hold the tab a moment
+  // first (a plain swipe still scrolls the row). The new order saves for everyone.
+  const tabDrag = { el: null, gid: null, x0: 0, y0: 0, x: 0, on: false, timer: 0, id: null, touch: false, justDropped: false,
+    slots: null, from: 0, to: 0, scroll0: 0, raf: 0 };         // slots: each tab's { w, left, width } along the row when the drag began
   // run `change` (which redraws the tab row); if a tab had the focus, the tab `gid` takes it, so the keys can go on
   function keepTabFocus(gid, change) {
     const hadFocus = !!(document.activeElement && document.activeElement.classList.contains("imgtab"));
@@ -259,45 +319,70 @@
   }
   function tabPointerDown(e, b) {
     if (e.button > 0 || tabDrag.el) return;
-    Object.assign(tabDrag, { el: b.closest(".tabw"), gid: b.dataset.group, x0: e.clientX, y0: e.clientY, on: false, id: e.pointerId, touch: e.pointerType === "touch" });
-    tabDrag.before = [...$("#imgtabs").querySelectorAll(".tabw")].map((w) => w.dataset.group);
+    Object.assign(tabDrag, { el: b.closest(".tabw"), gid: b.dataset.group, x0: e.clientX, y0: e.clientY, x: e.clientX, on: false, id: e.pointerId, touch: e.pointerType === "touch" });
     if (tabDrag.touch) tabDrag.timer = setTimeout(() => startTabDrag(), 350);
   }
   function startTabDrag() {
-    if (!tabDrag.el || tabDrag.on) return;
-    tabDrag.on = true; tabDrag.el.classList.add("dragging"); $("#imgtabs").classList.add("reordering"); dragLock(true);
-    if (navigator.vibrate && tabDrag.touch) try { navigator.vibrate(10); } catch (_) {}
+    const d = tabDrag;
+    if (!d.el || d.on) return;
+    if (!d.el.isConnected) { d.el = null; return; }            // the row was drawn again between the press and the first move
+    const ws = [...tabRow.querySelectorAll(".tabw")];
+    for (const w of ws) for (const a of w.getAnimations()) a.finish();       // still sliding from the last drop: measured where it belongs
+    d.slots = ws.map((w) => { const r = w.getBoundingClientRect(); return { w, left: r.left, width: r.width }; });
+    d.from = d.to = ws.indexOf(d.el); d.scroll0 = tabRow.scrollLeft; d.x0 = d.x;
+    d.on = true; d.el.classList.add("dragging"); tabRow.classList.add("reordering"); dragLock(true);
+    if (navigator.vibrate && d.touch) try { navigator.vibrate(10); } catch (_) {}
+    d.raf = requestAnimationFrame(tabDragEdge);
+  }
+  // the dragged tab under the pointer, the others aside by its width
+  function placeTabDrag() {
+    const { el, slots, from, x, x0, scroll0 } = tabDrag, me = slots[from], last = slots[slots.length - 1];
+    const gap = slots.length > 1 ? slots[1].left - slots[0].left - slots[0].width : 0;
+    const dx = clamp(x - x0 + tabRow.scrollLeft - scroll0, slots[0].left - me.left, last.left + last.width - me.left - me.width);
+    const l = me.left + dx, r = l + me.width;
+    el.style.transform = `translateX(${dx}px)`;
+    let to = from;
+    slots.forEach((s, i) => {
+      if (i === from) return;
+      const mid = s.left + s.width / 2, by = i > from && r > mid ? -1 : i < from && l < mid ? 1 : 0;
+      to -= by;
+      s.w.style.transform = by ? `translateX(${by * (me.width + gap)}px)` : "";
+    });
+    tabDrag.to = to;
+  }
+  // held near an end of the row, it scrolls that way, faster the nearer the end, also while the pointer rests
+  function tabDragEdge() {
+    if (!tabDrag.on) return;
+    const nr = tabRow.getBoundingClientRect(), x = tabDrag.x, near = 56;
+    const by = x < nr.left + near ? x - nr.left - near : x > nr.right - near ? x - nr.right + near : 0, was = tabRow.scrollLeft;
+    if (by) { tabRow.scrollLeft += clamp(by, -near, near) / 5; if (tabRow.scrollLeft !== was) placeTabDrag(); }
+    tabDrag.raf = requestAnimationFrame(tabDragEdge);
   }
   function endTabDrag(cancel) {
-    clearTimeout(tabDrag.timer);
-    const { el, gid, on, before } = tabDrag; tabDrag.el = null; tabDrag.on = false;
-    if (!el) return;
-    el.classList.remove("dragging"); $("#imgtabs").classList.remove("reordering"); dragLock(false);
-    if (!on) return;
+    clearTimeout(tabDrag.timer); cancelAnimationFrame(tabDrag.raf);
+    const { el, gid, on, slots, from, to } = tabDrag; tabDrag.el = null; tabDrag.on = false; tabDrag.slots = null;
+    if (!el || !on) return;
+    tabRow.classList.remove("reordering"); dragLock(false);
     tabDrag.justDropped = true; setTimeout(() => { tabDrag.justDropped = false; }, 0);    // the click that follows a drop isn't a tab switch
-    const after = [...$("#imgtabs").querySelectorAll(".tabw")].map((w) => w.dataset.group);
-    if (cancel || after.join("\n") === before.join("\n")) { $("#imgtabs").dataset.sig = ""; renderTabs(); return; }
-    setTabOrder(after, gid);
+    // drawn again in its new order, the row slides every tab from where it is now into its place (tabsNow)
+    tabRow.dataset.sig = "";
+    if (cancel || to === from) { renderTabs(); return; }
+    const after = slots.map((s) => s.w.dataset.group); after.splice(from, 1); after.splice(to, 0, gid);
+    const vis = visGroups();                                   // a tab opened or closed elsewhere meanwhile counts too
+    setTabOrder(after.filter((g) => vis.includes(g)).concat(vis.filter((g) => !after.includes(g))), gid);
   }
   window.addEventListener("pointermove", (e) => {
     if (!tabDrag.el || e.pointerId !== tabDrag.id) return;
     const dx = e.clientX - tabDrag.x0, dy = e.clientY - tabDrag.y0;
+    tabDrag.x = e.clientX;
     if (!tabDrag.on) {
       if (tabDrag.touch) { if (Math.hypot(dx, dy) > 8) endTabDrag(true); return; }    // moved before the hold: it's a swipe
       if (Math.abs(dx) < 6) return;
       startTabDrag();
     }
-    const nav = $("#imgtabs"), nr = nav.getBoundingClientRect();
-    if (e.clientX < nr.left + 32) nav.scrollLeft -= 12; else if (e.clientX > nr.right - 32) nav.scrollLeft += 12;
-    // pass a neighbour's middle and it swaps places with the dragged tab
-    for (const w of nav.querySelectorAll(".tabw")) {
-      if (w === tabDrag.el) continue;
-      const r = w.getBoundingClientRect(), mid = r.left + r.width / 2;
-      const isBefore = tabDrag.el.compareDocumentPosition(w) & Node.DOCUMENT_POSITION_PRECEDING;
-      if (isBefore && e.clientX < mid) { nav.insertBefore(tabDrag.el, w); break; }
-      if (!isBefore && e.clientX > mid) { nav.insertBefore(tabDrag.el, w.nextSibling); }
-    }
+    if (tabDrag.on) placeTabDrag();
   });
+  tabRow.addEventListener("dragstart", (e) => e.preventDefault());           // the browser's own picture drag would end this one
   window.addEventListener("pointerup", (e) => { if (tabDrag.el && e.pointerId === tabDrag.id) endTabDrag(false); });
   window.addEventListener("pointercancel", (e) => { if (tabDrag.el && e.pointerId === tabDrag.id) endTabDrag(!tabDrag.on); });
   window.addEventListener("keydown", (e) => { if (tabDrag.on && e.key === "Escape") { e.stopPropagation(); endTabDrag(true); } }, true);
@@ -323,6 +408,7 @@
   // the tab in view was closed (here, by someone else, or by Claude): move to the nearest open tab
   function afterTabsChange(remote) {
     const g = cur && groupOf(cur), vis = visGroups();
+    for (const u of undos.filter((x) => !isClosed(x.gid))) dropUndo(u);      // open again another way: nothing left to undo
     if (!cur || vis.includes(g)) { renderAll(); return; }
     const gs = groups(), i = gs.indexOf(g), next = vis.find((x) => gs.indexOf(x) > i) || vis[vis.length - 1];
     if (remote) toast("“" + tabName(g) + "” is closed. Reopen it from Closed tabs.");

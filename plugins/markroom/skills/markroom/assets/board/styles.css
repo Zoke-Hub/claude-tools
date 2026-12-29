@@ -139,8 +139,10 @@ body { margin: 0; background: var(--bg); color: var(--fg); font: 14px/1.45 var(-
 /* closing a tab hides it (with all its versions) for everyone; Closed tabs brings it back. Images and notes stay. */
 .tabw { flex: none; position: relative; display: flex; }
 .tabw .imgtab { padding-right: 28px; }
-.tabw.dragging { z-index: 2; opacity: .9; }
-.tabw.dragging .imgtab { cursor: grabbing; background: var(--surface); box-shadow: 0 0 0 1px var(--accent), 0 6px 16px rgba(0,0,0,.22); }
+.tabw.dragging { z-index: 2; }
+.tabw.dragging .imgtab { cursor: grabbing; background: var(--chip); box-shadow: 0 4px 14px rgba(0,0,0,.28); }
+/* the tabs that make way slide; the dragged one follows the pointer with nothing in between */
+@media (prefers-reduced-motion: no-preference) { .imgtabs.reordering .tabw:not(.dragging) { transition: transform .2s cubic-bezier(.2, 0, 0, 1); } }
 .imgtabs.reordering, .imgtabs.reordering * { cursor: grabbing !important; }
 /* while a tab or the playhead is dragged, no text anywhere on the page gets selected */
 html.drag-lock, html.drag-lock * { user-select: none !important; -webkit-user-select: none !important; }
@@ -341,8 +343,17 @@ textarea::placeholder { color: var(--muted); }
    (the browser's own title tooltip waits about a second) */
 .hovertip { position: fixed; z-index: 45; max-width: 280px; padding: 5px 9px; border-radius: 6px; background: var(--fg); color: var(--bg);
   font: 500 12px/1.35 var(--f-ui); white-space: normal; pointer-events: none; box-shadow: 0 4px 14px rgba(0,0,0,.25); }
-.toast { position: fixed; left: 50%; bottom: calc(22px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); background: var(--fg); color: var(--bg);
-  padding: 8px 14px; border-radius: 8px; font: 13px var(--f-ui); z-index: 20; max-width: calc(100% - 32px); }
+/* short messages at the foot of the page: one at a time (#toast), and above it the closed tabs with Undo, three at most */
+.toasts { position: fixed; left: 50%; bottom: calc(22px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); z-index: 20; width: max-content;
+  max-width: calc(100% - 32px); display: grid; justify-items: center; gap: 8px; pointer-events: none; }
+.undostack { position: relative; display: grid; gap: 8px; }
+.undostack:empty { display: none; }
+.toast { background: var(--fg); color: var(--bg); padding: 8px 14px; border-radius: 8px; font: 13px var(--f-ui); max-width: 100%; box-sizing: border-box; pointer-events: auto; }
+.toast.undo { display: flex; align-items: center; gap: 8px; padding: 4px 4px 4px 14px; box-shadow: 0 4px 14px rgba(0,0,0,.25); }
+.toast.undo span { flex: 1; min-width: 0; max-width: 320px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.toast.undo button { appearance: none; flex: none; height: 28px; padding: 0 10px; border: 0; border-radius: 6px; background: transparent; color: inherit; font: 600 13px var(--f-ui); cursor: pointer; }
+.toast.undo button:hover { background: color-mix(in srgb, var(--bg) 18%, transparent); }
+.toast.undo button:focus-visible { outline: 2px solid currentColor; outline-offset: -2px; }
 .copybox { position: fixed; inset: 0; z-index: 30; display: grid; place-items: center; background: rgba(0,0,0,.45); padding: 16px; }
 .copybox > div { width: min(720px, 100%); background: var(--surface); border-radius: 12px; padding: 16px; display: grid; gap: 10px; box-sizing: border-box; }
 .copybox textarea { min-height: 260px; font: 12px/1.5 var(--f-mono); }

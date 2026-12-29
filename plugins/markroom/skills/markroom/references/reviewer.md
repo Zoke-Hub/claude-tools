@@ -139,8 +139,9 @@ a tab the reviewer closes after that stays closed. The page remembers per browse
 it last showed, the place above and the last link followed; where storage is blocked, the board always opens on the
 newest render.
 
-**Closing tabs.** Each tab has a small × at its right edge. Clicking it asks inside the page ("Close “Intro Preview”? … Its notes stay
-saved") and, on **Close tab**, hides that tab, with every version in its dropdown, for everyone on the board. Nothing is deleted:
+**Closing tabs.** Each tab has a small × at its right edge. Clicking it hides that tab at once, with every version
+in its dropdown, for everyone on the board, and a message at the foot of the page says "Closed “Intro Preview”" with **Undo**. Several
+closed one after another stack, three messages at most (a fourth pushes the oldest out); each goes by itself after 6 seconds. Nothing is deleted:
 the image or video files, the notes and the whole-image box all stay. A **Closed tabs (N)** button at the end of the tab row lists
 the closed ones with **Reopen**. The board always keeps one tab open: the × disappears when only one is left. If the tab in view
 is closed (here, by another viewer, or by Claude), the page moves to the nearest open tab and says so. Closed tabs are left out of
