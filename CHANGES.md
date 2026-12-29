@@ -3,6 +3,11 @@
 Newest first, each entry dated. A version number can stay the same from one entry to the next, so an update goes by the
 date: the entries after the date a tool's copy was installed on a computer are new there.
 
+## 2026-12-29 (c) · PulseWise Go can keep Tailscale open
+
+- **PulseWise Go 0.9.5:** for a computer you also use Tailscale for other things on, `pulsewise_go.py keep-tailscale on` keeps it open when PulseWise Live closes. It is off unless you
+  switch it on, and an update keeps it as you set it.
+
 ## 2026-12-29 (b) · Nothing has to open with the computer
 
 - **PulseWise Live 0.9.9 (Windows; the Mac's app follows)** brings PulseWise Go with it, and that brings Tailscale, so none of them has to open when you sign in.

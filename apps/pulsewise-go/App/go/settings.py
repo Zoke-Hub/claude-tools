@@ -1,7 +1,7 @@
 # PulseWise Go, by Zoke. Copyright 2026 Zoke. See LICENSE.
 """What PulseWise Go keeps between runs: the key in the code, this computer's own key for its code page, the computer's name, the port,
 its address from anywhere, the key that signs its notifications, and the person's other computers. One small file, readable by this person only.
-Gives: Settings (key, made, since, admin, name, port, public, was, tailscale, note_tailscale, is_at_sign_in, note_sign_in, push_key, others, signers, is_named, has_phone, can_follow, note_phone, new_key, set_public, set_others, set_name, on_name), HOME (where it is kept)."""
+Gives: Settings (key, made, since, admin, name, port, public, was, tailscale, note_tailscale, is_at_sign_in, note_sign_in, keeps_tailscale, keep_tailscale, reread_keep, push_key, others, signers, is_named, has_phone, can_follow, note_phone, new_key, set_public, set_others, set_name, on_name), HOME (where it is kept)."""
 import functools
 import json
 import os
@@ -70,6 +70,24 @@ class Settings:
             if kept != self.tailscale:
                 self._kept["tailscale"] = kept
                 self._save()
+
+    # Whether Tailscale stays open when PulseWise Live closes, for a computer that is reached through it for other things as well. Off, unless
+    # `pulsewise_go.py keep-tailscale on` was run here.
+    keeps_tailscale = property(lambda self: self._kept.get("keepTailscale") is True)
+
+    def keep_tailscale(self, is_on):
+        with self._lock:
+            if is_on != self.keeps_tailscale:
+                self._kept["keepTailscale"] = is_on
+                self._save()
+
+    def reread_keep(self):
+        """What the command wrote down while this helper was starting and couldn't be asked yet."""
+        try:
+            with open(self.path, encoding="utf-8") as f:
+                self._kept["keepTailscale"] = json.load(f).get("keepTailscale") is True
+        except (OSError, ValueError, AttributeError):
+            pass
 
     # Whether the system starts the helper at every sign-in, as PulseWise Live here is too old to start it.
     is_at_sign_in = property(lambda self: bool(self._kept.get("atSignIn")))

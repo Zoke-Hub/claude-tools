@@ -1,7 +1,8 @@
 # PulseWise Go, by Zoke. Copyright 2026 Zoke. See LICENSE.
 """Tailscale comes and goes with PulseWise Live, where it is set up for away from home: opened as Live starts, closed as Live closes. One that
 the person opened by hand is left open, and so is one they switched off themself. As PulseWise Live brings both, neither this helper nor a
-Tailscale that PulseWise Go installed has to open at the sign-in.
+Tailscale that PulseWise Go installed has to open at the sign-in. Where the person wants to keep it (settings.py, keeps_tailscale), it opens
+in the same way and stays.
 Needs: computer.py, settings.py. Gives: Beside (follow)."""
 import os
 import threading
@@ -63,6 +64,8 @@ class Beside:
         self._settings.note_tailscale(isDown=False)
 
     def _close(self, is_first):
+        if self._settings.keeps_tailscale:
+            return
         pid, kept = computer.tailscale_app(), self._settings.tailscale
         # One that PulseWise Go put on this computer and that opened by itself as the person signed in is there for the phones, too.
         # (Not as the helper starts: that is at the sign-in as well, when Live is still to come.)

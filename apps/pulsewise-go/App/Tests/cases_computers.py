@@ -376,3 +376,37 @@ def lives_version_is_read_from_the_app_itself(s):
             computer.LIVE = os.path.expandvars(r"%SystemRoot%\System32\notepad.exe"); assert computer.live_version() >= (10, 0), computer.live_version()
             computer.LIVE = os.path.join(s.root, "none.exe"); same((computer.live_version(), computer.live_starts_us()), ((), False))
     finally: computer.LIVE = real
+
+
+@case
+def a_tailscale_that_is_kept_stays_open_as_live_closes(s):
+    with Beside(kept_settings(s)) as b:
+        s.settings.keep_tailscale(True); same((b.after(True), b.after(False), b.state), (["open"], [], "Running"))
+        same((b.after(True), b.after(False)), ([], []))                                              # again and again
+        s.settings.keep_tailscale(False); same((b.after(True), b.after(False)), ([], ["close"]))     # switched off again: it closes as before
+    with Beside(kept_settings(s, pid=5), app=5, state="Running") as b: s.settings.keep_tailscale(True); same(b.after(False), [])   # the helper was restarted meanwhile
+    with Beside(s.settings, app=5, state="Stopped") as b: same((b.after(True), b.after(False)), ([], []))   # switched off by hand: it stays off
+    same(Settings(s.settings.path.rpartition(os.sep)[0]).keeps_tailscale, True)
+
+
+def _keeps(home, *words):
+    out = io.StringIO()
+    with contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
+        code = pulsewise_go.keep_tailscale(type("Args", (), {"home": home, "how": words[0] if words else None}))
+    return code, len(out.getvalue().strip().splitlines()), Settings(home).keeps_tailscale
+
+
+@case
+def keeping_tailscale_is_said_to_the_helper_or_written_down(s):
+    s.serve(); home = os.path.join(s.root, "home"); s.settings._kept["port"] = s.port; s.settings._save(); app = os.path.join(home, "app"); same(_keeps(home, "on"), (1, 1, False))   # not installed
+    os.makedirs(app); open(os.path.join(app, "pulsewise_go.py"), "w").close()
+    same(_keeps(home), (1, 1, False)); same((_keeps(home, "on"), _keeps(home, "on"), s.settings.keeps_tailscale), ((0, 1, True), (0, 1, True), True))
+    s.settings.set_name("Attic"); same(Settings(home).keeps_tailscale, True)                       # what the helper saves next keeps it
+    same((_keeps(home, "off"), s.settings.keeps_tailscale), ((0, 1, False), False))
+    s.server.shutdown(); s.server.server_close(); same((_keeps(home, "on"), s.settings.keeps_tailscale), ((0, 1, True), False))   # no helper: written down
+
+
+@case
+def one_that_was_starting_finds_what_was_written_down(s):
+    home = os.path.join(s.root, "home"); starting = Settings(home); Settings(home).keep_tailscale(True); same(starting.keeps_tailscale, False)
+    starting.reread_keep(); starting.set_name("Attic"); same(Settings(home).keeps_tailscale, True)

@@ -52,6 +52,7 @@ def run(args):
     else:
         print("Port %d is in use by another program." % settings.port, file=sys.stderr)
         return 1
+    settings.reread_keep()   # (after the door is open: from here on the command asks this helper)
     door = Door(settings, feed)
     server.away = Away(settings, door)
     if settings.public:
@@ -176,6 +177,25 @@ def home_only(args):
     return 0
 
 
+def keep_tailscale(args):
+    """Tailscale stays open when PulseWise Live closes, or closes with it again. The helper is told; where none runs, it finds it written down."""
+    if args.how is None or not os.path.exists(os.path.join(args.home, "app", "pulsewise_go.py")):
+        print("Say on or off: pulsewise_go.py keep-tailscale on" if args.how is None else "PulseWise Go isn't installed here.", file=sys.stderr)
+        return 1
+    end = time.monotonic() + 20
+    while ask(Settings(args.home), "POST", "/code/keep-tailscale/" + args.how) is None:
+        if not is_at_the_door(Settings(args.home)):
+            Settings(args.home).keep_tailscale(args.how == "on")
+            if not is_at_the_door(Settings(args.home)):   # (one that opens its door now reads it after that)
+                break
+        elif time.monotonic() > end:
+            print("PulseWise Go didn't answer. Run the same once more.", file=sys.stderr)
+            return 1
+        time.sleep(0.25)
+    print("Tailscale stays open when PulseWise Live closes." if args.how == "on" else "Tailscale closes with PulseWise Live.")
+    return 0
+
+
 def uninstall(args):
     if Settings(args.home).public and ask(Settings(args.home), "POST", "/code/home") is None and computer.tailscale():
         computer.call([computer.tailscale(), "funnel", "--https=443", "off"])
@@ -190,14 +210,15 @@ def uninstall(args):
 
 def main():
     words = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    words.add_argument("do", choices=["code", "install", "uninstall", "away", "home", "run", "quit"])
+    words.add_argument("do", choices=["code", "install", "uninstall", "away", "home", "keep-tailscale", "run", "quit"])
+    words.add_argument("how", nargs="?", choices=["on", "off"], help="for keep-tailscale")
     words.add_argument("--home", default=HOME, help=argparse.SUPPRESS)
     words.add_argument("--chats", help=argparse.SUPPRESS)     # (tests: a folder of made-up chats)
     words.add_argument("--only", help=argparse.SUPPRESS)      # (tests: this address only)
     args = words.parse_args()
     if args.do == "quit":
         return stop(Settings(args.home)) or 0
-    return {"code": code, "install": install, "uninstall": uninstall, "away": away, "home": home_only, "run": run}[args.do](args)
+    return {"code": code, "install": install, "uninstall": uninstall, "away": away, "home": home_only, "keep-tailscale": keep_tailscale, "run": run}[args.do](args)
 
 
 if __name__ == "__main__":
