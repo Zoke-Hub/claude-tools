@@ -12,7 +12,7 @@ import { followKeys } from './band-opened'
 import { clockNow } from './chat'
 import { addedPoints, applyPlan, isNewPlan, isSameList, newPointNames, shortTicked, shortTickedNote, skippedTickNote, skippedTicks } from './list'
 import { isLayoutLost, isPlanSentBack, organiseList, RECENT_KEPT } from './list-layout'
-import { barState, wrapNote, wrapUp } from './list-turnend'
+import { barState, isOnlyShort, wrapNote, wrapUp } from './list-turnend'
 import { base, clip, EMPTY, isFinal, NAME_LIMIT, takeNotes } from './model'
 import type { Api } from './model'
 import { longNamesNote, shortenLong, toldLong } from './names'
@@ -196,7 +196,8 @@ export async function onToolCall($: Api, e: Parameters<Hook<'tool.call'>>[1], ne
         const kept = wrapUp(m, now)
         const isAsked = input.blocked === true || !!text('ask').trim()
         m.asked = isAsked ? 'open' : null
-        m.isLeft = !isAsked && kept.waiting.length > 0 && !kept.unstarted.length && !kept.background.length
+        m.hasWrapUp = true
+        m.isLeft = !isAsked && isOnlyShort(kept)
         const said = wrapNote(kept, m.isLeft)
         note = said
           ? `${said}${barState(m, now)}${kept.background.length ? " Between turns only progress lines move it: don't promise the person a bar you can't see, give the count in your reply too." : ''}`

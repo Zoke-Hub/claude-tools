@@ -3,7 +3,7 @@
 
 // Holds: the end of Claude's turn: which points are ticked, which run on in the background, which wait for the person.
 // Needs: band-segments, band-shown, list, model, points, tell-tools.
-// Gives: wrapUp, wrapNote, tickRefused, tickCounted, settleWrapped, barState.
+// Gives: wrapUp, isOnlyShort, wrapNote, tickRefused, tickCounted, settleWrapped, barState.
 
 import type { Model } from '../types'
 
@@ -17,14 +17,6 @@ import { COUNT_TOOL } from './tell-tools'
 /** What the end of a turn left open, by point number (wrapUp). */
 type WrapKept = { background: number[]; waiting: number[]; unstarted: number[] }
 
-/**
- * wrap_up closes Claude's turn and ticks the points in progress whose work is over. A point that never ran (hasRun)
- * stays open, waiting (skippedTicks refuses such a tick too). A point whose work still runs stays: a background job, agent or
- * command on it, or any running in the chat. Such a point is wrapped: shown as running in the background, it is ticked
- * when its work ends, or when Claude ticks it. A count of Claude's own with pieces to go is not background work: its
- * point stays open, waiting for the person (or stopped), its time standing still. The same tick runs when a turn ends
- * with no wrap_up (an app with no such tool).
- */
 /** Ticks the points whose tick was refused this turn as never started (refusedTicks): the turn being over, it stands. */
 export function tickRefused(m: Model, now: number) {
   const refused = new Set(m.refusedTicks?.turn === m.turn ? m.refusedTicks.names : [])
@@ -34,6 +26,14 @@ export function tickRefused(m: Model, now: number) {
   })
 }
 
+/**
+ * wrap_up closes Claude's turn and ticks the points in progress whose work is over. A point that never ran (hasRun)
+ * stays open, waiting (skippedTicks refuses such a tick too). A point whose work still runs stays: a background job, agent or
+ * command on it, or any running in the chat. Such a point is wrapped: shown as running in the background, it is ticked
+ * when its work ends, or when Claude ticks it. A count of Claude's own with pieces to go is not background work: its
+ * point stays open, waiting for the person (or stopped), its time standing still. The same tick runs when a turn ends
+ * with no wrap_up (an app with no such tool).
+ */
 export function wrapUp(m: Model, now: number): WrapKept {
   const kept: WrapKept = { background: [], waiting: [], unstarted: [] }
   // Work running anywhere in the chat keeps every started point open, as before: the list waits for it.
@@ -52,6 +52,9 @@ export function wrapUp(m: Model, now: number): WrapKept {
   })
   return kept
 }
+
+/** Only short counts of Claude's own are left open: with nothing asked, the list waits on nobody (isAtRest). */
+export const isOnlyShort = (kept: WrapKept) => kept.waiting.length > 0 && !kept.unstarted.length && !kept.background.length
 
 /**
  * A count finished after this turn's wrap_up (wrapNote asks for it): its point is ticked with the turn's end, as wrap_up

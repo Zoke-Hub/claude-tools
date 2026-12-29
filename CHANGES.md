@@ -3,6 +3,11 @@
 Newest first, each entry dated. A version number can stay the same from one entry to the next, so an update goes by the
 date: the entries after the date a tool's copy was installed on a computer are new there.
 
+## 2026-12-29 (d) · PulseWise: a list leaves once your answer is in
+
+- **PulseWise:** a list whose last count never came stayed on the bar, "waiting for your reply", after you had answered Claude's question. It leaves now when that turn is
+  over, and PulseWise Live and PulseWise Go stop saying that the chat needs you. A question still open stays, and a list Claude goes on with moves as before.
+
 ## 2026-12-29 (c) · PulseWise Go can keep Tailscale open
 
 - **PulseWise Go 0.9.5:** for a computer you also use Tailscale for other things on, `pulsewise_go.py keep-tailscale on` opens it when you sign in and keeps it open when PulseWise Live

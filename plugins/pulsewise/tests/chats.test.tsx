@@ -510,6 +510,21 @@ test('a question at the end of a finished list says the chat needs the person, u
   expect(await state()).toBe('done')
 })
 
+// 2026-12-29: a list with a short count went on saying so after the answer, on the phone and the pill as well.
+test('a short count says the chat needs the person until they answer, and no longer once that turn is over', async ($, on) => {
+  const { state, end, say } = await askedChat($, on, {})
+  await say('sdk', 't2')
+  await $.tool.call({ tool: PLAN, scope: 'new_task', items: [{ content: 'Look up the pages', status: 'in_progress' }] })
+  await $.tool.call({ tool: 'mcp__pulsewise__count', point: 1, done: 2, total: 3, unit: 'pages' })
+  await $.tool.call({ tool: 'mcp__ccd_turn__wrap_up', recap: 'The pages are read.', ask: 'Write the steps?' })
+  await end('t2')
+  expect(await state()).toBe('needs')
+  await say('sdk', 't3')
+  expect(await state()).toBe('works')
+  await end('t3')
+  expect(await state()).toBe('done')
+})
+
 test('a finished list with nothing asked is done, and one the person stops after a question is not waiting', async ($, on) => {
   const { state, end, say } = await askedChat($, on, {})
   expect(await state()).toBe('done')

@@ -257,6 +257,67 @@ test('a short count wrapped up with a question stays on the bar, waiting for the
   expect(await drawnIdle($)).toContain('waiting · 0%')
 })
 
+// 2026-12-29: the question was answered and the replies after it came without a wrap_up: the list stood there, waiting, until a new one.
+const answered = async ($: Engine, turnId: string, during: () => Promise<unknown> = async () => undefined) => {
+  await $.prompt.submit({ text: 'leave it for now' } as never)
+  await $.turn.start({ turnId } as never)
+  await during()
+  await endSaved($, turnId)
+}
+const onPrompt = (on: On) => on('prompt.submit', (_, e) => ({ text: (e as { text: string }).text }) as never)
+const countPages = ($: Engine, done: number) => $.tool.call({ tool: COUNT, point: 1, done, total: 3, unit: 'pages' })
+
+test('a short count leaves the bar once its question is answered and that turn ends without wrap_up', async ($, on) => {
+  onPrompt(on)
+  await shortCount($, on, { ask: 'Which parts?' })
+  await endSaved($, 't1')
+  await answered($, 't2')
+  expect(await drawnIdle($)).not.toContain('Write the list')
+})
+
+test('Claude goes on with the list after the answer: it moves, and leaves at its last count when no turn asks anything more', async ($, on) => {
+  onPrompt(on)
+  await shortCount($, on, { ask: 'Which parts?' })
+  await endSaved($, 't1')
+  for (const [turnId, done] of [['t2', 1], ['t3', 2]] as const) {
+    await answered($, turnId, async () => {
+      await countPages($, done)
+      const ui = await $.ui.mount({ ...BAND, surface: 'desktop' })
+      expect(await drawnText(ui)).toContain(`${done} / 3 pages`)
+      await ui.unmount()
+    })
+    expect(await drawnIdle($)).not.toContain('Write the list')
+  }
+})
+
+test('a question still open keeps its list through a turn nobody replied in', async ($, on) => {
+  await shortCount($, on, { ask: 'Which parts?' })
+  await endSaved($, 't1')
+  await $.turn.start({ turnId: 't2' } as never)
+  await endSaved($, 't2')
+  expect(await drawnIdle($)).toContain('waiting · 0%')
+})
+
+test('an answered question with a point never started keeps the list: there is work to go', async ($, on) => {
+  onPrompt(on)
+  await countedChat($, on)
+  await countPages($, 1)
+  await $.tool.call({ tool: 'mcp__ccd_turn__wrap_up', recap: 'One page is done.', ask: 'Go on?' })
+  await endSaved($, 't1')
+  await answered($, 't2')
+  expect(await drawnIdle($)).toContain('waiting')
+})
+
+test('in an app with no wrap_up a short count waits for the reply, as Claude asks in its text there', async ($, on) => {
+  onPrompt(on)
+  await countedChat($, on)
+  await $.tool.call({ tool: PLAN, scope: 'continuation', items: [{ content: 'Write the list', status: 'in_progress' }] })
+  await countPages($, 1)
+  await endSaved($, 't1')
+  await answered($, 't2')
+  expect(await drawnIdle($)).toContain('waiting')
+})
+
 // An app version with no wrap_up tool: the turn's end runs the same end-of-turn tick for the points in progress.
 
 /** countedChat with point 2 ticked, so point 1 (in progress) is the last one open. */

@@ -72,7 +72,7 @@ const isBackgroundOpen = (m: Model) => isAnyWorkRunning(m) || m.points.some(p =>
 export const isListWaiting = (m: Model) => m.phase === 'awaitingReply' && !isBackgroundOpen(m)
 
 /**
- * Claude's turn over with only short counts of its own left open, and wrap_up asked the person nothing (m.isLeft): the
+ * Claude's turn over with only short counts of its own left open, and the person asked nothing (m.isLeft): the
  * list waits on nobody, so it leaves the bar at its last count. It is back while Claude works again.
  */
 export const isAtRest = (m: Model) => !!m.isLeft && m.phase === 'awaitingReply'

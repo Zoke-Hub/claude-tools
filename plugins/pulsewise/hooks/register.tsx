@@ -20,7 +20,7 @@ import { installHelper, noteLoaded } from './helper'
 import { applyCount, applyEstimate } from './list-counts'
 import { REQUEST_KEPT } from './list-layout'
 import { learnMachine, machine, modelName, resetTimeLog, setModelName } from './list-timelog'
-import { tickCounted, tickRefused, wrapUp } from './list-turnend'
+import { isOnlyShort, tickCounted, tickRefused, wrapUp } from './list-turnend'
 import { resetLive } from './live'
 import { blockText, copy, EMPTY, isAnyWorkRunning, LINGER_MS } from './model'
 import type { Api } from './model'
@@ -263,7 +263,10 @@ export const register: Register = (on, options) => {
         // wrap_up.
         if (e.reason === 'answer' && m.wrapTurn !== m.turn) {
           m.wrapTurn = m.turn
-          wrapUp(m, now)
+          const kept = wrapUp(m, now)
+          // In an app that has wrap_up, a turn without one asked the person nothing either: once the question before it is
+          // answered, a short count waits on nobody.
+          if (m.hasWrapUp && m.asked !== 'open') m.isLeft = isOnlyShort(kept)
         }
         // A refused tick that came after this turn's wrap_up (sent beside it): ticked now, the turn being over.
         // So is a point whose last count came after it.

@@ -261,8 +261,10 @@ export type Model = {
   longToldList?: number | null
   /** The turn whose wrap_up came (turn.complete runs the same end-of-turn tick when a turn ends without one). */
   wrapTurn?: number | null
-  /** That wrap_up asked the person nothing and left only short counts open: the list leaves the bar (isAtRest). */
+  /** That turn asked the person nothing and left only short counts open: the list leaves the bar (isAtRest). */
   isLeft?: boolean
+  /** The app has wrap_up (one came in this chat): Claude asks through it, so a turn that ends without one asked nothing. */
+  hasWrapUp?: boolean
   /** What wrap_up asked the person: open until they write (the chat needs them, its list finished or not: needsPerson), then answered until that turn ends. */
   asked?: 'open' | 'answered' | null
   /** Points Claude ticked this turn that were refused as never started (by name): the turn's end ticks them (wrapUp). */
@@ -270,7 +272,7 @@ export type Model = {
 }
 
 /** The part of the model kept with the conversation (keptPart): the list, its counts, times and estimate. */
-export type KeptList = Pick<Model, 'points' | 'list' | 'plan' | 'labels' | 'turn' | 'listTurn' | 'calls' | 'waitFrom' | 'phase' | 'phaseAt' | 'finishedAt' | 'closedJobs' | 'wrapTurn' | 'isLeft' | 'asked' | 'longToldList'> & {
+export type KeptList = Pick<Model, 'points' | 'list' | 'plan' | 'labels' | 'turn' | 'listTurn' | 'calls' | 'waitFrom' | 'phase' | 'phaseAt' | 'finishedAt' | 'closedJobs' | 'wrapTurn' | 'isLeft' | 'hasWrapUp' | 'asked' | 'longToldList'> & {
   /** The conversation that kept it (its session id). */
   session?: string
 }
