@@ -384,7 +384,7 @@ textarea::placeholder { color: var(--muted); }
 .vhead::before { content: ""; position: absolute; left: -5px; top: -9px; width: 12px; height: 11px; background: var(--accent); border-radius: 2px 2px 0 0; clip-path: polygon(0 0, 100% 0, 100% 50%, 50% 100%, 0 50%); pointer-events: auto; cursor: ew-resize; }
 #vframe { position: absolute; left: 1px; top: 0; bottom: 0; border-top: 3px solid var(--accent); background: color-mix(in srgb, var(--accent) 22%, transparent); box-sizing: border-box; } #vframe[style*="width: 0"] { display: none; }
 .vin { position: absolute; top: 0; bottom: 0; border-left: 2px dashed var(--accent); pointer-events: none; }
-.wave { position: relative; height: var(--wh, 22px); margin-top: 4px; cursor: pointer; touch-action: none; overflow: hidden; }
+.wave { position: relative; height: 22px; margin-top: 4px; cursor: pointer; touch-action: none; overflow: hidden; }
 .wave canvas { position: absolute; inset: 0; width: 100%; height: 100%; } #wavePast { clip-path: inset(0 100% 0 0); }
 .wcut { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--fg); opacity: .22; } .wrng { position: absolute; top: 0; bottom: 0; border-radius: 4px; background: color-mix(in srgb, var(--c) 16%, transparent); }
 /* the bar that zooms: its thumb is the stretch on show, a ring at each end to pull */

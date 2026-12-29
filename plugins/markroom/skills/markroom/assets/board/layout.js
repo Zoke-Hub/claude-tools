@@ -10,7 +10,7 @@
   // a narrow window (the side panel) the picture runs edge to edge and everything else follows under it.
   const work = $(".work"), NARROW = matchMedia("(max-width: 1000px)");
   const isSolo = () => app.classList.contains("solo");
-  const TRACK_H = 26, WAVE_H = 22, TWO_ROWS = 57, NOTES_H = 150;      // the heights at rest: the track, the wave, the player in two rows; the least for notes under two frames
+  const TRACK_H = 26, TWO_ROWS = 57, NOTES_H = 150;      // the track's height at rest, the player's in two rows; the least for notes under two frames
   const SIDE = 12, GAP = 20, OVER_TL = 11, NOTES_W = 260, NOTES_OFF = 236;       // px, as in styles.css: beside and under everything, picture to notes, picture to timeline; the notes' least width, with the wave and without
   function layoutWindow() {
     if (!cur || isSolo()) return;
@@ -21,7 +21,7 @@
     let pw = sides ? (room - 12) / 2 : room - GAP - (v ? (wave ? NOTES_W : NOTES_OFF) : clamp(w0 * .19, 288, 380)), ph = h0 - SIDE, ctl = 304, one = v && narrow, under = false, more = 0;
     if (narrow) { ph = clamp(w0 / r, 160, Math.max(200, h0 * .6)); ctl = room; }
     else {
-      const tlh = v ? tl.offsetHeight - tr.offsetHeight + TRACK_H - (wave ? wv.offsetHeight - WAVE_H : 0) : 0;
+      const tlh = v ? tl.offsetHeight - tr.offsetHeight + TRACK_H : 0;
       if (v) ph -= tlh + OVER_TL; else if (!sides && !$("#mini").hidden) ph -= pw / r + 12;
       if (v && !sides) pw = clamp(ph * r, Math.min(640, pw), pw);
       let over = v || sides ? Math.max(0, ph - pw / r) : 0; ph = Math.max(120, ph - over);
@@ -32,7 +32,7 @@
     }
     cls("is-image", !v); cls("is-video", v); cls("one", one); cls("sides", sides); cls("under", under);
     cls("mid", one && ctl < 440); cls("tight", one && !narrow && ctl < 380); cls("slim", !narrow && !sides && room - GAP - pw < 300);
-    px("--pw", pw); px("--ph", ph); px("--th", TRACK_H + more); px("--wh", WAVE_H);
+    px("--pw", pw); px("--ph", ph); px("--th", TRACK_H + more);
     document.documentElement.style.setProperty("--foot", Math.ceil(h0 - ph) + "px");            // for the notices over the timeline
     const hd = $("#vhead").style, foot = wv.hidden ? tr : wv;
     hd.top = tr.offsetTop + "px"; hd.height = foot.offsetTop + foot.offsetHeight - tr.offsetTop + 2 + "px";
