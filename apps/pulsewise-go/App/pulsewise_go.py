@@ -133,6 +133,12 @@ def swap(fresh, app, within=60):
     return True
 
 
+def start(home):
+    """Has the system start the copy that is in its place. (Noted first: the helper reads its settings once, as it starts.)"""
+    Settings(home).note_sign_in(not computer.live_starts_us())
+    computer.set_startup(os.path.join(home, "app", "pulsewise_go.py"), True)
+
+
 def install(args):
     settings, app = Settings(args.home), os.path.join(args.home, "app")
     stop(settings)
@@ -141,12 +147,12 @@ def install(args):
         shutil.rmtree(fresh, ignore_errors=True)
         shutil.copytree(HERE, fresh, ignore=shutil.ignore_patterns("Tests", "__pycache__"))
         if not swap(fresh, app):
-            computer.set_startup(os.path.join(app, "pulsewise_go.py"), True)
+            start(args.home)
             print("Something still uses the old copy, so it stays as it was. Try again in a minute.", file=sys.stderr)
             return 1
     computer.set_entry(os.path.join(app, "pulsewise_go.py"), True)
     try:
-        computer.set_startup(os.path.join(app, "pulsewise_go.py"), True)
+        start(args.home)
     except OSError as e:
         print("PulseWise Go is in its place, but it didn't start: %s\nRun the same install once more." % e, file=sys.stderr)
         return 1
@@ -176,6 +182,7 @@ def uninstall(args):
     computer.set_startup(os.path.join(args.home, "app", "pulsewise_go.py"), False)
     computer.set_entry(os.path.join(args.home, "app", "pulsewise_go.py"), False)
     stop(Settings(args.home))
+    computer.back_at_sign_in(args.home)
     shutil.rmtree(args.home, ignore_errors=True)
     print("PulseWise Go is gone from this computer.")
     return 0

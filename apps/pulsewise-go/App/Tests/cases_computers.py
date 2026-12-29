@@ -2,6 +2,8 @@
 """Tests of the computer itself and the person's others: certificates, updates, finding each other, Tailscale, names.
 Needs: setting.py."""
 from setting import *   # noqa: F403
+import plistlib
+
 from go import beside   # (after setting.py, which says where go is)
 
 
@@ -235,12 +237,15 @@ def an_update_on_a_mac_waits_for_the_old_one(s):
         return subprocess.CompletedProcess(command, code, "", "Bootstrap failed: 5: Input/output error" if code else "")
     os.environ.update(HOME=s.root, USERPROFILE=s.root); os.getuid = lambda: 501
     try:
-        computer._set_agent("/x/pulsewise_go.py", True, run, lambda _: None); same(did, ["bootout", "print", "print", "print", "bootstrap", "bootstrap"])
+        computer._set_agent("/x/pulsewise_go.py", True, True, run, lambda _: None); same(did, ["bootout", "print", "print", "print", "bootstrap", "bootstrap"])
         path = os.path.join(s.root, "Library", "LaunchAgents", computer.AGENT + ".plist"); assert os.path.exists(path)
         starts[:] = [5]
-        try: computer._set_agent("/x/pulsewise_go.py", True, run, lambda _: None); raise AssertionError("it says nothing")
+        try: computer._set_agent("/x/pulsewise_go.py", True, True, run, lambda _: None); raise AssertionError("it says nothing")
         except OSError as e: assert "Bootstrap failed" in str(e), e
-        same(did.count("bootstrap"), 7); computer._set_agent("/x/pulsewise_go.py", False, run, lambda _: None); same(os.path.exists(path), False)
+        same(did.count("bootstrap"), 7); computer._set_agent("/x/pulsewise_go.py", False, False, run, lambda _: None); same(os.path.exists(path), False)
+        starts[:] = [0]; asks = lambda: [k for k in ("RunAtLoad", "KeepAlive") if k in plistlib.load(open(path, "rb"))]
+        computer._set_agent("/x/pulsewise_go.py", True, True, run, lambda _: None); same((did[-1], asks()), ("bootstrap", ["RunAtLoad", "KeepAlive"]))
+        computer._set_agent("/x/pulsewise_go.py", True, False, run, lambda _: None); same((did[-1], asks()), ("kickstart", []))     # started now, and not at the next sign-in
     finally:
         for n, v in home.items(): os.environ.pop(n, None) if v is None else os.environ.__setitem__(n, v)
         if uid: os.getuid = uid
@@ -258,7 +263,9 @@ class Beside(beside.Beside):
     """Tailscale coming and going with PulseWise Live, on a made-up computer: `app` is the process of its window, `state` what its service says."""
     def __init__(self, settings, app=0, state="", by_itself=False):
         self.app, self.state, self.did, self.outlives = app, state, [], False
-        self.real = {n: getattr(computer, n) for n in ("tailscale", "tailnet_state", "tailscale_app", "open_tailscale", "close_tailscale", "opened_by_itself", "call")}
+        self.real = {n: getattr(computer, n) for n in ("tailscale", "tailnet_state", "tailscale_app", "open_tailscale", "close_tailscale", "opened_by_itself", "call", "live_version", "leave_sign_in", "keep_from_sign_in")}
+        self.live, self.asides = (0, 9, 9), []; computer.live_version = lambda: self.live
+        computer.leave_sign_in, computer.keep_from_sign_in = lambda script: self.did.append(script), lambda folder, seen: self.asides.append(seen) or 41
         computer.tailscale, computer.tailnet_state, computer.tailscale_app = lambda: "tailscale", lambda tool: self.state, lambda: self.app
         computer.opened_by_itself, computer.open_tailscale, computer.close_tailscale, computer.call = lambda pid: by_itself, self.opens, self.closes, self.calls
         super().__init__(settings, last_words=0.3, patience=3)
@@ -323,3 +330,46 @@ def beside_is_told_as_live_starts_and_closes(s):
     try:
         feed.start(); s.live_runs = True; within(6, lambda: len(told) > 1); s.live_runs = False; within(6, lambda: len(told) > 2); same(told, [False, True, False])
     finally: feed.stop()
+
+
+@case
+def the_helper_leaves_the_sign_in_once_live_starts_it(s):
+    kept_settings(s).note_sign_in(True); script = os.path.join(s.root, "home", "app", "pulsewise_go.py")
+    with Beside(s.settings, app=5, state="Running") as b:
+        b.live = (0, 9, 8); same((b.after(True), s.settings.is_at_sign_in), ([], True))              # too old to start it
+        b.live = (0, 9, 9); same((b.after(True), s.settings.is_at_sign_in), ([script], False)); same(b.after(True), [])
+        same(b.asides, [])                                                                        # a Tailscale of the person's own opens as they have it
+    with Beside(kept_settings(s, isOurs=True)) as b:
+        b.after(True); b.after(True); same((b.asides, s.settings.tailscale["aside"]), ([None, 41], 41))
+
+
+@case
+def tailscales_shortcut_is_put_aside_and_back(s):
+    if not computer.IS_WINDOWS: return
+    link, tool, kept = os.path.join(s.root, "StartUp.lnk"), os.path.join(s.root, "tailscale.exe"), os.path.join(s.root, "Tailscale.lnk")
+    app, real = os.path.join(s.root, "tailscale-ipn.exe"), {n: getattr(computer, n) for n in ("_at_sign_in", "tailscale")}
+    def write(path, words="link"):
+        with open(path, "w") as f: f.write(words)
+    try:
+        computer._at_sign_in, computer.tailscale = lambda: link, lambda: tool
+        write(app); os.utime(app, (1000, 1000)); same(computer.keep_from_sign_in(s.root, None), None)              # none there
+        write(link); same(computer.keep_from_sign_in(s.root, None), 1000); same((os.path.exists(link), os.path.exists(kept)), (False, True))
+        write(link); same(computer.keep_from_sign_in(s.root, 1000), 1000); same(os.path.exists(link), True)        # the person put it back
+        os.utime(app, (2000, 2000)); same(computer.keep_from_sign_in(s.root, 1000), 2000); same(os.path.exists(link), False)   # a new version did
+        computer.back_at_sign_in(s.root); same(open(link).read(), "link")
+        write(link, "newer"); computer.back_at_sign_in(s.root); same(open(link).read(), "newer")
+        remove, os.remove = os.remove, lambda path: (_ for _ in ()).throw(PermissionError(path))                    # not this person's to change
+        try: same(computer.keep_from_sign_in(s.root, None), None); same(os.path.exists(link), True)
+        finally: os.remove = remove
+    finally:
+        for n, f in real.items(): setattr(computer, n, f)
+
+
+@case
+def lives_version_is_read_from_the_app_itself(s):
+    real = computer.LIVE
+    try:
+        if computer.IS_WINDOWS:
+            computer.LIVE = os.path.expandvars(r"%SystemRoot%\System32\notepad.exe"); assert computer.live_version() >= (10, 0), computer.live_version()
+            computer.LIVE = os.path.join(s.root, "none.exe"); same((computer.live_version(), computer.live_starts_us()), ((), False))
+    finally: computer.LIVE = real

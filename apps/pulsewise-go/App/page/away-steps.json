@@ -3,7 +3,7 @@
  "mac": [
   {"name": "Get Tailscale", "when": ["install"], "do": "Download it from the page that opened (the standalone version, not the App Store\u2019s), install it and open it."},
   {"name": "Allow it", "when": ["permit"], "do": "When the Mac asks to add a VPN configuration, press Allow. If it says a system extension was blocked, open System Settings, General, Login Items & Extensions, Network Extensions, and switch Tailscale on. (On macOS 14: Privacy & Security, then Allow.)"},
-  {"name": "Menu bar only", "when": ["permit"], "do": "When Tailscale asks where to show itself, choose only the menu bar, not the menu bar and the Dock. Missed it? Tailscale\u2019s own settings have \u201cHide Dock icon\u201d."},
+  {"name": "Menu bar only", "when": ["permit"], "do": "When Tailscale asks where to show itself, choose only the menu bar, not the menu bar and the Dock. Missed it? Tailscale\u2019s own settings have \u201cHide Dock icon\u201d. Switch off its start at login there too: PulseWise Live opens it."},
   {"name": "Sign in", "when": ["signin"], "do": "Sign in on the page that opened, then press Connect. Use the same account on every computer.", "wait": "Open Tailscale from the menu bar and sign in there. Use the same account on every computer."},
   {"name": "Press Enable Funnel", "when": ["allow", "open"], "do": "On the page that opened, press Enable Funnel. PulseWise Go does the rest.", "wait": "PulseWise Go does this by itself now. It can take a minute."}
  ],

@@ -32,6 +32,7 @@ import ServiceManagement
         UserDefaults.standard.register(defaults: [shownKey: true])
         store = ChatStore(folder: folder)
         phone = PhoneMenu(chats: folder)
+        if !Check.isOn { phone.startHelper() }
         if isPageAsked { phone.openPage() }
         pills = [.desktops, .fullScreen].map { PillPanel(store: store, home: $0) { [weak self] in self?.makeMenu() ?? NSMenu() } }
         isShown = UserDefaults.standard.bool(forKey: shownKey)

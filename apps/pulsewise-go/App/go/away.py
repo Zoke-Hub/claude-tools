@@ -92,6 +92,9 @@ class Away:
         if tool and self._settings.public:
             self._call([tool, "funnel", "--https=443", "off"])
         self._door.close()
+        if self._settings.tailscale.get("aside"):
+            computer.back_at_sign_in(os.path.dirname(self._settings.path))
+            self._settings.note_tailscale(aside=0)
         self._step = ""
 
     # ---- the steps ----

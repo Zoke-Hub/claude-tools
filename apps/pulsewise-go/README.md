@@ -58,7 +58,7 @@ computer puts its code into the file your phone gets, so don't pass that file on
    PulseWise's README says; ask the person first, as it is a program of its own.
 2. Get this repository: `git clone --depth 1 https://github.com/Zoke-Hub/claude-tools` into a temporary folder, or its zip where there is no git.
 3. In `apps/pulsewise-go/App`, run `python3 pulsewise_go.py install` (on Windows `py -3 pulsewise_go.py install`). It copies itself to `~/.claude/pulsewise-go/app`,
-   starts, and starts again at every sign-in. Run over an earlier copy, it updates that one.
+   and starts. From then on PulseWise Live starts it (one older than 0.9.9 can't: then it starts at every sign-in). Run over an earlier copy, it updates that one.
    - On Windows, run it in the person's own terminal (the Terminal panel, or give them the line): the Claude app keeps what it puts in the Start menu to itself.
 4. `python3 pulsewise_go.py code` opens the page with the code. Leave the scanning to the person. Never print or repeat the code's link or the
    keys in `~/.claude/pulsewise-go`.

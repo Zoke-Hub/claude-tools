@@ -1,7 +1,7 @@
 # PulseWise Go, by Zoke. Copyright 2026 Zoke. See LICENSE.
 """What differs between Windows and the Mac, and what the computer knows about itself: its addresses, whether PulseWise Live runs,
 starting that, and starting PulseWise Go when the person signs in.
-Gives: put, trust, learn_certificates, own_name, plain, address, local_name, own_hosts, is_home, live_is_running, start_live, show_in_live, tailscale, tailscale_app, open_tailscale, close_tailscale, opened_by_itself, as_command, call, tailnet, tailnet_state, public_name, quiet_python, set_startup, set_entry."""
+Gives: put, trust, learn_certificates, own_name, plain, address, local_name, own_hosts, is_home, live_is_running, start_live, show_in_live, tailscale, tailscale_app, open_tailscale, close_tailscale, opened_by_itself, keep_from_sign_in, back_at_sign_in, as_command, call, tailnet, tailnet_state, public_name, quiet_python, live_starts_us, set_startup, leave_sign_in, set_entry."""
 import csv
 import ctypes
 import functools
@@ -15,6 +15,7 @@ import shutil
 import signal
 import socket
 import ssl
+import struct
 import subprocess
 import sys
 import time
@@ -26,6 +27,8 @@ IS_WINDOWS = os.name == "nt"
 QUIET = 0x08000000 if IS_WINDOWS else 0   # (no console window)
 APPLE_CERTIFICATES = "/etc/ssl/cert.pem"
 LIVE = os.path.expanduser("~/.claude/apps/PulseWise Live/PulseWise Live.exe")
+LIVE_MAC = ("~/Applications/PulseWise Live.app", "/Applications/PulseWise Live.app")
+STARTS_US = (0, 9, 9)   # the first PulseWise Live that starts this helper itself
 LIVE_BELL = "Local\\PulseWise Live code"   # (rung, Live for Windows opens the code page in its own window)
 
 
@@ -118,6 +121,33 @@ def start_live():
     return True
 
 
+def live_version():
+    """The numbers of the PulseWise Live on this computer; () where there is none."""
+    if not IS_WINDOWS:
+        for app in map(os.path.expanduser, LIVE_MAC):
+            try:
+                with open(app + "/Contents/Info.plist", "rb") as f:
+                    return tuple(int(n) for n in re.findall(r"\d+", plistlib.load(f).get("CFBundleShortVersionString", "")))
+            except (OSError, ValueError, plistlib.InvalidFileException):
+                pass
+        return ()
+    about, size = ctypes.WinDLL("version"), 0
+    about.VerQueryValueW.argtypes = [ctypes.c_void_p, ctypes.c_wchar_p, ctypes.POINTER(ctypes.c_void_p), ctypes.POINTER(ctypes.c_uint)]
+    size = about.GetFileVersionInfoSizeW(LIVE, None)
+    if not size:
+        return ()
+    block, found, length = ctypes.create_string_buffer(size), ctypes.c_void_p(), ctypes.c_uint()
+    if not about.GetFileVersionInfoW(LIVE, 0, size, block) or not about.VerQueryValueW(block, "\\", ctypes.byref(found), ctypes.byref(length)):
+        return ()
+    high, low = struct.unpack_from("<8xII", ctypes.string_at(found, length.value))
+    return high >> 16, high & 0xFFFF, low >> 16
+
+
+def live_starts_us():
+    """Whether PulseWise Live starts this helper, so nothing has to open at the sign-in."""
+    return live_version() >= STARTS_US
+
+
 def show_in_live():
     """The code page in PulseWise Live's own window, which Live fetches by itself. False where there is no Live, or one from before 0.9.7."""
     if not IS_WINDOWS:
@@ -187,6 +217,38 @@ def opened_by_itself(pid):
     """Whether Windows opened it at the sign-in, not the person. (A Mac doesn't say.)"""
     return IS_WINDOWS and "--autostart" in call(["powershell", "-NoProfile", "-NonInteractive", "-Command",
                                                  "(Get-CimInstance Win32_Process -Filter 'ProcessId=%d').CommandLine" % pid]).stdout
+
+
+def _at_sign_in():
+    return os.path.expandvars(r"%ProgramData%\Microsoft\Windows\Start Menu\Programs\StartUp\Tailscale.lnk")
+
+
+def keep_from_sign_in(folder, seen):
+    """Tailscale opens with PulseWise Live, so not at the sign-in as well: its own shortcut for that is put aside in `folder`. A new version of
+    Tailscale brings it back, and it is put aside again; one that the person put back stays. `seen` is what this said the last time; says what to
+    keep for the next. (A Mac has a switch for it in Tailscale's settings, which only the person turns.)"""
+    link, app = _at_sign_in(), os.path.join(os.path.dirname(tailscale() or ""), "tailscale-ipn.exe")
+    if not IS_WINDOWS or not os.path.exists(link) or not os.path.exists(app):
+        return seen
+    version = int(os.path.getmtime(app))
+    if version == seen:
+        return seen
+    try:
+        shutil.copyfile(link, os.path.join(folder, "Tailscale.lnk"))
+        os.remove(link)
+    except OSError:
+        return seen   # (not this person's to change here: it opens at the sign-in, and still closes with PulseWise Live)
+    return version
+
+
+def back_at_sign_in(folder):
+    """The shortcut put aside goes back to its place."""
+    kept = os.path.join(folder, "Tailscale.lnk")
+    if IS_WINDOWS and os.path.exists(kept) and not os.path.exists(_at_sign_in()):
+        try:
+            shutil.copyfile(kept, _at_sign_in())
+        except OSError:
+            pass
 
 
 def as_command():
@@ -298,28 +360,53 @@ def set_entry(script, is_on):
 
 
 def set_startup(script, is_on):
-    """Start the waiting helper at sign-in, or no longer. Raises OSError with the system's words when it can't."""
+    """Has the system start the waiting helper, now and each time PulseWise Live asks for it; or no longer. At every sign-in as well only where
+    PulseWise Live is too old to ask. Raises OSError with the system's words when it can't."""
+    is_at_sign_in = is_on and not live_starts_us()
     if IS_WINDOWS:
-        # (A sign-in task, not the Run key: on one computer Windows skipped that on every sign-in. Its priority is an ordinary program's:
-        # a task has less by itself, and beside a game that takes the whole processor the phones then waited until they gave up.)
-        lines = []
-        if is_on:
-            lines += ["$me=[Security.Principal.WindowsIdentity]::GetCurrent().Name",
-                      "$a=New-ScheduledTaskAction -Execute %s -Argument %s -WorkingDirectory %s" % (_quote(quiet_python()), _quote('"%s" run' % script), _quote(os.path.dirname(script))),
-                      "$t=New-ScheduledTaskTrigger -AtLogOn -User $me",
-                      "$s=New-ScheduledTaskSettingsSet -Priority 4 -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit ([TimeSpan]::Zero) -MultipleInstances IgnoreNew -RestartCount 3 -RestartInterval (New-TimeSpan -Minutes 1)",
-                      "$p=New-ScheduledTaskPrincipal -UserId $me -LogonType Interactive -RunLevel Limited",
-                      "Register-ScheduledTask -TaskName %s -Action $a -Trigger $t -Settings $s -Principal $p -Force | Out-Null" % _quote(TASK),
-                      "Start-ScheduledTask -TaskName %s" % _quote(TASK)]
-        else:
-            lines += ["Get-ScheduledTask -TaskName %s -ErrorAction SilentlyContinue | Unregister-ScheduledTask -Confirm:$false" % _quote(TASK)]
-        return _powershell(*lines)
-    _set_agent(script, is_on)
+        _set_task(script, is_on, is_at_sign_in)
+    else:
+        _set_agent(script, is_on, is_at_sign_in)
 
 
-def _set_agent(script, is_on, run=subprocess.run, rest=time.sleep):
+def leave_sign_in(script):
+    """From now on only PulseWise Live starts it. The one that runs goes on."""
+    if IS_WINDOWS:
+        _set_task(script, True, False, is_started=False)
+    else:
+        _write_agent(script, False)
+
+
+def _set_task(script, is_on, is_at_sign_in, is_started=True):
+    # (A task, not the Run key: on one computer Windows skipped that on every sign-in. Its priority is an ordinary program's:
+    # a task has less by itself, and beside a game that takes the whole processor the phones then waited until they gave up.)
+    if not is_on:
+        return _powershell("Get-ScheduledTask -TaskName %s -ErrorAction SilentlyContinue | Unregister-ScheduledTask -Confirm:$false" % _quote(TASK))
+    lines = ["$me=[Security.Principal.WindowsIdentity]::GetCurrent().Name",
+             "$a=New-ScheduledTaskAction -Execute %s -Argument %s -WorkingDirectory %s" % (_quote(quiet_python()), _quote('"%s" run' % script), _quote(os.path.dirname(script))),
+             "$s=New-ScheduledTaskSettingsSet -Priority 4 -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit ([TimeSpan]::Zero) -MultipleInstances IgnoreNew -RestartCount 3 -RestartInterval (New-TimeSpan -Minutes 1)",
+             "$p=New-ScheduledTaskPrincipal -UserId $me -LogonType Interactive -RunLevel Limited",
+             "Register-ScheduledTask -TaskName %s -Action $a%s -Settings $s -Principal $p -Force | Out-Null" % (_quote(TASK), " -Trigger (New-ScheduledTaskTrigger -AtLogOn -User $me)" if is_at_sign_in else "")]
+    if is_started:
+        lines.append("Start-ScheduledTask -TaskName %s" % _quote(TASK))
+    _powershell(*lines)
+
+
+def _agent_file():
+    return os.path.expanduser("~/Library/LaunchAgents/%s.plist" % AGENT)
+
+
+def _write_agent(script, is_at_sign_in):
+    """(To be started again after an end that wasn't asked for means to macOS that it also starts at every sign-in: so that goes with it.)"""
+    more = {"RunAtLoad": True, "KeepAlive": {"SuccessfulExit": False}} if is_at_sign_in else {}
+    os.makedirs(os.path.dirname(_agent_file()), exist_ok=True)
+    with open(_agent_file(), "wb") as f:
+        plistlib.dump(dict({"Label": AGENT, "ProgramArguments": [sys.executable, script, "run"], "ProcessType": "Standard"}, **more), f)
+
+
+def _set_agent(script, is_on, is_at_sign_in, run=subprocess.run, rest=time.sleep):
     """The same on a Mac. launchctl says it took the old helper away a moment before it has, and refuses the new one until then."""
-    path, me = os.path.expanduser("~/Library/LaunchAgents/%s.plist" % AGENT), "gui/%d" % os.getuid()
+    path, me = _agent_file(), "gui/%d" % os.getuid()
     run(["/bin/launchctl", "bootout", "%s/%s" % (me, AGENT)], capture_output=True)
     for _ in range(40):
         if run(["/bin/launchctl", "print", "%s/%s" % (me, AGENT)], capture_output=True).returncode:
@@ -329,12 +416,12 @@ def _set_agent(script, is_on, run=subprocess.run, rest=time.sleep):
         if os.path.exists(path):
             os.remove(path)
         return
-    os.makedirs(os.path.dirname(path), exist_ok=True)
-    with open(path, "wb") as f:
-        plistlib.dump({"Label": AGENT, "ProgramArguments": [sys.executable, script, "run"], "RunAtLoad": True, "KeepAlive": {"SuccessfulExit": False}, "ProcessType": "Standard"}, f)
+    _write_agent(script, is_at_sign_in)
     for wait in (1, 2, 3, 4, 0):
         done = run(["/bin/launchctl", "bootstrap", me, path], capture_output=True, text=True)
         if not done.returncode:
+            if not is_at_sign_in:
+                run(["/bin/launchctl", "kickstart", "%s/%s" % (me, AGENT)], capture_output=True)
             return
         rest(wait)
     raise OSError(done.stderr.strip())

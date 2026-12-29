@@ -25,9 +25,14 @@ The Command Line Tools are enough. In `mac/`:
 
 If a check fails, fix it, run `python3 make_map.py` when a file's opening lines or length changed, and start again from step 1.
 
-### New in 0.9.8
+### New in 0.9.9
 
-Written on Windows and not built on a Mac yet (`ClaudeRun.swift`, `main.swift`; the tests have a group `claude`). It comes and goes with the Claude app. By hand, with the built app installed:
+Written on Windows and not built on a Mac yet (`ClaudeRun.swift`, `main.swift`, `PhoneMenu.swift`; the tests have a group `claude`). It comes and goes with the Claude app, and brings
+PulseWise Go's helper with it, so nothing has to open at login. (0.9.8 was never built for the Mac.) By hand, with the built app installed:
+
+- With PulseWise Go 0.9.4 or newer: open PulseWise Live once, and `~/Library/LaunchAgents/com.zoke.pulsewisego.plist` has no `RunAtLoad` and no `KeepAlive` any more. Log out and in: the
+  helper doesn't run (`launchctl print gui/$(id -u)/com.zoke.pulsewisego`, `state = not running`). Open PulseWise Live: it runs, and the menu shows the code.
+- "Open at login" in the menu is off, unless you turned it on. It isn't needed any more.
 
 - Quit PulseWise Live from its menu, then give a chat with a task list something to do: it stays closed. Quit Claude, open it and do the same: it comes back.
 - Quit Claude (Cmd-Q): PulseWise Live closes about 5 seconds later. Closing only Claude's window leaves it open.

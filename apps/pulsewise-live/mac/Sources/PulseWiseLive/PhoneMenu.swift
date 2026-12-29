@@ -1,6 +1,6 @@
 // PulseWise Go's part of the menu: the code that shows the chats on a phone. PulseWise Go is a program of its own, and its helper
 // on this computer makes the code; where it isn't installed, the menu says how to get it.
-// Needs: PhoneWindow. Gives: PhoneMenu (add, openPage).
+// Needs: PhoneWindow. Gives: PhoneMenu (add, openPage, startHelper).
 import AppKit
 
 @MainActor final class PhoneMenu: NSObject, NSMenuDelegate {
@@ -118,7 +118,9 @@ import AppKit
     }
     @objc func openPage() { open("") }
     @objc private func openAway() { open("&away") }
-    @objc private func startHelper() {
+    /// Nothing of PulseWise Go opens at login: this app brings its helper, which goes on when it runs already.
+    @objc func startHelper() {
+        guard kept() != nil else { return }
         let start = Process()
         start.executableURL = URL(fileURLWithPath: "/bin/launchctl")
         start.arguments = ["kickstart", "gui/\(getuid())/\(Self.agent)"]

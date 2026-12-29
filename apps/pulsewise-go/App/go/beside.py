@@ -1,7 +1,9 @@
 # PulseWise Go, by Zoke. Copyright 2026 Zoke. See LICENSE.
 """Tailscale comes and goes with PulseWise Live, where it is set up for away from home: opened as Live starts, closed as Live closes. One that
-the person opened by hand is left open, and so is one they switched off themself.
+the person opened by hand is left open, and so is one they switched off themself. As PulseWise Live brings both, neither this helper nor a
+Tailscale that PulseWise Go installed has to open at the sign-in.
 Needs: computer.py, settings.py. Gives: Beside (follow)."""
+import os
 import threading
 import time
 
@@ -32,11 +34,20 @@ class Beside:
             is_first, self._is_first = self._is_first, False
             try:
                 if self._wanted:
+                    self._leave_sign_in()
                     self._open()
                 elif not self._change.wait(self._last_words):
                     self._close(is_first)
             except (OSError, ValueError):
                 pass   # (it can't be opened or closed now: Live's next start or end tries again)
+
+    def _leave_sign_in(self):
+        home, kept = os.path.dirname(self._settings.path), self._settings.tailscale
+        if self._settings.is_at_sign_in and computer.live_starts_us():   # (PulseWise Live was updated after PulseWise Go)
+            computer.leave_sign_in(os.path.join(home, "app", "pulsewise_go.py"))
+            self._settings.note_sign_in(False)
+        if self._settings.public and kept.get("isOurs"):
+            self._settings.note_tailscale(aside=computer.keep_from_sign_in(home, kept.get("aside")))
 
     def _open(self):
         tool = computer.tailscale() if self._settings.public else None
