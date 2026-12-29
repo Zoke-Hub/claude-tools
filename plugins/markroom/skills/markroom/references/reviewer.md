@@ -15,7 +15,7 @@ pins on the timeline (a click goes there) and each mark dashed in its place on i
 folder: a page can't choose another; the name says what it is, `Bridge film r04 00-41-12.png`); the preview alone, full screen.
 
 **Compare** (Q, or in the round list): another round of the same file over this one with a slider, or side by side; a video's two rounds stay
-on the same frame. Side by side, the notes come under the two frames. Notes and marks are those of the round on screen. **Done**, Q or Esc ends it.
+on the same frame. The newer round is on the left. Side by side, the notes come under the two frames. Notes and marks are those of the round on screen. **Done**, Q or Esc ends it.
 
 **Viewer**: scroll moves, ⌘/Ctrl + scroll or a pinch zooms, Space + drag pans; a very wide strip has a small map under it.
 

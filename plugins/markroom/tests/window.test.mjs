@@ -73,9 +73,11 @@ test("Q compares with the round before, with a slider and side by side; Done end
   await key("ArrowDown"); await key("q"); assert.ok(await p.until(`document.getElementById("vid2").readyState >= 2`));
   assert.match(await $(`s("#vid2").src`), /film-r01\.mp4$/); assert.ok(await p.until(`Math.abs(document.getElementById("vid2").currentTime - document.getElementById("vid").currentTime) < .05`), "on the same frame");
   const v = await p.rect("#viewer"); await p.drag([[v.x + v.w / 2, v.y + v.h / 2], [v.x + v.w / 4, v.y + v.h / 2]]); await p.sleep(100);
-  assert.match(await $(`s("#cmpPane").style.clipPath`), /inset\(0(px)? 75%/, "the slider moves");
+  assert.match(await $(`s("#cmpPane").style.clipPath`), /^inset\(0(px)?( 0(px)?){2} 25%\)$/, "the slider moves, the newer round left of it");
   await p.press("#cmpSides"); await p.sleep(400);
-  const [l, r] = [await p.rect("#cmpPane"), await p.rect("#viewer")]; near(l.w, r.w, 1, "two frames of one size"); assert.ok(l.x + l.w <= r.x);
+  const [l, r] = [await p.rect("#cmpPane"), await p.rect("#viewer")]; near(l.w, r.w, 1, "two frames of one size"); assert.ok(r.x + r.w <= l.x, "the latest on the left"); assert.ok((await p.rect("#versBtn")).x < (await p.rect("#cmpPick")).x, "and its name first");
+  await p.press("#versBtn"); await p.press('#versMenu [data-id="film-r01"]'); await p.sleep(400); assert.ok((await p.rect("#cmpPane")).x < (await p.rect("#viewer")).x, "still on the left with the older round on screen"); assert.match(await $(`s("#cmpLabA").textContent`), /latest/);
+  await p.press("#versBtn"); await p.press('#versMenu [data-id="film-r02"]'); await p.sleep(400);
   await p.press("#cmpDone"); await p.sleep(300); assert.equal(await hidden("cmpPane"), true); near((await p.rect("#viewer")).w, v.w, 1, "the window as it was");
   assert.deepEqual(p.errors, []);
 });

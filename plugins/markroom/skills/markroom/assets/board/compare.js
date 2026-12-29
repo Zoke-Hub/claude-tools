@@ -3,9 +3,9 @@
    Needs: core, tabs, input, send, video, layout
    Gives: cmp, cmpHow, cmpBar, cmpDefault, startCompare, stopCompare, toggleCompare, followCompare, placeCompare, syncCompare, slide */
   // ---------- comparing two rounds ----------
-  // cmp.im is the other round, drawn at the size and place of the one on screen (on the left of the slider, or in the left
-  // frame); a video's other round follows the playhead without its sound. Notes and marks stay those of the round on screen.
+  // The newer of the two is always on the left. cmp.im is the other round, drawn at the size and place of the one on screen; a video's other round follows the playhead without its sound. Notes and marks stay those of the round on screen.
   let cmp = null, cmpX = .5;                                   // { im, how: "slider" | "sides" }
+  const isCurNewer = () => { const all = versionsOf(groupOf(cur)); return !!cmp && all.indexOf(cur) > all.indexOf(cmp.im); };
   const cmpHow = () => (cmp ? cmp.how : ""), pane = $("#cmpPane"), img2 = $("#img2"), vid2 = $("#vid2"), cmpBar = $("#cmpBar");
   const cmpOthers = () => versionsOf(groupOf(cur)).filter((im) => im !== cur && isVid(im) === VID());
   function cmpDefault() { const all = versionsOf(groupOf(cur)), o = cmpOthers(); return o.filter((im) => all.indexOf(im) < all.indexOf(cur)).pop() || o[0] || null; }
@@ -25,8 +25,10 @@
   function paintCompare() {
     const on = !!cmp, all = cur ? versionsOf(groupOf(cur)) : [], short = (im) => roundShort(im, all.indexOf(im) + 1);
     for (const s of ["#cmpPick", "#cmpWith", "#cmpHow"]) $(s).hidden = !on;
+    app.classList.toggle("cur-left", isCurNewer());
     if (!on) return;
-    $("#cmpShort").textContent = $("#cmpLabA").textContent = short(cmp.im); $("#cmpLabB").textContent = short(cur) + (cur === all[all.length - 1] ? " · latest" : "");
+    const said = (im) => short(im) + (im === all[all.length - 1] ? " · latest" : "");
+    $("#cmpShort").textContent = $("#cmpLabA").textContent = said(cmp.im); $("#cmpLabB").textContent = said(cur);
     $("#cmpSel").innerHTML = cmpOthers().reverse().map((im) => `<option value="${esc(im.id)}">${esc(im.label)}</option>`).join(""); $("#cmpSel").value = cmp.im.id;
     for (const [s, h] of [["#cmpSlider", "slider"], ["#cmpSides", "sides"]]) $(s).setAttribute("aria-pressed", String(cmp.how === h));
   }
@@ -35,7 +37,7 @@
   function placeCompare() {
     if (!cmp) return;
     $("#cmpStage").style.transform = `translate(${view.tx}px, ${view.ty}px) scale(${view.z})`;
-    pane.style.clipPath = cmp.how === "slider" ? `inset(0 ${(1 - cmpX) * 100}% 0 0)` : "";
+    pane.style.clipPath = cmp.how !== "slider" ? "" : isCurNewer() ? `inset(0 0 0 ${cmpX * 100}%)` : `inset(0 ${(1 - cmpX) * 100}% 0 0)`;
     cmpBar.style.left = cmpX * 100 + "%"; cmpBar.setAttribute("aria-valuenow", Math.round(cmpX * 100));
   }
   function syncCompare() {
