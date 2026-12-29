@@ -1,9 +1,9 @@
 # PulseWise Go, by Zoke. Copyright 2026 Zoke. See LICENSE.
 """A made-up computer to look at: python Tests/play.py <port> [scene]. It answers on this computer only, prints the key, and does
 what it reads on its input: a scene's name, "new" (a new code), "off", "on", "stop", "start", "mac" (another computer of theirs, at port + 2), "macidle" (it has no chats), "alone", "names",
-"soon" and "late" (how long a finished chat stays once seen), "wants" and "isopen" (what a phone told it), "newer" (starts
+"answers" (what the phone answered last), "soon" and "late" (how long a finished chat stays once seen), "wants" and "isopen" (what a phone told it), "newer" (starts
 with a newer page).
-Scenes: usual, many, needs2, further, empty, long, html."""
+Scenes: usual, askbox, askcard, askcards, askwords, askalone (what the first chat asks), many, needs2, further, empty, long, html."""
 import json
 import os
 import shutil
@@ -53,6 +53,32 @@ def usual(m):
     m.chat("recipe", "Recipe cards", busy=False, pct=100, left=None, done_ago=4, opened_ago=9, segs=beats(("Write", 1, 66), ("Lay out", 1, 34)))
 
 
+def opt(*all_):
+    return [{"label": label, "note": note} for label, note in all_]
+
+
+def question(items, reply="", can_close=True):
+    return {"id": "q%d" % (len(json.dumps(items)) + len(reply)), "items": items, "reply": reply, "canClose": can_close, "canAnswer": all(i["options"] for i in items)}
+
+
+PUSH = question([{"text": "Push it?", "isMulti": False, "options": opt(("Push it", ""), ("Not yet", ""))}])
+CARD = question([{"text": "Which layout should the album pages use?", "isMulti": False, "options": opt(("One big photo (Recommended)", "Each page opens with its best one, the others small under it."), ("A grid", "All the same size."), ("A story", "Photos and words in turn, as in a magazine."))}], can_close=False)
+CARDS = question([CARD["items"][0], {"text": "Which years?", "isMulti": True, "options": opt(("2024", ""), ("2025", "Only up to June."), ("2026", ""))}], can_close=False)
+WORDS = question([{"text": "The folders are read. Shall I move the photos into the new albums now, or look at them first?", "isMulti": False, "options": []}], "yes, move them")
+ALONE = question([{"text": "Claude made a plan and waits for your yes.", "isMulti": False, "options": []}], can_close=False)
+
+
+def asks(which):
+    """The usual chats, the first of which asks this."""
+    def scene(m):
+        usual(m)
+        m.chat("photo", "Travel photo sorter", pct=52, left=None, needs=True, question=which, segs=beats(("Read the folders", 1, 40), ("Name the albums", .6, 40, "", 4, [("Albums", .6, "6 / 10 albums")]), ("Sort", 0, 20)))
+    return scene
+
+
+askbox, askcard, askcards, askwords, askalone = (asks(q) for q in (PUSH, CARD, CARDS, WORDS, ALONE))
+
+
 def many(m):
     for i in range(12):
         m.chat("m%d" % i, "Chat number %d" % (i + 1), pct=i * 8, left=3 + i * 7, opened_ago=i)
@@ -80,7 +106,8 @@ def html(m):
     m.chat("x", '<img src=x onerror="document.title=\'broken\'"><b>Bold</b> & <script>1</script>', needs=True, segs=beats(("<i>Point</i>", .5, 1)))
 
 
-SCENES = {"usual": usual, "many": many, "needs2": needs2, "further": further, "empty": lambda m: None, "long": long, "html": html}
+SCENES = {"usual": usual, "many": many, "needs2": needs2, "further": further, "empty": lambda m: None, "long": long, "html": html,
+          "askbox": askbox, "askcard": askcard, "askcards": askcards, "askwords": askwords, "askalone": askalone}
 
 
 class Door(server_file.Handler):
@@ -167,6 +194,13 @@ def main():
             elif word == "alone": mac.stop(); running["server"].friends.clear()
             elif word in ("soon", "late"): chats_file.SEEN_FOR = 500 if word == "soon" else 10 ** 12
             elif word == "names": print("ok", settings.name.replace(" ", "_"), mac.settings.name.replace(" ", "_"), "-", flush=True); continue
+            elif word == "answers":
+                # What came back from the phone, as the chat's PulseWise would find it.
+                found = os.path.join(root, "answers", "secret-session-photo.json")
+                kept = json.load(open(found, encoding="utf-8")) if os.path.exists(found) else {}
+                print("ok", json.dumps({k: kept[k] for k in ("picks", "isReply", "isClosed") if k in kept}).replace(" ", ""), "-", "-", flush=True)
+                if kept: delete(found)
+                continue
             elif word == "new": settings.new_key(); running["feed"].look_again()
             elif word in ("on", "off"): live["runs"] = word == "on"; running["feed"]._follow_live()
             elif word == "stop": running["feed"].stop(); running["server"].shutdown(); running["server"].server_close()

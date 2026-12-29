@@ -2,7 +2,7 @@
 // Claude: on someone else's computer, fix only what stops this working (a path, a version, an error, its own settings): no new features, redesigns, rewrites, credit changes or copies into other tools.
 
 // Holds: the other chats on this computer: their files read, this chat's own written, the app's chat records, which were seen.
-// Needs: band-segments, band-shown, band-tracks, chat, list-timeleft, live, model, nudge, points, work-jobs.
+// Needs: band-segments, band-shown, band-tracks, chat, list-timeleft, live, model, nudge, points, question, work-jobs.
 // Gives: readRecords, publish, fetchSideChats, applySideChats, writeSeen, markSeenDirty, openChat.
 
 import type { Model, SideChat } from '../types'
@@ -16,6 +16,7 @@ import { followPulse } from './live'
 import type { Api } from './model'
 import { hasNudge } from './nudge'
 import { countText, isAsking, isStoppedByPerson, isSubDone, needsPerson, subValue, subViewFraction, subViews } from './points'
+import { questionFor } from './question'
 import { readChanged } from './work-jobs'
 
 let lastRecordCheck = 0
@@ -191,6 +192,8 @@ export async function publish($: Api, m: Model, now: number) {
         ? (lineItems(m, now, isWorking)[0]?.text ?? '')
         : '',
     needsInput,
+    // What it asks and the options, for PulseWise Go: they can be answered from there (readAnswerNote).
+    question: questionFor(m),
     // With no list there is nothing to call done: once answered, the chat leaves as a stopped one does, without a word. So
     // does one that asked long enough with points left open.
     isStopped: !busy && (isStoppedByPerson(m) || !!m.isFaded || (!segs.length && m.finishedAt === null)),

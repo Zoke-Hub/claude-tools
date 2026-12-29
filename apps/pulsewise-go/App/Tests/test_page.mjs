@@ -262,6 +262,64 @@ const cases = {
     // An open beat reaches past its words on both sides, and stays on the page.
     same(await run('(() => { const b = document.getElementById("beat-3").getBoundingClientRect(), w = document.querySelector("#beat-3 .mark").getBoundingClientRect(); return [w.left - b.left >= 8, b.left >= 0, b.right <= innerWidth]; })()'), [true, true, true]);
   },
+  async 'what Claude asks is answered from the phone, by one press or by Send'() {
+    const press = what => run(`document.querySelector(${JSON.stringify(what)}).click()`), sent = async () => (await say('answers'))[1];
+    const openAsk = async scene => { await say(scene); await goLook(1); await until(has('Travel photo sorter')); await until(has('· Live')); await press('.chat .open'); await until('!!document.querySelector(".ask")'); };
+    await sent();
+    await openAsk('askcard'); for (const w of ['Which layout should the album pages use?', 'One big photo (Recommended)', 'All the same size.']) await until(has(w));
+    same((await text()).includes('Close without answering'), false);   // (a card in Claude can only be answered)
+    await press('[data-to="0.1"]'); await until(has('Sent to Claude.')); same(await sent(), '{"picks":[[1]]}');
+    await press('[data-to="0.2"]'); await sleep(200); same(await sent(), '{}');   // (once is enough)
+    await openAsk('askcards'); const off = () => run('document.querySelector(".ask .press").disabled');
+    same(await off(), true); await press('[data-to="0.0"]'); await press('[data-to="0.2"]'); same(await off(), true);
+    for (const n of [2, 0, 1, 1]) await press(`[data-to="1.${n}"]`);
+    same([await off(), await run('[...document.querySelectorAll("[aria-checked=true]")].map(b => b.dataset.to).join()')], [false, '0.2,1.0,1.2']);
+    await press('.ask .press'); await until(has('Sent to Claude.')); same(await sent(), '{"picks":[[2],[0,2]]}');
+    await openAsk('askwords'); await until(has('yes, move them')); await press('.ask .press'); await until(has('Sent to Claude.')); same(await sent(), '{"isReply":true}');
+    await openAsk('askbox'); await press('.ask .not-now'); await until(has('Sent to Claude.')); same(await sent(), '{"isClosed":true}');
+    // It has arrived when the chat works again.
+    await say('further'); await until('!document.querySelector(".ask")'); await until(has('Answer it in Claude on your computer.'));
+    await openAsk('askalone'); await until(has('Answer it in Claude on your computer.')); same(await run('document.querySelectorAll(".ask button").length'), 0);
+    // One that doesn't get there says so, and can be pressed again.
+    await openAsk('askbox'); await run('{ const own = fetch; window.fetch = (to, how) => String(to).includes("answer/") ? Promise.reject(new Error("no")) : own(to, how); window.own = own; }');
+    await press('[data-to="0.0"]'); await until(has('That didn\u2019t reach Claude.')); await run('{ window.fetch = window.own; }'); await press('[data-to="0.0"]'); await until(has('Sent to Claude.')); same(await sent(), '{"picks":[[0]]}');
+    await say('usual');
+  },
+  async 'a question below the edge of the screen has a button that goes to it'() {
+    await say('askcard'); await size(852, 393); await goLook(1); await until(has('Travel photo sorter')); await run('document.querySelector(".chat .open").click()');
+    const shows = () => run('document.querySelector(".to-ask")?.offsetWidth > 0');
+    await becomes(shows, true); await run('document.querySelector(".to-ask").click()'); await becomes(shows, false);
+    same(await run('document.querySelector(".options").getBoundingClientRect().top < innerHeight - 40'), true); await size(390); await say('usual');
+  },
+  async 'every size: nothing too wide, two columns upright on a tablet, the list and a chat on its side'() {
+    const seen = () => run('[document.documentElement.scrollWidth - innerWidth, new Set([...document.querySelectorAll(".chat")].map(c => Math.round(c.getBoundingClientRect().left))).size, document.querySelectorAll(".split > .body").length].join()');
+    for (const scene of ['usual', 'long']) {
+      await say(scene);
+      for (const look of [1, 2, 3]) {
+        await size(390); await goLook(look); await until(has('· Live')); await until('!!document.querySelector(".chat")');
+        for (const [w, h, is] of [[320, 568, '0,1,0'], [390, 844, '0,1,0'], [844, 390, '0,2,0'], [744, 1133, '0,2,0'], [820, 1180, '0,2,0'], [1133, 744, '0,1,2'], [1194, 834, '0,1,2'], [1366, 1024, '0,1,2']]) {
+          await size(w, h); await becomes(async () => `${scene} ${look} ${w} ${await seen()}`, `${scene} ${look} ${w} ${is}`);
+        }
+      }
+    }
+    await size(390); await say('usual');
+  },
+  async 'on its side a tablet shows the chat picked beside the list, and back leaves it in one step'() {
+    await size(1194, 834); await goLook(1); await until(has('· Live'));
+    const now = () => run('[document.querySelector(".detail .title")?.textContent, document.querySelector(".is-shown .title")?.textContent, !!document.querySelector(".back")].join()');
+    await becomes(now, 'Travel photo sorter,Travel photo sorter,false');
+    const pick = name => run(`[...document.querySelectorAll('.chat')].find(c => c.innerText.includes(${JSON.stringify(name)})).querySelector('.open').click()`);
+    await pick('Coffee'); await becomes(now, 'Coffee explainer video,Coffee explainer video,false'); await pick('Garden'); await becomes(now, 'Garden website,Garden website,false');
+    // Turned upright it is that chat alone, with the way back to them all.
+    await size(834, 1194); await becomes(now, 'Garden website,,true'); await run('document.querySelector(".back").click()'); await becomes(now, ',,false');
+    await size(1194, 834); await becomes(now, 'Travel photo sorter,Travel photo sorter,false');
+    // The settings have the page to themselves.
+    await run('document.querySelector(".gear").click()'); await until(has('Light or dark')); same(await run('document.querySelectorAll(".split").length'), 0); await run('document.querySelector(".back").click()'); await becomes(now, 'Travel photo sorter,Travel photo sorter,false');
+    // Each half scrolls by itself.
+    await say('long'); await until(has('Rebuild')); await pick('Rebuild'); await until(has('24. A point')); await run('document.querySelector(".split > .detail").scrollTo(0, 400)'); await sleep(100);
+    same(await run('[scrollY, document.querySelector(".split > .body").scrollTop, document.querySelector(".split > .detail").scrollTop].join()'), '0,0,400');
+    await size(390); await say('usual');
+  },
   async 'Nudge all, below the list in every look, only while a chat works'() {
     for (const look of [1, 2, 3]) {
       await goLook(look); await until(has('Nudge all')); await until(has('· Live')); const before = asked.length;

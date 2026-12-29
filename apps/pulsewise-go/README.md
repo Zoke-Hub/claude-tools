@@ -8,7 +8,9 @@
 - **At home or away:** it works on your Wi-Fi as it is. Away from home, and for notifications, it goes through a free Tailscale account of your own.
 - **Notifications:** when a chat needs you, when it is done, and, if you like, how far it is, with every beat as a small square, plain or in colour. On Android a live progress bar can stand on the lock screen.
 - **More than one computer:** each has its own place in the list, and shows with a picture of what it is.
-- The phone only looks. The things it can do are press Nudge (for one chat, or for all of a computer's), turn PulseWise Live on, and name a computer.
+- **Answers:** open a chat that needs you and Claude's question stands below its beats, with the same options as on the computer: one press sends it. Where Claude asked in plain words, the reply it was suggested is there with Send. A plan's approval and permission questions are answered on the computer.
+- **Any size:** one column on a phone, two on a tablet held upright, and on its side the list with one chat beside it.
+- Besides that the phone can press Nudge (for one chat, or for all of a computer's), turn PulseWise Live on, and name a computer.
 
 <img alt="The settings of PulseWise Go, in dark and in light: notifications, the live progress bar, which notifications come, the beats shown plain or in colour, and three looks for the list" src="images/pulsewise-go-settings.png" width="551">
 
@@ -44,7 +46,7 @@ computer puts its code into the file your phone gets, so don't pass that file on
 
 ## What to know about privacy
 
-- **The code is the key.** Whoever has it can see your chats' titles, their steps and what Claude is doing now, and press Nudge. Don't share a picture of it.
+- **The code is the key.** Whoever has it can see your chats' titles, their steps and what Claude is doing now, press Nudge, and answer Claude's questions with one of the options Claude gives. Don't share a picture of it.
   "Make a new code" cuts off every phone that used the old one.
 - **On your Wi-Fi** it runs over plain http, so somebody already on the same network could in theory listen in.
 - **From anywhere** it is encrypted all the way to your computer. The address itself (`your-computer.your-network.ts.net`) becomes public, as every web

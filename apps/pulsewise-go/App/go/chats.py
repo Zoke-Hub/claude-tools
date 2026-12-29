@@ -1,8 +1,8 @@
 # PulseWise Go, by Zoke. Copyright 2026 Zoke. See LICENSE.
 """Reads PulseWise's own per-chat files (~/.claude/progress/chats/<session>.json) and says which chats to show, in order, by the
-same rules as PulseWise Live, but for the finished ones: they stay until a phone showed them. It only reads the files: a Nudge is a note of its own, in the folder beside them.
+same rules as PulseWise Live, but for the finished ones: they stay until a phone showed them. It only reads the files: a Nudge and an answer are notes of their own, in the folders beside them.
 Needs: opened.py (when a chat was last opened on this computer).
-Gives: Chats (read: the chats to show now, as plain dicts that hold only what the page draws; nudge; saw)."""
+Gives: Chats (read: the chats to show now, as plain dicts that hold only what the page draws; nudge; answer; saw)."""
 import hashlib
 import json
 import math
@@ -17,7 +17,7 @@ GONE_AFTER = 120_000
 DONE_FOR = 8_000
 # How long one stays that no phone has shown, and after one has.
 KEEP_FOR, SEEN_FOR = 12 * 3_600_000, 30_000
-# PulseWise answers a Nudge within a second or two: after this many seconds its note is taken away.
+# PulseWise takes in a Nudge or an answer within a second or two: after this many seconds its note is taken away.
 NOTE_FOR = 15
 
 STATES = ("done", "running", "pending", "failed")
@@ -39,6 +39,22 @@ def _words(d, key, most):
 
 def _share(d):
     return round(min(1, max(0, _number(d, "fill") or 0)), 3)
+
+
+def _lines(d, key, most):
+    """Words that keep their lines: a question with its options under it."""
+    v = d.get(key)
+    return "\n".join(re.sub(r"[^\S\n]+", " ", line).strip() for line in v.split("\n") if line.strip())[:most] if isinstance(v, str) else ""
+
+
+def _question(q):
+    """What Claude asks the person there, as PulseWise wrote it (its hooks/question.ts), or None."""
+    if not isinstance(q, dict) or not isinstance(q.get("id"), str) or not isinstance(q.get("items"), list) or not q["items"]:
+        return None
+    items = [{"text": _lines(i, "text", 1000), "isMulti": i.get("isMulti") is True,
+              "options": [{"label": _words(o, "label", 200), "note": _words(o, "note", 400)} for o in i["options"][:12] if isinstance(o, dict)] if isinstance(i.get("options"), list) else []}
+             for i in q["items"][:8] if isinstance(i, dict)]
+    return {"id": q["id"][:40], "items": items, "reply": _words(q, "reply", 200), "canClose": q.get("canClose") is True, "canAnswer": q.get("canAnswer") is True}
 
 
 def parse(text):
@@ -65,7 +81,7 @@ def parse(text):
             "title": _words(d, "title", 300), "busy": d["busy"], "needs": d.get("needsInput") is True,
             "stopped": d.get("isStopped") is True, "pct": min(100, max(0, _number(d, "pct"))), "left": _number(d, "left"),
             "finished": _number(d, "finishedAt"), "focused": _number(d, "focusedAt") or 0, "updated": _number(d, "updated"),
-            "line": _words(d, "line", 300), "can_nudge": d.get("canNudge") is True, "segs": segs}
+            "line": _words(d, "line", 300), "can_nudge": d.get("canNudge") is True, "segs": segs, "ask": _question(d.get("question"))}
 
 
 def point(chat):
@@ -92,6 +108,7 @@ class Chats:
         self._finished = {}  # the scrambled id of each finished chat shown -> (its session, when it finished)
         self._saw = self._kept()  # session -> [the finish a phone showed, when it did]
         self._sessions = {}  # the scrambled id of each chat shown -> its session, where Nudge can be pressed
+        self._asks = {}      # the same of each that asks something -> (its session, the question)
 
     def read(self, now=None):
         """The chats to show now; None when the folder can't be read just now (keep what is shown)."""
@@ -129,6 +146,7 @@ class Chats:
         shown = [c for _, c in kept.values() if self._is_shown(c, now)]
         self._finished = {self._id(c): (c["session"], c["finished"]) for c in shown if not c["busy"]}
         self._sessions = {self._id(c): c["session"] for c in shown if self._is_nudgeable(c)}
+        self._asks = {self._id(c): (c["session"], c["ask"]) for c in shown if c["needs"] and c["ask"]}
         return [self._plain(c) for c in sorted(shown, key=self._place)]
 
     def saw(self, ids, now=None):
@@ -157,15 +175,39 @@ class Chats:
 
     def nudge(self, which):
         """Presses Nudge in that chat, as PulseWise Live does. Says whether it could."""
-        session = self._sessions.get(which, "")
+        return self._leave("nudges", self._sessions.get(which, ""), {})
+
+    def answer(self, which, asked):
+        """Hands the person's answer to that chat: which options they pressed, the reply suggested there, or that they want the question
+        closed. Only what the chat itself offers can be sent, and only for the question it asks now. Says whether it could."""
+        session, ask = self._asks.get(which, ("", None))
+        if not ask or asked.get("question") != ask["id"]:
+            return False
+        if asked.get("isClosed") is True:
+            what = {"isClosed": True} if ask["canClose"] else None
+        elif asked.get("isReply") is True:
+            what = {"isReply": True} if ask["reply"] else None
+        else:
+            what = {"picks": asked["picks"]} if ask["canAnswer"] and self._fits(ask["items"], asked.get("picks")) else None
+        return what is not None and self._leave("answers", session, dict(what, question=ask["id"]))
+
+    @staticmethod
+    def _fits(items, picks):
+        def fits(item, mine):
+            return (isinstance(mine, list) and mine and all(type(n) is int and 0 <= n < len(item["options"]) for n in mine)
+                    and len(set(mine)) == len(mine) and (item["isMulti"] or len(mine) == 1))
+        return isinstance(picks, list) and len(picks) == len(items) and all(fits(i, p) for i, p in zip(items, picks))
+
+    def _leave(self, folder, session, what):
+        """A note for that chat, which PulseWise there takes in within a second or two."""
         if not re.fullmatch(r"[A-Za-z0-9-]{1,64}", session):
             return False
-        path = os.path.join(os.path.dirname(os.path.abspath(self.folder)), "nudges", session + ".json")
+        path = os.path.join(os.path.dirname(os.path.abspath(self.folder)), folder, session + ".json")
         half = "%s.%d.tmp" % (path, os.getpid())
         try:
             os.makedirs(os.path.dirname(path), exist_ok=True)
             with open(half, "w", encoding="utf-8") as f:
-                json.dump({"v": 1, "session": session, "at": int(now_ms())}, f)
+                json.dump(dict(what, v=1, session=session, at=int(now_ms())), f)
             os.replace(half, path)
         except OSError:
             return False
@@ -211,4 +253,5 @@ class Chats:
                 "ends": int(c["updated"] + c["left"]) if shows_left else None,
                 "finished": int(c["finished"]) if state == "done" and c["finished"] else None,
                 "now": c["line"] if c["busy"] else "", "nudge": self._is_nudgeable(c),
+                "ask": c["ask"] if state == "needs" else None,
                 "beats": [dict(s, fill=1 if s["state"] == "done" else s["fill"]) for s in c["segs"]]}

@@ -2,7 +2,7 @@
 // Draws the page: the chats in the look picked, one chat's details, or the settings. All words from the computer are put in as text, never
 // as HTML. A press is told apart by its data-do and data-to (main.js), as a drawn element can stay while what it shows changes.
 // Needs: pieces.js, detail.js, settings.js, all.js. Gives: draw(root, view), LOOKS. `view`: phase (looking, live, updating: old, the line is on its way back, lost, missing, cut, nokey, all: every computer), news (the
-// last snapshot), now (the computer's time), ago (ms since that snapshot), look, theme, isSwitching, didFail, open (a chat's id, or "settings"), flipped, nudged,
+// last snapshot), now (the computer's time), ago (ms since that snapshot), look, theme, isSwitching, didFail, open (a chat's id, or "settings"), shown (the chat whose details show: that one, or on a wide screen one beside the list), isWide, flipped, nudged,
 // push (notify.js's state), computers (computers.js's), name (this one's), last (the open chat as it was last there).
 import { aside, badge, beats, el, foot, icon, MARK, NAME, nudgeable, nudger, PULSE, agoText, leftText, step, title, WORDS, isBare } from './pieces.js';
 import { allOf } from './all.js';
@@ -113,10 +113,14 @@ function change(old, next) {
 
 export function draw(root, v) {
   const next = root.cloneNode(false);
-  const chat = v.news?.on && v.phase !== 'cut' && v.open && (v.news.chats.find(c => c.id === v.open) ?? (v.last?.id === v.open && v.last.state === 'done' ? v.last : null));
-  next.className = `look-${v.look} is-${v.phase}`;
-  const inside = chat ? detail(chat, v) : v.open === 'settings' ? settings(v) : null;
-  next.append(head(v, !!inside), inside ?? el('div.body', v.app && (v.app.next || !v.isAppLeft && !v.app.isThere) ? offer(v.app) : null, ...[middle(v)].flat(2)));
+  const chat = v.news?.on && !['cut', 'missing'].includes(v.phase) && v.shown && (v.news.chats.find(c => c.id === v.shown) ?? (v.last?.id === v.shown && v.last.state === 'done' ? v.last : null));
+  const inside = chat ? detail(chat, v) : v.open === 'settings' ? settings(v) : null, isSplit = !!chat && v.isWide && v.news.chats.length > 0;
+  const chats = inside && !isSplit ? null : el('div.body', v.app && (v.app.next || !v.isAppLeft && !v.app.isThere) ? offer(v.app) : null, ...[middle(v)].flat(2));
+  // How wide the page is follows from what it holds: many chats use all of it, one chat or the settings only as much as reads well.
+  next.className = `look-${v.look} is-${v.phase}${isSplit ? ' is-split' : chats?.querySelector('.chat, .hero') ? ' is-list' : ''}`;
+  const shown = isSplit && chats.querySelector(`[data-id="${CSS.escape(chat.id)}"]`);
+  if (shown) { shown.classList.add('is-shown'); shown.setAttribute('aria-current', 'true'); }
+  next.append(head(v, !!inside && !isSplit), isSplit ? el('div.split', chats, inside) : inside ?? chats);
   change(root, next);
   fit(root);
 }

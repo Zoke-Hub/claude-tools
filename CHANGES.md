@@ -3,6 +3,14 @@
 Newest first, each entry dated. A version number can stay the same from one entry to the next, so an update goes by the
 date: the entries after the date a tool's copy was installed on a computer are new there.
 
+## 2026-12-30 (b) · PulseWise Go: answer Claude from your phone, and a page that fits a tablet
+
+- **Answers.** Open a pulse that needs you and Claude's question stands below its beats, with the same options. One press sends it. Where there are several questions, or more than one answer,
+  you pick first and press Send. Where Claude only asked in words, the reply Claude Code suggests is there with Send. "Close without answering" ends "Needs you". A plan's approval and permission questions
+  are still answered on the computer. It needs this version of PulseWise as well as PulseWise Go 0.9.6.
+- **Tablets.** The page now fits every size: two columns on a tablet held upright, and on its side the chats on the left with the open one beside them. A phone on its side uses its width too.
+- A question that Folio asks again after a fold is the same question to PulseWise: no second "Needs you", and one you closed stays closed.
+
 ## 2026-12-30 · Folio: a question stays after a fold
 
 - **Your question comes back.** In the desktop app a fold (or any /compact) closed the question Claude had just asked: its box, its buttons and the suggested reply. Folio

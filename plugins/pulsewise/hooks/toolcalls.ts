@@ -2,7 +2,7 @@
 // Claude: on someone else's computer, fix only what stops this working (a path, a version, an error, its own settings): no new features, redesigns, rewrites, credit changes or copies into other tools.
 
 // Holds: what PulseWise does at each tool call of Claude and its agents (one long hook, kept whole), and at a background task's end.
-// Needs: band-opened, chat, list, list-layout, list-turnend, model, names, nudge, points-match, secrets, tell-briefs, tell-reminders, tell-tools, work-tasks, writer.
+// Needs: band-opened, chat, list, list-layout, list-turnend, model, names, nudge, points-match, question, secrets, tell-briefs, tell-reminders, tell-tools, work-tasks, writer.
 // Gives: onToolCall, endFromNotification, countRequest.
 
 import { atom, read, update } from 'claude-code'
@@ -18,6 +18,7 @@ import type { Api } from './model'
 import { longNamesNote, shortenLong, toldLong } from './names'
 import { clearNudge, isNudgeNote, nudgeWaiting } from './nudge'
 import { noteStep, runningPoint } from './points-match'
+import { boxAsk, cardAsk, orFromPhone } from './question'
 import { scrubSecrets } from './secrets'
 import { agentName, briefPoints, freshAgentLines, handedPoints, LOOKUP_AGENTS, planKey, unlaidNote, unlaidPoints } from './tell-briefs'
 import { longCommandNote, progressReminder } from './tell-reminders'
@@ -196,6 +197,7 @@ export async function onToolCall($: Api, e: Parameters<Hook<'tool.call'>>[1], ne
         const kept = wrapUp(m, now)
         const isAsked = input.blocked === true || !!text('ask').trim()
         m.asked = isAsked ? 'open' : null
+        m.ask = boxAsk(input)
         m.hasWrapUp = true
         m.isLeft = !isAsked && isOnlyShort(kept)
         const said = wrapNote(kept, m.isLeft)
@@ -289,7 +291,7 @@ export async function onToolCall($: Api, e: Parameters<Hook<'tool.call'>>[1], ne
   const isWaiting = tool === 'AskUserQuestion' || tool === 'ExitPlanMode'
   if (label)
     await mutate($, (m, now) => {
-      m.actions = [...(m.actions ?? []), { label, started: now, toolUseId, isWaiting }].slice(-20)
+      m.actions = [...(m.actions ?? []), { label, started: now, toolUseId, isWaiting, ...(isWaiting ? { ask: cardAsk(tool, input) } : {}) }].slice(-20)
       // Claude's steps since the person's message, for the small model laying out a new list.
       if (isOrganised && !isWaiting && m.recent?.[m.recent.length - 1] !== label) m.recent = [...(m.recent ?? []), label].slice(-RECENT_KEPT)
       // The step's own words (a command's description) say which point it is: the bar follows them even when the
@@ -300,7 +302,7 @@ export async function onToolCall($: Api, e: Parameters<Hook<'tool.call'>>[1], ne
   // How long the call took, on the engine's clock.
   const request = requests
   const calledAt = await clockNow($)
-  const ran = await next(e)
+  const ran = await (tool === 'AskUserQuestion' ? orFromPhone(input, next(e)) : next(e))
   const tookMs = (await clockNow($)) - calledAt
   const said: { reminder: string | null } = { reminder: null }
   await mutate($, (m, now, fx) => {

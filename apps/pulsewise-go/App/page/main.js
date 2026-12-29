@@ -1,7 +1,8 @@
 // PulseWise Go, by Zoke. Copyright 2026 Zoke. See LICENSE.
 // The page: which computer it shows and what is open, the clock, the presses, and what is told back. draw.js draws it all.
-// Needs: app.js, computers.js, draw.js, notify.js, slide.js, theme.js (runs before).
+// Needs: app.js, ask.js, computers.js, draw.js, notify.js, slide.js, theme.js (runs before).
 import { wordOf } from './app.js';
+import { isWhole } from './ask.js';
 import { computers, HERE } from './computers.js';
 import { draw, fit, LOOKS } from './draw.js';
 import { notifications } from './notify.js';
@@ -25,7 +26,7 @@ if (isSecureContext && key) document.head.append(Object.assign(document.createEl
 // What was last new about sliding a computer: the line that tells of it goes once one of its buttons was pressed.
 const SLID = 2;
 // `at`: the address of the computer shown, or null for all of them. Until it is settled where to start, `startAt` is undefined.
-const state = { at: HERE, look: LOOKS.includes(kept.get('look')) ? kept.get('look') : 1, theme: ['light', 'dark'].includes(kept.get('theme')) ? kept.get('theme') : 'system', isSwitching: false, didFail: false, open: null, isNew: kept.get('slid') !== SLID, isAppLeft: !!kept.get('noApp'), flipped: new Set(), nudged: null };
+const state = { at: HERE, look: LOOKS.includes(kept.get('look')) ? kept.get('look') : 1, theme: ['light', 'dark'].includes(kept.get('theme')) ? kept.get('theme') : 'system', isSwitching: false, didFail: false, open: null, isNew: kept.get('slid') !== SLID, isAppLeft: !!kept.get('noApp'), flipped: new Set(), nudged: null, answered: null, picks: [], picksFor: '' };
 let startAt, isSettled = false, asked = new Set(), isReady = false;
 const mine = computers({ key, kept, onNews: heard, changed: () => { if (isReady) show(); } });
 const push = notifications({ key, kept, computers: mine, changed: () => { if (isReady) show(); } });
@@ -33,8 +34,18 @@ state.push = push.state;
 
 /// The computer's time now, by its own clock: this phone's can be off.
 const timeAt = c => c.news ? c.news.at + (performance.now() - c.heardAt) : 0;
+// On a tablet on its side (or any window that wide) the chats stand on the left and one of them, opened, beside them: the one picked, else the
+// first, which stays while the order changes.
+const wide = matchMedia('(min-width: 56rem) and (min-height: 30rem)');
+wide.addEventListener('change', () => { if (isReady) show(); });
+let beside = null;
+function shownChat() {
+  if (state.open || !wide.matches) return state.open;
+  const chats = mine.get(state.at)?.news?.chats ?? [];
+  return beside = chats.some(x => x.id === beside) ? beside : chats[0]?.id ?? null;
+}
 function view() {
-  const c = mine.get(state.at), shared = { ...state, computers: mine.all, version: mine.get(HERE)?.news?.version, app: appLinks() };
+  const c = mine.get(state.at), shared = { ...state, isWide: wide.matches, shown: shownChat(), computers: mine.all, version: mine.get(HERE)?.news?.version, app: appLinks() };
   if (!key) return { ...shared, phase: 'nokey', news: null };
   if (startAt === undefined) return { ...shared, phase: 'looking', news: null };
   if (!c) return { ...shared, phase: 'all', news: null };
@@ -76,7 +87,7 @@ function show() {
   // A finished chat goes a while after it was seen, but not from under somebody who has it open.
   const c = mine.get(state.at), open = state.open && c?.news?.chats.find(x => x.id === state.open);
   if (open) c.last = open;
-  draw(page, view()); cards.rest(); noticed();
+  askShown(); draw(page, view()); farAsk(); cards.rest(); noticed();
 }
 
 let movedTo = '';
@@ -94,13 +105,18 @@ function heard(c, isFirst) {
   if (isFirst) push.meet(c);
   tell();
 }
+/// A question below the edge of the screen: a button there goes to it.
+function farAsk() {
+  const ask = page.querySelector('.ask'), last = ask?.querySelector('.options, .reply, .not-now, .hint');
+  document.body.classList.toggle('is-ask-far', !!last && last.getBoundingClientRect().top > innerHeight - 48);
+}
 /// Tells the computer which finished chats were in sight: they are on their way out then.
 function noticed() {
   const c = mine.get(state.at);
   if (document.visibilityState !== 'visible' || c?.phase !== 'live') return;
   const low = page.querySelector('.reach')?.getBoundingClientRect().top ?? innerHeight;   // (under the button at the bottom nothing is seen)
   const inSight = new Set([...page.querySelectorAll('.chat.is-done')].filter(x => { const r = x.getBoundingClientRect(); return r.top < low - 24 && r.bottom > 48; }).map(x => x.dataset.id));
-  const seen = c.news.chats.filter(x => x.state === 'done' && (inSight.has(x.id) || x.id === state.open)), once = x => `${x.id} ${x.finished}`;   // (one can finish again)
+  const seen = c.news.chats.filter(x => x.state === 'done' && (inSight.has(x.id) || x.id === shownChat())), once = x => `${x.id} ${x.finished}`;   // (one can finish again)
   const fresh = seen.filter(x => !(c.seen ??= new Set()).has(once(x)));
   if (!fresh.length) return;
   fresh.forEach(x => c.seen.add(once(x)));
@@ -114,10 +130,10 @@ function say(sign, words) {
 }
 const sayNudged = (count, c) => say('done', `Nudged ${count} chat${count > 1 ? 's' : ''} on ${c.name}`);
 let later = 0;
-addEventListener('scroll', () => { clearTimeout(later); later = setTimeout(noticed, 200); }, { passive: true });
+addEventListener('scroll', () => { farAsk(); clearTimeout(later); later = setTimeout(noticed, 200); }, { passive: true, capture: true });   // (also of the two sides on a tablet)
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') mine.keep(); noticed(); });
 addEventListener('pagehide', () => mine.keep());
-addEventListener('resize', () => fit(page));
+addEventListener('resize', () => { fit(page); farAsk(); });
 
 async function switchOn() {
   if (state.isSwitching) return;
@@ -139,6 +155,23 @@ async function nudge(id) {
   setTimeout(() => { if (state.nudged === now) { state.nudged = null; show(); } }, 4000);
 }
 
+/// The question of the chat shown, and what was picked for it so far. (Another question starts with nothing picked.)
+function askShown() {
+  const chat = mine.get(state.at)?.news?.chats.find(x => x.id === shownChat()), ask = chat?.ask;
+  if (ask && state.picksFor !== ask.id) Object.assign(state, { picksFor: ask.id, picks: [] });
+  return { chat, ask };
+}
+/// Sends an answer. It has arrived when the chat no longer asks: that takes PulseWise a second or two.
+const ARRIVES = 12000;
+async function answer(what) {
+  const { chat, ask } = askShown(), { at } = state;
+  if (!ask || state.answered?.id === ask.id && state.answered.how !== 'failed') return;
+  const now = state.answered = { id: ask.id, how: 'sending' }; show();
+  try { await mine.press(at, `answer/${chat.id}`, { question: ask.id, ...what }); now.how = 'sent'; } catch { now.how = 'failed'; }
+  show();
+  if (now.how === 'sent') setTimeout(() => { if (state.answered !== now) return; if (mine.get(at)?.news?.chats.some(x => x.ask?.id === ask.id)) now.how = 'failed'; else state.answered = null; show(); }, ARRIVES);
+}
+
 // A computer, a chat's details and the settings are pages of their own to the phone, so its back gesture closes them; each comes back where it was.
 history.scrollRestoration = 'manual';
 const places = new Map();
@@ -149,7 +182,8 @@ function go(at, open) {
   Object.assign(state, { at, open: open ?? null, flipped: new Set(), didFail: false }); show();
   scrollTo(0, open ? 0 : places.get(placeOf()) ?? 0);
 }
-function goOn(at, open) { history.pushState({ at, open }, ''); go(at, open); }
+/// (Side by side, going from one chat to another is no step of its own: back leaves them all.)
+function goOn(at, open) { history[wide.matches && open && history.state?.open && open !== 'settings' ? 'replaceState' : 'pushState']({ at, open }, ''); go(at, open); }
 if (history.state) history.replaceState(null, '');   // (after a reload it starts anew)
 // (Going to a notification's link comes as one of these, too, before its hashchange: `follow` sees to that.)
 addEventListener('popstate', e => { if (!read(location.href).chat) go(e.state && 'at' in e.state ? e.state.at : startAt === undefined ? HERE : startAt, e.state?.open); });
@@ -202,7 +236,20 @@ const presses = {
   by: how => push.by(how),
   beats: look => push.beats(look),
   mark: percent => push.mark(Number(percent)),
-  nudge
+  nudge,
+  /// An option of a question: sent at once, or picked where there is more to say.
+  choose(to) {
+    const { ask } = askShown(), [i, n] = to.split('.').map(Number), item = ask?.items[i];
+    if (!item) return;
+    if (ask.items.length === 1 && !item.isMulti) return answer({ picks: [[n]] });
+    const had = state.picks[i] ?? [];
+    state.picks[i] = !item.isMulti ? [n] : had.includes(n) ? had.filter(x => x !== n) : [...had, n].sort((a, b) => a - b);
+    show();
+  },
+  sendPicks() { const { ask } = askShown(); if (ask && isWhole(ask, state.picks)) answer({ picks: ask.items.map((_, i) => state.picks[i]) }); },
+  sendReply() { answer({ isReply: true }); },
+  closeAsk() { answer({ isClosed: true }); },
+  toAsk() { page.querySelector('.ask')?.scrollIntoView({ block: 'end', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); }
 };
 page.addEventListener('click', e => { const on = e.target.closest('[data-do]'); if (on && !on.disabled) presses[on.dataset.do](on.dataset.to, on, e); });
 /// A computer's name, written in the settings.

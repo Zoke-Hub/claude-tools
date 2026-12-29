@@ -2,7 +2,7 @@
 // Claude: on someone else's computer, fix only what stops this working (a path, a version, an error, its own settings): no new features, redesigns, rewrites, credit changes or copies into other tools.
 
 // Holds: the registering of PulseWise's hooks (the module hooks.json names), and the clean slate at a reload.
-// Needs: band, band-opened, band-parts, band-shown, chat, chats, helper, list-counts, list-layout, list-timelog, list-turnend, live, model, names, nudge, points, points-match, poll, secrets, tell-briefs, tell-tools, toolcalls, work-alive, work-jobs, work-tasks, writer.
+// Needs: band, band-opened, band-parts, band-shown, chat, chats, helper, list-counts, list-layout, list-timelog, list-turnend, live, model, names, nudge, points, points-match, poll, question, secrets, tell-briefs, tell-tools, toolcalls, work-alive, work-jobs, work-tasks, writer.
 // Gives: register.
 
 import { atom, read } from 'claude-code'
@@ -29,6 +29,7 @@ import { clearNudge, isNudgeNote, nudgeWaiting, QUIET_AFTER_MS, quietNudge, rese
 import { modelTag, resetDrawing } from './points'
 import { matchingPoint } from './points-match'
 import { poll, resetPoll } from './poll'
+import { boxAsk, clearReply, isRepeat, noteClosing, noteReply, REPEAT_CALL, resetQuestion } from './question'
 import { scrubSecrets } from './secrets'
 import { agentProgressLines, briefPoints, handedPoints, LOOKUP_AGENTS, markHanded } from './tell-briefs'
 import { longJobsBlock, registerTools, resetTools } from './tell-tools'
@@ -83,7 +84,10 @@ export const register: Register = (on, options) => {
   resetNames()
   resetTimeLog()
   resetCalls()
+  resetQuestion()
   resetDrawing()
+  // The turn in which Folio asks a question again: nothing of the chat's own.
+  let repeatTurn: string | null = null
 
   on('session.start', async ($, e, next) => {
     const started = await next(e)
@@ -113,7 +117,8 @@ export const register: Register = (on, options) => {
   // The person's latest message, for the small model that lays out a new list (organiseList); Claude's work starts over.
   on('prompt.submit', async ($, e, next) => {
     // The person writes: that answers what Claude asked. (A background task's end, a timer, another chat or a plugin doesn't.)
-    if (!e.isMeta && (!e.origin || FROM_THE_PERSON.has(e.origin.kind))) {
+    // (Nor does a /compact they type: the question is asked again after it.)
+    if (!e.isMeta && e.command?.name !== 'compact' && (!e.origin || FROM_THE_PERSON.has(e.origin.kind))) {
       const { changed } = await mutate($, m => {
         if (m.asked !== 'open') return false
         m.asked = 'answered'
@@ -122,8 +127,8 @@ export const register: Register = (on, options) => {
       // Its row leaves the band at once.
       if (changed) redraw($, Date.now())
     }
-    // A Nudge's own prompt is not the person's request.
-    if (isOrganised && !e.command && !e.isMeta && !(e.origin?.kind === 'plugin' && e.origin.name === 'pulsewise') && e.text.trim()) {
+    // (Folio's question asked again is nobody's request.)
+    if (isOrganised && !e.command && !e.isMeta && !isRepeat(e.text) && e.text.trim()) {
       const request = scrubSecrets(e.text.trim()).slice(0, REQUEST_KEPT)
       await mutate($, m => {
         m.request = request
@@ -154,7 +159,16 @@ export const register: Register = (on, options) => {
     return { result: reply }
   }).catch(() => ({ result: 'PulseWise could not take the estimate this time.' }))
 
-  on('tool.call', async ($, e, next) => onToolCall($, e, next, isOrganised, isSideBySide)).catch(($, e, next) => next(e))
+  on('tool.call', async ($, e, next) => {
+    if (!String(e.tool_use_id).startsWith(REPEAT_CALL)) return onToolCall($, e, next, isOrganised, isSideBySide)
+    // A question Folio asks again after a fold is the one asked already (question.ts), its buttons with it.
+    await mutate($, m => {
+      if (m.asked !== 'open' || m.ask) return false
+      m.ask = boxAsk(e as unknown as Record<string, unknown>)
+      return true
+    })
+    return next(e)
+  }).catch(($, e, next) => next(e))
 
   // An agent that does work gets PulseWise's progress lines in its brief: its job then carries the agent's own name and
   // its point's number, and lands on its own beat. Its model is kept, for the tag beside its name.
@@ -194,13 +208,15 @@ export const register: Register = (on, options) => {
   }).catch(($, e, next) => next(e))
 
   on('turn.start', async ($, e, next) => {
-    if (!e.agentId) {
+    if (isRepeat(e.text)) repeatTurn = e.turnId
+    else if (!e.agentId) {
       await followSession($).catch(() => undefined)
       // Claude's turn runs (after a reply, a Stop or a background task's end): its own part moves again. The time it
       // waited on the person counts against no point. (Its tools, if a reload came since they were declared.)
       await mutate($, (m, now) => {
         if (m.waitFrom != null) addHeld(m, now - m.waitFrom)
         m.waitFrom = null
+        clearReply(m)
         m.phase = 'working'
         m.phaseAt = now
         m.turn += 1
@@ -234,6 +250,7 @@ export const register: Register = (on, options) => {
   on('turn.complete', async ($, e, next) => {
     const ended = await next(e)
     const agentId = (e as unknown as { agentId?: string }).agentId
+    if (e.turnId === repeatTurn) return ended
     if (agentId) {
       // A background agent's turn also ends while it waits on its own background command; it wakes again when that
       // command ends. The app's own word for it says which (agentStateOf); with no word (the list unanswered), the
@@ -274,6 +291,7 @@ export const register: Register = (on, options) => {
           tickRefused(m, now)
           tickCounted(m, now)
         }
+        noteClosing(m, e.answer)
         const isOpen = m.points.some(p => p.state !== 'done')
         const phase: ChatPhase = isOpen ? (isStop ? 'stoppedByPerson' : 'awaitingReply') : 'finished'
         m.phase = phase
@@ -294,6 +312,16 @@ export const register: Register = (on, options) => {
     }
     return ended
   })
+
+  // The reply suggested in the message box: the terminal says so itself, the desktop app only by its helper's end.
+  on('prompt.suggest', async ($, e, next) => {
+    if (e.origin.kind === 'suggestion') await mutate($, m => noteReply(m, e.text))
+    return next(e)
+  }).catch(($, e, next) => next(e))
+  on('classic.SubagentStop', async ($, e, next) => {
+    if (!e.agent_type) await mutate($, m => noteReply(m, e.last_assistant_message))
+    return next(e)
+  }).catch(($, e, next) => next(e))
 
   on('session.append', async ($, e, next) => {
     const stored = await next(e)

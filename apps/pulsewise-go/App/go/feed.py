@@ -1,7 +1,7 @@
 # PulseWise Go, by Zoke. Copyright 2026 Zoke. See LICENSE.
 """What the phones are sent: whole snapshots of the chats, made once for all of them, and whether PulseWise Live is on. While it is
 off, or no phone looks or waits for a notification, no chat file is read.
-Needs: chats.py, app.py; push.py's Notifier where phones asked for notifications. Gives: Feed (start, stop, turn_on, nudge, saw, look_again, look_now, cut, listen, is_on, phones)."""
+Needs: chats.py, app.py; push.py's Notifier where phones asked for notifications. Gives: Feed (start, stop, turn_on, nudge, answer, saw, look_again, look_now, cut, listen, is_on, phones)."""
 import json
 import os
 import threading
@@ -50,6 +50,10 @@ class Feed:
     def nudge(self, which):
         with self._cond:
             return self.is_on and self._chats.nudge(which)
+
+    def answer(self, which, asked):
+        with self._cond:
+            return self.is_on and self._chats.answer(which, asked)
 
     def saw(self, ids):
         with self._cond:

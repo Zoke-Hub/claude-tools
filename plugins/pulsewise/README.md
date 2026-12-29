@@ -67,7 +67,7 @@ yourself, it stays closed until you open it, or until Claude has been restarted 
 
 ## PulseWise Go (optional)
 
-PulseWise Go shows the same progress on your phone: which chats are working, how far each one is, and which one needs you, at home
+PulseWise Go shows the same progress on your phone: which chats are working, how far each one is, and which one needs you, with Claude's question to answer right there, at home
 and, if you set that up, away from home with notifications. It is a page your own computer shows, for an iPhone or an Android phone; Android
 has an app of its own for it too. It works while PulseWise Live runs.
 
@@ -252,6 +252,8 @@ Nudge while Claude is idle: the chat's own model reads a copy of the conversatio
 - `nudges/`: presses on Nudge from outside a chat. PulseWise Live leaves a small note here for each chat, which that
   chat answers once, as if its own Nudge button had been pressed. Only notes under a minute old count, and nothing but
   the press itself is read from them. The folder is missing when nothing outside presses Nudge.
+- `answers/`: your answers from PulseWise Go. A chat's file in `chats/` holds what Claude asks there with its options; a note here says which one you
+  pressed, that you sent the suggested reply, or that you closed the question. It holds no words of its own, counts for that question alone and for a minute.
 - `live-asked.json`, `live-quit.json`: when PulseWise last started PulseWise Live, and when you quit that yourself, so it stays closed. Each goes as Live
   starts again.
 - `band-log/`: for each chat, when its windows came and went and whether the app still asked for the band (its last 500 lines, in the words Folio's

@@ -2,7 +2,7 @@
 // Claude: on someone else's computer, fix only what stops this working (a path, a version, an error, its own settings): no new features, redesigns, rewrites, credit changes or copies into other tools.
 
 // Holds: the check that runs once a second: jobs, agents, processes and other chats read, then applied in one change.
-// Needs: band-opened, band-segments, band-shown, chat, chats, helper, list-turnend, model, names, nudge, work-alive, work-jobs, work-tasks, writer.
+// Needs: band-opened, band-segments, band-shown, chat, chats, helper, list-turnend, model, names, nudge, question, work-alive, work-jobs, work-tasks, writer.
 // Gives: poll, lastPollAt.
 
 import { atom, read, update } from 'claude-code'
@@ -20,6 +20,7 @@ import { EMPTY, isFinal, LINGER_MS, TICK_MS } from './model'
 import type { AgentInfo, Api, Effect, JobFile } from './model'
 import { shortenLong } from './names'
 import { readNudgeNote } from './nudge'
+import { readAnswerNote } from './question'
 import { applyAgents, applyPids, checkPids, noteWake, reapStale, settleOverdue } from './work-alive'
 import type { PidCheck } from './work-alive'
 import { applyJobFile, fetchJobs, followJobs, resetJobs } from './work-jobs'
@@ -150,6 +151,7 @@ export async function poll($: Api) {
     await checkUpdated($, await clockNow($))
     await publish($, current, now)
     await readNudgeNote($, now)
+    await readAnswerNote($, now)
     await followOpenPoint($, current, now)
     const shouldTick = isVisible(current, now) || (current.finishedAt !== null && now - current.finishedAt < LINGER_MS + 2000)
     if (shouldTick && now - lastTick >= TICK_MS) {

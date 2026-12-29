@@ -145,6 +145,29 @@ button.line { touch-action: manipulation; }
 .press:disabled { opacity: .6; }
 .hint { padding-top: var(--s2); color: var(--t2); font-size: .875rem; text-align: center; text-wrap: balance; }
 
+/* What Claude asks, under the beats of a chat that waits */
+.ask { display: grid; gap: var(--s4); margin-top: var(--s2); scroll-margin-bottom: var(--s4); }
+.item { display: grid; gap: var(--s3); }
+.detail .question { padding: 0; font-size: 1.1875rem; line-height: 1.35; font-weight: 700; white-space: pre-line; overflow-wrap: anywhere; }
+.options { display: grid; gap: var(--s2); }
+.option { display: flex; align-items: center; gap: var(--s3); width: 100%; min-height: 3.5rem; padding: var(--s3) var(--s4); border: 0; border-radius: 1.125rem; background: color-mix(in srgb, var(--t1) 10%, var(--bg)); color: inherit; font: inherit; text-align: start; touch-action: manipulation; user-select: none; -webkit-user-select: none; transition: transform 120ms ease-out; }
+.option:active { transform: scale(.98); }
+.option:is(:disabled) { opacity: .6; }
+.option .words { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.option b { display: block; font-weight: 650; }
+.option small { display: block; margin-top: .125rem; color: var(--t2); font-size: .9375rem; line-height: 1.35; }
+.option > .icon { width: 1.25rem; height: 1.25rem; color: var(--t2); }
+.option[aria-checked=true] { box-shadow: inset 0 0 0 2px var(--run); }
+.box.is-round { border-radius: 50%; }
+.reply { display: grid; gap: var(--s2); }
+.bubble { width: fit-content; margin-bottom: var(--s2); padding: var(--s3) var(--s4); border-radius: 1.125rem; background: color-mix(in srgb, var(--run) 22%, var(--bg)); overflow-wrap: anywhere; }
+.ask .hint { padding: 0; }
+.ask .hint:empty { display: none; }
+.ask .not-now { margin-block: calc(var(--s2) * -1); }
+.to-ask { display: none; }
+.is-ask-far .to-ask { position: fixed; z-index: 2; inset: auto 0 calc(var(--s4) + env(safe-area-inset-bottom)); display: flex; align-items: center; gap: var(--s2); width: fit-content; min-height: 3rem; margin-inline: auto; padding: 0 var(--s4) 0 var(--s6); border: 0; border-radius: 2rem; background: var(--warn); color: var(--on-warn); font: inherit; font-weight: 650; box-shadow: 0 4px 16px rgba(0, 0, 0, .3); touch-action: manipulation; }
+:is(.option, .to-ask, .not-now):focus-visible { outline: 2px solid var(--run); outline-offset: 2px; }
+
 /* Settings */
 .gear { display: grid; place-items: center; flex: none; width: 2.75rem; height: 2.75rem; margin: calc(var(--s2) * -1) calc(var(--s3) * -1) calc(var(--s2) * -1) calc(var(--s2) * -1); border: 0; border-radius: 50%; background: none; color: var(--t2); touch-action: manipulation; }
 .gear .icon { width: 1.5rem; height: 1.5rem; stroke-width: 1.8; }
@@ -286,3 +309,28 @@ html.light:has(.look-2), .light body:has(.look-2), .light .look-2 { --bg: #f1f2f
 .apps { display: flex; flex-wrap: wrap; gap: var(--s2); margin-top: var(--s3); }
 .again { display: block; width: fit-content; min-height: 2.75rem; margin: var(--s1) auto 0; padding: .625rem var(--s4); color: var(--t2); font-size: .9375rem; }
 .apps a { display: flex; align-items: center; justify-content: center; flex: 1 1 9rem; min-height: 3rem; padding: 0 var(--s4); border-radius: 1.5rem; background: var(--card); box-shadow: inset 0 0 0 1px var(--line); color: var(--t1); font-weight: 600; text-decoration: none; }
+
+/* Tablets, and any window with room: as many chats side by side as fit; one long line of words never gets wider than reads well. */
+@media (min-width: 44rem) {
+  main.is-list { max-width: none; }
+  .is-list .chats { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 20rem), 1fr)); align-items: stretch; gap: 0 var(--s8); padding-inline: var(--edge); }
+  .is-list .chat { margin-inline: 0; align-content: start; }
+  .is-list.look-1 .chat:not(.is-needs) { border-top: 1px solid var(--line); }
+  .is-list.look-2 .chats { gap: var(--s3); }
+  .is-list.look-3 .pulse { max-height: 9rem; }
+  .is-list .offer { width: calc(100% - 2 * var(--edge)); max-width: 36rem; margin-inline: auto; }
+  .reach .press { max-width: 26rem; margin-inline: auto; }
+}
+/* On its side, a tablet shows the chats on the left and one of them beside: each half scrolls by itself (main.js, `wide`). */
+main.is-split { max-width: none; height: 100dvh; padding-bottom: 0; }
+.split { flex: 1; min-height: 0; display: grid; grid-template-columns: clamp(19rem, 34%, 26rem) minmax(0, 1fr); }
+.split > .body { min-width: 0; min-height: 0; overflow: hidden auto; overscroll-behavior: contain; padding-block: var(--s1) calc(var(--s6) + env(safe-area-inset-bottom)); }
+.split > .body:has(.reach) { padding-bottom: 0; }
+.split > .body:first-child { --edge: max(1rem, env(safe-area-inset-left)); border-inline-end: 1px solid var(--line); }
+.split > .detail { --edge: max(2rem, env(safe-area-inset-right)); }
+.split > .detail > * { width: 100%; max-width: 48rem; margin-inline: auto; }
+.split > .detail.is-needs > .top { width: calc(100% - 2 * var(--edge)); max-width: calc(48rem - 2 * var(--edge)); margin-inline: auto; }
+.split > .detail > .to-ask { width: fit-content; inset-inline-start: clamp(19rem, 34%, 26rem); }
+.split .is-shown:not(.is-needs)::before { content: ""; position: absolute; z-index: -1; inset: 0 calc(var(--s2) * -1); border-radius: 1.125rem; background: color-mix(in srgb, var(--t1) 10%, var(--bg)); }
+.split .chat { z-index: 0; }
+.split .is-shown.is-needs { box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--warn); }

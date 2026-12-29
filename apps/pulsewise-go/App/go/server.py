@@ -19,7 +19,7 @@ from . import VERSION, app, computer, crypt, qr
 PAGE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "page")
 TYPES = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".png": "image/png", ".svg": "image/svg+xml", ".webmanifest": "application/manifest+json", ".apk": "application/vnd.android.package-archive"}
 FOR_PHONES = {"/": "index.html"}
-FOR_PHONES.update({"/" + n: n for n in ("style.css", "link.js", "pieces.js", "computers.js", "draw.js", "all.js", "detail.js", "settings.js", "notify.js", "slide.js", "theme.js", "picture.js", "app.js", "main.js", "worker.js", "icon-180.png", "icon-192.png", "icon-512.png", "icon-done.png", "icon-needs.png", "badge-96.png", "icon.svg")})
+FOR_PHONES.update({"/" + n: n for n in ("style.css", "link.js", "pieces.js", "computers.js", "draw.js", "all.js", "detail.js", "ask.js", "settings.js", "notify.js", "slide.js", "theme.js", "picture.js", "app.js", "main.js", "worker.js", "icon-180.png", "icon-192.png", "icon-512.png", "icon-done.png", "icon-needs.png", "badge-96.png", "icon.svg")})
 APP = "pulsewise-go.apk"   # the Android app, where it is beside the page (Android/tools/build.ps1 makes it)
 FOR_HERE = {"/code": "code.html", "/code.js": "code.js", "/code.css": "code.css"}
 SAFE = {
@@ -150,11 +150,13 @@ class Handler(http.server.BaseHTTPRequestHandler):
         path, server = self.path.split("?", 1)[0], self.server
         if not self._is_ours():
             return self._answer(403)
-        # What a phone can do: start PulseWise Live, press Nudge, ask for notifications, say what it showed, and name this computer.
+        # What a phone can do: start PulseWise Live, press Nudge, answer what Claude asks, ask for notifications, say what it showed, and name this computer.
         if path == "/on" and self._has("X-Key", server.settings.key):
             return self._answer(200 if server.feed.turn_on() else 503, b"{}")
         if path.startswith("/nudge/") and self._has("X-Key", server.settings.key):
             return self._answer(200 if server.feed.nudge(path[len("/nudge/"):]) else 409, b"{}")
+        if path.startswith("/answer/") and self._has("X-Key", server.settings.key):
+            return self._answer(200 if server.feed.answer(path[len("/answer/"):], self._asked(4096) or {}) else 409, b"{}")
         if path in ("/push/on", "/push/off", "/push/here") and self._has("X-Key", server.settings.key):
             return self._push(path[len("/push/"):])
         if path == "/seen" and self._has("X-Key", server.settings.key):

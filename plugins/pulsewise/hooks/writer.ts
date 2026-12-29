@@ -154,8 +154,8 @@ function drawAttention($: Api, now: number) {
 
 /** The part of the model kept with the conversation: the list and its counts, times and estimate (the work is read again). */
 function keptPart(m: Model): KeptList {
-  const { points, list, plan, labels, turn, listTurn, calls, waitFrom, asksFrom, isFaded, phase, phaseAt, finishedAt, closedJobs, wrapTurn, isLeft, hasWrapUp, asked, longToldList } = m
-  return { points, list, plan, labels, turn, listTurn, calls, waitFrom, asksFrom, isFaded, phase, phaseAt, finishedAt, closedJobs, wrapTurn, isLeft, hasWrapUp, asked, longToldList, session }
+  const { points, list, plan, labels, turn, listTurn, calls, waitFrom, asksFrom, isFaded, phase, phaseAt, finishedAt, closedJobs, wrapTurn, isLeft, hasWrapUp, asked, ask, closing, reply, longToldList } = m
+  return { points, list, plan, labels, turn, listTurn, calls, waitFrom, asksFrom, isFaded, phase, phaseAt, finishedAt, closedJobs, wrapTurn, isLeft, hasWrapUp, asked, ask, closing, reply, longToldList, session }
 }
 
 /**

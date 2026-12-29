@@ -131,7 +131,7 @@ def only_what_the_page_draws(s):
     p = s.phone(); news = p.next(); p.close()
     assert "secret" not in json.dumps(news).lower() and "local_" not in json.dumps(news)
     same(sorted(news), ["apps", "at", "chats", "kind", "name", "on", "page", "v", "version"])
-    same(sorted(news["chats"][0]), ["beats", "ends", "finished", "id", "now", "nudge", "pct", "point", "state", "title"])
+    same(sorted(news["chats"][0]), ["ask", "beats", "ends", "finished", "id", "now", "nudge", "pct", "point", "state", "title"])
 
 
 @case
@@ -144,6 +144,32 @@ def what_an_opened_beat_shows(s):
     same(new["parts"], [part, {"name": "", "fill": 1, "state": "pending", "count": ""}])
     same((old["began"], old["count"], old["parts"]), (None, "", []))
     same((odd["began"], odd["count"], odd["parts"]), (None, "", []))
+
+
+@case
+def an_answer_leaves_its_note_only_where_it_fits_the_question(s):
+    opt = lambda *labels: [{"label": x, "note": ""} for x in labels]
+    ask = lambda items, reply="", close=True, can=True: {"id": "q1", "items": items, "reply": reply, "canClose": close, "canAnswer": can}
+    one, many = {"text": "Push  it?\n\n1. now", "isMulti": False, "options": opt("Push it", "Not yet")}, {"text": "Which?", "isMulti": True, "options": opt("A", "B", "C")}
+    s.made.chat("a", "Asks", needs=True, question=ask([one, many])); s.made.chat("b", "Words", needs=True, question=ask([dict(one, options=[])], "yes, do", can=False))
+    s.made.chat("c", "Card", needs=True, question=ask([one], close=False)); s.made.chat("d", "Works", question=ask([one])); s.made.chat("e", "Odd", needs=True, question={"id": 5, "items": "x"})
+    s.serve(); chats = {c["title"]: c for c in s.chats.read()}
+    same((chats["Works"]["ask"], chats["Odd"]["ask"], chats["Asks"]["ask"]["items"][0]["text"]), (None, None, "Push it?\n1. now"))
+    notes = os.path.join(os.path.dirname(s.made.chats), "answers")
+    def send(title, what, key=s.settings.key):
+        c = http.client.HTTPConnection("127.0.0.1", s.port, timeout=8); c.request("POST", "/answer/" + chats[title]["id"], json.dumps(what), {"X-Key": key}); a = c.getresponse().status; c.close(); return a
+    q = {"question": "q1"}
+    for title, what in (("Asks", dict(q, picks=[[0]])), ("Asks", dict(q, picks=[[0, 1], [0]])), ("Asks", dict(q, picks=[[2], [0]])), ("Asks", dict(q, picks=[[True], [0]])), ("Asks", dict(q, picks=[[0], []])), ("Asks", dict(q, picks=[[0], [1, 1]])),
+                        ("Asks", dict(q, isReply=True)), ("Asks", {"question": "q0", "picks": [[0], [0]]}), ("Asks", {}), ("Words", dict(q, picks=[[0]])), ("Card", dict(q, isClosed=True)), ("Works", dict(q, picks=[[0]])), ("Odd", dict(q, isClosed=True))):
+        same((title, what, send(title, what)), (title, what, 409))
+    same((send("Asks", dict(q, picks=[[0], [0]]), "wrong"), os.path.exists(notes)), (403, False))
+    def note(name):
+        with open(os.path.join(notes, "secret-session-%s.json" % name), encoding="utf-8") as f: n = json.load(f)
+        same((n.pop("v"), n.pop("session"), abs(n.pop("at") - time.time() * 1000) < 5000), (1, "secret-session-" + name, True)); return n
+    # (Only what was pressed is in it, none of the words that came along.)
+    same((send("Asks", dict(q, picks=[[1], [0, 2]], text="rm -rf")), note("a")), (200, dict(q, picks=[[1], [0, 2]])))
+    same((send("Words", dict(q, isReply=True)), note("b")), (200, dict(q, isReply=True))); same((send("Words", dict(q, isClosed=True)), note("b")), (200, dict(q, isClosed=True)))
+    same((send("Card", dict(q, picks=[[0]])), note("c")), (200, dict(q, picks=[[0]])))
 
 
 @case

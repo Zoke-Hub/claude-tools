@@ -1,6 +1,7 @@
 // PulseWise Go, by Zoke. Copyright 2026 Zoke. See LICENSE.
-// One chat's details, the same in every look: its beats one by one, what is done, each opened beat's parts, and Nudge.
-// Needs: pieces.js. Gives: detail(chat, view).
+// One chat's details, the same in every look: its beats one by one, what is done, each opened beat's parts, and Nudge or Claude's question.
+// Needs: ask.js, pieces.js. Gives: detail(chat, view).
+import { asks } from './ask.js';
 import { aside, badge, beats, el, icon, nudger, spanText, title } from './pieces.js';
 
 const SAYS = { done: 'done', running: 'in progress', pending: 'not started', failed: 'stopped' };
@@ -30,8 +31,8 @@ const nowIn = (b, i, c) => c.now.startsWith(`${i + 1}. ${b.name}: `) ? c.now.sli
 
 function beat(b, i, c, v) {
   const isRunning = b.state === 'running';
-  // One in progress is open by itself, until it is pressed.
-  const isOpen = isRunning !== v.flipped.has(i), small = under(b), now = nowIn(b, i, c);
+  // One in progress is open by itself, until it is pressed; not over a question, which stands below them all.
+  const isOpen = (isRunning && !c.ask) !== v.flipped.has(i), small = under(b), now = nowIn(b, i, c);
   const right = b.state === 'done' ? (b.began && b.ended ? spanText(b.ended - b.began) : '') : isRunning ? `${Math.round(b.fill * 100)}%` : '';
   return el(`li.beat.is-${b.state}${isOpen ? '.is-open' : ''}`, { 'data-id': `${i}`, id: `beat-${i}` },
     el('button.line', { type: 'button', 'data-do': 'beat', 'data-to': i, 'aria-expanded': `${isOpen}` },
@@ -41,7 +42,7 @@ function beat(b, i, c, v) {
       el('p.times', times(b, c, v))) : null);
 }
 function foot(c, v) {
-  if (c.state === 'needs') return el('div.reach', el('p.hint', 'Answer it in Claude on your computer.'));
+  if (c.state === 'needs') return c.ask ? asks(c, v) : el('div.reach', el('p.hint', 'Answer it in Claude on your computer.'));
   return c.nudge ? nudger(v, c.id, 'Nudge', 'Claude was asked to bring this list up to date.') : null;
 }
 

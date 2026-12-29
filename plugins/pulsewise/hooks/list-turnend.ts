@@ -106,11 +106,11 @@ const ASKS_FOR_MS = 5 * 60_000
  * so work that ran on after the turn starts it as it ends. A question, or Claude at work again, ends it.
  */
 export function followAsk(m: Model, now: number) {
-  if (isWaitingForReply(m) && !m.isLeft && !isAsking(m)) m.asksFrom ??= now
-  else {
-    m.asksFrom = null
-    m.isFaded = false
-  }
+  const isWaiting = isWaitingForReply(m) && !m.isLeft && !isAsking(m)
+  if (isWaiting) m.asksFrom ??= now
+  else m.asksFrom = null
+  // (A finished list whose question the person closed stays faded: closeAsk.)
+  if (m.phase === 'working' || isAsking(m) || isAnyWorkRunning(m)) m.isFaded = false
 }
 
 /** The chat asked long enough: it stops, and leaves without a word (publish: isStopped). True when that is now. */

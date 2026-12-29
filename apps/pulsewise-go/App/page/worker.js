@@ -5,7 +5,7 @@
 // Needs: picture.js.
 importScripts('/picture.js');
 const CACHE = 'page', PATIENCE = 2500, MOVED = '/moved';
-const PAGE = ['/', '/style.css', '/theme.js', '/main.js', '/link.js', '/computers.js', '/pieces.js', '/draw.js', '/all.js', '/detail.js', '/settings.js', '/notify.js', '/slide.js', '/picture.js', '/app.js', '/icon.svg', '/icon-180.png', '/icon-192.png', '/icon-512.png', '/icon-done.png', '/icon-needs.png', '/badge-96.png'];
+const PAGE = ['/', '/style.css', '/theme.js', '/main.js', '/link.js', '/computers.js', '/pieces.js', '/draw.js', '/all.js', '/detail.js', '/ask.js', '/settings.js', '/notify.js', '/slide.js', '/picture.js', '/app.js', '/icon.svg', '/icon-180.png', '/icon-192.png', '/icon-512.png', '/icon-done.png', '/icon-needs.png', '/badge-96.png'];
 
 self.addEventListener('install', e => { self.skipWaiting(); e.waitUntil(caches.open(CACHE).then(kept => kept.addAll(PAGE)).catch(() => {})); });
 self.addEventListener('activate', e => e.waitUntil(clients.claim()));

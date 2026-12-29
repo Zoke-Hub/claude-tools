@@ -176,7 +176,7 @@ export type Task = {
   message: string | null
 }
 
-export type Activity = { label: string; started: number; toolUseId: string; isWaiting?: boolean }
+export type Activity = { label: string; started: number; toolUseId: string; isWaiting?: boolean; ask?: PersonAsk }
 
 /** A line of "Done so far"; `id` is the task's, so a task that ends again replaces its line instead of adding one. */
 export type LogEntry = { text: string; ok: boolean; at: number; id?: string }
@@ -271,12 +271,20 @@ export type Model = {
   hasWrapUp?: boolean
   /** What wrap_up asked the person: open until they write (the chat needs them, its list finished or not: needsPerson), then answered until that turn ends. */
   asked?: 'open' | 'answered' | null
+  /** That question with its buttons, as the phone shows it (question.ts). */
+  ask?: PersonAsk | null
+  /** Claude's last words of the turn, for points left open with no question of wrap_up's; and the reply the app suggests to them. */
+  closing?: string
+  reply?: string | null
   /** Points Claude ticked this turn that were refused as never started (by name): the turn's end ticks them (wrapUp). */
   refusedTicks?: { turn: number; names: string[] } | null
 }
 
+/** What Claude asked the person: one question, or a card's few, each with its options (none: answered in Claude alone). */
+export type PersonAsk = { id: string; items: { text: string; options: { label: string; note: string }[]; isMulti: boolean }[] }
+
 /** The part of the model kept with the conversation (keptPart): the list, its counts, times and estimate. */
-export type KeptList = Pick<Model, 'points' | 'list' | 'plan' | 'labels' | 'turn' | 'listTurn' | 'calls' | 'waitFrom' | 'asksFrom' | 'isFaded' | 'phase' | 'phaseAt' | 'finishedAt' | 'closedJobs' | 'wrapTurn' | 'isLeft' | 'hasWrapUp' | 'asked' | 'longToldList'> & {
+export type KeptList = Pick<Model, 'points' | 'list' | 'plan' | 'labels' | 'turn' | 'listTurn' | 'calls' | 'waitFrom' | 'asksFrom' | 'isFaded' | 'phase' | 'phaseAt' | 'finishedAt' | 'closedJobs' | 'wrapTurn' | 'isLeft' | 'hasWrapUp' | 'asked' | 'ask' | 'closing' | 'reply' | 'longToldList'> & {
   /** The conversation that kept it (its session id). */
   session?: string
 }
