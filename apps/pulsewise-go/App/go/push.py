@@ -28,12 +28,14 @@ SMALL = 10
 # What a phone that draws the pulses is sent of them (a message holds 4 KB).
 MOST_PULSES, MOST_BEATS, ROOM = 4, 24, 2600
 LINE = 30           # the letters an iPhone shows of a title
-# A beat in a notification's words: done, running and not begun, in colour or plain, as this phone picked. The coloured ones are one size
+# A beat in a notification's words: done, running, not begun and stopped, in colour or plain, as this phone picked. The coloured ones are one size
 # everywhere. Of the plain squares that depends on the phone's fonts, so the page measures there which of these are (page/notify.js has the same
 # list); until it has said so, one that runs looks like one that has not begun. The second half asks for each as text (U+FE0E): an iPhone
 # then takes all three from one font.
-COLOUR = "\U0001F7E9\U0001F7E6\u2b1c"
+COLOUR = "\U0001F7E9\U0001F7E6\u2b1c\U0001F7E5"
 PLAIN = tuple("\u25a0%s%s%s\u25a1%s" % (end, runs, end, end) for end in ("", "\ufe0e") for runs in "\u25a3\u25a6\u25a9\u25a4\u25a7\u25e7\u25e9\u25eb") + ("\u25a0\u25a1\u25a1",)
+# A stopped one is crossed out, as on the page. It is not measured: on an iPhone it is a pixel smaller than the others, and no other square says it as well.
+STOPPED = "\u22a0\ufe0e"
 MOST_SQUARES = 18   # the beats that fit on a line of it
 COLOURS = {"done": ("\U0001F7E2", "/icon-done.png"), "needs": ("\U0001F7E1", "/icon-needs.png")}   # a green and an amber dot, and the logo in these colours
 # An open app says so every 8 s, and says goodbye when it is left. One that was closed without a word counts as closed after this many seconds.
@@ -210,9 +212,9 @@ def named(title, what, dot=""):
 
 
 def beats_text(chat, look):
-    """The beats, each in its own place, as the bar has them (`look`: the three of them). More than fit on a line say nothing."""
-    beats, (done, running, waiting) = chat["beats"], re.findall(".\ufe0e?", look)
-    return "".join(done if b.get("state") == "done" else running if b.get("state") == "running" or b.get("fill") else waiting for b in beats) if 1 < len(beats) <= MOST_SQUARES else ""
+    """The beats, each in its own place, as the bar has them (`look`: the four of them). More than fit on a line say nothing."""
+    beats, (done, running, waiting, stopped) = chat["beats"], re.findall(".\ufe0e?", look)
+    return "".join(done if b.get("state") == "done" else stopped if b.get("state") == "failed" else running if b.get("state") == "running" or b.get("fill") else waiting for b in beats) if 1 < len(beats) <= MOST_SQUARES else ""
 
 
 def from_computer(words, computer):
@@ -222,7 +224,7 @@ def from_computer(words, computer):
 
 def look_of(phone):
     """How that phone wants the beats shown."""
-    return COLOUR if phone["wants"].get("beats") == "colour" else phone["wants"].get("plain") or PLAIN[-1]
+    return COLOUR if phone["wants"].get("beats") == "colour" else (phone["wants"].get("plain") or PLAIN[-1]) + STOPPED
 
 
 def finished_text(chat, count):
@@ -390,7 +392,7 @@ class Notifier:
         """The pulse itself, for a phone that can draw it and has buttons for it (Android): Nudge works by its own address and key."""
         beats, s = c["beats"], self.phones.settings
         return {"id": c["id"], "computer": self.phones.computer, "title": c["title"][:48], "state": c["state"], "pct": c["pct"], "point": c["point"][:48], "ends": c["ends"],
-                "bar": [[round(b.get("weight") or 1, 1), round(b.get("fill") or 0, 2)] for b in beats] if len(beats) <= MOST_BEATS else [[1, c["pct"] / 100]],
+                "bar": [[round(b.get("weight") or 1, 1), round(b.get("fill") or 0, 2)] + [1] * (b.get("state") == "failed") for b in beats] if len(beats) <= MOST_BEATS else [[1, c["pct"] / 100]],
                 "nudge": "https://%s/nudge/%s#%s" % (s.public, c["id"], s.key) if c.get("nudge") else ""}
 
     def _going(self, going, now, phone, heard={}):
@@ -418,7 +420,7 @@ class Notifier:
     def preview(self, phone):
         """How a beat that finished looks on that phone, in the look it just picked: made up, in the very words of a real one."""
         now = time.time(); at = int(now * 1000)
-        beats = [{"name": n, "state": state, "fill": fill, "weight": 1, "began": at, "ended": ended} for n, state, fill, ended in (("Plan", "done", 1, 1), ("Pages", "running", .5, None), ("Pictures", "done", 1, 2), ("Go live", "pending", 0, None))]
+        beats = [{"name": n, "state": state, "fill": fill, "weight": 1, "began": at, "ended": ended} for n, state, fill, ended in (("Plan", "done", 1, 1), ("Pages", "running", .5, None), ("Pictures", "done", 1, 2), ("Sound", "failed", .5, None), ("Go live", "pending", 0, None))]
         chat = {"id": "preview", "title": "Preview", "state": "working", "pct": 62, "point": "2. Pages", "ends": at + 300000, "finished": None, "beats": beats}
         said = self._words("beat", chat, 0, now, phone, finished_text(chat, 1))
         said.pop("app_badge", None); said["notification"].pop("app_badge", None)   # (it says nothing about who waits)

@@ -26,7 +26,7 @@ def a_phone_asks_for_notifications(s):
     same(ask("/push/on", dict(PHONE, link=APPLE)), 200); same((len(s.sent.all()), s.sent.words(APPLE)), (1, []))
     # The look of the beats, picked in the settings: one comes at once, as a real one would.
     same(ask("/push/on", dict(PHONE, link=APPLE, hello="preview", wants=dict(PHONE["wants"], beats="colour"))), 200); same([m for to, m, _ in s.sent.all_sent if "app_badge" in m], [])
-    same(s.sent.words(APPLE), [("Preview \u00b7 2 of 4", "Finished: 3. Pictures\n\U0001F7E9\U0001F7E6\U0001F7E9\u2b1c  5 min left")]); same(ask("/push/on", dict(PHONE, link=APPLE, hello=["x"])), 200); same(s.sent.words(APPLE), [])
+    same(s.sent.words(APPLE), [("Preview \u00b7 2 of 5", "Finished: 3. Pictures\n\U0001F7E9\U0001F7E6\U0001F7E9\U0001F7E5\u2b1c  5 min left")]); same(ask("/push/on", dict(PHONE, link=APPLE, hello=["x"])), 200); same(s.sent.words(APPLE), [])
     same(len(Phones(os.path.dirname(s.settings.path), s.settings).all()), 1)   # kept over a restart
     same(ask("/push/off", {"link": APPLE}), 200); same(s.sent.all(), [])
     ask("/push/on", dict(PHONE, link=GOOGLE)); s.port = s.server.server_address[1]
@@ -84,6 +84,12 @@ def a_notification_shows_each_beat_in_its_place(s):
     for n, (asked, kept) in enumerate(((dict(beats="colour"), "\u2b1c\U0001F7E6\U0001F7E9\u2b1c"), (dict(beats="plain", plain="\u25a0\u25a3\u25a1"), "\u25a1\u25a3\u25a0\u25a1"), (dict(beats="plain", plain="\u25a0\ufe0e\u25a3\ufe0e\u25a1\ufe0e"), "\u25a1\ufe0e\u25a3\ufe0e\u25a0\ufe0e\u25a1\ufe0e"), (dict(beats=5, plain="<b>"), none + half + full + none))):
         s.sent.add(dict(PHONE, link=APPLE, wants=dict(PHONE["wants"], by="beats", **asked))); see([chat(id="p%d" % n, beats=beats([]))], now + 4); see([chat(id="p%d" % n, beats=beats([2], [1]))], now + 5)
         same(s.sent.words(APPLE)[0][1].split("\n")[1], kept + "  1h 0m left")
+    # One that stopped is crossed out, or red, however far it was; and Android's bar is told.
+    stopped = beats([2]); stopped[1].update(state="failed", fill=.4)
+    for n, (look, kept) in enumerate((("plain", "\u25a1\u22a0\ufe0e\u25a0\u25a1"), ("colour", "\u2b1c\U0001F7E5\U0001F7E9\u2b1c"))):
+        s.sent.add(dict(PHONE, link=APPLE, wants=dict(PHONE["wants"], by="beats", beats=look))); see([chat(id="s%d" % n, beats=beats([]))], now + 6); see([chat(id="s%d" % n, beats=stopped)], now + 7)
+        same(s.sent.words(APPLE)[0][1].split("\n")[1], kept + "  1h 0m left")
+    same([len(b) == 3 and b[2] for b in s.feed.notifier._pulse(dict(chat(beats=stopped)))["bar"]], [False, 1, False, False])
     # With the percentages: how each beat stood then, and no name. On Android the one that stands there has them too, and says which was done when it is heard.
     s.sent.add(dict(PHONE, link=APPLE, wants=dict(PHONE["wants"], at=[50]))); s.sent.add(dict(PHONE, link=GOOGLE, wants=dict(PHONE["wants"], marks=True, by="beats")))
     see([chat(id="c2", beats=beats([]))], now + 40); s.sent.all_sent.clear()

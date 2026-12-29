@@ -45,7 +45,7 @@ final class DrawnBar {
             ink.setColor(TRACK);
             on.drawRoundRect(x, 0, x + w, high, round, round, ink);
             if (fill > 0) {
-                ink.setColor(fill >= 1 ? LiveBar.DONE : runColor);
+                ink.setColor(LiveBar.isStopped(bar.getJSONArray(i)) ? LiveBar.STOP : fill >= 1 ? LiveBar.DONE : runColor);
                 on.save();
                 on.clipRect(x, 0, x + w * fill, high);
                 on.drawRoundRect(x, 0, x + w, high, round, round, ink);

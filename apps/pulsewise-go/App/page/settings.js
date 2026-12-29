@@ -3,7 +3,7 @@
 // the computers' names, which the computers keep.
 // Needs: pieces.js, notify.js. Gives: settings(view).
 import { el, icon, PULSE } from './pieces.js';
-import { MARKS } from './notify.js';
+import { MARKS, STOPPED } from './notify.js';
 
 const box = (x, y, w, h, r, name) => el(`rect.${name}`, { x, y, width: w, height: h, rx: r });
 const row = y => [box(8, y, 26, 5, 2, 'word'), box(52, y, 12, 5, 2, 'word'), box(8, y + 9, 56, 4, 2, 'track'), box(8, y + 9, y === 12 ? 38 : y === 36 ? 22 : 12, 4, 2, 'fill')];
@@ -26,7 +26,13 @@ const progress = wants => el('div.progress', choice('by', wants.by, { 'aria-labe
 /// How a notification's words show the beats. The plain sample is the very one the computer sends; the coloured one
 /// is drawn, as a phone's own white square can't be seen on white. Pressed, one comes as a notification.
 const beats = wants => el('div.beats-as', el('p', { id: 'beats-as' }, 'Beats shown in'), choice('beats', wants.beats, { 'aria-labelledby': 'beats-as' },
-  [['plain', 'Plain', wants.plain], ['colour', 'Colour', ['done', 'run', 'track'].map(is => el(`i.${is}`))]].map(([name, words, sample]) => [name, [el('span', words), el('span.sample', { 'aria-hidden': 'true' }, sample)]])));
+  [['plain', 'Plain', wants.plain + STOPPED], ['colour', 'Colour', COLOURS.map(is => el(`i.${is}`))]].map(([name, words, sample]) => [name, [el('span', words), el('span.sample', { 'aria-hidden': 'true' }, sample)]])));
+const COLOURS = ['done', 'run', 'track', 'stop'];
+/// Under them, what each square means, in both looks.
+const key = wants => {
+  const plain = (wants.plain + STOPPED).match(/.\uFE0E?/gu);
+  return el('p.why.key', 'Each square is one beat, in its place: ', ['done', 'in progress', 'not started', 'stopped'].flatMap((words, i) => [i ? ', ' : '', el('span', plain[i], el(`i.${COLOURS[i]}`), ` ${words}`)]), '.');
+};
 const WHY = {
   code: 'They need the address that works from anywhere: scan the code on your computer again.',
   home: 'Add this page to your Home Screen, open it from there, and turn them on here.',
@@ -40,6 +46,7 @@ function notify({ can, isOn, isBusy, didFail, isApple, wants }) {
   return [el('div.flips', flip('', isOn, 'Notifications', 'notify', { 'aria-busy': isBusy ? 'true' : null }),
     isOn ? [isApple ? null : ['pct', 'Live progress bar'], ['needs', 'Needs you'], ['done', 'Done'], [tells, 'Progress']].filter(Boolean).map(([name, words]) => flip(name, wants[name], words, 'want')) : null,
     isOn && wants[tells] ? progress(wants) : null, isOn ? beats(wants) : null),
+  isOn ? key(wants) : null,
   didFail ? el('p.why', { role: 'status' }, 'That didn\u2019t work. Try once more.') : null];
 }
 

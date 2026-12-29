@@ -13,7 +13,7 @@ import org.json.JSONException;
  * Needs: nothing. Gives: put, which says whether this phone has it.
  */
 final class LiveBar {
-    static final int RUN = 0xFF4C8DF6, DONE = 0xFF3FB950, REST = 0xFF8A8D92;
+    static final int RUN = 0xFF4C8DF6, DONE = 0xFF3FB950, REST = 0xFF8A8D92, STOP = 0xFFF85149;
 
     private LiveBar() { }
 
@@ -27,7 +27,7 @@ final class LiveBar {
                 int length = lengthOf(bar.getJSONArray(i));
                 double fill = bar.getJSONArray(i).getDouble(1);
                 Object one = segment.getConstructor(int.class).newInstance(length);
-                segment.getMethod("setColor", int.class).invoke(one, fill >= 1 ? DONE : fill > 0 ? RUN : REST);
+                segment.getMethod("setColor", int.class).invoke(one, isStopped(bar.getJSONArray(i)) ? STOP : fill >= 1 ? DONE : fill > 0 ? RUN : REST);
                 all.add(one);
                 far += (int) Math.round(length * Math.min(1, fill));
             }
@@ -41,6 +41,9 @@ final class LiveBar {
             return false;
         }
     }
+
+    /** (An older computer says nothing of it.) */
+    static boolean isStopped(JSONArray beat) { return beat.optInt(2) == 1; }
 
     static int lengthOf(JSONArray beat) throws JSONException { return Math.max(1, (int) Math.round(beat.getDouble(0) * 10)); }
 }

@@ -11,6 +11,8 @@ export const MARKS = [20, 50, 75, 90];
 /// on this phone's fonts (the running one is often from another font than the two beside it), so they are measured, and the first that are, are used.
 /// The second half asks for each as text (U+FE0E): an iPhone then takes all three from one font.
 const PLAIN = [...['', '\uFE0E'].flatMap(end => [...'\u25A3\u25A6\u25A9\u25A4\u25A7\u25E7\u25E9\u25EB'].map(runs => `\u25A0${end}${runs}${end}\u25A1${end}`)), '\u25A0\u25A1\u25A1'];
+/// A stopped one, crossed out (go/push.py has the same).
+export const STOPPED = '\u22A0\uFE0E';
 function evenOnes() {
   const on = document.createElement('canvas').getContext('2d'); on.font = '100px system-ui, -apple-system, Roboto, sans-serif';
   const edges = letter => { const m = on.measureText(letter); return [m.actualBoundingBoxAscent, m.actualBoundingBoxDescent, m.actualBoundingBoxLeft + m.actualBoundingBoxRight, m.width]; };
