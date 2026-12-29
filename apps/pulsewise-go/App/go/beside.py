@@ -34,8 +34,8 @@ class Beside:
             is_first, self._is_first = self._is_first, False
             try:
                 if self._wanted:
-                    self._leave_sign_in()
                     self._open()
+                    self._leave_sign_in()   # (last: where Windows refuses that, Tailscale is open all the same)
                 elif not self._change.wait(self._last_words):
                     self._close(is_first)
             except (OSError, ValueError):

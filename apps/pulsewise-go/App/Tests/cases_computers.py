@@ -339,6 +339,9 @@ def the_helper_leaves_the_sign_in_once_live_starts_it(s):
         b.live = (0, 9, 8); same((b.after(True), s.settings.is_at_sign_in), ([], True))              # too old to start it
         b.live = (0, 9, 9); same((b.after(True), s.settings.is_at_sign_in), ([script], False)); same(b.after(True), [])
         same(b.asides, [])                                                                        # a Tailscale of the person's own opens as they have it
+    def refused(script): raise OSError("Access is denied.")
+    s.settings.note_sign_in(True)
+    with Beside(s.settings) as b: computer.leave_sign_in = refused; same((b.after(True), s.settings.is_at_sign_in), (["open"], True))   # Tailscale opens all the same
     with Beside(kept_settings(s, isOurs=True)) as b:
         b.after(True); b.after(True); same((b.asides, s.settings.tailscale["aside"]), ([None, 41], 41))
 
