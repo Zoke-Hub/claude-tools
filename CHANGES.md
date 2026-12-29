@@ -5,8 +5,9 @@ date: the entries after the date a tool's copy was installed on a computer are n
 
 ## 2026-12-29 (c) · PulseWise Go can keep Tailscale open
 
-- **PulseWise Go 0.9.5:** for a computer you also use Tailscale for other things on, `pulsewise_go.py keep-tailscale on` keeps it open when PulseWise Live closes. It is off unless you
-  switch it on, and an update keeps it as you set it.
+- **PulseWise Go 0.9.5:** for a computer you also use Tailscale for other things on, `pulsewise_go.py keep-tailscale on` opens it when you sign in and keeps it open when PulseWise Live
+  closes. It is off unless you switch it on, and an update keeps it as you set it.
+- **Fixed:** taking PulseWise Go off a Windows computer could leave Tailscale without its own start at the sign-in. It goes back now, to your own Startup folder where Windows allows no other.
 
 ## 2026-12-29 (b) · Nothing has to open with the computer
 

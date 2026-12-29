@@ -263,7 +263,8 @@ class Beside(beside.Beside):
     """Tailscale coming and going with PulseWise Live, on a made-up computer: `app` is the process of its window, `state` what its service says."""
     def __init__(self, settings, app=0, state="", by_itself=False):
         self.app, self.state, self.did, self.outlives = app, state, [], False
-        self.real = {n: getattr(computer, n) for n in ("tailscale", "tailnet_state", "tailscale_app", "open_tailscale", "close_tailscale", "opened_by_itself", "call", "live_version", "leave_sign_in", "keep_from_sign_in")}
+        self.real = {n: getattr(computer, n) for n in ("tailscale", "tailnet_state", "tailscale_app", "open_tailscale", "close_tailscale", "opened_by_itself", "call", "live_version", "leave_sign_in", "keep_from_sign_in", "open_at_sign_in")}
+        self.sign_in = []; computer.open_at_sign_in = lambda folder, is_on: self.sign_in.append(is_on) or is_on
         self.live, self.asides = (0, 9, 9), []; computer.live_version = lambda: self.live
         computer.leave_sign_in, computer.keep_from_sign_in = lambda script: self.did.append(script), lambda folder, seen: self.asides.append(seen) or 41
         computer.tailscale, computer.tailnet_state, computer.tailscale_app = lambda: "tailscale", lambda tool: self.state, lambda: self.app
@@ -350,17 +351,20 @@ def the_helper_leaves_the_sign_in_once_live_starts_it(s):
 def tailscales_shortcut_is_put_aside_and_back(s):
     if not computer.IS_WINDOWS: return
     link, tool, kept = os.path.join(s.root, "StartUp.lnk"), os.path.join(s.root, "tailscale.exe"), os.path.join(s.root, "Tailscale.lnk")
-    app, real = os.path.join(s.root, "tailscale-ipn.exe"), {n: getattr(computer, n) for n in ("_at_sign_in", "tailscale")}
+    app, real = os.path.join(s.root, "tailscale-ipn.exe"), {n: getattr(computer, n) for n in ("_at_sign_in", "_this_persons", "tailscale")}
     def write(path, words="link"):
         with open(path, "w") as f: f.write(words)
     try:
-        computer._at_sign_in, computer.tailscale = lambda: link, lambda: tool
+        mine = os.path.join(s.root, "mine.lnk"); computer._at_sign_in, computer._this_persons, computer.tailscale = lambda: link, lambda: mine, lambda: tool
         write(app); os.utime(app, (1000, 1000)); same(computer.keep_from_sign_in(s.root, None), None)              # none there
         write(link); same(computer.keep_from_sign_in(s.root, None), 1000); same((os.path.exists(link), os.path.exists(kept)), (False, True))
         write(link); same(computer.keep_from_sign_in(s.root, 1000), 1000); same(os.path.exists(link), True)        # the person put it back
         os.utime(app, (2000, 2000)); same(computer.keep_from_sign_in(s.root, 1000), 2000); same(os.path.exists(link), False)   # a new version did
         computer.back_at_sign_in(s.root); same(open(link).read(), "link")
-        write(link, "newer"); computer.back_at_sign_in(s.root); same(open(link).read(), "newer")
+        write(link, "newer"); computer.back_at_sign_in(s.root); same((open(link).read(), os.path.exists(mine)), ("newer", False))
+        computer._at_sign_in = lambda: os.path.join(s.root, "none", "StartUp.lnk")                                  # taken from there, and nothing may be put there
+        computer.back_at_sign_in(s.root); same(open(mine).read(), "link"); same((computer.keep_from_sign_in(s.root, 0), os.path.exists(mine)), (2000, False))
+        computer._at_sign_in = lambda: link
         remove, os.remove = os.remove, lambda path: (_ for _ in ()).throw(PermissionError(path))                    # not this person's to change
         try: same(computer.keep_from_sign_in(s.root, None), None); same(os.path.exists(link), True)
         finally: os.remove = remove
@@ -392,7 +396,7 @@ def a_tailscale_that_is_kept_stays_open_as_live_closes(s):
 def _keeps(home, *words):
     out = io.StringIO()
     with contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
-        code = pulsewise_go.keep_tailscale(type("Args", (), {"home": home, "how": words[0] if words else None}))
+        code = pulsewise_go.keep_tailscale(type("Args", (), {"home": home, "how": words[0] if words else None, "unless_set": "--unless-set" in words}))
     return code, len(out.getvalue().strip().splitlines()), Settings(home).keeps_tailscale
 
 
@@ -402,6 +406,7 @@ def keeping_tailscale_is_said_to_the_helper_or_written_down(s):
     os.makedirs(app); open(os.path.join(app, "pulsewise_go.py"), "w").close()
     same(_keeps(home), (1, 1, False)); same((_keeps(home, "on"), _keeps(home, "on"), s.settings.keeps_tailscale), ((0, 1, True), (0, 1, True), True))
     s.settings.set_name("Attic"); same(Settings(home).keeps_tailscale, True)                       # what the helper saves next keeps it
+    told = []; s.feed.on_live = told.append; _keeps(home, "on"); same(told, [True])                # and beside.py hears of it at once
     same((_keeps(home, "off"), s.settings.keeps_tailscale), ((0, 1, False), False))
     s.server.shutdown(); s.server.server_close(); same((_keeps(home, "on"), s.settings.keeps_tailscale), ((0, 1, True), False))   # no helper: written down
 
@@ -410,3 +415,45 @@ def keeping_tailscale_is_said_to_the_helper_or_written_down(s):
 def one_that_was_starting_finds_what_was_written_down(s):
     home = os.path.join(s.root, "home"); starting = Settings(home); Settings(home).keep_tailscale(True); same(starting.keeps_tailscale, False)
     starting.reread_keep(); starting.set_name("Attic"); same(Settings(home).keeps_tailscale, True)
+
+
+@case
+def a_no_on_this_computer_outlasts_the_setup(s):
+    s.serve(); home = os.path.join(s.root, "home"); s.settings._kept["port"] = s.port; s.settings._save(); os.makedirs(os.path.join(home, "app"))
+    open(os.path.join(home, "app", "pulsewise_go.py"), "w").close(); same(s.settings.has_said_keep, False)
+    same(_keeps(home, "on", "--unless-set"), (0, 1, True)); same(_keeps(home, "off"), (0, 1, False))    # the setup's first run; then the person's no
+    same(_keeps(home, "on", "--unless-set"), (0, 1, False)); s.settings.reread_keep(); same(s.settings.keeps_tailscale, False)
+    same(_keeps(home, "on"), (0, 1, True))
+
+
+@case
+def a_kept_tailscale_opens_at_the_sign_in_too(s):
+    with Beside(kept_settings(s, isOurs=True, aside=41)) as b:
+        s.settings.keep_tailscale(True); b.after(True); same((b.sign_in, b.asides, s.settings.tailscale["aside"]), ([True], [], 0))
+        b.after(False); same(b.sign_in, [True, True]); s.settings.keep_tailscale(False); b.after(True); same((b.sign_in, b.asides), ([True, True, False], [0]))
+        b.after(True); same(len(b.sign_in), 3)                                                        # none of its own there: nothing to take away
+    s.settings.keep_tailscale(True); s.settings.set_public("")
+    with Beside(s.settings) as b: same(b.after(True), ["open"])                                        # also where the phones reach it at home only
+
+
+@case
+def the_entry_that_opens_tailscale_at_the_sign_in(s):
+    if computer.IS_WINDOWS: assert os.path.isdir(os.path.dirname(computer._own_at_sign_in())) and computer._own_at_sign_in().endswith("\\Tailscale (PulseWise Go).lnk")
+    link, own, real = os.path.join(s.root, "StartUp.lnk"), os.path.join(s.root, "agents", "own"), {n: getattr(computer, n) for n in ("_at_sign_in", "_own_at_sign_in", "tailscale", "IS_WINDOWS", "_powershell")}
+    did = []
+    def made(*lines): did.append(lines); os.makedirs(os.path.dirname(own), exist_ok=True); open(own, "w").close()
+    try:
+        computer._at_sign_in, computer._own_at_sign_in, computer.tailscale, computer._powershell = lambda: link, lambda: own, lambda: os.path.join(s.root, "tailscale.exe"), made
+        computer.IS_WINDOWS = True
+        open(os.path.join(s.root, "Tailscale.lnk"), "w").close()
+        computer.open_at_sign_in(s.root, True); same((os.path.exists(link), did), (True, []))           # its own goes back to its place
+        os.remove(link); os.remove(os.path.join(s.root, "Tailscale.lnk"))
+        computer.open_at_sign_in(s.root, True); computer.open_at_sign_in(s.root, True); same((len(did), os.path.exists(own)), (1, True)); assert "--autostart" in did[0][2]
+        open(link, "w").close(); computer.open_at_sign_in(s.root, True); same(os.path.exists(own), False)   # never both
+        computer.IS_WINDOWS = False
+        computer.open_at_sign_in(s.root, True)
+        with open(own, "rb") as f: same(plistlib.load(f)["ProgramArguments"], ["/usr/bin/open", "-g", "-a", "Tailscale"])
+        computer.open_at_sign_in(s.root, False); computer.open_at_sign_in(s.root, False); same(os.path.exists(own), False)
+        computer.tailscale = lambda: None; computer.open_at_sign_in(s.root, True); same(os.path.exists(own), False)   # no Tailscale here
+    finally:
+        for n, f in real.items(): setattr(computer, n, f)

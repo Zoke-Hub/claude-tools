@@ -1,7 +1,7 @@
 # PulseWise Go, by Zoke. Copyright 2026 Zoke. See LICENSE.
 """What PulseWise Go keeps between runs: the key in the code, this computer's own key for its code page, the computer's name, the port,
 its address from anywhere, the key that signs its notifications, and the person's other computers. One small file, readable by this person only.
-Gives: Settings (key, made, since, admin, name, port, public, was, tailscale, note_tailscale, is_at_sign_in, note_sign_in, keeps_tailscale, keep_tailscale, reread_keep, push_key, others, signers, is_named, has_phone, can_follow, note_phone, new_key, set_public, set_others, set_name, on_name), HOME (where it is kept)."""
+Gives: Settings (key, made, since, admin, name, port, public, was, tailscale, note_tailscale, is_at_sign_in, note_sign_in, keeps_tailscale, has_said_keep, keep_tailscale, reread_keep, push_key, others, signers, is_named, has_phone, can_follow, note_phone, new_key, set_public, set_others, set_name, on_name), HOME (where it is kept)."""
 import functools
 import json
 import os
@@ -61,7 +61,7 @@ class Settings:
     was = property(lambda self: self._kept.get("was") or [])
 
     # Tailscale here: the process PulseWise Go opened (pid), whether it switched the connection off (isDown), whether it installed it (isOurs), and
-    # the version whose shortcut for the sign-in it put aside (aside).
+    # the version whose shortcut for the sign-in it put aside (aside), and whether an entry of its own opens it at the sign-in (entry).
     tailscale = property(lambda self: dict(self._kept.get("tailscale") or {}))
 
     def note_tailscale(self, **now):
@@ -71,13 +71,14 @@ class Settings:
                 self._kept["tailscale"] = kept
                 self._save()
 
-    # Whether Tailscale stays open when PulseWise Live closes, for a computer that is reached through it for other things as well. Off, unless
-    # `pulsewise_go.py keep-tailscale on` was run here.
+    # Whether Tailscale opens at the sign-in and stays open when PulseWise Live closes, for a computer that is reached through it for other things
+    # as well. Off, unless `pulsewise_go.py keep-tailscale on` was run here; and whether anything was said about it here at all.
     keeps_tailscale = property(lambda self: self._kept.get("keepTailscale") is True)
+    has_said_keep = property(lambda self: isinstance(self._kept.get("keepTailscale"), bool))
 
     def keep_tailscale(self, is_on):
         with self._lock:
-            if is_on != self.keeps_tailscale:
+            if is_on != self._kept.get("keepTailscale"):
                 self._kept["keepTailscale"] = is_on
                 self._save()
 
@@ -85,7 +86,9 @@ class Settings:
         """What the command wrote down while this helper was starting and couldn't be asked yet."""
         try:
             with open(self.path, encoding="utf-8") as f:
-                self._kept["keepTailscale"] = json.load(f).get("keepTailscale") is True
+                said = json.load(f).get("keepTailscale")
+            if isinstance(said, bool):
+                self._kept["keepTailscale"] = said
         except (OSError, ValueError, AttributeError):
             pass
 

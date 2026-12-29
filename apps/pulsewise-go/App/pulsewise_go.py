@@ -178,10 +178,13 @@ def home_only(args):
 
 
 def keep_tailscale(args):
-    """Tailscale stays open when PulseWise Live closes, or closes with it again. The helper is told; where none runs, it finds it written down."""
+    """Tailscale opens at the sign-in and stays open when PulseWise Live closes, or comes and goes with it again. The helper is told; where none
+    runs, it finds it written down. With --unless-set, what was said on this computer before stays: for a setup that runs this each time."""
     if args.how is None or not os.path.exists(os.path.join(args.home, "app", "pulsewise_go.py")):
         print("Say on or off: pulsewise_go.py keep-tailscale on" if args.how is None else "PulseWise Go isn't installed here.", file=sys.stderr)
         return 1
+    if args.unless_set and Settings(args.home).has_said_keep:
+        args.how = "on" if Settings(args.home).keeps_tailscale else "off"
     end = time.monotonic() + 20
     while ask(Settings(args.home), "POST", "/code/keep-tailscale/" + args.how) is None:
         if not is_at_the_door(Settings(args.home)):
@@ -192,7 +195,7 @@ def keep_tailscale(args):
             print("PulseWise Go didn't answer. Run the same once more.", file=sys.stderr)
             return 1
         time.sleep(0.25)
-    print("Tailscale stays open when PulseWise Live closes." if args.how == "on" else "Tailscale closes with PulseWise Live.")
+    print("Tailscale opens at the sign-in, and stays open when PulseWise Live closes." if args.how == "on" else "Tailscale opens and closes with PulseWise Live.")
     return 0
 
 
@@ -202,6 +205,8 @@ def uninstall(args):
     computer.set_startup(os.path.join(args.home, "app", "pulsewise_go.py"), False)
     computer.set_entry(os.path.join(args.home, "app", "pulsewise_go.py"), False)
     stop(Settings(args.home))
+    if Settings(args.home).tailscale.get("entry"):
+        computer.open_at_sign_in(args.home, False)
     computer.back_at_sign_in(args.home)
     shutil.rmtree(args.home, ignore_errors=True)
     print("PulseWise Go is gone from this computer.")
@@ -212,6 +217,7 @@ def main():
     words = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     words.add_argument("do", choices=["code", "install", "uninstall", "away", "home", "keep-tailscale", "run", "quit"])
     words.add_argument("how", nargs="?", choices=["on", "off"], help="for keep-tailscale")
+    words.add_argument("--unless-set", action="store_true", help="for keep-tailscale: what was said on this computer before stays")
     words.add_argument("--home", default=HOME, help=argparse.SUPPRESS)
     words.add_argument("--chats", help=argparse.SUPPRESS)     # (tests: a folder of made-up chats)
     words.add_argument("--only", help=argparse.SUPPRESS)      # (tests: this address only)

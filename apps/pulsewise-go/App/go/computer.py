@@ -1,7 +1,7 @@
 # PulseWise Go, by Zoke. Copyright 2026 Zoke. See LICENSE.
 """What differs between Windows and the Mac, and what the computer knows about itself: its addresses, whether PulseWise Live runs,
 starting that, and starting PulseWise Go when the person signs in.
-Gives: put, trust, learn_certificates, own_name, plain, address, local_name, own_hosts, is_home, live_is_running, start_live, show_in_live, tailscale, tailscale_app, open_tailscale, close_tailscale, opened_by_itself, keep_from_sign_in, back_at_sign_in, as_command, call, tailnet, tailnet_state, public_name, quiet_python, live_starts_us, set_startup, leave_sign_in, set_entry."""
+Gives: put, trust, learn_certificates, own_name, plain, address, local_name, own_hosts, is_home, live_is_running, start_live, show_in_live, tailscale, tailscale_app, open_tailscale, close_tailscale, opened_by_itself, keep_from_sign_in, back_at_sign_in, open_at_sign_in, as_command, call, tailnet, tailnet_state, public_name, quiet_python, live_starts_us, set_startup, leave_sign_in, set_entry."""
 import csv
 import ctypes
 import functools
@@ -227,8 +227,8 @@ def keep_from_sign_in(folder, seen):
     """Tailscale opens with PulseWise Live, so not at the sign-in as well: its own shortcut for that is put aside in `folder`. A new version of
     Tailscale brings it back, and it is put aside again; one that the person put back stays. `seen` is what this said the last time; says what to
     keep for the next. (A Mac has a switch for it in Tailscale's settings, which only the person turns.)"""
-    link, app = _at_sign_in(), os.path.join(os.path.dirname(tailscale() or ""), "tailscale-ipn.exe")
-    if not IS_WINDOWS or not os.path.exists(link) or not os.path.exists(app):
+    link, app = next(filter(os.path.exists, (_at_sign_in(), _this_persons())), ""), os.path.join(os.path.dirname(tailscale() or ""), "tailscale-ipn.exe")
+    if not IS_WINDOWS or not link or not os.path.exists(app):
         return seen
     version = int(os.path.getmtime(app))
     if version == seen:
@@ -241,14 +241,52 @@ def keep_from_sign_in(folder, seen):
     return version
 
 
-def back_at_sign_in(folder):
-    """The shortcut put aside goes back to its place."""
+def _put_back(folder):
+    """The shortcut put aside, in its place for everyone on this computer. Says whether one is there now."""
     kept = os.path.join(folder, "Tailscale.lnk")
-    if IS_WINDOWS and os.path.exists(kept) and not os.path.exists(_at_sign_in()):
+    if os.path.exists(kept) and not os.path.exists(_at_sign_in()):
         try:
             shutil.copyfile(kept, _at_sign_in())
         except OSError:
+            pass   # (Windows can let a person take it away and still not put one there)
+    return os.path.exists(_at_sign_in())
+
+
+def back_at_sign_in(folder):
+    """The shortcut put aside goes back: to its place, or else to where this person's own ones are."""
+    kept = os.path.join(folder, "Tailscale.lnk")
+    if IS_WINDOWS and os.path.exists(kept) and not _put_back(folder):
+        try:
+            shutil.copyfile(kept, _this_persons())
+        except OSError:
             pass
+
+
+def _this_persons(name="Tailscale"):
+    return os.path.join(os.path.expandvars(r"%AppData%\Microsoft\Windows\Start Menu\Programs\Startup"), name + ".lnk")
+
+
+def _own_at_sign_in():
+    return _this_persons("Tailscale (PulseWise Go)") if IS_WINDOWS else _agent_file(AGENT + ".tailscale")
+
+
+def open_at_sign_in(folder, is_on):
+    """Whether Tailscale opens by itself at the sign-in, for a computer that keeps it open. On Windows its own shortcut does that, put back where it
+    was put aside, and one of PulseWise Go's own only where that can't be. A Mac doesn't say what Tailscale's own switch for it is on, so an
+    entry of PulseWise Go's own opens it there: open already, it just stays. Says whether that own entry is there now."""
+    own = _own_at_sign_in()
+    if is_on and IS_WINDOWS:
+        is_on = not _put_back(folder)
+    if not is_on:
+        if os.path.exists(own):
+            os.remove(own)
+    elif tailscale() and not os.path.exists(own):
+        if IS_WINDOWS:
+            app = os.path.join(os.path.dirname(tailscale()), "tailscale-ipn.exe")
+            _powershell("$s=(New-Object -ComObject WScript.Shell).CreateShortcut(%s)" % _quote(own), "$s.TargetPath=%s" % _quote(app), "$s.Arguments='--autostart'", "$s.Save()")
+        else:
+            _save_agent(own, {"Label": AGENT + ".tailscale", "ProgramArguments": ["/usr/bin/open", "-g", "-a", "Tailscale"], "RunAtLoad": True})
+    return os.path.exists(own)
 
 
 def as_command():
@@ -392,16 +430,20 @@ def _set_task(script, is_on, is_at_sign_in, is_started=True):
     _powershell(*lines)
 
 
-def _agent_file():
-    return os.path.expanduser("~/Library/LaunchAgents/%s.plist" % AGENT)
+def _agent_file(name=AGENT):
+    return os.path.expanduser("~/Library/LaunchAgents/%s.plist" % name)
+
+
+def _save_agent(path, words):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "wb") as f:
+        plistlib.dump(words, f)
 
 
 def _write_agent(script, is_at_sign_in):
     """(To be started again after an end that wasn't asked for means to macOS that it also starts at every sign-in: so that goes with it.)"""
     more = {"RunAtLoad": True, "KeepAlive": {"SuccessfulExit": False}} if is_at_sign_in else {}
-    os.makedirs(os.path.dirname(_agent_file()), exist_ok=True)
-    with open(_agent_file(), "wb") as f:
-        plistlib.dump(dict({"Label": AGENT, "ProgramArguments": [sys.executable, script, "run"], "ProcessType": "Standard"}, **more), f)
+    _save_agent(_agent_file(), dict({"Label": AGENT, "ProgramArguments": [sys.executable, script, "run"], "ProcessType": "Standard"}, **more))
 
 
 def _set_agent(script, is_on, is_at_sign_in, run=subprocess.run, rest=time.sleep):

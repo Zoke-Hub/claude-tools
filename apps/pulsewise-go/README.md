@@ -31,8 +31,8 @@ is in PulseWise Live's menu too: on Windows from version 0.9.5, on a Mac from 0.
 
 **Away from home, and for notifications:** press "Set it up" on the page with the code. It goes through Tailscale's install, your sign-in and switching it on,
 and opens each page it needs. Then scan the new code once more. From then on Tailscale opens and closes with PulseWise Live, which closes when you quit
-Claude: until Claude works again, a phone away from home can't reach that computer. A Tailscale you opened yourself stays open. To keep it open in any case, as you use it for
-other things too: `pulsewise_go.py keep-tailscale on` (`off` undoes it).
+Claude: until Claude works again, a phone away from home can't reach that computer. A Tailscale you opened yourself stays open. To have it open from the sign-in on and
+in any case, as you use it for other things too: `pulsewise_go.py keep-tailscale on` (`off` undoes it).
 
 **The Android app (optional):** on an Android phone the page offers it. It shows the live bar with every beat, and each pulse as a notification of its own. It
 comes from your computer, not from the Play Store, so Android asks whether to allow it. Install it and press Open: it knows your computer already. Your
