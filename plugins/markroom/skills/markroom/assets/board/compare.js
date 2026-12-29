@@ -26,7 +26,7 @@
     const on = !!cmp, all = cur ? versionsOf(groupOf(cur)) : [], short = (im) => roundShort(im, all.indexOf(im) + 1);
     for (const s of ["#cmpPick", "#cmpWith", "#cmpHow"]) $(s).hidden = !on;
     if (!on) return;
-    $("#cmpShort").textContent = $("#cmpLabA").textContent = short(cmp.im); $("#cmpLabB").textContent = short(cur) + (cur === all[all.length - 1] ? ", latest" : "");
+    $("#cmpShort").textContent = $("#cmpLabA").textContent = short(cmp.im); $("#cmpLabB").textContent = short(cur) + (cur === all[all.length - 1] ? " · latest" : "");
     $("#cmpSel").innerHTML = cmpOthers().reverse().map((im) => `<option value="${esc(im.id)}">${esc(im.label)}</option>`).join(""); $("#cmpSel").value = cmp.im.id;
     for (const [s, h] of [["#cmpSlider", "slider"], ["#cmpSides", "sides"]]) $(s).setAttribute("aria-pressed", String(cmp.how === h));
   }

@@ -9,14 +9,13 @@
   const KEYS0 = JSON.parse(JSON.stringify(KEYS)), kp = $("#keysPanel"), kList = $("#kList");
   const KEY_GROUPS = [
     ["Tools", { move: "Move", marker: "Marker", arrow: "Arrow", box: "Box", draw: "Draw", text: "Text", red: "Red", blue: "Blue", green: "Green", black: "Black", undo: "Undo" }],
-    ["Notes", { writeNote: "Write a note", range: "Start a range", delete: "Delete a mark or note", hideHold: "Hide marks while held", hideToggle: "Hide marks", lastMarks: "Last round’s marks" }],
+    ["Notes", { writeNote: "Write a note", range: "Start a range", delete: "Delete a mark or note", hideHold: "Hide marks while held", hideToggle: "Hide marks", lastMarks: "Last round’s notes" }],
     ["Playing", { play: "Play or pause", frameBack: "Back a frame", frameForward: "Forward a frame", secondBack: "Back a second", secondForward: "Forward a second", cutPrev: "Previous cut", cutNext: "Next cut", doubleSpeed: "Play at 2×" }],
     ["Timeline", { timelineIn: "Zoom in on the timeline", timelineOut: "Zoom out on the timeline", timelineWhole: "Whole video, and back", waveToggle: "Sound wave on or off" }],
     ["Picture", { fit: "Fit", fill: "Fill", actualSize: "Actual size", zoomIn: "Zoom in", zoomOut: "Zoom out", compare: "Compare", guides: "Guides", copyFrame: "Copy the image or frame", saveFrame: "Save the image or frame", fullScreen: "Full screen", previewFull: "Preview full screen" }],
-    ["Files", { tabLeft: "File to the left", tabRight: "File to the right", imageTabLeft: "File to the left, on images", imageTabRight: "File to the right, on images", versionNewer: "Newer round", versionOlder: "Older round", tabMoveLeft: "Move the tab left", tabMoveRight: "Move the tab right" }],
+    ["Files", { tabLeft: "Previous file", tabRight: "Next file", versionNewer: "Newer round", versionOlder: "Older round", tabMoveLeft: "Move this tab left", tabMoveRight: "Move this tab right" }],
   ];
   const keyName = {}; for (const [, g] of KEY_GROUPS) Object.assign(keyName, g);
-  const place2 = (a) => (VIDEO_KEYS.has(a) ? "video" : IMAGE_KEYS.has(a) ? "image" : "any"), meet = (a, b) => { const x = place2(a), y = place2(b); return x === "any" || y === "any" || x === y; };
   let pend = {}, picking = null, clash = null;                     // pend: action -> its keys to be; picking: { a, i } the cap waiting for a key; clash: { a, i, id, with }
   const keysNow = (a) => pend[a] || KEYS[a] || [];
   function openKeys() { finish(); stopRec(); pend = {}; clash = null; $("#kFind").value = ""; kp.hidden = false; paintKeys(); kp.querySelector(".dlg").focus({ preventScroll: true }); }
@@ -52,7 +51,7 @@
     const id = keyIds(e)[0], no = ["enter", "tab"].includes(id.split("+").pop()) ? "Enter and Tab keep their own jobs" : id.endsWith("space") && a !== "play" ? "Space plays, and pans the picture while held" : /^mod\+[wtnqrl]$/.test(id) ? "The browser keeps that one for itself" : "";
     if (no) { $("#kMsg").textContent = no; return; }
     stopRec();
-    const other = Object.keys(keyName).find((b) => b !== a && meet(a, b) && keysNow(b).includes(id));
+    const other = Object.keys(keyName).find((b) => b !== a && keysNow(b).includes(id));
     if (other) clash = { a, i, id, with: other }; else setKey(a, i, id);
     paintKeys();
   }

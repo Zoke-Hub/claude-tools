@@ -26,8 +26,6 @@
   "tabMoveRight": ["Alt+Shift+Right"],
   "versionNewer": ["Alt+Up"],
   "versionOlder": ["Alt+Down"],
-  "imageTabLeft": ["Shift+Left"],
-  "imageTabRight": ["Shift+Right"],
   "play": ["Space", "K"],
   "frameBack": ["Left"],
   "frameForward": ["Right"],
@@ -45,7 +43,7 @@
   "compare": ["Q"],
   "guides": ["G"],
   "lastMarks": ["W"],
-  "copyFrame": ["S"],
+  "copyFrame": ["Mod+C"],
   "saveFrame": ["Shift+S"],
   "previewFull": ["Shift+F"]
 }

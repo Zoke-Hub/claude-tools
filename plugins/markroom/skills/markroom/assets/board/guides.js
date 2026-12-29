@@ -1,7 +1,7 @@
 /* PART guides.js · MarkRoom · by Zoke · Copyright 2026 Zoke. Free to use and to share unchanged; fixes only, no other changes (see LICENSE).
    Holds: The guides over the picture, and the last round's marks.
-   Needs: core, tabs, marks, cards, input, send, layout, menus
-   Gives: guides, claudeGuides, guidesSaid, toggleGuides, paintGuideMenu, renderGuides, lastOn, prevRound, toggleLast, ghostMarks */
+   Needs: core, tabs, marks, cards, input, send, video, layout, menus
+   Gives: guides, claudeGuides, guidesSaid, toggleGuides, paintGuideMenu, renderGuides, lastOn, prevRound, lastNotes, toggleLast, ghostMarks */
   // ---------- guides ----------
   // Safe area, thirds, centre and a crop are each viewer's own (kept in this browser). Claude's own guides come with the
   // board, for everyone: layout/guides = { list: [{ label, v: 0..1 } | { label, h: 0..1 } | { label, box: [x, y, w, h] }, …] },
@@ -50,21 +50,27 @@
   }
 
   // ---------- the last round's marks ----------
-  // what was marked on the round before this one, dashed, in its place on this one: to check that each was done
+  // what was noted on the round before this one, faint, in its place on this one and on its timeline: to check that each was done
   let lastOn = false;
   function prevRound() { const all = cur ? versionsOf(groupOf(cur)) : []; return all[all.indexOf(cur) - 1] || null; }
-  function toggleLast() { if (!lastOn && !prevRound()) { toast("This is the file's first round."); return; } lastOn = !lastOn; schedule(); toast(lastOn ? "Showing the last round’s marks" : "The last round’s marks are off"); }
+  const lastNotes = () => { const p = lastOn && prevRound(); return p ? sorted().filter((m) => m.img === p.id) : []; };
+  function toggleLast() {
+    const p = prevRound(); if (!lastOn && !p) { toast("This is the file's first round."); return; }
+    lastOn = !lastOn; renderPins(); schedule();
+    const n = lastNotes().length, name = p && roundShort(p, versionsOf(groupOf(cur)).indexOf(p) + 1);
+    toast(!lastOn ? "The last round’s notes are off" : n ? `Showing ${name}’s ${n} note${n > 1 ? "s" : ""}, faint${VID() ? ": on the timeline, and each mark on its frame" : ""}` : name + " has no notes");
+  }
   function ghostMarks() {
     const p = lastOn && prevRound(); if (!p) return ["", ""];
     const kx = W / p.w, ky = H / p.h, t = vid.currentTime || 0; let s = "", h = "";
-    for (const m of sorted()) {
-      if (m.img !== p.id || (VID() && m.t != null && (t < m.t - .02 || t > Math.max(m.t2 ?? m.t, m.t + .4) + .02))) continue;
-      for (const o of m.items) {
-        const it = Object.assign({}, o); if (it.p) it.p = it.p.map((v, i) => v * (i % 2 ? ky : kx)); else { it.x *= kx; it.y *= ky; if (it.x2 != null) { it.x2 *= kx; it.y2 *= ky; } }
-        if (it.kind !== "pin" && it.kind !== "text") s += `<g class="ghost" stroke-dasharray="8 7">${shapeSVG(it, "#24211F", false, "", 1)}</g>`;
-        const [x, y] = toS(...badgeI(it)); h += `<span class="gnum" style="left:${f(x)}px;top:${f(y)}px" title="${esc("Last round: " + (m.text || "no words"))}">${m.n}</span>`;
-      }
+    for (const m of lastNotes()) {
+      if (VID() && m.t != null && (t < m.t - .02 || t > Math.max(m.t2 ?? m.t, m.t + .4) + .02)) continue;
+      m.items.forEach((o, i) => {
+        const it = Object.assign({}, o), c = COLORS[it.color] || COLORS.red;
+        if (it.p) it.p = it.p.map((v, k) => v * (k % 2 ? ky : kx)); else { it.x *= kx; it.y *= ky; if (it.x2 != null) { it.x2 *= kx; it.y2 *= ky; } }
+        s += `<g class="ghost" stroke-dasharray="8 7">${shapeSVG(it, c, false, "", 1)}</g>`;
+        h += labelHTML({ id: "", n: m.n, status: "open" }, it, i, c, false);
+      });
     }
-    return [s, h];
+    return [s, h && `<div class="lastmarks">${h}</div>`];
   }
-

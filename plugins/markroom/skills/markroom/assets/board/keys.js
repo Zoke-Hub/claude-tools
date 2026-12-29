@@ -1,12 +1,11 @@
 /* PART keys.js · MarkRoom · by Zoke · Copyright 2026 Zoke. Free to use and to share unchanged; fixes only, no other changes (see LICENSE).
    Holds: The keyboard shortcuts: which action a key press asks for, and how each action's keys are written on the page.
    Needs: core, tabs, cards, saving, input, video
-   Gives: KEYS, VIDEO_KEYS, IMAGE_KEYS, keyIds, actionOf, keyShown, capText, capsOf, keysOf, keyHint, pairOf, paintHints */
+   Gives: KEYS, keyIds, actionOf, keyShown, capText, capsOf, keysOf, keyHint, pairOf, paintHints */
   // CFG.keys: { action: [key ids] }, put in at the build by scripts/shortcuts.mjs from assets/shortcuts.json and the user's own
   // file. The shortcuts are free to change (LICENSE, section 9): change them there, not in this code.
   const KEYS = CFG.keys || {};
   const VIDEO_KEYS = new Set(["play", "frameBack", "frameForward", "secondBack", "secondForward", "range", "writeNote", "doubleSpeed", "cutPrev", "cutNext", "timelineIn", "timelineOut", "timelineWhole", "waveToggle"]);
-  const IMAGE_KEYS = new Set(["imageTabLeft", "imageTabRight"]);
   const KEY_NAMES = { " ": "space", arrowleft: "left", arrowright: "right", arrowup: "up", arrowdown: "down", "=": "+", _: "-" };
   // The ids a key press can stand for, the closest first. A sign goes by itself, with or without Shift, since keyboards differ
   // in where it sits; for a letter or a named key Shift counts, and where no action has it with Shift, the plain key's does it.
@@ -22,7 +21,7 @@
   }
   function actionOf(e) {
     for (const id of keyIds(e)) for (const a of Object.keys(KEYS))
-      if (KEYS[a].includes(id) && !(VID() ? IMAGE_KEYS : VIDEO_KEYS).has(a)) return a;
+      if (KEYS[a].includes(id) && (VID() || !VIDEO_KEYS.has(a))) return a;
     return "";
   }
   const KEY_SHOWN = { left: "←", right: "→", up: "↑", down: "↓", "-": "−", "?": "Shift + /", pageup: "Page Up", pagedown: "Page Down" };

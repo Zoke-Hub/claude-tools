@@ -203,8 +203,8 @@
     for (const it of to) { const k = sigs.indexOf(JSON.stringify(itemDoc(it))); if (k >= 0) { it.heldIn = holdNo; sigs.splice(k, 1); } }
   }
   $("#hide").addEventListener("click", toggleHide);
-  $("#zin").addEventListener("click", () => zoomAt(vw / 2, vh / 2, 1.3));
-  $("#zout").addEventListener("click", () => zoomAt(vw / 2, vh / 2, 1 / 1.3));
+  $("#zin").addEventListener("click", () => zoomAt(vw / 2, vh / 2, view.z >= 1 ? 1.2 : 1.3));
+  $("#zout").addEventListener("click", () => zoomAt(vw / 2, vh / 2, 1 / (view.z > 1.01 ? 1.2 : 1.3)));
   $("#fit").addEventListener("click", () => { view.z = fitZ(); autoFit = true; clampView(); schedule(); });
   $("#fill").addEventListener("click", () => setZoomKeepCenter(fillZ()));
   $("#actual").addEventListener("click", () => setZoomKeepCenter(1));
@@ -230,12 +230,12 @@
     zoomIn: pressed("#zin"), zoomOut: pressed("#zout"), fit: pressed("#fit"), fill: pressed("#fill"), actualSize: pressed("#actual"),
     fullScreen: () => setFull(!app.classList.contains("full")),
     // the tab beside this one, this tab along the row, and up or down the Version list (the newest is at its top)
-    tabLeft: () => cur && stepTab(-1), tabRight: () => cur && stepTab(1), imageTabLeft: () => cur && stepTab(-1), imageTabRight: () => cur && stepTab(1),
+    tabLeft: () => cur && stepTab(-1), tabRight: () => cur && stepTab(1),
     tabMoveLeft: () => cur && moveTab(groupOf(cur), -1), tabMoveRight: () => cur && moveTab(groupOf(cur), 1),
     versionNewer: () => cur && stepVersion(1), versionOlder: () => cur && stepVersion(-1),
     play: () => togglePlay(), frameBack: byTime(() => -1 / fps()), frameForward: byTime(() => 1 / fps()), secondBack: byTime(() => -1), secondForward: byTime(() => 1),
     range: () => toggleRange(), writeNote: () => { if (!RO) popText.focus(); }, doubleSpeed: () => doubleSpeed(),
-    cutPrev: () => stepCut(-1), cutNext: () => stepCut(1), timelineIn: () => zoomAtHead(1 / 1.6), timelineOut: () => zoomAtHead(1.6), timelineWhole: () => toggleSpan(), waveToggle: () => toggleWave(),
+    cutPrev: () => stepCut(-1), cutNext: () => stepCut(1), timelineIn: () => zoomAtHead(1), timelineOut: () => zoomAtHead(-1), timelineWhole: () => toggleSpan(), waveToggle: () => toggleWave(),
     compare: () => toggleCompare(), guides: () => toggleGuides(), lastMarks: () => toggleLast(), copyFrame: (e) => { if (!e.repeat) copyFrame(); }, saveFrame: (e) => { if (!e.repeat) saveFrame(); }, previewFull: (e) => { if (!e.repeat) setSolo(!isSolo()); },
   };
   // what a saved copy leaves out: everything that marks, picks a tool or moves a tab
@@ -260,6 +260,7 @@
     if (isSolo() && !["play", "previewFull", "fullScreen", "copyFrame", "saveFrame", "doubleSpeed", "cutPrev", "cutNext"].includes(a) && !/^(frame|second)/.test(a)) return;
     if (RO && EDIT_KEYS.has(a)) return;
     if (a === "delete" && !activeId) return;
+    if (a === "copyFrame" && String(getSelection() || "")) return;      // words are selected: the browser copies those
     if (a) { e.preventDefault(); DO[a](e); return; }
     if (e.key === " " && !e.metaKey && !e.ctrlKey && !e.altKey) { e.preventDefault(); if (!spaceDown) { spaceDown = true; viewer.classList.add("grab"); } }   // held: drag to pan
   });

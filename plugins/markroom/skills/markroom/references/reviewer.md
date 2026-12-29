@@ -5,16 +5,17 @@ lists the ones in force (`shortcuts.md`).
 
 **The window**: one ground, with the picture as the only shape on it. Row 1: the MarkRoom lockup (the red mark beside "MarkRoom" over "by
 Zoke") with the save state, the tools in the middle, and at the right the zoom, **View** and **Full screen** (F). Row 2: the file tabs, and at
-its end the round on screen. The picture sets the layout: as large as the height allows, the notes beside it. In a narrow window (the app's
-side panel) the picture runs edge to edge and the timeline, the player and the notes follow under it.
+its end the round on screen. The keyboard button beside View opens the shortcuts. The picture sets the layout: as large as the height allows,
+the notes beside it, and no height left empty. In a narrow window (the app's side panel) the picture runs edge to edge and the timeline, the
+player and the notes follow under it.
 
-**View** holds what is needed now and then: Fit (0), Fill (L) and actual size; the marks, on or off; the **last round's marks** (W), dashed in
-their place on this round; **Guides** (G): safe area, thirds, centre, a 9:16, 4:5 or 1:1 crop, and any you added for the user (`data.md`,
-`layout/guides`); **Copy** (S) and **Save** (Shift + S) the image or frame at full size, without marks (saving goes to the browser's Downloads
-folder: a page can't choose another; the name says what it is, `Bridge film r04 00-41-12.png`); the preview alone, full screen; the shortcuts.
+**View** holds what is needed now and then: Fit (0), Fill (L) and actual size; the marks, on or off; the **last round's notes** (W), faint: hollow
+pins on the timeline (a click goes there) and each mark dashed in its place on its frame; **Guides** (G): safe area, thirds, centre, a 9:16, 4:5 or 1:1 crop, and any you added for the user (`data.md`,
+`layout/guides`); **Copy** (⌘/Ctrl + C) and **Save** (Shift + S) the image or frame at full size, without marks (saving goes to the browser's Downloads
+folder: a page can't choose another; the name says what it is, `Bridge film r04 00-41-12.png`); the preview alone, full screen.
 
 **Compare** (Q, or in the round list): another round of the same file over this one with a slider, or side by side; a video's two rounds stay
-on the same frame. Notes and marks are those of the round on screen. **Done**, Q or Esc ends it.
+on the same frame. Side by side, the notes come under the two frames. Notes and marks are those of the round on screen. **Done**, Q or Esc ends it.
 
 **Viewer**: scroll moves, ⌘/Ctrl + scroll or a pinch zooms, Space + drag pans; a very wide strip has a small map under it.
 
@@ -90,7 +91,7 @@ on the same frame. Notes and marks are those of the round on screen. **Done**, Q
   ends with "…and N more lines: read them from the board's database".
 
 **Several images, and rounds.** A board can hold several images and videos and shows them as tabs. Alt/Option + ←/→
-opens the tab to the left or right, on any tab (Shift + ←/→ does too on an image tab), and a link ending in
+opens the tab to the left or right, on any tab, and a link ending in
 `#open-<id>` (the links Claude sends), or in a plain `#<id>` (older links), opens one file directly. Drag a tab, or press Alt/Option + Shift + ←/→, to move the
 open tab along the row. When the tabs are wider than the board, the row scrolls (a wheel, a sideways swipe, or the
 chevron on a faded edge, shown only on a side with more tabs, or the thin bar under the row, which can be dragged), and it keeps the open tab in view: when
@@ -143,10 +144,10 @@ newest render.
 **Closing tabs.** Each tab has a small × at its right edge. Clicking it hides that tab at once, with every version
 in its dropdown, for everyone on the board, and a message at the foot of the page says "Closed “Intro Preview”" with **Undo**. Several
 closed one after another stack, three messages at most (a fourth pushes the oldest out); each goes by itself after 6 seconds. Nothing is deleted:
-the image or video files, the notes and the whole-image box all stay. A **Closed N** button at the end of the row (in **All N** while the tabs run past it) lists
+the image or video files, the notes and the whole-image box all stay. A **list button** beside the round (there only while a file is closed or the tabs run past the row) opens All files, which lists
 the closed ones with **Reopen**. The board always keeps one tab open: the × disappears when only one is left. If the tab in view
 is closed (here, by another viewer, or by Claude), the page moves to the nearest open tab and says so. Closed tabs are left out of
-Shift + ←/→, the "All files" note filter and **Copy all notes** (which names them at the end).
+Alt/Option + ←/→, the "All files" note filter and **Copy all notes** (which names them at the end).
 
 **Video tabs** (same page, same tools; the layout follows the image tabs)
 - Top: the same header (Move, Marker, Arrow, Box, Draw, Text, colours, undo, hide marks, zoom). Marks are drawn on the paused
@@ -155,12 +156,14 @@ Shift + ←/→, the "All files" note filter and **Copy all notes** (which names
   it. While marking, **Done** sits beside the marks (as on images); Done, Enter or C puts the cursor in the box. Enter or **Save** saves the
   note (so does Esc; one left empty is thrown away). It joins the cards only once it is saved, but is stored as you go. On an image the box
   makes a note without a mark, on Enter.
-- Under the picture, as wide as it: an optional lane of named beats, then the timeline with a pin for each note, and a range as the same pin drawn
-  out, one where it starts and one where it ends. Click a pin to open its note, drag it to move that moment or end (an end never passes the
+- Under the picture, as wide as it: an optional lane of named beats, then the timeline with a pin for each note, and a range as that pin opened
+  in two halves, one on each end, its head drawn out between them. Click a pin to open its note, drag it to move that moment or end (an end never passes the
   other), Shift + drag on a range to slide it whole. The frame follows, ⌘Z / Ctrl+Z takes it back.
 - **Sound wave** (R, or its button): the sound under the timeline, with the video's cuts. Off, its room goes to the picture. ↑ / ↓ go to
   the cut before or after.
-- **Zoom the timeline**: `.` and `,`, or ⌘/Ctrl + scroll on it; `;` shows the whole video, and back. A bar under it shows the stretch: drag it, or an end.
+- **Zoom the timeline**: `.` and `,`, or ⌘/Ctrl + scroll on it; `;` shows the whole video, and back. The bar under it is
+  always there: pull an end to zoom, the middle to move along, double-click for the whole video. Close in, each frame has its tick, every few their
+  timecode, and the playhead a roof as wide as the frame it is on.
 - Beside it the player: speed (0.25× to 2×, kept for the visit), previous / next note, −1f, play, +1f, next. **Set in** (I) starts a range.
 - **Preview full screen** (Shift + F): the picture alone, with one slim bar (play, time, seek line with the notes' pins). Esc comes back.
 - The notes panel on the right holds the cards, the same as images (**Show** seeks to the note).

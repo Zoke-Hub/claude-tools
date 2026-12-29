@@ -1,7 +1,7 @@
 /* PART tabs.js · MarkRoom · by Zoke · Copyright 2026 Zoke. Free to use and to share unchanged; fixes only, no other changes (see LICENSE).
    Holds: The row of tabs: groups and versions, the Version list, closing and reopening, dragging into another order.
    Needs: core, keys, files, notes, cards, saving, input, send, compare, start
-   Gives: groupOf, tabOrder, groups, versionsOf, latestOf, tabName, tabState, tabCol, tabDocId, visGroups, closedGroups, tabShown, renderTabs, openIn, roundShort, tabRow, tabPopFor, closeTabPop, popDialog, pushUndo, openClosedTabs, tabDrag, stepTab, stepVersion, moveTab, layoutCol, afterTabsChange */
+   Gives: groupOf, tabOrder, groups, versionsOf, latestOf, tabName, tabState, tabCol, tabDocId, visGroups, closedGroups, tabShown, renderTabs, openIn, roundShort, tabRow, tabPopFor, closeTabPop, popDialog, pushUndo, setTabClosed, tabDrag, stepTab, stepVersion, moveTab, layoutCol, afterTabsChange */
   // tabs: one per group. Rounds of the same thing (build_board --group) share a tab; the tab opens the latest round and
   // the Version dropdown beside the tabs opens an older one. Notes stay on the round they were written on.
   const groupOf = (im) => (im && (im.group || im.id)) || "";
@@ -36,7 +36,7 @@
     const nav = $("#imgtabs"), gs = visGroups(), closed = closedGroups(), vers = cur ? versionsOf(groupOf(cur)) : [];
     nav.hidden = gs.length < 2 && vers.length < 2 && !closed.length;
     $("#scopeSeg").hidden = IMAGES.filter((im) => gs.includes(groupOf(im))).length < 2;
-    $("#versBtn").hidden = vers.length < 2; $("#closedLbl").textContent = "Closed " + closed.length; $("#closedBtn").dataset.n = closed.length;
+    $("#versBtn").hidden = vers.length < 2; $("#allBtn").dataset.closed = RO ? 0 : closed.length;
     if (nav.hidden) { tabCue(); return; }
     const solo = gs.length < 2 || RO, sig = JSON.stringify([gs, gs.map((g) => latestOf(g).id), closed.length, solo]);
     if (nav.dataset.sig !== sig && !tabDrag.on) {              // a change that arrives while a tab is dragged waits for the drop
@@ -67,7 +67,7 @@
       b.setAttribute("aria-current", String(!!cur && groupOf(cur) === gid));
     }
     if (vers.length > 1) {
-      const k = vers.findIndex((im) => im.id === cur.id), short = roundShort(cur, k + 1) + (k === vers.length - 1 ? ", latest" : "");
+      const k = vers.findIndex((im) => im.id === cur.id), short = roundShort(cur, k + 1) + (k === vers.length - 1 ? " · latest" : "");
       if (versShort.textContent !== short) versShort.textContent = short;
     }
     showActiveTab();
@@ -138,8 +138,7 @@
     if (tabsR.hidden === r) tabsR.hidden = !r;
     // the thin bar: the thumb placed where the row is scrolled
     if (tabBar.hidden === on) tabBar.hidden = !on;
-    $("#allBtn").hidden = !on; if (on) $("#allLbl").textContent = "All " + visGroups().length;
-    $("#closedBtn").hidden = on || RO || !+$("#closedBtn").dataset.n;     // while the tabs run past the row, closed files are in All files
+    const shut = +$("#allBtn").dataset.closed || 0; $("#allBtn").hidden = !on && !shut; $("#allBtn").title = "All files" + (shut ? ", " + shut + " closed" : "");
     if (!on) return;
     tabThumb.style.width = w + "px";
     tabThumb.style.transform = "translateX(" + (x / max * (tw - w)) + "px)";
@@ -184,7 +183,7 @@
     if (!e.deltaY || Math.abs(e.deltaX) > Math.abs(e.deltaY) || tabRow.scrollWidth <= tabRow.clientWidth) return;
     e.preventDefault(); tabRow.scrollLeft += e.deltaY;
   }, { passive: false });
-  // the small box beside a button: the Closed tabs list, and Send's questions (window.confirm doesn't work in artifacts)
+  // the small box beside a button: Send's questions (window.confirm doesn't work in artifacts)
   const tabPop = $("#tabPop");
   let tabPopFor = null, tabAnchor = null;
   function placeTabPop(anchor) {
@@ -196,7 +195,6 @@
   }
   function closeTabPop() {
     tabPop.hidden = true; tabPop.innerHTML = ""; tabPopFor = null; tabAnchor = null;
-    const cb = $("#closedBtn"); if (cb) cb.setAttribute("aria-expanded", "false");
   }
   // a small question in the page beside its button: buttons = [{ act, text, primary?, run? }]; every button closes it first,
   // then runs its action, and the primary one takes the focus
@@ -254,23 +252,8 @@
     undoTimer(u);
     if (byKey) btn.focus();                                    // closed with the keyboard: its × is gone, so the focus goes to Undo
   }
-  function openClosedTabs(anchor) {
-    if (tabPopFor === "menu") { closeTabPop(); return; }
-    tabPop.innerHTML = `<b>Closed tabs</b><ul>` + closedGroups().map((gid) => {
-      const im = latestOf(gid), s = tabState.get(gid) || {}, who = s.by && names[s.by] ? " · " + names[s.by].name : "";
-      return `<li><img src="${esc(im.poster || im.src)}" alt=""><span class="nm">${esc(tabName(gid))}<span class="meta">${esc(s.at ? "Closed " + dateText(s.at) + who : "Closed")}</span></span>`
-        + `<button class="btn" data-open="${esc(gid)}">Reopen</button></li>`; }).join("")
-      + `</ul><p>Closing a tab only hides it. Its images, versions and notes are all still on the board.</p>`;
-    tabPopFor = "menu";
-    tabPop.setAttribute("aria-label", "Closed tabs");
-    tabPop.querySelectorAll("[data-open]").forEach((b) => b.addEventListener("click", () => {
-      const gid = b.dataset.open; closeTabPop(); setTabClosed(gid, false); showImage(latestOf(gid));
-    }));
-    anchor.setAttribute("aria-expanded", "true");
-    placeTabPop(anchor); const first = tabPop.querySelector("[data-open]"); if (first) first.focus();
-  }
   tabPop.addEventListener("keydown", (e) => { if (e.key === "Escape") closeTabPop(); if (e.key !== "Tab") e.stopPropagation(); });   // tool keys don't fire in here
-  document.addEventListener("pointerdown", (e) => { if (tabPopFor && !e.target.closest("#tabPop, .tabx, #closedBtn, #allBtn, #sendClaude")) closeTabPop(); });
+  document.addEventListener("pointerdown", (e) => { if (tabPopFor && !e.target.closest("#tabPop, .tabx, #sendClaude")) closeTabPop(); });
   window.addEventListener("resize", () => { if (tabPopFor) closeTabPop(); });
   window.addEventListener("scroll", () => { if (tabPopFor && tabAnchor && tabAnchor.isConnected) placeTabPop(tabAnchor); }, true);   // the page or the tab row
   function setTabClosed(gid, hide) {

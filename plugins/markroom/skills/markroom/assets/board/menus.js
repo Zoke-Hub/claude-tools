@@ -61,17 +61,14 @@
     openMenu(el, $("#versBtn"));
   });
 
-  // All files: shown while the tabs run past the row
+  // All files, with the closed ones after them: shown while the tabs run past the row, or a file is closed
   function paintAll() {
-    const q = $("#allFind").value.trim().toLowerCase();
-    $("#allList").innerHTML = visGroups().filter((g) => !q || tabName(g).toLowerCase().includes(q)).map((g) => { const im = latestOf(g), n = openIn(g);
-      return `<li><button class="mi" data-g="${esc(g)}"${groupOf(cur) === g ? ' aria-current="true"' : ""}><img src="${esc(im.poster || im.src)}" alt=""><span class="nm">${esc(tabName(g))}</span>${n ? `<span class="dim">${n} open</span>` : ""}</button></li>`; }).join("") || `<li class="mi dim">No file with that name</li>`;
-    const n = closedGroups().length; $("#allClosed").hidden = !n || RO; $("#allClosedN").textContent = n;
-    $("#allList").querySelectorAll("[data-g]").forEach((b) => b.addEventListener("click", pick(() => { if (groupOf(cur) !== b.dataset.g) showImage(latestOf(b.dataset.g)); })));
+    const q = $("#allFind").value.trim().toLowerCase(), found = (l) => l.filter((g) => !q || tabName(g).toLowerCase().includes(q));
+    const row = (g, end) => { const im = latestOf(g); return `<li><button class="mi" data-g="${esc(g)}"${groupOf(cur) === g ? ' aria-current="true"' : ""}><img src="${esc(im.poster || im.src)}" alt=""><span class="nm">${esc(tabName(g))}</span>${end ? `<span class="dim">${end}</span>` : ""}</button></li>`; };
+    const open = found(visGroups()), shut = RO ? [] : found(closedGroups());
+    $("#allList").innerHTML = open.map((g) => row(g, openIn(g) ? openIn(g) + " open" : "")).join("") + (shut.length ? `<li class="lbl2">Closed</li>` + shut.map((g) => row(g, "Reopen")).join("") : "") || `<li class="mi dim">No file with that name</li>`;
+    $("#allList").querySelectorAll("[data-g]").forEach((b) => b.addEventListener("click", pick(() => { const g = b.dataset.g; if (shut.includes(g)) setTabClosed(g, false); if (groupOf(cur) !== g) showImage(latestOf(g)); })));
   }
   $("#allFind").addEventListener("input", paintAll);
   $("#allFind").addEventListener("keydown", (e) => { if (e.key === "Enter") $("#allList [data-g]")?.click(); });
   $("#allBtn").addEventListener("click", () => { $("#allFind").value = ""; paintAll(); openMenu($("#allMenu"), $("#allBtn")); $("#allList [aria-current]")?.scrollIntoView({ block: "nearest" }); });
-  $("#allClosed").addEventListener("click", pick(() => openClosedTabs($("#allBtn"))));
-  $("#closedBtn").addEventListener("click", () => openClosedTabs($("#closedBtn")));
-

@@ -1,6 +1,6 @@
 /* PART video.js · MarkRoom · by Zoke · Copyright 2026 Zoke. Free to use and to share unchanged; fixes only, no other changes (see LICENSE).
    Holds: The video's transport: playhead, timeline pins and ranges, speed, full screen.
-   Needs: core, keys, marks, notes, cards, saving, input, send, layout, wave, compare, solo
+   Needs: core, keys, marks, notes, cards, saving, input, send, layout, wave, compare, guides, solo
    Gives: vtrack, togglePlay, setVideoTime, seekTo, scrubTo, setRange, toggleRange, buildTrack, drawTrack, renderPins, tickVideo, vdrag, trackTime, pinDrag, timed, doubleSpeed, setFull, refit, screenFull */
   // ---------- video transport ----------
   const vtrack = $("#vtrack");
@@ -23,12 +23,17 @@
   function toggleRange() { if (!VID() || RO) return; setRange(rangeIn == null ? nowT() : null); }
   function buildTrack() { resetSpan(); drawWave(); layoutWindow(); }
   // the timeline over the stretch it shows (wave.js): times, beats, pins and the sound
-  const TICKS = [.1, .2, .5, 1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 1800];
+  // in seconds while it shows much, in frames once a frame is wide enough: a tick for each, and its timecode on every few
+  const TICKS = [1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 1800];
   function drawTrack() {
-    const d = tdur(), span = tB - tA, px = vtrack.clientWidth || 800, step = TICKS.find((s) => s / span * px >= 56) || 3600;
+    const d = tdur(), span = tB - tA, px = vtrack.clientWidth || 800, f1 = fps(), fw = framePx(), whole = Math.round(f1);
+    const few = Array.from({ length: whole - 1 }, (_, i) => i + 1).find((n) => whole % n === 0 && n * fw >= 78);      // frames from one timecode to the next
     let h = "";
-    for (let k = Math.ceil(tA / step - 1e-6); k * step <= tB + 1e-6; k++) { const s = k * step, x = tpos(s);
-      h += `<span class="tick" style="left:${x * 100}%"></span>` + (s > 0 && x * px > 16 && x * px < px - 16 ? `<span class="tlab" style="left:${x * 100}%">${+s.toFixed(1)}s</span>` : ""); }
+    const mark = (t, cls, text) => { const x = tpos(t) * px; if (x < 6 || x > px - 6) return;                          // none on the box's round corners
+      h += `<span class="tick${cls}" style="left:${x / px * 100}%"></span>` + (text && t > 0 && x > 30 && x < px - 30 ? `<span class="tlab" style="left:${x / px * 100}%">${text}</span>` : ""); };
+    if (fw >= 5) for (let k = Math.ceil(tA * f1 - 1e-6); k <= tB * f1 + 1e-6; k++) if (few ? k % few : k % whole) mark(k / f1, " fr", "");
+    if (few) for (let k = Math.ceil(tA * f1 / few - 1e-6) * few; k <= tB * f1 + 1e-6; k += few) mark(k / f1, "", tcOf(k / f1));
+    else { const step = TICKS.find((s) => s / span * px >= 56) || 3600; for (let k = Math.ceil(tA / step - 1e-6); k * step <= tB + 1e-6; k++) mark(k * step, "", k * step + "s"); }
     $("#vticks").innerHTML = h;
     const beats = cur.beats || [], bl = $("#vbeats");
     bl.hidden = !beats.length;
@@ -36,29 +41,32 @@
     bl.querySelectorAll(".vbeat").forEach((el) => el.addEventListener("click", () => seekTo(beats[+el.dataset.i].a)));
     renderPins(); drawWave(); if (d) tickVideo();
   }
-  // A note on the timeline: a pin at its moment; a range is the pin drawn out, one at each end with a bar between their heads.
-  // pinsOf(at, a, b): the html of the bars and of the pins between a and b, each time placed by at(t) in %
-  function pinsOf(at, a, b) {
-    const how = RO ? "" : " · drag to move";
+  // A note on the timeline: a pin at its moment; a range is the same pin opened in two halves, one at each end with its flat
+  // side on its time, and its head drawn out between them. pinsOf(at, a, b): the html of the bars and of the pins between a and b, each
+  // time placed by at(t) in %; `last` draws the last round's notes, hollow and faint, which only show where they were.
+  const HALF = "M7 0A6.5 6.5 0 0 0 2.4 11.1L7 15.7", HALF_SVG = `<svg viewBox="-4 -4 15 24" aria-hidden="true"><path class="ring2" d="${HALF}"/><path class="ring" d="${HALF}"/><path class="body" d="${HALF}Z"/></svg>`;
+  function pinsOf(at, a, b, notes = onImage(), last = false) {
+    const how = RO || last ? "" : " · drag to move";
     let p = "", r = "";
-    for (const m of onImage()) {
+    for (const m of notes) {
       if (m.t == null) continue;
-      const cls = (m.status === "done" ? " done" : "") + (m.id === activeId || m.id === focusId ? " sel" : ""), c = `--c:${noteColor(m)}`;
-      const id = esc(m.id), about = m.text ? " · " + esc(m.text.slice(0, 80)) : "", inside = (t) => t >= a - 1e-6 && t <= b + 1e-6;
+      const cls = last ? " last" : (m.status === "done" ? " done" : "") + (m.id === activeId || m.id === focusId ? " sel" : ""), c = `--c:${noteColor(m)}`;
+      const id = (t) => (last ? `data-at="${t}"` : `data-id="${esc(m.id)}"`), no = (last ? "Last round, #" : "#") + m.n, about = m.text ? " · " + esc(m.text.slice(0, 80)) : "", inside = (t) => t >= a - 1e-6 && t <= b + 1e-6;
       if (m.t2 == null) {
-        if (inside(m.t)) p += `<span class="vpin${cls}" data-id="${id}" data-end="t" title="#${m.n} · ${esc(whereText(m, false))}${about}${how}" style="left:${at(m.t)}%;${c}"></span>`;
+        if (inside(m.t)) p += `<span class="vpin${cls}" ${id(m.t)} data-end="t" title="${no} · ${esc(whereText(m, false))}${about}${how}" style="left:${at(m.t)}%;${c}"></span>`;
         continue;
       }
       const x = Math.max(m.t, a), y = Math.min(m.t2, b);
-      if (y > x) r += `<span class="vrng${cls}" data-id="${id}" style="left:${at(x)}%;width:${at(y) - at(x)}%;${c}"></span>`;
+      if (y > x) r += `<span class="vrng${cls}" ${id(m.t)} style="left:${at(x)}%;width:${at(y) - at(x)}%;${c}"></span>`;
       for (const [end, side, word] of [["t", "in", "starts"], ["t2", "out", "ends"]]) if (inside(m[end]))
-        p += `<span class="vend vpin ${side}${cls}" data-id="${id}" data-end="${end}" title="#${m.n} ${word} at ${tcOf(m[end])}${about}${RO ? "" : " · drag to move this end; Shift + drag moves the whole range"}" style="left:${at(m[end])}%;${c}"></span>`;
+        p += `<span class="vpin vend ${side}${cls}" ${id(m[end])} data-end="${end}" title="${no} ${word} at ${tcOf(m[end])}${about}${how ? " · drag to move this end; Shift + drag moves the whole range" : ""}" style="left:${at(m[end])}%;${c}">${HALF_SVG}</span>`;
     }
     return [r, p];
   }
   function renderPins() {
     if (!VID()) return;
-    [$("#vranges").innerHTML, $("#vpins").innerHTML] = pinsOf((t) => tpos(t) * 100, tA, tB);
+    const at = (t) => tpos(t) * 100, [r, p] = pinsOf(at, tA, tB), [r0, p0] = pinsOf(at, tA, tB, lastNotes(), true);
+    $("#vranges").innerHTML = r0 + r; $("#vpins").innerHTML = p0 + p;
     if (isSolo()) { const d = tdur(); $("#dpins").innerHTML = pinsOf((t) => t / d * 100, 0, d).join(""); }
   }
   let vraf = 0;
@@ -67,7 +75,10 @@
     const t = shownT(), d = vdur() || cur.dur || 1;
     keepInView(t);
     $("#vtc").innerHTML = tcOf(t) + " <small>/ " + tcOf(d) + "</small>";
-    const at = tpos(t), h = $("#vhead"); h.style.left = clamp(at, 0, 1) * 100 + "%"; h.style.opacity = at < -.001 || at > 1.001 ? 0 : 1;
+    // once frames can be told apart the playhead sits on its frame's start, and a roof as wide as the frame shows which it is
+    const fw = framePx(), byFrame = fw >= 3, at = tpos(byFrame ? frameStart(t) : t), h = $("#vhead"), px = vtrack.clientWidth;
+    $("#vframe").style.width = byFrame ? clamp(fw, 0, Math.max(0, px - at * px)) + "px" : "0";
+    h.style.left = clamp(at, 0, 1) * 100 + "%"; h.style.opacity = at < -.001 || at > 1.001 ? 0 : 1;
     const vin = $("#vin"); vin.hidden = rangeIn == null || rangeIn < tA || rangeIn > tB; if (rangeIn != null) vin.style.left = tpos(rangeIn) * 100 + "%";
     if (waveOn()) paintPast();
     syncCompare(); tickSolo();
@@ -83,7 +94,8 @@
   ["pause", "seeked", "ended", "durationchange"].forEach((ev) => vid.addEventListener(ev, () => { if (ev === "durationchange" && VID()) buildTrack(); tickVideo(); }));
   let vdrag = false;
   const trackTime = (e) => { const r = vtrack.getBoundingClientRect(); return tA + clamp((e.clientX - r.left) / r.width, 0, 1) * (tB - tA); };
-  const trackSeek = (e) => scrubTo(trackTime(e));
+  const frameStart = (t) => Math.floor(t * fps() + .02) / fps();      // the start of the frame showing at t
+  const trackSeek = (e) => { const t = trackTime(e); scrubTo(framePx() >= 3 ? frameStart(t) : t); };
   const endScrub = () => { if (vdrag) { vdrag = false; dragLock(false); } };
   // A note on the timeline moves by dragging it: a pin moves its note's moment; a range note's in or out icon moves that
   // end (never past the other: a range stays at least a frame long); Shift + drag on either end or on the bar between them
@@ -95,7 +107,8 @@
   let pinDrag = null;                                            // { id, end: "t" | "t2" | "both", x0, grab, before, moved }
   const dragEndAt = (p, m) => (p.end === "t2" ? m.t2 : m.t);     // the time the frame follows: the end being moved
   vtrack.addEventListener("pointerdown", (e) => {
-    const hit = e.target.closest(".vpin, .vend, .vrng"), m = hit && marks.get(hit.dataset.id);
+    const hit = e.target.closest(".vpin, .vrng"), m = hit && marks.get(hit.dataset.id);
+    if (hit && hit.dataset.at) { if (e.button === 0) seekTo(+hit.dataset.at); return; }      // a note of the last round: its frame
     if (m && (e.shiftKey || !hit.classList.contains("vrng"))) {
       if (e.button !== 0) return;
       e.preventDefault(); getSelection()?.removeAllRanges(); dragLock(true);
@@ -111,7 +124,7 @@
     vdrag = true; dragLock(true);
     try { e.currentTarget.setPointerCapture(e.pointerId); } catch (_) {} trackSeek(e);
   }
-  $("#wave").addEventListener("pointerdown", (e) => { if (e.button === 0) startScrub(e); });
+  for (const s of ["#wave", "#vhead"]) $(s).addEventListener("pointerdown", (e) => { if (e.button === 0) startScrub(e); });
   function dragPin(e) {
     const p = pinDrag, m = marks.get(p.id), b = p.before;
     if (!m || RO || (!p.moved && Math.abs(e.clientX - p.x0) < DRAG_PX)) return;

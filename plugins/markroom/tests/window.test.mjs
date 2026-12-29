@@ -57,13 +57,14 @@ test("the timeline is as wide as the picture, and turning the sound wave off giv
 
 test("the timeline zooms around the playhead, a click on it still lands where it is, and ; goes back to the whole", { skip }, async () => {
   await open("Film", [note("a", 1, "film-r02", { t: 1 }), note("b", 2, "film-r02", { t: 2.6, t2: 5 })]);
-  const pins = () => p.eval(`[...document.querySelectorAll("#vpins .vpin")].map((e) => e.dataset.id + e.dataset.end)`);
+  const whole = () => p.eval(`document.getElementById("zbar").classList.contains("all")`), pins = () => p.eval(`[...document.querySelectorAll("#vpins .vpin")].map((e) => e.dataset.id + e.dataset.end)`);
   assert.deepEqual(await pins(), ["at", "bt", "bt2"], "a range is a pin at each end"); assert.equal(await p.eval(`document.querySelectorAll("#vranges .vrng").length`), 1);
   await p.eval(`document.querySelector('.card[data-id="b"] .show').click(); true`); near(await at(), 2.6, .05, "at the range's start");
-  await key("."); await key("."); await key(".");
-  assert.equal(await hidden("zbar"), false); assert.deepEqual(await pins(), ["bt"], "only what the stretch holds");
+  assert.equal(await hidden("zbar"), false, "the zoom bar is always there"); assert.equal(await whole(), true);
+  for (let i = 0; i < 4; i++) await key(".");
+  assert.equal(await whole(), false); assert.deepEqual(await pins(), ["bt"], "only what the stretch holds");
   const r = await p.rect("#vtrack"); await p.click(r.x + r.w / 2, r.y + 26); near(await at(), 2.6, .8, "a click in the middle stays in the stretch");
-  await key(";"); assert.equal(await hidden("zbar"), true); assert.equal((await pins()).length, 3);
+  await key(";"); assert.equal(await whole(), true); assert.equal((await pins()).length, 3);
   assert.deepEqual(p.errors, []);
 });
 
@@ -81,7 +82,8 @@ test("Q compares with the round before, with a slider and side by side; Done end
 
 test("the round list opens an older round and starts a comparison; the last round's marks show dashed", { skip }, async () => {
   await open("Film", [note("old", 1, "film-r01", { t: 0, t2: 5.9, items: [{ kind: "box", color: "red", x: 40, y: 40, x2: 160, y2: 120 }] })]);
-  await key("w"); assert.equal(await p.eval(`document.querySelectorAll("#labels .gnum").length`), 1); await key("w"); assert.equal(await p.eval(`document.querySelectorAll("#labels .gnum").length`), 0);
+  await key("w"); assert.equal(await p.eval(`document.querySelectorAll("#labels .lastmarks .badge").length + "/" + document.querySelectorAll("#vpins .last").length + "/" + document.querySelectorAll("#vranges .last").length`), "1/2/1", "on the frame and on the timeline");
+  assert.ok(+(await p.eval(`getComputedStyle(document.querySelector("#labels .lastmarks")).opacity`)) < .7, "faint"); await key("w"); assert.equal(await p.eval(`document.querySelectorAll(".lastmarks, #vpins .last").length`), 0);
   await p.press("#versBtn"); assert.equal(await p.eval(`document.querySelectorAll("#versMenu [data-id]").length`), 2);
   await p.press("#versCmp"); await p.sleep(200); assert.equal(await hidden("cmpPane"), false); await key("Escape"); assert.equal(await hidden("cmpPane"), true);
   await p.press("#versBtn"); await p.press('#versMenu [data-id="film-r01"]'); await p.sleep(300); assert.match(await $(`s("#versShort").textContent`), /^r01$/);
@@ -116,7 +118,7 @@ test("the preview alone: Shift + F leaves only the picture and its bar, which se
 
 test("the shortcuts window: a new key works at once after Apply, a taken one is asked about, Esc closes it, and it is kept", { skip }, async () => {
   await open("one");
-  const openIt = async () => { await p.press("#viewBtn"); await p.press("#keysOpen"); }, cap = (a) => p.press(`.kcap[data-a="${a}"]`), tool = () => $(`s('[data-tool][aria-pressed="true"]').dataset.tool`);
+  const openIt = async () => { await p.press("#keysOpen"); }, cap = (a) => p.press(`.kcap[data-a="${a}"]`), tool = () => $(`s('[data-tool][aria-pressed="true"]').dataset.tool`);
   await openIt(); await cap("marker"); await key("p"); await cap("compare"); await key("b");
   assert.match(await $(`s(".clash").textContent`), /B is already Box\. Use it for Compare instead\?/); await p.press('[data-k="other"]'); await key("y");
   assert.match(await $(`s("#kMsg").textContent`), /^2 changes not applied$/); await key("m"); assert.equal(await tool(), "move", "nothing works behind the window");
@@ -141,9 +143,44 @@ test("an image takes a note without a mark; it is listed, sent and can be emptie
 test("in the side panel's width everything follows the picture, and Send stays in reach", { skip }, async () => {
   for (const [w, h] of [[820, 960], [560, 960], [420, 800]]) {
     await open("Film", Array.from({ length: 9 }, (_, i) => note("n" + i, i + 1, "film-r02", { t: i / 2 })), w, h);
-    const v = await p.rect("#viewer"), t = await p.rect("#vtrack"), c = await p.rect("#ctl"); near(v.w, w, 16, "edge to edge"); assert.ok(t.y >= v.y + v.h && c.y >= t.y + t.h, "in order");
+    const v = await p.rect("#viewer"), t = await p.rect("#vtrack"), c = await p.rect("#ctl"); near(v.w, w, 16, "edge to edge"); near(t.w, v.w, 40, "the timeline is as wide"); assert.ok(t.y >= v.y + v.h && c.y >= t.y + t.h, "in order");
     await p.eval(`document.querySelector(".work").scrollTop = 9999; true`); await p.sleep(100);
     const s = await p.rect("#sendClaude"); assert.ok(s.y >= 0 && s.y + s.h <= h && s.x + s.w <= w, w + ": Send in the window: " + JSON.stringify(s));
   }
+  assert.deepEqual(p.errors, []);
+});
+
+test("zoomed in close, a tick stands for each frame, a roof as wide as the frame sits on the playhead, and a click finds the frame under it", { skip }, async () => {
+  await open(); await key("ArrowDown");
+  const roof = () => p.eval(`document.getElementById("vframe").offsetWidth`), span = () => p.eval(`parseFloat(document.getElementById("zthumb").style.width)`);
+  near(await roof(), (await p.rect("#vtrack")).w / 150, 1.1, "one of the 150 frames in view"); const steps = [await span()];
+  for (let i = 0; i < 16; i++) { await key("."); steps.push(await span()); }
+  const fw = await roof(); near(fw, 40, 2, "the closest is a frame 40 px wide"); assert.equal(steps.at(-1), steps.at(-2), "and no closer");
+  const by = steps.map((s, i) => steps[i - 1] / s).filter((k) => k > 1.01); assert.ok(by[0] < 1.55 && by.at(-2) < by[0] - .1, "smaller steps on the way in: " + by.map((k) => k.toFixed(2)));
+  assert.ok(await p.eval(`document.querySelectorAll("#vticks .fr").length`) > 15); assert.match(await p.eval(`document.querySelector("#vticks .tlab").textContent`), /^\d\d:\d\d:\d\d$/);
+  const h = await p.rect("#vhead"), t = await at(); await p.click(h.x + 1 + fw * 2.9, (await p.rect("#vtrack")).y + 26); near(await at(), t + 2 / 25, .005, "late in a frame is still that frame");
+  const z = await p.rect('#zthumb b[data-end="b"]'), bar = await p.rect("#zbar"); await p.drag([[z.x + z.w / 2, z.y + z.h / 2], [bar.x + bar.w, z.y + z.h / 2]]); await p.sleep(100); assert.ok(await span() > 50, "an end of the bar zooms out");
+  assert.deepEqual(p.errors, []);
+});
+
+test("no height is left empty in a wide window, with the wave on or off, and side by side has the notes under the frames", { skip }, async () => {
+  for (const [w, h] of [[1920, 1080], [1400, 1000]]) {
+    await open("Film", [note("a", 1, "film-r02", { t: 1 })], w, h);
+    const foot = async () => { const z = await p.rect("#zbar"); return h - z.y - z.h; }, on = await p.rect("#viewer"); near(await foot(), 16, 4, w + ": wave on");
+    await key("r"); near(await foot(), 16, 14, w + ": wave off"); const off = await p.rect("#viewer"); assert.ok(off.w >= on.w + 20 && off.h > on.h, "the picture grows: " + on.w + " to " + off.w);
+    await key("r"); await key("q"); await p.press("#cmpSides"); await p.sleep(300);
+    const s = await p.rect("#side"), v = await p.rect("#viewer"); near(v.w / v.h, 16 / 9, .03, "no bars round the frames"); assert.ok(s.y > v.y + v.h && s.h >= 150 && h - s.y - s.h <= 17, "the notes fill the rest: " + JSON.stringify(s));
+    assert.equal(await p.eval(`!!document.querySelector('.card[data-id="a"]').offsetWidth`), true); await p.press("#cmpDone");
+  }
+  assert.deepEqual(p.errors, []);
+});
+
+test("a closed file is in All files with Reopen, Ctrl + C copies the image, and no plain key does", { skip }, async () => {
+  await open("one"); assert.equal(await hidden("allBtn"), true, "nothing to list, no button");
+  await p.press('.tabx[data-close="Film"]'); await p.sleep(200); assert.equal(await hidden("allBtn"), false);
+  await p.press("#allBtn"); await p.press('#allList [data-g="Film"]'); await p.sleep(400);
+  assert.deepEqual(await p.eval(`[...document.querySelectorAll(".imgtab")].map((b) => b.dataset.group)`), ["Film", "one"]); assert.equal(await hidden("allBtn"), true);
+  await p.eval(`window.__n = 0; Object.defineProperty(navigator, "clipboard", { configurable: true, value: { write: async () => { window.__n++; } } }); true`);
+  await key("s"); assert.equal(await p.eval(`window.__n`), 0); await key("c", { held: 2 }); assert.equal(await p.eval(`window.__n`), 1);
   assert.deepEqual(p.errors, []);
 });

@@ -1,7 +1,7 @@
 /* PART marks.js · MarkRoom · by Zoke · Copyright 2026 Zoke. Free to use and to share unchanged; fixes only, no other changes (see LICENSE).
    Holds: Drawing the marks over the picture, and the minimap.
    Needs: core, guides
-   Gives: shapeSVG, sorted, onImage, placeBeside, DONE_SPOTS, POP_SPOTS, renderMarks, mini, updateMiniView, renderMiniDots */
+   Gives: shapeSVG, labelHTML, sorted, onImage, placeBeside, DONE_SPOTS, POP_SPOTS, renderMarks, mini, updateMiniView, renderMiniDots */
   // ---------- drawing the marks (screen space: lines and numbers keep their size at every zoom) ----------
   const HL = 'style="stroke:var(--accent)"';
   function strokeSet(d, c, hl, hit, op) {

@@ -29,7 +29,6 @@ export const ACTIONS = {
   tabLeft: ["Open the tab to the left", "any"], tabRight: ["Open the tab to the right", "any"],
   tabMoveLeft: ["Move the open tab left", "any"], tabMoveRight: ["Move the open tab right", "any"],
   versionNewer: ["Newer version", "any"], versionOlder: ["Older version", "any"],
-  imageTabLeft: ["Open the tab to the left, a second way", "image"], imageTabRight: ["Open the tab to the right, a second way", "image"],
   play: ["Play or pause", "video"], frameBack: ["Back one frame", "video"], frameForward: ["Forward one frame", "video"],
   secondBack: ["Back one second", "video"], secondForward: ["Forward one second", "video"],
   range: ["Start a range", "video"], writeNote: ["Write the note", "video"], doubleSpeed: ["2× speed while it plays, and back", "video"],
