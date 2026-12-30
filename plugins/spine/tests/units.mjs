@@ -260,6 +260,21 @@ group('rules');
   ok(built === fs.readFileSync(path.join(APP, 'rules.json'), 'utf8'), 'app/rules.json matches the builder output');
 }
 
+/* ---------- the browser the page tests use ---------- */
+group('browser');
+{
+  const {browsers, windowless} = await import('./machine.mjs'), {DIR} = await import('./temp.mjs');
+  const home = path.join(DIR, 'home'), exe = process.platform === 'win32' ? '.exe' : '', env = {PLAYWRIGHT_BROWSERS_PATH: path.join(home, 'pw'), ProgramFiles: path.join(home, 'Program Files')};
+  const put = (...p) => { const f = path.join(home, ...p); fs.mkdirSync(path.dirname(f), {recursive: true}); fs.writeFileSync(f, ''); return f; };
+  const app = process.platform === 'win32' ? put('Program Files', 'BraveSoftware', 'Brave-Browser', 'Application', 'brave.exe') : null, before = browsers(home, env);
+  ok(!before.some(windowless) && (!app || before[0] === app), 'with no windowless build, an installed browser is used');
+  const old = put('.cache', 'hyperframes', 'chrome', 'chrome-headless-shell', 'x-99.0.1.5', 'chrome-headless-shell-x', 'chrome-headless-shell' + exe);
+  const neu = put('.cache', 'puppeteer', 'chrome-headless-shell', 'x-131.0.2.1', 'chrome-headless-shell-x', 'chrome-headless-shell' + exe);
+  const pw = put('pw', 'chromium_headless_shell-1200', 'chrome-x', 'headless_shell' + exe), got = browsers(home, env);
+  ok(got.slice(0, 3).join() === [neu, old, pw].join() && got.length === before.length + 3, 'a windowless build comes before any installed browser, the newest first');
+  ok(browsers(home, {...env, CHROME: '/x/mine'})[0] === '/x/mine', 'the browser named in CHROME comes first');
+}
+
 let p = 0, t = 0;
 for (const g of groups) { p += g.pass; t += g.pass + g.fail.length; console.log(`PASS ${g.pass}/${g.pass + g.fail.length} ${g.name}` + (g.fail.length ? '  FAILED: ' + g.fail.join('; ') : '')); }
 console.log(`UNITS ${p}/${t}`);

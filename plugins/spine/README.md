@@ -63,7 +63,8 @@ Without Claude: `python3 samples/open_sample.py` (Windows: `py -3`), then open `
 bash tests/run.sh
 ```
 
-They need Node 18 or newer, Python 3, Google Chrome and `puppeteer-core`.
+They need Node 18 or newer, Python 3, `puppeteer-core` and a browser: a windowless `chrome-headless-shell` where there is one, else Chrome, Edge, Brave or Chromium.
+The browser stays hidden, has its own temporary profile and is closed at the end; yours is never touched.
 
 ## What is where
 

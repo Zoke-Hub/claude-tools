@@ -1,19 +1,23 @@
 // Writes whole scripts through Spine's own page with real Claude. Each question the page asks is put in a folder; whoever answers (a Claude agent) puts the answer beside it.
 // Run: node tools/real_run.mjs <topics.json> <out folder> <bridge folder> <id> [<id> ...]     (one browser page per script, all at once)
 //   bridge/<id>/NNN.ask.txt   the prompt, first line "tier: ...";   bridge/<id>/NNN.answer.txt   the answer;   bridge/<id>/DONE   when the script is finished
+// Both folders are kept: the questions and answers exist nowhere else, so give a folder in the project, never one in temp.
 import fs from 'node:fs';
 import path from 'node:path';
 import {spawn} from 'node:child_process';
 import {createRequire} from 'node:module';
 import {fileURLToPath} from 'node:url';
-import {CHROME, PUPPETEER, PYTHON} from '../tests/machine.mjs';
+import {PUPPETEER, PYTHON} from '../tests/machine.mjs';
+import {launch, inTemp} from '../tests/temp.mjs';
 const HERE = path.dirname(fileURLToPath(import.meta.url)), [topics, out, bridge, ...ids] = process.argv.slice(2);
 const jobs = JSON.parse(fs.readFileSync(topics, 'utf8')).jobs.filter(j => ids.includes(j.id));
+if ([out, bridge].some(inTemp)) throw new Error('the out and bridge folders are kept: give folders in the project, not in the temp folder');
 if (!jobs.length || jobs.length !== ids.length) throw new Error('unknown id');
 const PORT = +process.env.PORT || 8790, puppeteer = createRequire(import.meta.url)(PUPPETEER), sleep = ms => new Promise(r => setTimeout(r, ms));
-const srv = spawn(PYTHON, [path.join(HERE, '..', 'tests', 'serve.py'), String(PORT)], {stdio: 'ignore'});
+const srv = spawn(PYTHON, [path.join(HERE, '..', 'tests', 'serve.py'), String(PORT)], {stdio: 'ignore', windowsHide: true});
+process.on('exit', () => srv.kill());
 await sleep(800);
-const browser = await puppeteer.launch({executablePath: CHROME, headless: true, protocolTimeout: 0, args: ['--no-first-run', '--disable-background-timer-throttling', '--disable-renderer-backgrounding']});
+const browser = await launch(puppeteer, {protocolTimeout: 0, args: ['--disable-background-timer-throttling', '--disable-renderer-backgrounding']});
 fs.mkdirSync(out, {recursive: true});
 async function one(job){
   const dir = path.join(bridge, job.id); fs.mkdirSync(dir, {recursive: true}); let n = 0;

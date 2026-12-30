@@ -3,6 +3,13 @@
 Newest first, each entry dated. A version number can stay the same from one entry to the next, so an update goes by the
 date: the entries after the date a tool's copy was installed on a computer are new there.
 
+## 2026-12-30 (d) · Spine: its tests stay out of the way
+
+- **Spine:** the app is the same. Only its tests changed, for anyone who runs them:
+- They use a windowless browser where there is one, with its own temporary profile, so nothing shows in the Dock or the taskbar and your own browser
+  is never touched. Without one they use an installed Chrome, Edge, Brave or Chromium, still hidden.
+- They delete what they put in the temp folder, also when a run is stopped.
+
 ## 2026-12-30 (c) · MarkRoom: any two rounds compared, a clearer timeline, one key per action
 
 - **Compare any two rounds:** point at a round in the round list and press Compare. The round you selected is always on the left; opening the other one swaps them. (It was the newer one on the left.)
