@@ -3,7 +3,7 @@
 
 // The settings in numbers: each strategy's ceiling and floor, Custom's stops, small-window mode, and the settings picked last, kept for new chats.
 // Needs: storefiles.
-// Gives: CUSTOM_MIN, CUSTOM_MAX, CUSTOM_STEP, REPLY_WINDOW, keepRecentOf, SMALL_PART_SHARE, isSmallWindow, SMALL_LABEL, STRATEGIES, settingsOf, baseOf, foldableOf, readPrefs, writePrefs, startSettings.
+// Gives: CUSTOM_MIN, CUSTOM_MAX, CUSTOM_STEP, REPLY_WINDOW, keepRecentOf, SMALL_PART_SHARE, isSmallWindow, SMALL_LABEL, STRATEGIES, settingsOf, baseOf, foldableOf, readPrefs, writePrefs, startSettings, newChatSettings.
 
 import type { EngineInterface } from 'claude-code'
 
@@ -158,7 +158,9 @@ export function foldableOf(v: PickerView, context: number): number {
 // The person's choices kept for every chat, beside the sessions: FolioPack's
 // Saves to, and the settings picked last (Watch or Automatic, the strategy,
 // Custom's ceiling), which a new chat starts with until another is picked.
-type Prefs = { saveTo?: string; settings?: Partial<Settings> }
+// `default`: the settings the person asked Claude to make their default. Claude
+// writes it into the file (README, Settings); a pick in the panel never changes it.
+type Prefs = { saveTo?: string; settings?: Partial<Settings>; default?: Partial<Settings> }
 
 async function prefsPath($: EngineInterface): Promise<string> {
   return `${folioDir(await homeDir($))}/prefs.json`
@@ -199,4 +201,9 @@ export function startSettings(saved: unknown): Partial<Settings> {
   const custom = isSize(s.customFold) ? { customFold: customStop(s.customFold) } : isSize(s.customReal) ? { customFold: customStop(s.customReal - OLD_NEVER_FOLDS) } : {}
 
   return { ...mode, ...strategy, ...custom }
+}
+
+// What a new chat starts with: the person's default, and for what it doesn't say, the pick made last.
+export function newChatSettings(prefs: Prefs): Partial<Settings> {
+  return { ...startSettings(prefs.settings), ...startSettings(prefs.default) }
 }

@@ -5,7 +5,7 @@ import { expect } from 'claude-code/testing'
 
 import { callTool, HOME, openPanel, request, savedView, start, stubEngine, test } from './engine'
 import type { Engine } from './engine'
-import { startSettings } from '../hooks/settings'
+import { newChatSettings, startSettings } from '../hooks/settings'
 
 // Claude Code's own auto-compact window follows Folio's mode: 750,000 in
 // Automatic, a million where the fold point is over 500k, and in Watch what it was before.
@@ -324,4 +324,28 @@ test('the setting picked last, in any chat, is the one a new chat starts with un
   for (let i = 0; i < 10; i++) await e.clock.advance(20)
   expect(JSON.parse(e.files.get(PREFS) ?? '{}')).toEqual({ saveTo: '/Work/Packs', settings: { mode: 'watch', strategy: 'lean', bogus: 1 } })
   await ui.unmount()
+})
+
+test("a new chat starts with the person's default, and a pick in a chat leaves it as it is", async ($, on) => {
+  const PREFS = `${HOME}/.claude/folio/prefs.json`
+  const u: Usage = { tokens: 120_000, fixed: 20_000, window: 1_000_000, raw: 1_000_000, source: 'auto' }
+  const own = { mode: 'auto', strategy: 'lean' }
+  const files = new Map([[PREFS, JSON.stringify({ settings: { mode: 'auto', strategy: 'custom', customFold: 450_000 }, default: own })]])
+  const e = stubEngine(on, { files, usage: u })
+  await start($)
+  const ui = await panel($)
+  await ui.press({ key: 'mode-watch' })
+  for (let i = 0; i < 10; i++) await e.clock.advance(20)
+  const index = [...e.files].find(([k]) => k.endsWith('/test-session/index.json'))?.[1] ?? ''
+  expect(index).toContain('"mode":"watch"')
+  expect(index).toContain('"strategy":"lean"')
+  expect(JSON.parse(e.files.get(PREFS) ?? '{}').default).toEqual(own)
+  await ui.unmount()
+})
+
+test('the default comes before the last pick, and one Folio does not know counts as none', () => {
+  const settings = { mode: 'watch' as const, strategy: 'custom' as const, customFold: 450_000 }
+  expect(newChatSettings({ settings, default: { mode: 'auto', strategy: 'balanced' } })).toEqual({ mode: 'auto', strategy: 'balanced', customFold: 450_000 })
+  expect(newChatSettings({ settings })).toEqual(settings)
+  expect(newChatSettings({ settings, default: JSON.parse('{"mode":"on","strategy":"Balanced"}') })).toEqual(settings)
 })

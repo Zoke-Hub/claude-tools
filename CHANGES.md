@@ -3,6 +3,11 @@
 Newest first, each entry dated. A version number can stay the same from one entry to the next, so an update goes by the
 date: the entries after the date a tool's copy was installed on a computer are new there.
 
+## 2026-12-30 (d) · Folio: a default that stays
+
+- Ask Claude to make a setting your default in Folio, for example "make Balanced Automatic my default in Folio", and every new chat starts with it. Until now a new chat always
+  took what you picked last, in any chat; without a default it still does. Chats you already have keep their own setting.
+
 ## 2026-12-30 (c) · MarkRoom: any two rounds compared, a clearer timeline, one key per action
 
 - **Compare any two rounds:** point at a round in the round list and press Compare. The round you selected is always on the left; opening the other one swaps them. (It was the newer one on the left.)

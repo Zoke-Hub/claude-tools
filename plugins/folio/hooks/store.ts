@@ -16,7 +16,7 @@ import { withPointValues } from './ledger'
 import { FILE_LIMIT, fitsFile, joinPieces, morePieces } from './pieces'
 import { isVaultChanged, noteVaultSaved, redact, vaultPast } from './private'
 import type { Vault } from './private'
-import { readPrefs, startSettings, writePrefs } from './settings'
+import { newChatSettings, readPrefs, writePrefs } from './settings'
 import { homeDir, isRecord, readJson, sessionsDir } from './storefiles'
 import { INDEX_COPIES, isDamaged, isIndex, isLedger, isTasks, ledgerPast, partsPast, readFound, readMap, tasksPast, withCards } from './storeread'
 import { cardName, EMPTY_VIEW, filesOf, INDEX_VERSION, isEmptyOriginal, markEmpty, normaliseView, PIECED_VERSION } from './storeshape'
@@ -231,9 +231,8 @@ export async function openStore($: EngineInterface, id: string): Promise<Opened>
     const shown = loaded.view
     if (shown !== null) await updateView($, v => ({ ...v, ...shown, working: null }))
     else {
-      // A new chat starts on the settings picked last, in any chat, until another is picked.
-      const picked = startSettings((await readPrefs($)).settings)
-      if (Object.keys(picked).length > 0) await updateView($, v => ({ ...v, settings: { ...v.settings, ...picked } }))
+      const start = newChatSettings(await readPrefs($))
+      if (Object.keys(start).length > 0) await updateView($, v => ({ ...v, settings: { ...v.settings, ...start } }))
     }
     store = { kind: 'open', id, dir, written: loaded.written, vault: loaded.vault }
     // An upgrade, or a file found missing or damaged, is written before the
@@ -438,7 +437,7 @@ function setSettings($: EngineInterface, patch: Partial<Settings>) {
 }
 
 // A setting the person picked in the panel: this chat's, and the one every
-// new chat starts with until another is picked.
+// new chat starts with until another is picked, unless they set a default.
 export function pickSettings($: EngineInterface, patch: Partial<Settings>) {
   void writePrefs($, { settings: patch })
 

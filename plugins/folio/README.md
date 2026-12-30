@@ -193,8 +193,8 @@ keeps the copy you have when an update keeps the version number; the repository'
   way.
 - A log of what Folio did, sizes and times only (never the chat's words), is in
   `~/.claude/folio/log/<date>/<chat id>.jsonl`: each Haiku call, fold, wait, recall and shortened output, one line each.
-- `~/.claude/folio/prefs.json` keeps where packs are saved. With it empty, packs go to the project's
-  `Work/Folio/Folio packs`, or to `~/FolioPacks` for a chat with no project folder.
+- `~/.claude/folio/prefs.json` keeps where packs are saved, the settings picked last and your default. With no folder
+  set, packs go to the project's `Work/Folio/Folio packs`, or to `~/FolioPacks` for a chat with no project folder.
 - To split a folder's files by kind, Haiku reads each file's name, size and kind, and the first 240 characters of up to 300 small
   text files. Folio never sends the start of its own private file, or of files named like keys, passwords, tokens or
   secrets. Before it cuts a file's start, Folio runs its private-value finder over the whole file (keys, tokens,
@@ -210,6 +210,13 @@ keeps the copy you have when an update keeps the version number; the repository'
 
 In the panel: Watch or Automatic, the strategy and Custom's ceiling are kept for each chat, and the ones picked last
 are what a new chat starts with until another is picked. FolioPack's **Saves to** is kept for every chat.
+
+**A default that stays:** ask Claude, for example "make Balanced Automatic my default in Folio". Every new chat then starts
+with it, whatever you pick in another chat; chats you already have keep their own setting. For Claude: add
+`"default": {"mode": "auto", "strategy": "balanced"}` to `~/.claude/folio/prefs.json` and leave the rest of the file as it
+is (make the file if there is none). `mode` is `watch` or `auto`; `strategy` is `light`, `balanced`, `lean` or `custom`, and
+`custom` takes `customFold`, from 450000 to 700000. Take `default` out again and the last pick counts as before. This is
+one of the person's own settings, so it may be changed on any computer.
 
 Plugin settings:
 
