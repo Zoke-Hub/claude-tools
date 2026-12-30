@@ -62,7 +62,7 @@ Your RollCall starts empty. To look around first, ask Claude in a chat: **"Show 
 
 ## Try it or test it on a computer
 
-Run these in this folder. They need Python 3; the tests also need Node.js 18 or later, Google Chrome and `puppeteer-core`.
+Run these in this folder. They need Python 3; the tests also need Node.js 18 or later, a browser (Chrome, Edge, Brave or Chromium) and `puppeteer-core`.
 
 | Command | What it does |
 |---|---|

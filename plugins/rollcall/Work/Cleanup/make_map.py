@@ -37,7 +37,7 @@ Load order: `index.html` → `base.css` → `app.css` → `builder.css` → `ven
 - A person, a pose, a group of people: `people.js`. Keys, recorded camera moves, taking jumps out of the tracking: `motion.js`. The timeline panel: `timeline.js`.
 - The phone camera: `phone.js` (its screens and controls), `track.js` (the tracking engine), `live.js` (what other open screens see), the `.pc` and `.phud` part of `builder.css`.
 - Added props (asked for in Make new, or 3D files): the library half of `props.js`, sending a request `live.js` and `sendAsk()`, the rail and panel in `builder.js`, `library/` in `sync.js`; how Claude makes one: `props-guide.md`.
-- Tests: `dev/smoke-test.js` (`node Trial/dev/run-smoke.mjs` runs it in Chrome; see its header). A whole 150-shot shoot on several devices: `dev/rehearsal.js` (`node Trial/dev/run-smoke.mjs --shoot`), its shoot in `dev/big-shoot.js`. The stand-in database for tests: `dev/mockdb.js`.
+- Tests: `dev/smoke-test.js` (`node Trial/dev/run-smoke.mjs` runs it in a browser without a window; see its header). A whole 150-shot shoot on several devices: `dev/rehearsal.js` (`node Trial/dev/run-smoke.mjs --shoot`), its shoot in `dev/big-shoot.js`. The stand-in database for tests: `dev/mockdb.js`.
 
 `dev/` is test-only and never goes into a release.
 """

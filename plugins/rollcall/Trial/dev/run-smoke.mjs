@@ -1,5 +1,5 @@
-// Runs dev/smoke-test.js in headless Chrome and prints its PASS / FAIL lines and a total (test-only, never shipped).
-// Holds: the smoke test's runner: one Chrome per group of checks (dev/temp-browser.mjs starts it and clears up after it), as many at once as the free memory allows, and one total. Needs: node 18+, Python 3, Google Chrome, puppeteer-core (the copy npx keeps, or set PUPPETEER_CORE). Windows and Mac. Gives: PASS / FAIL lines, SMOKE passed/all; exit 1 on any failure.
+// Runs dev/smoke-test.js in a browser without a window and prints its PASS / FAIL lines and a total (test-only, never shipped).
+// Holds: the smoke test's runner: one browser per group of checks (dev/temp-browser.mjs starts it and clears up after it), as many at once as the free memory allows, and one total. Needs: node 18+, Python 3, a browser (CHROME names one, else dev/temp-browser.mjs finds it), puppeteer-core (the copy npx keeps, or set PUPPETEER_CORE). Windows and Mac. Gives: PASS / FAIL lines, SMOKE passed/all; exit 1 on any failure.
 // Run: node Trial/dev/run-smoke.mjs            every group side by side (it serves the app itself, with Samples/open_sample.py on a free port)
 //      node Trial/dev/run-smoke.mjs sync set   only these groups
 //      node Trial/dev/run-smoke.mjs --shoot    the rehearsal instead (dev/rehearsal.js): a 150-shot shoot on several devices; groups can be named after it
@@ -16,7 +16,6 @@ const HERE = path.dirname(fileURLToPath(import.meta.url)), WIN = process.platfor
 const npx = WIN ? path.join(process.env.LOCALAPPDATA, 'npm-cache', '_npx') : path.join(os.homedir(), '.npm', '_npx');
 const found = () => (fs.existsSync(npx) ? fs.readdirSync(npx) : []).map(d => path.join(npx, d, 'node_modules', 'puppeteer-core')).find(p => fs.existsSync(path.join(p, 'package.json')));
 const puppeteer = createRequire(import.meta.url)(process.env.PUPPETEER_CORE || found() || 'puppeteer-core');
-const chrome = process.env.CHROME || (WIN ? path.join(process.env.ProgramFiles, 'Google', 'Chrome', 'Application', 'chrome.exe') : '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome');
 
 // the groups are read from the test itself, so a new one can't be forgotten here
 const SHOOT = process.argv.includes('--shoot'), TEST = SHOOT ? 'rehearsal.js' : 'smoke-test.js';
@@ -33,7 +32,7 @@ function note(name, line, group) {
 }
 async function run(group) {
   // Chrome's own graphics: drawn in software (SOFTWARE=1) the 3D is too slow for the four checks that time a moving camera
-  const b = await launch(puppeteer, { executablePath: chrome, protocolTimeout: 480000, args: ['--no-first-run', '--disable-background-timer-throttling', '--disable-renderer-backgrounding', ...(process.env.SOFTWARE ? ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] : [])] }); browsers.push(b);
+  const b = await launch(puppeteer, { protocolTimeout: 480000, args: ['--no-first-run', '--disable-background-timer-throttling', '--disable-renderer-backgrounding', ...(process.env.SOFTWARE ? ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] : [])] }); browsers.push(b);
   const page = await b.newPage(); await page.setViewport({ width: 1440, height: 900 });
   let n = 0; page.on('console', m => { const x = m.text(); if (x.startsWith('CHECK ')) { n++; note(...JSON.parse(x.slice(6)), group); } else if (process.env.TIMES && x.startsWith('-- ')) console.log(x); });
   await page.goto(SHOOT ? `http://127.0.0.1:${port}/dev/mockdb.js?group=${group}${process.env.SEED ? "&seed=" + process.env.SEED : ""}` : `http://127.0.0.1:${port}/?mock&faketrack&nosample&dev=smoke${group}${Date.now()}${group && '&group=' + group}`, { waitUntil: 'load' });
