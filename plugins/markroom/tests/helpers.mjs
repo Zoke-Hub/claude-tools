@@ -3,11 +3,11 @@
 // ~/.claude/markroom/boards.json is never touched), and a headless Chromium browser (Edge or Chrome) driven over the
 // DevTools protocol, with the page loaded beside assets/mock-runtime.js. No npm packages: Node 22+ (global WebSocket).
 import fs from "fs";
-import os from "os";
 import path from "path";
 import zlib from "zlib";
 import { spawn, execFileSync } from "child_process";
 import { fileURLToPath } from "url";
+import { tmpDir, watch, unwatch } from "./cleanup.mjs";
 
 export const SKILL = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "skills", "markroom");
 export const BUILD = path.join(SKILL, "scripts", "build_board.mjs");
@@ -24,10 +24,8 @@ export function png(w, h, rgb = [200, 80, 60]) {
     chunk("IDAT", zlib.deflateSync(Buffer.concat(Array.from({ length: h }, () => row)))), chunk("IEND", Buffer.alloc(0))]);
 }
 
-// throwaway folders, removed when the test run ends
-const made = [];
-export function tmpDir(name) { const d = fs.mkdtempSync(path.join(os.tmpdir(), "markroom-test-" + name + "-")); made.push(d); return d; }
-process.on("exit", () => { for (const d of made) try { fs.rmSync(d, { recursive: true, force: true }); } catch (_) {} });
+// throwaway folders, removed however the run ends (cleanup.mjs)
+export { tmpDir };
 
 // runs build_board.mjs with its own home folder; returns stdout
 export function build(args, home) {
@@ -90,9 +88,10 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 // a headless browser with one page; page.eval(js) runs an expression (awaiting a promise) and returns its value;
 // page.errors collects uncaught exceptions
 export async function openBrowser() {
-  const profile = tmpDir("profile");
+  const profile = tmpDir("profile"), own = path.join(profile, "tmp"); fs.mkdirSync(own);   // the browser's own temp files go with it
   const proc = spawn(BROWSER, ["--headless=new", "--remote-debugging-port=0", "--user-data-dir=" + profile, "--no-first-run", "--window-size=1400,900",
-    "--no-default-browser-check", "--disable-extensions", "--allow-file-access-from-files", "about:blank"], { stdio: "ignore" });
+    "--no-default-browser-check", "--disable-extensions", "--allow-file-access-from-files", "about:blank"], { stdio: "ignore", env: { ...process.env, TEMP: own, TMP: own, TMPDIR: own } });
+  watch(proc.pid);
   const portFile = path.join(profile, "DevToolsActivePort");
   for (let i = 0; i < 100 && !fs.existsSync(portFile); i++) await sleep(100);
   const port = fs.readFileSync(portFile, "utf8").split("\n")[0].trim();
@@ -151,6 +150,13 @@ export async function openBrowser() {
     async shot(clip) { const r = await send("Page.captureScreenshot", Object.assign({ format: "png" }, clip ? { clip: Object.assign({ scale: 2 }, clip) } : {})); if (!r.result) throw new Error(JSON.stringify(r.error)); return Buffer.from(r.result.data, "base64"); },
     sleep,
   };
-  const close = async () => { try { ws.close(); } catch (_) {} proc.kill(); await sleep(300); try { fs.rmSync(profile, { recursive: true, force: true }); } catch (_) {} };
+  // closed the browser's own way, so its helper processes let go of the profile too
+  const close = async () => {
+    const gone = new Promise((r) => proc.exitCode != null ? r() : proc.once("exit", r));
+    try { ws.send(JSON.stringify({ id: ++id, method: "Browser.close" })); } catch (_) {}
+    await Promise.race([gone, sleep(3000)]); if (proc.exitCode == null) proc.kill();
+    try { ws.close(); } catch (_) {}
+    unwatch(proc.pid);
+  };
   return { page, close };
 }
