@@ -10,7 +10,7 @@ import type { Model, SideChat } from '../types'
 import { detailSegs, isBusy, mainSegs, overall, onlyPartSteps } from './band-segments'
 import { lastAskedAt } from './band-shown'
 import { lineItems } from './band-tracks'
-import { appData, chatTitle, focusedAt, folderName, home, host, localAppData, project, session, setOwnRecord } from './chat'
+import { appData, chatTitle, focusedAt, folderName, home, host, isSameFolder, localAppData, project, realProject, session, setOwnRecord } from './chat'
 import { listLeft } from './list-timeleft'
 import { followPulse } from './live'
 import type { Api } from './model'
@@ -31,7 +31,7 @@ export const seenDone = new Map<string, { finished: number; at: number }>()
 export let isSeenDirty = false
 let seenFileMtime = 0
 // Every local chat's record in the app (host id -> what it says): the newest of its records (readRecords).
-type ChatRecord = { title: string; focusedAt: number | null; isArchived: boolean; mtime: number }
+type ChatRecord = { title: string; focusedAt: number | null; isArchived: boolean; project: string; mtime: number }
 const records = new Map<string, ChatRecord>()
 // Every record file by its full path, read again when it changed. A chat used under several accounts has one in each
 // account's folder.
@@ -95,8 +95,9 @@ const isNewerRecord = (a: ChatRecord, b: ChatRecord) => ((a.focusedAt ?? 0) - (b
 
 /**
  * Every local chat's record in the app (this chat's too), each file read again when it changed, every 5 s at most: its
- * title, when the person last opened it, and whether it was archived. Only the signed-in account's record of a chat is
- * kept up to date, so all three come from the chat's newest one. This chat's gives its own title and last opening.
+ * title, when the person last opened it, whether it was archived, and its project folder. Only the signed-in account's
+ * record of a chat is kept up to date, so all of it comes from the chat's newest one. This chat's gives its own title,
+ * last opening and project.
  */
 export async function readRecords($: Api, now: number) {
   if (!host || !home || now - lastRecordCheck < 5000) return
@@ -113,12 +114,13 @@ export async function readRecords($: Api, now: number) {
       const path = `${dir}/${entry.name}`
       if (recordFiles.get(path)?.mtime === entry.mtimeMs) continue
       try {
-        const record = JSON.parse(await $.fs.read(path)) as { title?: string; lastFocusedAt?: number; isArchived?: boolean }
+        const record = JSON.parse(await $.fs.read(path)) as { title?: string; lastFocusedAt?: number; isArchived?: boolean; originCwd?: string; cwd?: string }
         recordFiles.set(path, {
           id: entry.name.slice(0, -5),
           title: record.title ?? '',
           focusedAt: typeof record.lastFocusedAt === 'number' ? record.lastFocusedAt : null,
           isArchived: record.isArchived === true,
+          project: realProject(record.originCwd ?? '') || realProject(record.cwd ?? ''),
           mtime: entry.mtimeMs,
         })
       } catch {
@@ -268,10 +270,13 @@ export async function fetchSideChats($: Api): Promise<SideChat[] | null> {
   if (!read) return null
   const fresh: SideChat[] = read
     .filter(d => typeof d.session === 'string' && d.session !== session)
-    .map(d => ({ session: d.session, title: d.title || records.get(d.host ?? '')?.title || 'Other chat', place: d.project && d.project !== project ? folderName(d.project) : '', pct: d.pct, busy: d.busy, line: d.line, updated: d.updated, segs: d.segs ?? [], finishedAt: d.finishedAt ?? null, focusedAt: d.focusedAt ?? null, needsInput: !!d.needsInput, isStopped: !!d.isStopped, host: d.host ?? '', left: typeof d.left === 'number' && d.left > 0 ? d.left : null }))
+    .map(d => ({ session: d.session, title: d.title || records.get(d.host ?? '')?.title || 'Other chat', place: placeOf(d.project ?? ''), pct: d.pct, busy: d.busy, line: d.line, updated: d.updated, segs: d.segs ?? [], finishedAt: d.finishedAt ?? null, focusedAt: d.focusedAt ?? null, needsInput: !!d.needsInput, isStopped: !!d.isStopped, host: d.host ?? '', left: typeof d.left === 'number' && d.left > 0 ? d.left : null }))
   await readSeen($)
   return fresh
 }
+
+/** The folder's name for another chat's row; none for one in this chat's own project, or in a folder that is no project. */
+const placeOf = (path: string) => (isSameFolder(path, project) ? '' : folderName(realProject(path)))
 
 /** The other chats read (fetchSideChats), merged into the model's list, and the ones no longer worth showing taken off. */
 export function applySideChats(m: Model, fresh: SideChat[] | null, now: number): boolean {

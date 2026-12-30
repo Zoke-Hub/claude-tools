@@ -4,7 +4,6 @@ It answers on this computer only, and shows no titles."""
 import http.client
 import os
 import sys
-import tempfile
 import threading
 import time
 
@@ -14,10 +13,11 @@ from go.chats import Chats                       # noqa: E402
 from go.feed import Feed                         # noqa: E402
 from go.opened import Opened                     # noqa: E402
 from go.settings import Settings                 # noqa: E402
+import leftovers                                 # noqa: E402
 
 seconds = float(sys.argv[1]) if len(sys.argv) > 1 else 40
 progress = os.path.expanduser("~/.claude/progress")
-settings = Settings(tempfile.mkdtemp(prefix="go-cpu-"))
+settings = Settings(leftovers.folder("cpu"))
 settings._kept["port"] = 0
 feed = Feed(Chats(os.path.join(progress, "chats"), Opened(os.path.join(progress, "live-settings.json"))), settings, computer.live_is_running)
 server = server_file.serve(settings, feed, "127.0.0.1")

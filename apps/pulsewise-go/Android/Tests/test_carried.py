@@ -3,7 +3,8 @@
 file everybody gets has none:  python Tests/test_carried.py"""
 import glob, os, subprocess, sys, tempfile
 HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.dirname(HERE); APK = os.path.join(os.path.dirname(ROOT), "App", "page", "pulsewise-go.apk")
-sys.path.insert(0, os.path.join(os.path.dirname(ROOT), "App"))
+sys.path[:0] = [os.path.join(os.path.dirname(ROOT), "App"), os.path.join(os.path.dirname(ROOT), "App", "Tests")]
+import leftovers   # noqa: E402
 from go import app   # noqa: E402
 JAVA = os.path.join(os.environ["JAVA_HOME"], "bin")
 CHECKER = sorted(glob.glob(os.path.join(os.environ["ANDROID_HOME"], "build-tools", "*", "lib", "apksigner.jar")))[-1]
@@ -22,7 +23,7 @@ def signer(path):
     return None if done.returncode else [line for line in done.stdout.splitlines() if "SHA-256" in line][0]
 
 
-with tempfile.TemporaryDirectory() as out:
+with tempfile.TemporaryDirectory(prefix=leftovers.name("android")) as out:
     with open(APK, "rb") as f: plain = f.read()
     link = "https://pc.test.ts.net/#" + "aB3_" * 8 + "&w=" + "0f" * 16
     files = {"mine": app.with_link(plain, link), "again": app.with_link(app.with_link(plain, "https://other.test.ts.net/#x"), link), "changed": app.with_link(plain, link), "cut": plain[:len(plain) // 2]}

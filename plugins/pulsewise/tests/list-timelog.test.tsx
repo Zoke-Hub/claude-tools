@@ -192,6 +192,15 @@ test('the plan of a grown list is logged with how long the list had run by then,
   expect(ratiosFrom(times(3, pastList(6, 17, { plan: { estimate_min: 45, corrected_min: 12, ran_min: 17 } }))).list).toBeNull()
 })
 
+test("lines written under a spare session's folder count for no project", () => {
+  const spare = times(3, pastList(10, 4, { chat: 'Next door', project: 'spare-StqQQZ' }))
+  const all = times(20, pastList(10, 1, { chat: 'Other', project: 'elsewhere' }))
+  expect(ratiosFrom([...spare, ...all], '', { chat: 'Mine', project: 'spare-StqQQZ' }).list).toBe(0.1)
+  // A project of that sort of name is one all the same.
+  const mine = times(3, pastList(10, 4, { chat: 'Next door', project: 'spare-parts-shop' }))
+  expect(ratiosFrom([...mine, ...all], '', { chat: 'Mine', project: 'spare-parts-shop' }).list).toBe(0.4)
+})
+
 test("estimates are corrected by this chat's own lists once there are three, else the project's, else all", () => {
   const all = times(20, pastList(10, 1, { chat: 'Other', project: 'elsewhere' }))
   const project = times(3, pastList(10, 4, { chat: 'Next door', project: 'D:\\Work\\demo' }))

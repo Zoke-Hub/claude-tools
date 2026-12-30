@@ -3,6 +3,13 @@
 Newest first, each entry dated. A version number can stay the same from one entry to the next, so an update goes by the
 date: the entries after the date a tool's copy was installed on a computer are new there.
 
+## 2026-12-30 (f) · PulseWise: no more "spare-…" beside a chat's name
+
+- **The right folder.** A chat under "Other pulses" could show "spare-StqQQZ" instead of its project's folder. PulseWise now takes the folder from the Claude app's own record of the chat, and names none until it knows it.
+  Time estimates go by the right project too.
+- **Tests leave nothing behind.** What the tests of PulseWise and PulseWise Go put in the temp folder goes when they end, also when they are stopped. PulseWise Go's page tests use a browser without a window first.
+  `python tools/run_tests.py` in PulseWise's folder runs all its tests, some side by side.
+
 ## 2026-12-30 (e) · MarkRoom: animations named A19_r12, no missed notes, a clearer window
 
 - **Names.** An animation's file is named A19_r12; its tab reads "A19 Animation" or "A19 Storyboard" and its version r12. A storyboard and its animation share one tab, and one made again later

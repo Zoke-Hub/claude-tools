@@ -110,7 +110,7 @@ test('a redo takes the place of the job that stopped, named outright or clearly 
   const drawn = await drawnText(ui)
   // Its % (and, once it can tell, its time left), then the line saying what it redoes.
   expect(drawn).toMatch(/Re-render the walk: 50%( · under 1 min left)?, point 1 · redo of “Render the walk”/)
-  expect(drawn).toContain('Cut out the 151 legs fill: 50%, point 1 · redo of “Cut out the 4 fills”')
+  expect(drawn).toMatch(/Cut out the 151 legs fill: 50%( · under 1 min left)?, point 1 · redo of “Cut out the 4 fills”/)
   expect(drawn).not.toContain('Render the walk: stopped')
   expect(drawn).not.toContain('Cut out the 4 fills: stopped')
   await ui.unmount()

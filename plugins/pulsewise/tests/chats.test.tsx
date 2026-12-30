@@ -253,11 +253,12 @@ test('an idle other chat never shows; a stopped one seen before a restart stays 
 /**
  * A chat (local_x) whose app keeps records in several account folders under `root`: files by "<account>/<org>/<name>",
  * each with its text and changed time; `read` counts how often each was read. A folder named in `broken` can't be listed.
+ * `folder` is where the session says it runs.
  */
-const recordedChat = async ($: Engine, on: On, root: string, env: Record<string, string>, files: Map<string, { mtime: number; record: Record<string, unknown> }>, others: Record<string, unknown> = {}, broken = new Set<string>()) => {
+const recordedChat = async ($: Engine, on: On, root: string, env: Record<string, string>, files: Map<string, { mtime: number; record: Record<string, unknown> }>, others: Record<string, unknown> = {}, broken = new Set<string>(), folder?: string) => {
   const clock = mock.clock(on, { now: Date.now() })
   mock.env(on, { CLAUDE_CODE_HOST_SESSION_ID: 'local_x', ...env })
-  inProject(on)
+  inProject(on, folder)
   on('tool.call', () => ({ result: {} }))
   const read = new Map<string, number>()
   const stored = new Map<string, string>()
@@ -374,6 +375,55 @@ test('one account with one folder reads as before, on macOS and Windows paths', 
   await clock.advance(4000)
   expect(own()).toMatchObject({ title: 'This chat', focusedAt: now - 1000 })
 })
+
+const SPARE = '/Users/me/.claude/spares/spare-StqQQZ'
+/** Another chat at work in a folder, as its own file has it. */
+const chatIn = (project: string, id = 'chat-2', title = 'The other chat') => ({ session: id, host: `local_${id}`, project, title, busy: true, pct: 40, line: '', updated: Date.now() + 60_000, finishedAt: null, segs: [{ name: 'All', fill: 0.4, state: 'running', weight: 10000 }] })
+/** The rows of the other chats, as text. */
+const otherRows = async ($: Engine) => {
+  const ui = await $.ui.mount({ ...BAND, surface: 'desktop' })
+  await ui.press({ key: 'toggle-side' })
+  const drawn = await drawnText(ui)
+  await ui.unmount()
+  return drawn
+}
+
+test("a chat begun in a spare session's folder goes by the folder the app's record has, also when that comes later", async ($, on) => {
+  const files = new Map<string, { mtime: number; record: Record<string, unknown> }>([['a/o/local_y.json', { mtime: 1, record: { title: 'Another' } }]])
+  const { clock, own } = await recordedChat($, on, MAC_RECORDS, { HOME: '/home/me' }, files, { 'c2.json': chatIn('/Users/me/Projects/My Site') }, new Set(), SPARE)
+  await clock.advance(4000)
+  // Nothing better known yet: no project, and never the spare's folder.
+  expect(own()).toMatchObject({ project: '' })
+  files.set('a/o/local_x.json', { mtime: 1, record: { title: 'This chat', originCwd: '/Users/me/Projects/My Site', cwd: SPARE } })
+  await clock.advance(6000)
+  // The chat's own file is written every 3 s at most, by the system's time.
+  await new Promise<void>(resolve => setTimeout(resolve, 3100))
+  await clock.advance(1100)
+  expect(own()).toMatchObject({ title: 'This chat', project: '/Users/me/Projects/My Site' })
+})
+
+test("a spare session's folder is never named on a chat's row, on macOS and Windows paths", async ($, on) => {
+  const others = { 'c2.json': chatIn(SPARE, 'chat-2', 'Begun in a spare'), 'c3.json': chatIn('C:\\Users\\me\\.claude\\spares\\spare-aB3dE9', 'chat-3', 'On Windows'), 'c4.json': chatIn('/projects/Elsewhere', 'chat-4', 'In a project') }
+  const { clock } = await recordedChat($, on, MAC_RECORDS, { HOME: '/home/me' }, new Map(), others)
+  await clock.advance(4000)
+  const drawn = await otherRows($)
+  for (const title of ['Begun in a spare', 'On Windows', 'In a project', 'Elsewhere']) expect(drawn).toContain(title)
+  expect(drawn).not.toContain('spare-')
+})
+
+for (const [system, mine, same, other] of [
+  ['macOS', '/Users/me/Projects/My Site', '/Users/me/Projects/My Site', '/Users/me/Projects/Garden'],
+  ['Windows', 'D:\\Work\\My Site', 'D:/Work/My Site', 'D:\\Work\\Garden'],
+] as const)
+  test(`an ordinary chat keeps its folder, and only a chat in another one names its own (${system} paths)`, async ($, on) => {
+    const files = new Map([['a/o/local_x.json', { mtime: 1, record: { title: 'This chat', originCwd: mine, cwd: mine } }]])
+    const { clock, own } = await recordedChat($, on, MAC_RECORDS, { HOME: '/home/me' }, files, { 'c2.json': chatIn(same), 'c3.json': chatIn(other, 'chat-3', 'Planting plan') }, new Set(), mine)
+    await clock.advance(4000)
+    expect(own()).toMatchObject({ project: mine })
+    const drawn = await otherRows($)
+    expect(drawn).toContain('Garden')
+    expect(drawn).not.toContain('My Site')
+  })
 
 test("the app's chat records are found where the Store app keeps them: titles show, and a stopped chat you opened or watched stop leaves", async ($, on) => {
   const clock = mock.clock(on, { now: Date.now() })

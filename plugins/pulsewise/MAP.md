@@ -46,13 +46,13 @@ other), and each file declares the state atoms it reads.
 | band-shown.ts | 97 | whether the app really asks for the band (when it last did, how long a redraw has gone unanswered), and the log of it. | chat, model. | noteAsked, noteOwed, noteSecond, isUnasked, askAgain, logBand, logSurfaces, lastAskedAt. | band-shown |
 | band-tracks.ts | 145 | the now line and the tracks under the pulse, in words and rows. | band-segments, list-timeleft, model, points, points-match, tell-briefs, work-times. | nowLine, lineItems, laneRows, Lane. | band, band-segments |
 | band.tsx | 507 | the whole band put together, on the desktop and as text in the terminal (one long draw, kept whole). | band-opened, band-parts, band-pictures, band-segments, band-shown, band-tracks, chat, chats, list, list-timeleft, model, nudge, points, poll, work-times, writer. | drawBand. | band |
-| chat.ts | 69 | which chat this is: its session, project, folders and title, and the engine's clock. | model. | session, home, project, chatTitle, focusedAt and the rest (read anywhere, changed only here), learnChat, learnProject, setOwnRecord, clockNow. | chats |
-| chats.ts | 327 | the other chats on this computer: their files read, this chat's own written, the app's chat records, which were seen. | band-segments, band-shown, band-tracks, chat, list-timeleft, live, model, nudge, points, question, work-jobs. | readRecords, publish, fetchSideChats, applySideChats, writeSeen, markSeenDirty, openChat. | chats |
+| chat.ts | 86 | which chat this is: its session, project, folders and title, and the engine's clock. | model. | session, home, project, chatTitle, focusedAt and the rest (read anywhere, changed only here), learnChat, learnProject, setOwnRecord, realProject, isSameFolder, folderName, clockNow. | chats |
+| chats.ts | 332 | the other chats on this computer: their files read, this chat's own written, the app's chat records, which were seen. | band-segments, band-shown, band-tracks, chat, list-timeleft, live, model, nudge, points, question, work-jobs. | readRecords, publish, fetchSideChats, applySideChats, writeSeen, markSeenDirty, openChat. | chats |
 | helper.ts | 98 | the progress helper put in ~/.claude/progress, and the note that an update waits for a restart. | chat, model, writer. | installHelper, noteLoaded, checkUpdated, RESTART_TEXT. | helper |
 | list-counts.ts | 283 | Claude's count and estimate tools: a point's count, its sub-tasks, a job's end, minutes and heading. | chat, list, list-timeleft, list-timelog, list-turnend, model, points, secrets, work-jobs, work-tasks, work-times, writer. | applyCount, applyEstimate, applyWork. | list-counts |
 | list-layout.ts | 184 | a new list laid out by the small model: the ask, its answer read as a plan, the note that hands it to Claude. | model, names, points-match, secrets, tell-tools, writer. | organiseList, organisePrompt, parsePlan, isPlanSentBack, isLayoutLost, plannedPoint. | list-layout |
 | list-timeleft.ts | 183 | the time left the bar shows for the list and for an opened point, and its hover note. | model, points, work-times. | listLeft, listTimeLeft, listRight, openPointLeft, etaNote. | list-timeleft |
-| list-timelog.ts | 249 | the time log of finished lists, and what it says about how Claude's estimates turn out. | chat, model. | logList, etaRecord, ratiosFrom, correctedList, correctedPoint, appendEtaLog, learnMachine, listTimes. | list-timelog |
+| list-timelog.ts | 252 | the time log of finished lists, and what it says about how Claude's estimates turn out. | chat, model. | logList, etaRecord, ratiosFrom, correctedList, correctedPoint, appendEtaLog, learnMachine, listTimes. | list-timelog |
 | list-turnend.ts | 132 | the end of Claude's turn: which points are ticked, which run on in the background, which wait for the person. | band-segments, band-shown, list, model, points, tell-tools. | wrapUp, isOnlyShort, wrapNote, tickRefused, tickCounted, settleWrapped, followAsk, fadeAsk, barState. | list-turnend |
 | list.ts | 275 | the task list put on the bar: a new one, a renamed or regrown one, points starting and ending, ticks refused. | list-timelog, model, points, points-match, tell-tools, work-jobs, work-tasks, work-times. | applyPlan, endPoint, skippedTicks, addedPoints, isSameList, shortTicked. | list |
 | live.ts | 61 | starting PulseWise Live, where the person has set it up, as this chat's pulse starts. | chat, model. | followPulse. | live |
@@ -75,7 +75,7 @@ other), and each file declares the state atoms it reads.
 | work-times.ts | 236 | a job's own progress in figures: how full it is, how its steps share it, its time left and its status words. | model. | taskFraction, taskWeight, taskLeft, taskLeftAt, leastLeft, stepMs, stepShares, taskStatus, fmt, leftText. | work-times |
 | writer.ts | 219 | the one writer of the model: a change worked out, written, its effects run (toasts, the taskbar flash, files), the list kept with the conversation, a redraw asked for. | band-segments, band-shown, chat, list-timelog, list-turnend, model, points. | mutate, redraw, restoreList, takeOwnKept, LIST_LOST. | work-alive, list |
 
-## Tests (tests/, `claude plugin test` on this folder)
+## Tests (tests/, `python tools/run_tests.py`; `claude plugin test` on this folder runs them one after another)
 
 | file | lines | holds |
 | --- | --- | --- |
@@ -84,13 +84,13 @@ other), and each file declares the state atoms it reads.
 | band-segments.test.tsx | 415 | the pulse's beats and an opened beat's parts: how full, how wide, which moves, which label shows. |
 | band-shown.test.tsx | 158 | tests of band-shown.ts: whether the app asks for the band, what Claude is told, the log; and the row of a chat that waits for an answer. |
 | band.test.tsx | 748 | the band as drawn and pressed: when it shows, hover boxes, chevrons, folding, scrolling. |
-| chats.test.tsx | 585 | the other chats: Other pulses, their titles from the app's records, seen and gone. |
+| chats.test.tsx | 635 | the other chats: Other pulses, their titles from the app's records, seen and gone. |
 | helper.test.tsx | 104 | the progress helper put in place, and the note of an update not loaded. |
 | helpers.ts | 418 | what several test files share: the band's mount, the list tool, a chat with its files, agents, jobs and counts, all stubbed. |
 | list-counts.test.tsx | 217 | Claude's counts and a point's sub-tasks. |
 | list-layout.test.tsx | 228 | a list laid out by the small model, and what of the chat reaches it. |
 | list-timeleft.test.tsx | 300 | the time left of the list and of an opened point. |
-| list-timelog.test.tsx | 273 | the time log and the correction of Claude's estimates by it. |
+| list-timelog.test.tsx | 282 | the time log and the correction of Claude's estimates by it. |
 | list-turnend.test.tsx | 477 | the end of a turn: what is ticked, what waits, what runs on. |
 | list.test.tsx | 264 | the task list on the bar: ticks, renames, new points, the list kept over a restart. |
 | live.test.tsx | 99 | starting PulseWise Live as a pulse starts: only where it is set up, not running, and not quit by the person. |

@@ -36,10 +36,10 @@ export const BAND = {
 export const PLAN = 'mcp__ccd_turn__update_plan'
 
 /** The chat every test runs in: its start, its id and its project folder. */
-export const inProject = (on: On) => {
+export const inProject = (on: On, folder = '/projects/demo') => {
   on('session.start', (_, e) => ({ cwd: e.cwd }))
   on('session.id', () => ({ value: 'chat-1' }))
-  on('session.root', () => ({ value: '/projects/demo' }))
+  on('session.root', () => ({ value: folder }))
 }
 
 /** What the band draws while Claude isn't at work, as text. */

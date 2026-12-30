@@ -95,7 +95,7 @@ for f in sorted(here.glob("hooks/*.ts*")):
     if not covered:
         off.append(f"{f.name}: no tests named")
     out.append(f"| {f.name} | {lines} | {holds} | {needs} | {gives} | {covered} |")
-out += ["", "## Tests (tests/, `claude plugin test` on this folder)", "", "| file | lines | holds |", "| --- | --- | --- |"]
+out += ["", "## Tests (tests/, `python tools/run_tests.py`; `claude plugin test` on this folder runs them one after another)", "", "| file | lines | holds |", "| --- | --- | --- |"]
 for f in sorted(here.glob("tests/*.ts*")):
     lines, holds, _, _ = head(f)
     out.append(f"| {f.name} | {lines} | {holds} |")

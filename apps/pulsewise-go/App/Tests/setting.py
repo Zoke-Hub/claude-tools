@@ -9,12 +9,10 @@ import io
 import json
 import os
 import random
-import shutil
 import socket
 import ssl
 import subprocess
 import sys
-import tempfile
 import threading
 import time
 import urllib.error
@@ -32,6 +30,7 @@ from go.door import Door                       # noqa: E402
 from go.push import Notifier, Phones           # noqa: E402
 from go.settings import Settings               # noqa: E402
 import pulsewise_go                            # noqa: E402
+import leftovers                               # noqa: E402
 from madeup import Folder                      # noqa: E402
 
 CASES = []
@@ -77,14 +76,14 @@ class Sent(Phones):
 class Setting:
     """One made-up computer: its chats, and a server when asked."""
     def __enter__(self):
-        self.root = tempfile.mkdtemp(prefix="go-test-")
+        self.root = leftovers.folder("test")
         self.made, self.live_runs, self.server, self.outside = Folder(self.root), False, None, None
         self.chats = Chats(self.made.chats, Opened(lambda: [self.made.records]), "salt", os.path.join(self.root, "seen.json"))
         return self
 
     def __exit__(self, *_):
         self.stop()
-        shutil.rmtree(self.root, ignore_errors=True)
+        leftovers.remove(self.root)
 
     def titles(self, **more):
         return [c["title"] for c in self.chats.read(**more)]

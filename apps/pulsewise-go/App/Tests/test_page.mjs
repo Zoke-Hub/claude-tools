@@ -62,8 +62,9 @@ const cases = {
   async 'back from the background it asks at once'() {
     await go(keys().key); await until(has('Coffee'));
     // The page thinks 10 minutes went by while the phone slept.
-    await run('(() => { const real = Date.now; Date.now = () => real() + 600000; document.dispatchEvent(new Event("visibilitychange")); })()');
-    const words = await text(); if (!words.includes('Updating') || words.includes('· Live') || words.includes('min left')) throw new Error('old numbers still look live: ' + words);
+    await run('(() => { const real = Date.now; Date.now = () => real() + 600000; document.dispatchEvent(new Event("visibilitychange")); window.words = document.getElementById("page").innerText; })()');
+    // (Read in the same moment: the answer can be there before a second look.)
+    const words = await run('words'); if (!words.includes('Updating') || words.includes('· Live') || words.includes('min left')) throw new Error('old numbers still look live: ' + words);
     await until(has('· Live'), 2000);
   },
   async 'a line cut in passing is mended without a word'() {
@@ -384,6 +385,8 @@ const cases = {
       const link = 'https://push.example/1', sub = { endpoint: link, toJSON: () => ({ endpoint: link, keys: { p256dh: '${phone.getPublicKey('base64url')}', auth: '${Buffer.alloc(16).toString('base64url')}' } }), unsubscribe: async () => { localStorage.removeItem('made'); return true; } };
       if (location.protocol === 'http:' && localStorage.getItem('asApple')) Object.defineProperty(navigator, 'standalone', { value: true });
       if (window.PushManager) Object.assign(PushManager.prototype, { subscribe: async () => { localStorage.setItem('made', '1'); return sub; }, getSubscription: async () => localStorage.getItem('made') ? sub : null });
+      // (A browser without a window has no notifications and says no; the page asks only this of them.)
+      Object.defineProperty(Notification, 'permission', { get: () => 'granted' }); Notification.requestPermission = async () => 'granted';
     }` });
     const flips = () => run('[...document.querySelectorAll("[role=switch]")].map(b => [b.innerText.trim(), b.ariaChecked])'), press = n => run(`document.querySelectorAll("[role=switch]")[${n}].click()`);
     await go(keys().key); await until(has('Coffee')); await run('document.querySelector(".gear").click()'); await until(has('Light or dark'));
@@ -434,7 +437,7 @@ const cases = {
     await cdp('Page.addScriptToEvaluateOnNewDocument', { source: `if (location.origin !== 'null' && sessionStorage.getItem('inApp')) window.PulseWiseApp = { is: { version: sessionStorage.getItem('inApp'), permission: 'default', endpoint: '' }, state() { return JSON.stringify(this.is); }, allow(q) { this.is.permission = 'granted'; setTimeout(() => pulsewiseAppSays(q, 'granted')); }, subscribe(q, sender) { window.sender = sender; Object.assign(this.is, { endpoint: 'https://fcm.googleapis.com/fcm/send/app', p256dh: '${phone.getPublicKey('base64url')}', auth: '${Buffer.alloc(16).toString('base64url')}' }); setTimeout(() => pulsewiseAppSays(q, this.is.endpoint)); }, unsubscribe() { this.is.endpoint = ''; }, quiet() { window.quieted = true; } };` });
     await go(keys().key); await run('localStorage.clear()'); await go(keys().key); await until(has('Garden')); await run('document.querySelector(".gear").click()'); await until(has('Light or dark'));
     same((await text()).includes('Get the app'), false);
-    await run('document.querySelector("[role=switch]").click()'); await until(has('Live progress bar'), 9000); same(await run('[window.sender.length, !!window.quieted]'), [87, true]); same(await run(`fetch('live', { headers: { 'X-Key': '${keys().key}' } }).then(a => a.body.getReader().read()).then(({ value }) => Object.values(JSON.parse(new TextDecoder().decode(value)).apps))`), [2]); same((await say('wants'))[0], 'ok');
+    await run('document.querySelector("[role=switch]").click()'); await until(has('Live progress bar'), 9000); same(await run('[window.sender.length, !!window.quieted]'), [87, true]); same(await run(`fetch('live', { headers: { 'X-Key': '${keys().key}' } }).then(a => a.body.getReader().read()).then(({ value }) => JSON.parse(new TextDecoder().decode(value)).apps[JSON.parse(localStorage.getItem('appWord'))])`), 2); same((await say('wants'))[0], 'ok');
     await run('document.querySelector("[role=switch]").click()'); await until('document.querySelectorAll("[role=switch]").length === 1'); same(await run('PulseWiseApp.is.endpoint'), '');
     await run('localStorage.clear(); sessionStorage.clear()');
     // An Android phone's browser is offered the app, by one link that opens it or fetches it; no other is.
@@ -459,6 +462,7 @@ const cases = {
   },
   async 'what comes is shown by the worker, and the standing one changes in its place'() {
     await until(`(async () => !!(await navigator.serviceWorker.getRegistration())?.active)()`);
+    if (await run('navigator.serviceWorker.ready.then(r => r.showNotification("try", { tag: "try" }).then(() => r.getNotifications({ tag: "try" }))).then(all => { all.forEach(n => n.close()); return !all.length; }, () => true)')) return 'this browser shows no notifications: CHROME=<an installed Chrome or Edge> runs it';
     const { registrationId } = events.filter(e => e.method.endsWith('workerRegistrationUpdated')).flatMap(e => e.params.registrations).at(-1);
     const push = data => cdp('ServiceWorker.deliverPushMessage', { origin: `http://127.0.0.1:${PORT}/`, registrationId, data: JSON.stringify(data) });
     const shown = () => run('navigator.serviceWorker.getRegistration().then(r => r.getNotifications()).then(all => all.map(n => [n.tag, n.title, n.body]).sort())');
@@ -549,14 +553,15 @@ const cases = {
   }
 };
 
-let failed = 0, n = 0;
+let failed = 0, leftOut = 0, n = 0;
 // (node Tests/test_page.mjs <words> <port>: only the cases with these in their name; with ports of their own, two can run side by side)
 const all = Object.entries(cases).filter(([name]) => new RegExp(process.argv[2] ?? '').test(name));
 for (const [name, test] of all) {
   n++;
-  try { await test(); console.log(`${n}/${all.length} pass  ${name}`); }
+  // (A case that can't be tried here gives back why.)
+  try { const why = await test(); if (why) leftOut++; console.log(`${n}/${all.length} ${why ? 'left out' : 'pass'}  ${name}${why ? ': ' + why : ''}`); }
   catch (e) { failed++; if (process.argv[2]) console.log(e.stack); console.log(`${n}/${all.length} FAIL  ${name}: ${e.message}`); }
 }
-console.log(`${all.length - failed} pass, ${failed} fail`);
+console.log(`${all.length - failed - leftOut} pass, ${failed} fail${leftOut ? `, ${leftOut} left out` : ''}`);
 await close();
 process.exit(failed ? 1 : 0);

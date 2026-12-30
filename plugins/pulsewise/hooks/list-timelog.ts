@@ -99,6 +99,9 @@ function listRatio(r: Partial<EtaRecord>): number | null {
   return isCut || byPoints > GROWN_TIMES * r.estimate_min ? null : r.actual_min / r.estimate_min
 }
 
+// A line written when a spare session's folder was still taken for the project (realProject): its project isn't known.
+const SPARE_NAME = /^spare-[A-Za-z0-9]{6}$/
+
 /**
  * What the time log (its lines, oldest first) says about Claude's estimates: real time over estimated, for lists and
  * for points, recent ones counting more; null until there are LISTS / POINTS of them. PulseWise applies it to each
@@ -115,7 +118,7 @@ export function ratiosFrom(lines: string[], forModel = '', near: { chat?: string
   for (const [i, line] of lines.entries()) {
     try {
       const r = JSON.parse(line) as Partial<EtaRecord>
-      const from = { line: i, model: r.model, chat: r.chat, project: folderName(r.project ?? '') }
+      const from = { line: i, model: r.model, chat: r.chat, project: SPARE_NAME.test(r.project ?? '') ? '' : folderName(r.project ?? '') }
       const list = listRatio(r)
       if (list !== null) {
         lists.push({ ...from, value: list })

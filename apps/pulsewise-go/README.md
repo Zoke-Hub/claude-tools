@@ -69,7 +69,7 @@ computer puts its code into the file your phone gets, so don't pass that file on
 ## What is where
 
 - `App/`: the program (plain Python), the phone's page, and its tests: `python3 Tests/test_server.py`, `python3 Tests/test_crypt.py`,
-  `node Tests/test_page.mjs` (needs Chrome or Edge).
+  `node Tests/test_page.mjs` (in a browser without a window where there is one, `npx --yes hyperframes browser ensure` gets it, else in Chrome or Edge).
 - `Android/`: the Android app's code (plain Java, no libraries). `App/page/pulsewise-go.apk` is the finished one.
 
 The same licence as the tools: [LICENSE](App/LICENSE). What it uses of others: [App/THIRD-PARTY.md](App/THIRD-PARTY.md).

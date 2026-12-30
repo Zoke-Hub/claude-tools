@@ -1,14 +1,12 @@
 # PulseWise Go, by Zoke. Copyright 2026 Zoke. See LICENSE.
-"""A made-up computer to look at: python Tests/play.py <port> [scene]. It answers on this computer only, prints the key, and does
+"""A made-up computer to look at: python Tests/play.py <port> [scene]. It answers on this computer only, prints the key and its folder, and does
 what it reads on its input: a scene's name, "new" (a new code), "off", "on", "stop", "start", "mac" (another computer of theirs, at port + 2), "macidle" (it has no chats), "alone", "names",
 "answers" (what the phone answered last), "soon" and "late" (how long a finished chat stays once seen), "wants" and "isopen" (what a phone told it), "newer" (starts
-with a newer page).
+with a newer page), "browser <its process>" (one opened to look, with its profile in the folder: it closes when this ends, and all of it goes).
 Scenes: usual, askbox, askcard, askcards, askwords, askalone (what the first chat asks), many, needs2, further, empty, long, html."""
 import json
 import os
-import shutil
 import sys
-import tempfile
 import threading
 import time
 import types
@@ -21,7 +19,8 @@ from go.feed import Feed                       # noqa: E402
 from go.push import Notifier, Phones           # noqa: E402
 from go.opened import Opened                   # noqa: E402
 from go.settings import Settings               # noqa: E402
-from madeup import Folder, delete                      # noqa: E402
+import leftovers                               # noqa: E402
+from madeup import Folder, delete              # noqa: E402
 
 
 def state(f):
@@ -155,7 +154,7 @@ class Kept(Phones):
 
 
 def main():
-    root = tempfile.mkdtemp(prefix="go-play-")
+    root, browsers = leftovers.folder("play"), []
     made = Folder(root)
     settings = Settings(os.path.join(root, "home"))
     settings._kept.update(port=int(sys.argv[1]), name="Studio PC")
@@ -185,10 +184,11 @@ def main():
 
     scene(sys.argv[2] if len(sys.argv) > 2 else "usual")
     start()
-    print(settings.key, settings.admin, flush=True)
+    print(settings.key, settings.admin, root, flush=True)
     try:
         for word in map(str.strip, sys.stdin):
             if word in SCENES: scene(word)
+            elif word.startswith("browser "): browsers.append(int(word.split()[1]))
             elif word == "mac": mac.start(); running["server"].friends[:] = [mac]
             elif word == "macidle": mac.start(); mac.made.remove("p"); running["server"].friends[:] = [mac]
             elif word == "alone": mac.stop(); running["server"].friends.clear()
@@ -218,7 +218,10 @@ def main():
                 continue
             print("ok", settings.key, flush=True)
     finally:
-        shutil.rmtree(root, ignore_errors=True)
+        for pid in browsers:
+            leftovers.stop(pid)
+        running["feed"].stop(); mac.stop()
+        leftovers.remove(root)
 
 
 if __name__ == "__main__":
