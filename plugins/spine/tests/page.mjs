@@ -1,12 +1,13 @@
 // Spine page tests: the whole page headless in Chrome, with a stand-in for claude.ai's capabilities (saving in memory, no real Claude).
-// Needs: Google Chrome, puppeteer-core (found by machine.mjs), the app served at SPINE_URL (run.sh does both).
+// Needs: a browser and puppeteer-core (found by machine.mjs), the app served at SPINE_URL (run.sh does both).
 // Gives: one "PASS n/total" line per group and "PAGE passed/total"; with --shots <dir>, screenshots of the main screens in dark and light.
 import path from 'node:path';
 import fs from 'node:fs';
 import {createRequire} from 'node:module';
 
 const require = createRequire(import.meta.url);
-import {CHROME, PUPPETEER} from './machine.mjs';
+import {PUPPETEER} from './machine.mjs';
+import {launch} from './temp.mjs';
 const puppeteer = require(PUPPETEER);
 const URL = process.env.SPINE_URL || 'http://127.0.0.1:8775/index.html';
 const SHOTS = process.argv.includes('--shots') ? process.argv[process.argv.indexOf('--shots') + 1] : null;
@@ -35,7 +36,7 @@ let cur = null;
 const group = name => { cur = {name, pass: 0, fail: []}; groups.push(cur); };
 const ok = (cond, label) => { if (cond) cur.pass++; else cur.fail.push(label); };
 
-const browser = await puppeteer.launch({executablePath: CHROME, headless: true, args: ['--no-first-run']});
+const browser = await launch(puppeteer);
 const page = await browser.newPage();
 await page.setViewport({width: 1440, height: 900});
 const errors = [];

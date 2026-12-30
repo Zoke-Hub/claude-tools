@@ -3,6 +3,13 @@
 Newest first, each entry dated. A version number can stay the same from one entry to the next, so an update goes by the
 date: the entries after the date a tool's copy was installed on a computer are new there.
 
+## 2026-12-30 (g) · Spine: its tests stay out of the way
+
+- **Spine:** the app is the same. Only its tests changed, for anyone who runs them:
+- They use a windowless browser where there is one, with its own temporary profile, so nothing shows in the Dock or the taskbar and your own browser
+  is never touched. Without one they use an installed Chrome, Edge, Brave or Chromium, still hidden.
+- They delete what they put in the temp folder, also when a run is stopped.
+
 ## 2026-12-30 (f) · PulseWise: no more "spare-…" beside a chat's name
 
 - **The right folder.** A chat under "Other pulses" could show "spare-StqQQZ" instead of its project's folder. PulseWise now takes the folder from the Claude app's own record of the chat, and names none until it knows it.

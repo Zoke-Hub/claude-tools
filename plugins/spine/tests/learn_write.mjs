@@ -62,12 +62,14 @@ group('learn reading');
 
 /* ---------- the Write screen's checks, in the page ---------- */
 const require = createRequire(import.meta.url);
-import {CHROME, PUPPETEER, PYTHON} from './machine.mjs';
+import {PUPPETEER, PYTHON} from './machine.mjs';
+import {launch} from './temp.mjs';
 const puppeteer = require(PUPPETEER);
 const PORT = 8776;
-const srv = spawn(PYTHON, [path.join(APP, '..', 'tests', 'serve.py'), String(PORT)], {stdio: 'ignore'});
+const srv = spawn(PYTHON, [path.join(APP, '..', 'tests', 'serve.py'), String(PORT)], {stdio: 'ignore', windowsHide: true});
+process.on('exit', () => srv.kill());
 await new Promise(r => setTimeout(r, 800));
-const browser = await puppeteer.launch({executablePath: CHROME, headless: true, args: ['--no-first-run']});
+const browser = await launch(puppeteer);
 try {
   const page = await browser.newPage();
   await page.setViewport({width: 1440, height: 900});

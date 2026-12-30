@@ -23,4 +23,4 @@ The zip holds another channel's transcripts. Spine keeps only the learned rules,
 
 # Whole test scripts through Spine
 
-`real_run.mjs` opens Spine in its own browser, clicks topics through to Final and writes each question the page asks to a folder; `real_run_next.mjs` lists the ones waiting for an answer; `real_run_driver.js` does the clicking. Their headers say how to run them. 
+`real_run.mjs` opens Spine in its own browser, clicks topics through to Final and writes each question the page asks to a folder; `real_run_next.mjs` lists the ones waiting for an answer; `real_run_driver.js` does the clicking. Their headers say how to run them. The questions and answers are kept, so the two folders you give it go in your project, never in the temp folder (it refuses one there).

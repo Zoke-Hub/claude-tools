@@ -208,6 +208,21 @@ def download_srt(vid, kind, lang, tmp):
     return None
 
 
+def sweep_temp():
+    """Deletes the caption folders a killed run left in the temp folder: only spine-learn-*, never a link, untouched for 10 minutes."""
+    root = tempfile.gettempdir()
+    for name in os.listdir(root):
+        d = os.path.join(root, name)
+        if not name.startswith("spine-learn-") or os.path.islink(d) or os.path.realpath(d) != os.path.join(os.path.realpath(root), name) or not os.path.isdir(d):
+            continue
+        try:
+            newest = max([os.path.getmtime(d)] + [os.path.getmtime(os.path.join(d, f)) for f in os.listdir(d)])
+            if time.time() - newest > 600:
+                shutil.rmtree(d, ignore_errors=True)
+        except OSError:
+            pass
+
+
 def main():
     ap = argparse.ArgumentParser(description="Fetch a channel's most and least popular videos' captions for Spine.")
     ap.add_argument("channel", help="channel URL or @handle")
@@ -322,6 +337,7 @@ def main():
             raise Fail(f"only {len(top) + len(bottom)} videos have captions (need {MIN_WITH_CAPTIONS})")
         chosen = [(v, "top") for v in top] + [(v, "bottom") for v in bottom]
 
+        sweep_temp()
         tmp = tempfile.mkdtemp(prefix="spine-learn-")
         manifest_videos, files = [], {}
         try:
