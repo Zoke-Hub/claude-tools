@@ -1,14 +1,21 @@
 /* PART notes.js · MarkRoom · by Zoke · Copyright 2026 Zoke. Free to use and to share unchanged; fixes only, no other changes (see LICENSE).
    Holds: Notes: adding marks, deleting, undo, text on the image, the Done button and the comment box.
    Needs: core, files, tabs, marks, attachments, cards, saving, input, send, video
-   Gives: touched, addItem, newNote, startTimedNote, removeNote, PULSE_MS, removeMark, deleteNote, release, dropSteps, isEmpty, doUndo, setText, openTextEdit, commitTextEdit, setHint, openComment, finish, positionUI */
+   Gives: touched, withPast, askedAgain, addItem, newNote, startTimedNote, removeNote, PULSE_MS, removeMark, deleteNote, release, dropSteps, isEmpty, doUndo, setText, openTextEdit, commitTextEdit, setHint, openComment, finish, positionUI */
   // ---------- notes: add marks / delete / undo ----------
   const nextN = () => Math.max(0, ...[...marks.values()].map((m) => m.n || 0)) + 1;
   const newId = () => "m" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
   // a change after Claude's round: the note opens again and is flagged as edited
   function touched(m) {
     if (m.status === "done") { m.status = "open"; addPending(m.id, "status"); toast("#" + m.n + " is open again because it changed."); }
-    if (m.reply) { m.edited = new Date().toISOString(); addPending(m.id, "text"); }
+    askedAgain(m);
+  }
+  // Claude has answered this note and now it is open again (changed, or by Reopen): it waits for another answer. The one it has goes in
+  // `past`, so the next stands under it as a message of its own instead of in its place.
+  const withPast = (m) => { const l = m.past || []; return m.reply && l[l.length - 1] !== m.reply ? l.concat(m.reply) : l; };
+  function askedAgain(m) {
+    if (!m.reply) return;
+    m.past = withPast(m); m.edited = new Date().toISOString(); addPending(m.id, "text");
   }
   // every new mark joins the active note; with none active it starts a new one
   function addItem(it) {

@@ -52,7 +52,7 @@ on the same frame. The round on screen (the one selected) is always on the left;
 - Clicking any mark later (or **Show** on its card) selects the whole note and opens its comment box. While it is
   selected, new marks join that note. Click into the box to edit the comment; Enter, Esc or a click outside finishes.
 - Each note also has a card in the notes panel. The card shows the number, what marks it has (e.g. "2 Markers + Arrow"), a video
-  note's timecode, any text written on the image, **Done** once it is, and Claude's reply. The card's box edits the same comment.
+  note's timecode, any text written on the image, **Done** once it is, and Claude's reply, set in under the note with the round it names. The card's box edits the same comment.
 - Card actions, on the card in hand: **Show**, **Mark done / Reopen**, **Delete**.
 - Filters: All / Open / Done, plus This file / All files (the item on screen, or every open tab) when the board has several images or videos.
 - Editing a note that is marked Done, or adding a mark to it, reopens it.
@@ -143,7 +143,7 @@ newest render.
 in it, for everyone on the board, and a message at the foot of the page says "Closed “Intro Preview”" with **Undo**. Several
 closed one after another stack, three messages at most (a fourth pushes the oldest out); each goes by itself after 6 seconds. Nothing is deleted:
 the image or video files, the notes and the whole-image box all stay. A **list button** beside the round (there only while a file is closed or the tabs run past the row) opens All files, which lists
-the closed ones with **Reopen**. The board always keeps one tab open: the × disappears when only one is left. If the tab in view
+the closed ones with **Reopen**. An open file's row dragged up or down there moves its tab (or Alt/Option + Shift + ↑ / ↓ on it). The board always keeps one tab open: the × disappears when only one is left. If the tab in view
 is closed (here, by another viewer, or by Claude), the page moves to the nearest open tab and says so. Closed tabs are left out of
 Alt/Option + ←/→, the "All files" note filter and **Copy all** (which names them at the end).
 
@@ -159,12 +159,15 @@ Alt/Option + ←/→, the "All files" note filter and **Copy all** (which names 
   other), and a clip by its middle to slide it whole (Shift + drag on an end does too). The playhead moves by its handle, or by a click or drag on the track beside or below the notes. The frame follows, ⌘Z / Ctrl+Z takes it back.
 - **Sound wave** (R, or its button): the sound under the timeline, with the video's cuts. Off, its room goes to the picture. ↑ / ↓ go to
   the cut before or after.
+- A playhead, note or range end dragged past the edge of a zoomed-in timeline takes the timeline along, faster the further out.
 - **Zoom the timeline**: `.` and `,`, or ⌘/Ctrl + scroll on it; `;` shows the whole video, and back. The bar under it is
   always there: pull an end to zoom, the middle to move along, double-click for the whole video. Close in, each frame has its tick, every few their
   timecode, and the playhead a roof as wide as the frame it is on. Round ends are the video's own; where a stretch is cut from it the end is square.
 - Beside it the player: speed (0.25× to 2×, kept for the visit), previous / next note, −1f, play, +1f, next. **Set in** (I) starts a range.
 - **Preview full screen** (Shift + F): the picture alone, with one slim bar (play, time, seek line with the notes' pins). Esc comes back. Where the artifact itself is in the browser's
   full screen, Esc always leaves that one first (no page can stop it), so there Shift + F comes back.
+- The notes' width: drag the edge between the picture and the notes; a double-click puts it back. Kept in that browser for that board.
+- The timeline's height: drag its top edge, at the picture's foot; a double-click puts it back. Kept the same way.
 - The notes panel on the right holds the cards, the same as images (**Show** seeks to the note).
 - A note's marks show on its frame (or across its range, and 0.4 s after a single frame), and whenever the note is selected.
   Moving the playhead and marking again starts a new note.

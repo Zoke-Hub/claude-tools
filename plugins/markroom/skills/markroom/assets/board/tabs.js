@@ -1,7 +1,7 @@
 /* PART tabs.js · MarkRoom · by Zoke · Copyright 2026 Zoke. Free to use and to share unchanged; fixes only, no other changes (see LICENSE).
    Holds: The row of tabs: groups and versions, the Version list, closing and reopening, dragging into another order.
-   Needs: core, keys, files, notes, cards, saving, input, send, compare, start
-   Gives: groupOf, tabOrder, groups, versionsOf, latestOf, tabName, tabState, tabCol, tabDocId, visGroups, closedGroups, tabShown, renderTabs, openIn, roundShort, tabRow, tabPopFor, closeTabPop, popDialog, pushUndo, setTabClosed, tabDrag, stepTab, stepVersion, moveTab, layoutCol, afterTabsChange */
+   Needs: core, keys, files, notes, cards, saving, input, send, scrollbar, compare, start
+   Gives: groupOf, tabOrder, groups, versionsOf, latestOf, tabName, fullName, tabState, tabCol, tabDocId, visGroups, closedGroups, tabShown, renderTabs, openIn, roundShort, tabRow, tabPopFor, closeTabPop, popDialog, pushUndo, setTabClosed, tabDrag, stepTab, stepVersion, moveTab, setTabOrder, layoutCol, afterTabsChange */
   // tabs: one per group. Rounds of the same thing (build_board --group) share a tab; the tab opens the latest round and
   // the Version dropdown beside the tabs opens an older one. Notes stay on the round they were written on.
   const groupOf = (im) => (im && (im.group || im.id)) || "";
@@ -17,15 +17,22 @@
   const versionsOf = (gid) => IMAGES.map((im, i) => [im, i]).filter(([im]) => groupOf(im) === gid)
     .sort((a, b) => (addedOf(a) < addedOf(b) ? -1 : addedOf(a) > addedOf(b) ? 1 : a[1] - b[1])).map(([im]) => im);
   const latestOf = (gid) => { const v = versionsOf(gid); return v[v.length - 1]; };
-  const tabName = (gid) => { const im = latestOf(gid); return (im && (im.group || im.label)) || gid; };
+  // a tab's name is its newest round's: an animation's tab starts as its storyboard and becomes "A19 Animation" with the first render
+  // (build_board.mjs --as), while the group it is known by stays, and with it its place, notes and links
+  const tabName = (gid) => { const im = latestOf(gid); return (im && (im.tab || im.group || im.label)) || gid; };
+  const fullName = (im) => im.name || im.label;               // A19_r12, where only "r12" could be another tab's too
   // closed tabs: tabs/<tabDocId(group)> = { id: <group or image id>, label, hidden: true | false, at, by }. Closing hides the tab and
   // all of its versions for everyone; the images and notes stay. All files (end of the tab row) reopens one. One tab always stays open.
   const tabState = new Map();                  // group id -> { hidden, at, by, label, src: doc id }
   let tabCol = null;
   const tabDocId = (gid) => String(gid).replace(/[^\w.-]+/g, "_").slice(0, 120) || "_";
   // a tab closed before its newest round was added opens again: a new round always shows
-  const isClosed = (gid) => { const s = tabState.get(gid), im = latestOf(gid);
-    return !!(s && s.hidden) && !(im && im.added && s.at && im.added > s.at); };
+  // A storyboard tab closes by itself once a newer round of its animation says so (closes), but not while it is in view; opened again
+  // after that, it stays.
+  const isClosed = (gid) => { const s = tabState.get(gid), im = latestOf(gid), added = (im && im.added) || "";
+    const by = IMAGES.reduce((t, x) => (x.closes && x.closes.includes(gid) && (x.added || "") > t ? x.added : t), "");
+    if (by > added && !(s && s.at > by)) return !cur || groupOf(cur) !== gid;
+    return !!(s && s.hidden) && !(added && s.at && added > s.at); };
   function visGroups() {
     const gs = groups(), v = gs.filter((g) => !isClosed(g));
     return v.length ? v : (cur ? [groupOf(cur)] : gs.slice(-1));    // everything closed (two people at once, say): keep one showing
@@ -38,7 +45,7 @@
     $("#scopeSeg").hidden = IMAGES.filter((im) => gs.includes(groupOf(im))).length < 2;
     $("#versBtn").hidden = vers.length < 2; $("#allBtn").dataset.closed = RO ? 0 : closed.length;
     if (nav.hidden) { tabCue(); return; }
-    const solo = gs.length < 2 || RO, sig = JSON.stringify([gs, gs.map((g) => latestOf(g).id), closed.length, solo]);
+    const solo = gs.length < 2 || RO, sig = JSON.stringify([gs, gs.map((g) => [latestOf(g).id, tabName(g)]), closed.length, solo]);
     if (nav.dataset.sig !== sig && !tabDrag.on) {              // a change that arrives while a tab is dragged waits for the drop
       const slide = tabsNow(nav);
       nav.dataset.sig = sig;
@@ -97,6 +104,7 @@
   // the closed Version control's short form of a round: the round number in its label ("r07", "v3"; the last one when
   // there are several), else its place in the tab ("Round 7")
   function roundShort(im, n) {
+    if (im.name) return im.label;
     const all = String(im.label || "").match(/\b[rv]\d+[a-z]?\b/gi);
     return all ? all[all.length - 1] : "Round " + n;
   }
@@ -150,26 +158,8 @@
     requestAnimationFrame(() => { tabCueQueued = false; tabCue(); });
   }
   // dragging the thumb scrolls the row along with it; a press on the track beside it pages that way, like the chevrons
-  {
-    const bar = tabBar, thumb = tabThumb;
-    let grab = null;
-    bar.addEventListener("pointerdown", (e) => {
-      if (e.button) return;
-      e.preventDefault();                                        // a note being typed keeps its focus
-      if (e.target !== thumb) { const t = thumb.getBoundingClientRect(); (e.clientX < t.left ? tabsL : tabsR).click(); return; }
-      grab = { id: e.pointerId, x: e.clientX, left: tabRow.scrollLeft };
-      bar.classList.add("drag");
-      try { bar.setPointerCapture(e.pointerId); } catch (_) {}
-    });
-    bar.addEventListener("pointermove", (e) => {
-      if (!grab || e.pointerId !== grab.id) return;
-      const { tw, max, w } = thumbGeom();
-      tabRow.scrollLeft = grab.left + (e.clientX - grab.x) * max / Math.max(1, tw - w);
-    });
-    const drop = (e) => { if (grab && e.pointerId === grab.id) { grab = null; bar.classList.remove("drag"); } };
-    bar.addEventListener("pointerup", drop);
-    bar.addEventListener("pointercancel", drop);
-  }
+  thinBar(tabBar, tabThumb, { at: (e) => e.clientX, start: () => tabRow.scrollLeft, drag: (was, by) => { const { tw, max, w } = thumbGeom(); tabRow.scrollLeft = was + by * max / Math.max(1, tw - w); },
+    page: (e) => (e.clientX < tabThumb.getBoundingClientRect().left ? tabsL : tabsR).click() });
   tabRow.addEventListener("scroll", queueTabCue, { passive: true });
   for (const [b, dir] of [[tabsL, -1], [tabsR, 1]]) {
     b.addEventListener("pointerdown", (e) => e.preventDefault());   // a note being typed keeps its focus

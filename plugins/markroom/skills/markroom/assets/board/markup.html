@@ -57,8 +57,6 @@
       <div class="tabbar" id="tabBar" aria-hidden="true" hidden><i id="tabThumb"></i></div>
     </div>
     <div class="r2end">
-      <!-- every file, the closed ones with them: shown while the tabs run past the row or a file is closed -->
-      <button class="tbtn" id="allBtn" aria-haspopup="dialog" aria-expanded="false" aria-label="All files" title="All files" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01"/></svg></button>
       <!-- while two rounds are compared: the other round, then the one on screen, how they are shown, and Done -->
       <label class="pick pickbtn" id="cmpPick" title="Compare with this round" hidden><span id="cmpShort"></span><svg class="vchev" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5"/></svg><select id="cmpSel" aria-label="Compare with"></select></label>
       <span class="dim" id="cmpWith" hidden>with</span>
@@ -68,6 +66,8 @@
         <button class="tbtn" id="cmpSides" title="Side by side" aria-label="Side by side" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h7v12H4zM13 6h7v12h-7z"/></svg></button>
         <button class="tbtn" id="cmpDone" title="Stop comparing{compare}">Done</button>
       </div>
+      <!-- every file, the closed ones with them: shown while the tabs run past the row or a file is closed -->
+      <button class="tbtn" id="allBtn" aria-haspopup="dialog" aria-expanded="false" aria-label="All files" title="All files" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01"/></svg></button>
     </div>
    </div>
   </header>
@@ -161,6 +161,8 @@
   </div>
   </main>
 
+  <div class="tallgrip" id="tallGrip" role="separator" aria-orientation="horizontal" tabindex="0" aria-label="Height of the timeline" title="Drag to make the timeline taller or lower. Double-click puts it back."></div>
+  <div class="sidegrip" id="sideGrip" role="separator" aria-orientation="vertical" tabindex="0" aria-label="Width of the notes" title="Drag to make the notes wider or narrower. Double-click puts them back."></div>
   <aside class="side" id="side" aria-label="Notes">
     <div class="compose" id="compose">
       <div class="c-head"><span class="side-lbl" id="sideLbl">New note</span><span class="where" id="cWhere"></span><button class="link" id="vsetin" title="Mark where a range starts; the note covers it up to the playhead{range}">Set in</button></div>
@@ -173,7 +175,7 @@
           <span class="ov-saved" id="ovSaved" aria-live="polite"><span aria-hidden="true"></span><span class="vh"></span></span></div>
         <textarea id="overall" rows="1" placeholder="Anything that applies everywhere"></textarea>
         <div class="pics" id="ovPics" hidden></div>
-        <div class="reply" id="ovReply" hidden><b>Claude</b><span></span></div>
+        <div class="replies" id="ovReply" hidden></div>
         <div class="ov-foot" id="ovFoot" hidden><button class="link" id="ovToggle"></button></div>
       </div>
     </section>

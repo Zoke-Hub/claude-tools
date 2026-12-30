@@ -1,6 +1,6 @@
 ---
 name: markroom
-description: Build and run MarkRoom, one review board for stills AND videos. Image tabs (a design, frame, storyboard, thumbnail, screenshot, contact sheet or long strip) pan and zoom; video tabs (a cut, preview or render) play, scrub frame by frame and pin each note to a timecode or range. The reviewer draws markers, arrows, boxes, drawings and text, gathers marks into numbered notes and comments; rounds sit in one tab, and two can be compared. Claude reads the notes, renders each on its frame, makes the changes, then replies to and resolves each note. Use whenever someone wants to mark up, annotate, redline or give feedback on an image, design or video, asks for a review page or "the dashboard", wants timecoded comments on a cut, has sheets to pick from (contact sheets, look stills, options), wants MarkRoom's keyboard shortcuts changed, or notes are left in a MarkRoom. Always, even before this skill loads, things are *in* the MarkRoom, never "on" it, and after changing a MarkRoom, link each changed file with build_board.mjs --link <file id>, never the bare board.
+description: Build and run MarkRoom, one review board for stills AND videos. Image tabs (a design, frame, storyboard, thumbnail, screenshot, contact sheet or long strip) pan and zoom; video tabs (a cut, preview or render) play, scrub frame by frame and pin each note to a timecode or range. The reviewer draws markers, arrows, boxes, drawings and text, gathers marks into numbered notes and comments; rounds sit in one tab, and two can be compared. Claude reads the notes, renders each on its frame, makes the changes, then replies to and resolves each note. Use whenever someone wants to mark up, annotate, redline or give feedback on an image, design or video, asks for a review page or "the dashboard", wants timecoded comments on a cut, has sheets to pick from (contact sheets, look stills, options), wants MarkRoom's keyboard shortcuts changed, or notes are left in a MarkRoom. Also before rendering an animation or drawing its storyboard: it says how they are named (A19_r12). Always, even before this skill loads, things are *in* the MarkRoom, never "on" it, and after changing a MarkRoom, link each changed file with build_board.mjs --link <file id>, never the bare board.
 ---
 
 <!--
@@ -59,6 +59,7 @@ the turn, and in a short message too. Never open the board for the user: the lin
 | `reviewer.md` | the user asks how the board works or what a control or key does, or something on the page behaves unexpectedly |
 | `shortcuts.md` | the user wants a keyboard shortcut changed, added, removed or put back |
 | `data.md` | before writing any database doc other than the replies and rounds below, closing or reopening tabs, or reading `board.json` or old boards by hand; also what each file in this skill is |
+| `naming.md` | before rendering or posting an animation or its storyboard: how the file, its tab and its round are named |
 | `upkeep.md` | before testing or changing the page itself, and when the reviewer wants a saved copy of a round |
 
 **Two toolsets publish boards.** A chat has one of them: the built-in **Artifact tool** (with `ArtifactData` and
@@ -96,7 +97,10 @@ working folder (or add `--project <folder>`): that folder is the project the boa
    node "${CLAUDE_SKILL_DIR}/scripts/build_board.mjs" --out <project>/Work/MarkRoom/<name> --title "<Name> MarkRoom" \
      --chat "<name> [<ref>]" [--group "<tab name>"] <image|video>[=<label>] [<image|video>[=<label>] ...]
    ```
-   - `--group` puts the files of this call into one tab as rounds. Use it for every round of a preview.
+   - **An animation's render or storyboard**: name the file `A19_r12` and post it with `--as animation` or `--as storyboard`, without
+     `--group` or a label. MarkRoom names the tab ("A19 Animation") and the round ("r12"), and closes the storyboard's tab when the
+     render is up. `--next A19` gives the next free name. All of it: `references/naming.md`.
+   - `--group` puts the files of this call into one tab as rounds. Use it for every round of anything else.
    - `--for "<tab>"` marks the files of this call as made for another tab's work (a character variation sheet for an
      animation's tab, a storyboard for a scene): the two tabs are related, so a new round in either comes forward for a
      viewer on the other. Give it whenever a file serves another tab; without it, a new round only comes forward in its
@@ -116,8 +120,8 @@ working folder (or add `--project <folder>`): that folder is the project the boa
 
 1. `ArtifactData` `list` on `marks`, with `out_dir: <board>/feedback/<YYYY-MM-DD>`, **and always `list` on `overall`** with
    `out_dir: <board>/feedback/<YYYY-MM-DD>-overall`. `overall` holds the "Overall notes" box at the
-   top of the notes panel. Reviewers write real change requests there (it saves as they type; there is no Post button), so missing it means
-   missing feedback, and it has been missed before. Check `overall` on every board in the project, every round.
+   top of the notes panel, where reviewers write whole change requests. The scripts below stop without it; the word `empty` stands
+   for a collection that was read and holds nothing.
    Also `list` on `tabs` (small; no `out_dir` needed). **Skip the closed tabs** (`hidden: true`) when reading and rendering
    feedback, unless the user asks for them: drop the notes and `overall` docs whose `img` belongs to a closed tab (its `id` is a
    `--group` name, matching every image in that group, or a single image's id). If a closed tab still has open notes, say so in
@@ -125,7 +129,7 @@ working folder (or add `--project <folder>`): that folder is the project the boa
 2. Render the marks (video notes: the frame at `t` is pulled with ffmpeg and the note's marks are drawn on it, with the timecode):
    ```bash
    <python with Pillow> "${CLAUDE_SKILL_DIR}/scripts/render_marks.py" --board <board> --marks <board>/feedback/<date> \
-     --overall <board>/feedback/<date>-overall [--status open]
+     --overall <board>/feedback/<date>-overall|empty [--status open]
    ```
    - Python: any Python 3.10+ with Pillow (`python3 -m pip install Pillow`). macOS's own `python3` is 3.9, without
      Pillow; if the user's own instructions name a Python for this, use that one.
@@ -188,15 +192,24 @@ One `batch` takes many writes: `ArtifactData` `action: "batch"`, `url`, `writes:
   work): write the reply and `"status": "done"` together.
 - Whole-image/video notes (`overall/<image id>`) get the same treatment and fields. The page shows the reply under the
   box with an Open/Done state and a Mark done / Reopen link, and writes the box with `update` once the doc exists.
+- **A note opened again** (changed, or by Reopen) gets a new `reply` that answers what it asks now. Write it as any other: the page has kept
+  the earlier ones in `past` (never write or clear it) and shows each as a message of its own, the new one under them.
 - The page never writes `reply` or `awaiting`, and sends only the fields it changed, so a reviewer typing at the same time
   can't wipe a reply. When the reviewer changes a note after a reply (its text, pictures, videos or marks, a mark moved too), the
   page sets `edited` and opens the note again.
+- **Before saying that every note is answered**, read both collections again and run
+  `node "${CLAUDE_SKILL_DIR}/scripts/build_board.mjs" --out <board> --notes <marks export> --overall <overall export>|empty --open`. It lists every
+  note still open, on every round: say so only when it lists none, else name what is open.
 - In chat, summarise per note: what changed, any interpretation, and what to look at.
 
 ## Next round
 
 Add the new render as a new round on the **same** board, so old notes stay attached to the round they were written on,
 and the older rounds stay one click away, in the list of the round's button.
+
+**It asks for the notes first.** A round for a tab that has files needs `--notes` and `--overall`: both collections, read in the last 15
+minutes. An open note without a reply (an animation's: on all its tabs) stops it and is printed: do what it asks, reply, read again.
+`--leave "<note id>=<why>"` lets one through that has to wait, and your message then says so.
 
 **A board this account can't update.** A board published from another Claude account (its `url` in `board.json`) refuses
 this account's publishes and uploads. Then make a new board for the round ("Make a board"), save its `url` in `board.json` in place of
@@ -210,7 +223,8 @@ app doesn't bring the board to the front, so the user isn't pulled off another b
 1. Prepare the file (same handling as any round; nothing is published). Add `--for "<tab>"` when the file is made for
    another tab's work ("Make a board", step 1):
    ```bash
-   node "${CLAUDE_SKILL_DIR}/scripts/build_board.mjs" --append --live --out <board> --chat "<name> [<ref>]" --group "<tab name>" [--for "<tab>"] <new image or video>=<label>
+   node "${CLAUDE_SKILL_DIR}/scripts/build_board.mjs" --append --live --out <board> --chat "<name> [<ref>]" --notes <marks export> --overall <overall export>|empty --as animation <A19_r12.mp4>
+   # not an animation's: --group "<tab name>" [--for "<tab>"] <new image or video>=<label> in place of --as
    ```
 2. Upload what it prints (a video and its poster go up in one call):
    - Artifact tool: `url` (the board), `asset: true`, `file_paths`. Each result line gives the file's asset id (32 hex

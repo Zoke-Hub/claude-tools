@@ -1,6 +1,6 @@
 /* PART core.js · MarkRoom · by Zoke · Copyright 2026 Zoke. Free to use and to share unchanged; fixes only, no other changes (see LICENSE).
    Holds: The page's setup, video times, the state every part shares, and the geometry and view (pan and zoom).
-   Needs: files, tabs, marks, notes, attachments, saving, send, compare, guides, start
+   Needs: files, tabs, marks, notes, attachments, cards, saving, send, compare, guides, start
    Gives: CFG, IMAGES, roundChats, chatName, COLORS, COLOR_NAMES, okColor, KIND, LOCAL_KEY, NEWEST, SEEN_KEY, markSeenNewest, SNAP, RO, $, viewer, img, svg, labelsEl, pop, popText, doneBtn, tedit, vid, app, isVid, VID, fpsOf, fps, snapT, tcOf, scrubWant, shownT, nowT, dragLock, vdur, rangeIn, cardsEl, overallEl, saveChip, versShort, f, esc, clamp, dateText, scrollMotion, isAssetId, marks, views, cur, W, H, view, vw, vh, tool, color, hoverId, focusId, pulseId, draft, spaceDown, lastDown, hinted, draftId, activeId, ui, hide, holdNo, isHeld, isHidden, tdraft, selMark, selIndex, filter, scope, started, viewReady, undo, tomb, queues, lost, mode, col, ovCol, inflight, myId, users, offline, overall, ovMeta, renderOverallMeta, ovHas, ovOpen, renderOv, imgById, wide, toS, toI, itemBox, anchorI, badgeI, summary, noteKey, noteColor, textsOf, whereText, cloneItems, roundItem, translateItem, measure, fitZ, fillZ, minZ, maxZ, clampView, autoFit, zoomAt, centerOn, setZoomKeepCenter, initialView, raf, schedule, frame */
   const CFG = window.MARKROOM_CFG || { images: [] };
   const IMAGES = CFG.images || [];
@@ -96,7 +96,7 @@
     if (!cur) return;
     const m = ovRec(cur.id), has = ovHas(cur.id);              // words or pictures: a note, with its state and Mark done
     const st = $("#ovState"); st.hidden = !has; st.textContent = m.status === "done" ? "Done" : "Open"; st.classList.toggle("done", m.status === "done");
-    const r = $("#ovReply"); r.hidden = !m.reply; r.querySelector("span").textContent = m.reply || "";
+    paintReplies($("#ovReply"), m);
     $("#ovFoot").hidden = !has || RO || mode !== "db"; $("#ovToggle").textContent = m.status === "done" ? "Reopen" : "Mark done";
     paintOvSaid(m.said);
     paintPics($("#ovPics"), m, { ov: cur.id });
@@ -110,7 +110,7 @@
   function renderOv() { renderOverallMeta(); renderTabs(); }
 
   const imgById = (id) => IMAGES.find((i) => i.id === id) || IMAGES[0];
-  const wide = () => W / H >= 2.2;
+  const wide = () => W / H >= 4;             // a strip so long that it is worked on zoomed in: it gets the small overview under it
 
   // ---------- geometry ----------
   const toS = (x, y) => [view.tx + x * view.z, view.ty + y * view.z];
@@ -149,9 +149,9 @@
   function whereText(m, withImage) {
     const [x, y] = anchorI(m);
     const im = imgById(m.img);
-    if (m.t == null && !m.items.length) return withImage && IMAGES.length > 1 ? im.label : "";      // a note on an image without a mark
-    if (m.t != null) { const fr = fpsOf(im); return (withImage && IMAGES.length > 1 ? im.label + " · " : "") + tcOf(m.t, fr) + (m.t2 != null ? " → " + tcOf(m.t2, fr) : ""); }
-    return (withImage && IMAGES.length > 1 ? im.label + " · " : "") + "x " + Math.round(x) + ", y " + Math.round(y);
+    if (m.t == null && !m.items.length) return withImage && IMAGES.length > 1 ? fullName(im) : "";      // a note on an image without a mark
+    if (m.t != null) { const fr = fpsOf(im); return (withImage && IMAGES.length > 1 ? fullName(im) + " · " : "") + tcOf(m.t, fr) + (m.t2 != null ? " → " + tcOf(m.t2, fr) : ""); }
+    return (withImage && IMAGES.length > 1 ? fullName(im) + " · " : "") + "x " + Math.round(x) + ", y " + Math.round(y);
   }
   const cloneItems = (m) => m.items.map((it) => Object.assign({}, it, it.p ? { p: it.p.slice() } : {}));
   function roundItem(it) {

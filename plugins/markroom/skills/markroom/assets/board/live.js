@@ -9,7 +9,7 @@
       for (const d of SNAP.marks || []) { const m = d && fromDoc(d.id, d); if (isNote(m)) marks.set(d.id, m); }
       for (const [k, v] of Object.entries(SNAP.overall || {})) {
         overall.set(k, v.text || "");
-        Object.assign(ovRec(k), { reply: v.reply || "", status: v.status === "done" ? "done" : "open", atts: picIds(v.atts), vids: picIds(v.vids) });
+        Object.assign(ovRec(k), { reply: v.reply || "", past: textList(v.past), status: v.status === "done" ? "done" : "open", atts: picIds(v.atts), vids: picIds(v.vids) });
       }
       for (const [id, uri] of Object.entries(SNAP.assets || {})) assetUrls.set(id, uri);   // the pictures and videos in notes, embedded
       if (cur) overallEl.value = overall.get(cur.id) || "";
@@ -96,7 +96,7 @@
   function onOverall(snap) {
     for (const ch of snap.docChanges()) {
       const m = ovRec(ch.doc.id), d = ch.type === "removed" ? null : ch.doc.data() || {};
-      m.exists = d ? "yes" : "no"; m.reply = (d && d.reply) || "";
+      m.exists = d ? "yes" : "no"; m.reply = (d && d.reply) || ""; if (!ovMine(m, "past")) m.past = textList(d && d.past);
       if (!ovMine(m, "status")) m.status = (d && d.status) || "open";
       if (!ovMine(m, "atts")) m.atts = d ? picIds(d.atts) : [];
       if (!ovMine(m, "vids")) m.vids = d ? picIds(d.vids) : [];
@@ -133,7 +133,7 @@
   let tabsSeen = false;
 
   // ---------- live rounds: a new render added without republishing the page ----------
-  // rounds/<image id> = { id, label, src, w, h, added, group?, for?, type?: "video", poster?, fps?, dur?, beats? }. src and
+  // rounds/<image id> = { id, label, src, w, h, added, group?, tab?, name?, closes?, for?, type?: "video", poster?, fps?, dur?, beats? }. src and
   // poster are asset ids (the artifact's asset store serves them at /_blob/<id>) or paths. Claude adds a round by uploading
   // the file to the asset store and writing this doc: the page is not republished, so nothing reloads and no one is taken
   // off the note they are typing. An open view switches to the new round (after the note in progress) when it belongs with
@@ -145,6 +145,7 @@
     if (!d.src || !(w > 0) || !(h > 0)) return null;
     const im = { id, label: String(d.label || id), src: blobUrl(d.src), w, h, added: String(d.added || ""), live: true };
     if (d.group) im.group = String(d.group);
+    if (d.tab) im.tab = String(d.tab); if (d.name) im.name = String(d.name); if (Array.isArray(d.closes)) im.closes = d.closes.map(String);
     if (d.for) im.for = String(d.for);
     if (d.chat) { im.chat = String(d.chat); if (d.chatName) roundChats[im.chat] = String(d.chatName); }
     if (d.type === "video") Object.assign(im, { type: "video", poster: blobUrl(d.poster), fps: +d.fps || 25, dur: +d.dur || 0 }, Array.isArray(d.beats) ? { beats: d.beats } : {}, d.wave ? { wave: String(d.wave) } : {}, Array.isArray(d.cuts) ? { cuts: d.cuts.map(Number) } : {});
@@ -218,7 +219,7 @@
   // round opens as soon as that note is saved or closed. Once it has opened, the notice offers Back to what was on screen
   // before. A round for an unrelated tab doesn't move anyone: the notice says it has arrived, with Open.
   let nrMode = null, nrBack = null, nrWait = 0, nrHide = 0;
-  const roundName = (im) => im.label + (im.group && im.group !== im.label ? " in “" + im.group + "”" : "");
+  const roundName = (im) => (im.name ? im.name : im.label + (im.group && im.group !== im.label ? " in “" + im.group + "”" : ""));
   function goTo(im) { if (cur && groupOf(cur) === groupOf(im)) switchVersion(im); else showImage(im); }
   function hideNewRound() { $("#newRound").hidden = true; nrFor = nrBack = nrMode = null; clearInterval(nrWait); clearTimeout(nrHide); nrWait = nrHide = 0; }
   function newRound(im) {

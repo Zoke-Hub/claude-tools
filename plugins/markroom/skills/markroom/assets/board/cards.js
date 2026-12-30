@@ -1,7 +1,7 @@
 /* PART cards.js · MarkRoom · by Zoke · Copyright 2026 Zoke. Free to use and to share unchanged; fixes only, no other changes (see LICENSE).
    Holds: The list of note cards and its filters.
    Needs: core, keys, files, tabs, marks, notes, attachments, saving, input, send, video, wave, frame
-   Gives: cardEls, names, renderCards, renderAll */
+   Gives: cardEls, names, paintReplies, renderCards, renderAll */
   // ---------- note cards ----------
   const cardEls = new Map();
   const names = {};                            // user id -> profile, for the names on the cards and in All files
@@ -13,7 +13,7 @@
       <div class="ontext" hidden></div>
       <textarea rows="1" id="note-${esc(m.id)}" aria-label="Note" placeholder="What should change here?"></textarea>
       <div class="pics" hidden></div>
-      <div class="reply" hidden><b>Claude</b><span></span></div>
+      <div class="replies" hidden></div>
       <div class="card-foot"><button class="link show">Show</button><span class="r"><button class="link toggle"></button><button class="link danger del">Delete</button></span></div>`;
     const id = m.id, ta = li.querySelector("textarea");
     ta.readOnly = RO;
@@ -34,7 +34,7 @@
     li.querySelector(".del").addEventListener("click", () => removeNote(id));
     li.querySelector(".toggle").addEventListener("click", () => {
       const mk = marks.get(id); if (!mk) return;
-      mk.status = mk.status === "done" ? "open" : "done"; saveNow(id, "status"); renderAll();
+      mk.status = mk.status === "done" ? "open" : "done"; if (mk.status === "open") askedAgain(mk); saveNow(id, "status"); renderAll();
     });
     ta.addEventListener("input", () => {
       const mk = marks.get(id); if (!mk) return;
@@ -48,6 +48,13 @@
     li.addEventListener("mouseenter", () => { hoverId = id; schedule(); });
     li.addEventListener("mouseleave", () => { if (hoverId === id) { hoverId = null; schedule(); } });
     return li;
+  }
+  // Claude's answers under a note, each a message of its own, the oldest first: those from before the note was opened again (past), then the
+  // last. The round an answer starts with ("r12: …") goes beside the name.
+  function paintReplies(el, m) {
+    const l = (m.past || []).filter((t, i, a) => t && !(i === a.length - 1 && t === m.reply)).concat(m.reply || []), sig = JSON.stringify(l);
+    el.hidden = !l.length; if (el._sig === sig) return; el._sig = sig;
+    el.innerHTML = l.map((t) => { const p = /^((?:v\d+\s*·\s*)?r\d+[a-z]?)\s*[:,–-]\s+(\S[\s\S]*)$/i.exec(t); return `<div class="reply"><b>Claude</b><i>${esc(p ? p[1] : "")}</i><span>${esc(p ? p[2][0].toUpperCase() + p[2].slice(1) : t)}</span></div>`; }).join("");
   }
   function showCard(el) {
     const list = $("#notesList");
@@ -75,12 +82,12 @@
       el.querySelector(".kind").textContent = summary(m);
       el.querySelector(".who").textContent = authors.size > 1 && m.by ? "· " + ((names[m.by] && names[m.by].name) || "Someone") : "";
       const st = el.querySelector(".state"); st.textContent = done ? "Done" : "Open"; st.classList.toggle("done", done);
-      el.querySelector(".where").textContent = m.t != null ? whereText(m, scope === "all") : scope === "all" && IMAGES.length > 1 ? imgById(m.img).label : "";
+      el.querySelector(".where").textContent = m.t != null ? whereText(m, scope === "all") : scope === "all" && IMAGES.length > 1 ? fullName(imgById(m.img)) : "";
       const words = textsOf(m), ot = el.querySelector(".ontext");
       ot.hidden = !words.length; ot.textContent = words.length ? "On the image: " + words.map((w) => "“" + w + "”").join(", ") : "";
       const ta = el.querySelector("textarea");
       if (document.activeElement !== ta && ta.value !== m.text) ta.value = m.text;
-      const rep = el.querySelector(".reply"); rep.hidden = !m.reply; rep.querySelector("span").textContent = m.reply || "";
+      paintReplies(el.querySelector(".replies"), m);
       el.querySelector(".toggle").textContent = done ? "Reopen" : "Mark done";
       el.classList.toggle("sel", m.id === activeId || m.id === focusId);
       el.classList.toggle("is-done", done);

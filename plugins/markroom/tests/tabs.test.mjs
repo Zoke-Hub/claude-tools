@@ -69,7 +69,7 @@ test("a dragged tab stays under the pointer, the others slide aside, and the dro
   assert.deepEqual(await ids(), want);
   await p.sleep(300);
   assert.deepEqual(await p.eval(`window.__docs.get("layout/tabs").order`), want, "saved for everyone");
-  const t1 = await tabs(); for (let i = 1; i < t1.length; i++) assert.ok(Math.abs(t1[i].x - t1[i - 1].x - t1[i - 1].w - 4) < 1, "evenly spaced after the drop");
+  const t1 = await tabs(); for (let i = 1; i < t1.length; i++) assert.ok(Math.abs(t1[i].x - t1[i - 1].x - t1[i - 1].w - 2) < 1, "evenly spaced after the drop");
   assert.deepEqual(p.errors, []);
 });
 
@@ -90,4 +90,15 @@ test("a small drag and Esc leave the order as it was, and a full row scrolls whi
   assert.ok((await ids()).indexOf(a.id) >= 3, "and the tab went with it");
   await p.size(1400, 900);
   assert.deepEqual(p.errors, []);
+});
+
+test("the row's scroll bar is thick only while it is used: a pointer that leaves unseen, or a release outside the page, never leaves it so", async () => {
+  await open(); await p.size(700, 700); await p.sleep(300); assert.equal(await p.eval(`document.getElementById("tabBar").hidden`), false, "the row runs over");
+  const high = () => p.eval(`document.getElementById("tabThumb").getBoundingClientRect().height`), t = await p.rect("#tabThumb"), at = [t.x + t.w / 2, t.y + 1];
+  await p.move(...at); await p.sleep(250); assert.ok(await high() > 7, "under the pointer it grows"); await p.sleep(1600); assert.ok(await high() < 4, "the pointer gone without a word: thin again");
+  await p.move(at[0] + 2, at[1]); await p.sleep(250); assert.ok(await high() > 7, "and it grows again"); await p.move(300, 400); await p.sleep(400); assert.ok(await high() < 4, "thin as soon as the pointer is elsewhere");
+  // a drag whose release the page never hears: the next move has no button down
+  await p.eval(`document.getElementById("tabThumb").dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, button: 0, buttons: 1, pointerId: 1, clientX: ${at[0]}, clientY: ${at[1]} })); true`); await p.sleep(1700); assert.ok(await high() > 7, "held, it stays");
+  const x = await p.eval(`document.getElementById("imgtabs").scrollLeft`); await p.move(at[0] + 60, at[1]); await p.move(at[0] + 90, 400); await p.sleep(400);
+  assert.ok(await high() < 4, "thin"); assert.equal(await p.eval(`document.getElementById("imgtabs").scrollLeft`), x, "and the row doesn't follow the pointer"); assert.deepEqual(p.errors, []);
 });

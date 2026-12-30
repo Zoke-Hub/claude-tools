@@ -105,6 +105,22 @@
   function loopVideo() { tickVideo(); vraf = !vid.paused && !vid.ended ? requestAnimationFrame(loopVideo) : 0; }
   vid.addEventListener("play", () => { if (!vraf) vraf = requestAnimationFrame(loopVideo); });
   ["pause", "seeked", "ended", "durationchange"].forEach((ev) => vid.addEventListener(ev, () => { if (ev === "durationchange" && VID()) buildTrack(); tickVideo(); }));
+  // Zoomed in, a drag held at or past an end of what the timeline shows moves the timeline that way, faster the further out, up to
+  // the video's own start and end; the drag goes on with it. box: the timeline on screen; move(k): shows k of its length further on,
+  // and says whether it could; again(e): the drag's own move, false once it has ended.
+  let edge = null;
+  function edgeRun(e, box, move, again) {
+    const isOn = !!edge; edge = { e, box, move, again, at: isOn ? edge.at : 0 }; if (isOn) return;
+    const step = (now) => {
+      const g = edge; if (!g) return; const r = g.box.getBoundingClientRect(), x = g.e.clientX, out = x <= r.left + 2 ? x - r.left - 2 : x >= r.right - 2 ? x - r.right + 2 : 0;
+      const dt = g.at ? Math.min(.05, (now - g.at) / 1000) : 0; g.at = now;
+      if (out && dt && g.move(Math.sign(out) * (.35 + Math.min(1.65, Math.abs(out) / 60)) * dt) && g.again(g.e) === false) { edge = null; return; }
+      requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+  }
+  const edgeStop = () => { edge = null; };
+  const moveSpan = (k) => { const was = tA, by = k * (tB - tA); if (isZoomed()) setSpan(tA + by, tB + by); return tA !== was; };
   let vdrag = false;
   const trackTime = (e) => { const r = vtrack.getBoundingClientRect(); return tA + clamp((e.clientX - r.left) / r.width, 0, 1) * (tB - tA); };
   const frameStart = (t) => Math.floor(t * fps() + .02) / fps();      // the start of the frame showing at t
@@ -164,8 +180,9 @@
     renderAll();
   }
   // the drag follows the pointer and ends wherever the button comes up, also where the track couldn't capture the pointer
-  window.addEventListener("pointermove", (e) => { if (pinDrag) dragPin(e); else if (vdrag) trackSeek(e); });
-  for (const ev of ["pointerup", "pointercancel", "blur"]) window.addEventListener(ev, () => { endPinDrag(); endScrub(); });
+  const trackDrag = (e) => { if (pinDrag) dragPin(e); else if (vdrag) trackSeek(e); else return false; };
+  window.addEventListener("pointermove", (e) => { if (trackDrag(e) !== false && isZoomed()) edgeRun(e, vtrack, moveSpan, trackDrag); });
+  for (const ev of ["pointerup", "pointercancel", "blur"]) window.addEventListener(ev, () => { edgeStop(); endPinDrag(); endScrub(); });
   // with Shift held, a range's ends show the grab cursor too: Shift + drag slides the whole range
   addEventListener("keydown", (e) => { if (e.key === "Shift") vtrack.classList.add("shift"); });
   addEventListener("keyup", (e) => { if (e.key === "Shift") vtrack.classList.remove("shift"); });

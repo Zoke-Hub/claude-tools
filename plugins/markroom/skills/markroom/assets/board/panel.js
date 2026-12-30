@@ -83,5 +83,13 @@
     const doc = { keys: ownKeys(), at: new Date().toISOString() };
     if (mode === "db") enqueue("__keys", () => layoutCol.doc(keysDoc()).set(doc)); else try { localStorage.setItem(KEYS_KEY, JSON.stringify(doc)); } catch (_) {}
   }
-  function takeKeys(doc) { if (doc && doc.keys && typeof doc.keys === "object") { const old = doc.keys.hideHold || doc.keys.hideToggle; if (old && !doc.keys.hide) doc = { keys: Object.assign({ hide: old }, doc.keys) }; useKeys(Object.assign({}, KEYS0, Object.fromEntries(Object.entries(doc.keys).filter(([a, l]) => keyName[a] && Array.isArray(l)).map(([a, l]) => [a, l.map((k) => String(k).replace("backspace", "delete"))])))); } }
+  // The viewer's own keys over the page's. A key of theirs that the page gives another action (a new one, after an update) stays theirs:
+  // that action goes without it. An action the page no longer has is passed over.
+  function takeKeys(doc) {
+    if (!doc || !doc.keys || typeof doc.keys !== "object") return;
+    const own = Object.assign({}, doc.keys), old = own.hideHold || own.hideToggle; if (old && !own.hide) own.hide = old;      // two keys became one
+    const mine = Object.fromEntries(Object.entries(own).filter(([a, l]) => keyName[a] && Array.isArray(l)).map(([a, l]) => [a, l.map((k) => String(k).replace("backspace", "delete"))]));
+    const taken = new Set(Object.values(mine).flat());
+    useKeys(Object.assign(Object.fromEntries(Object.entries(KEYS0).map(([a, l]) => [a, l.filter((k) => !taken.has(k))])), mine));
+  }
 

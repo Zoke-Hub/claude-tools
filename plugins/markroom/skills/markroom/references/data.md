@@ -15,6 +15,7 @@ Database collections (the page subscribes to all five):
       label },                // text only: the words shown on the image
     { kind: "pen", color, p: [x0, y0, x1, y1, ...] } ],   // one freehand stroke
   status: "open" | "done", at: ISO, by: "<user id>", edited: ISO,   // edited: changed after Claude replied
+  past: ["<an earlier reply>", ...],   // kept by the page when the note is opened again after a reply; Claude never writes it
   atts: ["<asset id>", ...],  // pictures pasted or dropped into the note (asset store, served at /_blob/<id>)
   vids: ["<asset id>", ...],  // videos pasted or dropped into the note (the same)
   reply: "Claude's reply",    // written by Claude only
@@ -24,7 +25,7 @@ Database collections (the page subscribes to all five):
 // overall/<image id>: the "Overall notes" box
 { img, text, atts, vids, at, status: "open" | "done", reply, edited, awaiting }   // reply, awaiting and status written by Claude; atts, vids as in marks
 // rounds/<round id>: a round added live (SKILL.md, "Next round"), without republishing the page
-{ id, label, src: "<asset id>", w, h, added: ISO, group?, chat?: "<chat key>", chatName?: "<name> [<ref>]", type?: "video", poster?: "<asset id>", fps?, dur?, beats?, wave?, cuts? }   // wave, cuts: the sound and the cuts on the timeline (build_board.mjs works them out)
+{ id, label, src: "<asset id>", w, h, added: ISO, group?, tab?: "<the tab's name from this round on>", name?: "A19_r12", closes?: ["<storyboard tab id>"], chat?: "<chat key>", chatName?: "<name> [<ref>]", type?: "video", poster?: "<asset id>", fps?, dur?, beats?, wave?, cuts? }   // wave, cuts: the sound and the cuts on the timeline (build_board.mjs works them out)
 // tabs/<tab id with runs of other than [A-Za-z0-9._-] turned into "_">: a closed (or reopened) tab
 { id: "<group name, or image id for an ungrouped tab>", label, hidden: true | false, at: ISO, by: "<user id>" | "claude" }
 ```
@@ -46,7 +47,7 @@ Database collections (the page subscribes to all five):
 - A tab with no `tabs` doc is open. The page reads `id` from the doc (falling back to matching the doc id), and if two docs
   name the same tab, the later `at` wins. Closing a tab changes nothing else on the board.
 - Coordinates are integers in published-image pixels.
-- The page writes only the field groups it changed: `text` + `edited`, `items` + `v`, `color`, `t` + `t2` + `tc`, `status`,
+- The page writes only the field groups it changed: `text` + `edited` + `past`, `items` + `v`, `color`, `t` + `t2` + `tc`, `status`,
   or `atts`. `color` is the note's own colour (its number and its timeline marker; `null` or missing: its first mark's),
   separate from each mark's `color` in `items`.
 - Only user ids are stored. Names come from `user.profiles()` at render time, and are shown only once there's more than one author.

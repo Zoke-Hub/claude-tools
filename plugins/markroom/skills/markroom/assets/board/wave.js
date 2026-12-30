@@ -1,7 +1,7 @@
 /* PART wave.js · MarkRoom · by Zoke · Copyright 2026 Zoke. Free to use and to share unchanged; fixes only, no other changes (see LICENSE).
    Holds: The timeline's zoom, the sound wave under it, and the cuts.
    Needs: core, marks, input, send, video, layout
-   Gives: tA, tB, tdur, tpos, framePx, setSpan, resetSpan, zoomAtHead, toggleSpan, keepInView, waveOn, toggleWave, drawWave, paintPast, stepCut */
+   Gives: tA, tB, tdur, tpos, isZoomed, framePx, setSpan, resetSpan, zoomAtHead, toggleSpan, keepInView, waveOn, toggleWave, drawWave, paintPast, stepCut */
   // ---------- the stretch of the video the timeline shows ----------
   // tA to tB, the whole video unless zoomed in. The keys zoom around the playhead, Ctrl / ⌘ + scroll around the pointer; a
   // plain scroll moves along it. The bar under the timeline shows which stretch it is: drag it, or an end of it to zoom.

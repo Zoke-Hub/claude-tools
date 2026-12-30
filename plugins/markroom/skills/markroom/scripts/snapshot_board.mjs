@@ -48,7 +48,7 @@ const marks = readDocs(opt.marks)
 const overall = {};
 const ids = (v) => (Array.isArray(v) ? v.filter((x) => ASSET_ID.test(x)) : []);
 if (opt.overall) for (const { id, body } of readDocs(opt.overall)) if (body && (typeof body.text === "string" || ids(body.atts).length || ids(body.vids).length))
-  overall[body.img || id] = { text: body.text || "", status: body.status || "open", reply: body.reply || "", atts: ids(body.atts), vids: ids(body.vids) };
+  overall[body.img || id] = { text: body.text || "", status: body.status || "open", reply: body.reply || "", past: body.past, atts: ids(body.atts), vids: ids(body.vids) };
 
 const mime = (f) => ({ ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png", ".webp": "image/webp", ".gif": "image/gif", ".mp4": "video/mp4", ".mov": "video/quicktime", ".webm": "video/webm" }[path.extname(f).toLowerCase()] || "application/octet-stream");
 const dataUri = (rel) => { const file = path.resolve(boardDir, rel); return `data:${mime(file)};base64,` + fs.readFileSync(file).toString("base64"); };
