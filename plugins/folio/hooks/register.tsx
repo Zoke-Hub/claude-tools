@@ -662,10 +662,24 @@ export const register: Register = (on, options) => {
   })
 
   // Folio's own messages in the chat: its /compact reads /fold, and the prompt that brings a question back says what the fold did.
-  on('ui.render', { component: 'UserMessage', props: { text: OWN_ROW } }, ($, e, next) => {
-    const text = rowText(e.props.text, e.props.origin.kind === 'plugin')
+  on('ui.render', { component: 'UserMessage', props: { text: OWN_ROW } }, async ($, e, next) => {
+    const isFolio = e.props.origin.kind === 'plugin'
+    const text = rowText(e.props.text, isFolio)
+    if (text === null) return next(e)
+    if (!isFolio || !isAgain(e.props.text) || e.surface !== 'desktop') return next({ ...e, props: { ...e.props, text } })
+    // The app puts "The folio plugin sent a message:" over a mod's words, in its
+    // bubble or above a row of the mod's own, unless the words are empty. So the
+    // words are emptied and the row drawn here says itself that it is Folio's.
+    await next({ ...e, props: { ...e.props, text: '' } })
+    const { Box, Text } = $.ui.resolve(e)
 
-    return next(text === null ? e : { ...e, props: { ...e.props, text } })
+    return (
+      <Box flexDirection="row" justifyContent="flex-end">
+        <Text size="footnote" dimColor>
+          {`Folio · ${text}`}
+        </Text>
+      </Box>
+    )
   })
 
   let draws = 0

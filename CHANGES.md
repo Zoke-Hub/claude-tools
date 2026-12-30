@@ -28,7 +28,7 @@ date: the entries after the date a tool's copy was installed on a computer are n
 ## 2026-12-30 · Folio: a question stays after a fold, and /fold
 
 - **`/fold`** folds the chat now, as Fold now in Folio's panel does. The line a fold leaves in the chat reads `/fold` too, no longer `/compact folio: fold`.
-- The message Folio sends to bring a question back is short now and says what the fold did: "Chat folded, about 200k tokens freed".
+- The message Folio sends to bring a question back is one small line now that says what the fold did: "Folio · Chat folded, about 200k tokens freed".
 - **Your question comes back.** In the desktop app a fold (or any /compact) closed the question Claude had just asked: its box, its buttons and the suggested reply. Folio
   now asks the same one again right after, word for word, without the model, so it costs nothing. If you or another chat write something first, it isn't asked again.
   The suggested reply may come back worded differently: in the app that text is Claude Code's own.

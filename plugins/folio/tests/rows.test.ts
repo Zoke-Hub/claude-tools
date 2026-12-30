@@ -48,11 +48,14 @@ test('the chat draws the row that way, and leaves every other message alone', as
   })
   await start($)
   await engine.clock.advance(1000)
-  const draw = (text: string, kind: string) => $.ui.render({ surface: 'desktop', component: 'UserMessage', requestId: text, props: { text, origin: { kind, ...(kind === 'plugin' ? { name: 'folio' } : {}) }, isExpanded: true } } as never)
+  const draw = (text: string, kind: string, surface = 'desktop') => $.ui.render({ surface, component: 'UserMessage', requestId: text, props: { text, origin: { kind, ...(kind === 'plugin' ? { name: 'folio' } : {}) }, isExpanded: true } } as never)
   await draw('/compact folio: fold', 'sdk')
-  await draw(`${AGAIN}. A compaction closed it.`, 'plugin')
+  // In the app the row is Folio's own, and the words handed on are empty: with any there, the app names the plugin on a line above.
+  const row = await draw(`${AGAIN}. [Chat folded, about 201k tokens freed] That closed it.`, 'plugin')
+  expect(JSON.stringify(row)).toContain('Folio · Chat folded, about 201k tokens freed')
+  await draw(`${AGAIN}. [Chat folded] That closed it.`, 'plugin', 'terminal')
   await draw('hello', 'composer')
-  expect(drawn).toEqual(['/fold', 'Chat folded', 'hello'])
+  expect(drawn).toEqual(['/fold', '', 'Chat folded', 'hello'])
 })
 
 test('/fold folds as Fold now does, and says it was typed', async ($, on) => {
