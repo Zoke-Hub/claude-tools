@@ -1,9 +1,9 @@
 /* PART saving.js · MarkRoom · by Zoke · Copyright 2026 Zoke. Free to use and to share unchanged; fixes only, no other changes (see LICENSE).
    Holds: Saving: what is written when, each note's save state, and the whole-file box.
    Needs: core, tabs, marks, notes, attachments, cards, input, send
-   Gives: GROUPS, itemDoc, isNote, fromDoc, setSave, showSave, stillConnecting, sizeChip, sleep, enqueue, flushAll, saves, rec, isDirty, addPending, saveSoon, saveNow, flush, writeNote, removeNow, remoteRemoved, saveLocal, loadLocal, ovSeen, ovRec, ovMine, paintOvSaid, ovSave */
+   Gives: GROUPS, itemDoc, isNote, textList, fromDoc, setSave, showSave, stillConnecting, sizeChip, sleep, enqueue, flushAll, saves, rec, isDirty, addPending, saveSoon, saveNow, flush, writeNote, removeNow, remoteRemoved, saveLocal, loadLocal, ovSeen, ovRec, ovMine, paintOvSaid, ovSave */
   // ---------- saving: the page writes only the fields it changed, so Claude's replies are never overwritten ----------
-  const GROUPS = { text: ["text", "edited"], items: ["items", "v"], color: ["color"], status: ["status"], time: ["t", "t2", "tc"], atts: ["atts", "vids"] };
+  const GROUPS = { text: ["text", "edited", "past"], items: ["items", "v"], color: ["color"], status: ["status"], time: ["t", "t2", "tc"], atts: ["atts", "vids"] };
   function itemDoc(it) {
     const o = { kind: it.kind, color: it.color };
     if (it.kind === "pen") o.p = it.p.map(Math.round);
@@ -18,6 +18,7 @@
     o.color = COLORS[m.color] ? m.color : null;                 // null clears a colour an undo took back
     if (m.reply) o.reply = m.reply;
     if (m.edited) o.edited = m.edited;
+    if (m.past && m.past.length) o.past = m.past.slice();
     if (m.t != null) { o.t = +m.t.toFixed(3); o.tc = m.tc || tcOf(m.t, fpsOf(imgById(m.img))); }
     if (m.t2 != null) o.t2 = +m.t2.toFixed(3);
     o.atts = (m.atts || []).slice();
@@ -36,9 +37,10 @@
     if (o.kind === "text") { it.label = String(o.label || ""); if (!it.label.trim()) return null; }
     return it;
   }
+  const textList = (l) => (Array.isArray(l) ? l.filter((t) => typeof t === "string" && t) : []);
   function fromDoc(id, d) {
     const m = { id, n: d.n | 0, img: d.img || (IMAGES[0] && IMAGES[0].id), text: "", status: d.status === "done" ? "done" : "open", at: d.at || "",
-      by: d.by || null, reply: d.reply || "", edited: d.edited || "", items: [], color: COLORS[d.color] ? d.color : null,
+      by: d.by || null, reply: d.reply || "", edited: d.edited || "", past: textList(d.past), items: [], color: COLORS[d.color] ? d.color : null,
       t: isNum(d.t) ? d.t : null, t2: isNum(d.t2) ? d.t2 : null, tc: d.tc || "", atts: picIds(d.atts), vids: picIds(d.vids) };
     if (Array.isArray(d.items)) {
       m.text = d.text || "";
@@ -238,7 +240,7 @@
   let ovSeen = false;                          // the store has listed the whole-file docs: a file it didn't list has none
   function ovRec(id) {
     let m = ovMeta.get(id);
-    if (!m) ovMeta.set(id, (m = { reply: "", status: "open", atts: [], vids: [], exists: ovSeen ? "no" : "unknown", fields: null, flying: null, timer: 0, queued: false, said: "" }));
+    if (!m) ovMeta.set(id, (m = { reply: "", past: [], status: "open", atts: [], vids: [], exists: ovSeen ? "no" : "unknown", fields: null, flying: null, timer: 0, queued: false, said: "" }));
     return m;
   }
   const ovMine = (m, k) => !!((m.fields && k in m.fields) || (m.flying && k in m.flying));
@@ -279,7 +281,7 @@
     const fields = m.fields; if (!fields) return;
     m.fields = null; m.flying = fields;
     const doc = Object.assign({ img: id }, fields, { at: new Date().toISOString() });
-    if (m.reply && ("text" in fields || "atts" in fields || "vids" in fields)) { doc.edited = doc.at; doc.status = "open"; m.status = "open"; }   // changed after Claude's reply: open again
+    if (m.reply && ("text" in fields || "atts" in fields || "vids" in fields)) { doc.edited = doc.at; doc.status = "open"; m.status = "open"; doc.past = m.past = withPast(m); }   // changed after Claude's reply: open again
     const ref = ovCol.doc(id), whole = () => Object.assign({ status: "open", text: overall.get(id) || "", atts: m.atts, vids: m.vids }, doc);
     try {
       if (m.exists === "no") await ref.set(whole());
@@ -303,6 +305,6 @@
     if (!cur || mode !== "db") return;
     const id = cur.id, m = ovRec(id);
     m.status = m.status === "done" ? "open" : "done"; renderOv();
-    ovSave(id, { status: m.status });
+    if (m.status === "open" && m.reply) { m.past = withPast(m); ovSave(id, { status: "open", past: m.past, edited: new Date().toISOString() }); } else ovSave(id, { status: m.status });
   });
 

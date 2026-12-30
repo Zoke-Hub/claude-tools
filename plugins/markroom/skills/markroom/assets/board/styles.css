@@ -12,23 +12,23 @@
 :root {
   --bg: #F6F4F1; --surface: #FFFFFF; --fg: #1F1C1A; --muted: #655E59; --faint: #6F6862; --line: #DDD7CF; --chip: #EAE6E0;
   --accent: #2A55D0; --accent-ink: #FFFFFF; --danger: #B42318; --ok: #23864F;
-  --stage: #EAE6E0; --stage-fg: #655E59; --halo: #FFFFFF; --mark: #D1242F; --swt: #A59C93; --wave: #B0A79E; --scrim: rgba(31,28,26,.36); --inkring: var(--chip);
+  --strip: #DED8D0; --tabon: #FCFBF9; --onchip: #EDE9E4; --online: #DDD7CF; --onmuted: #655E59; --onfaint: #6F6862; --stage: #EAE6E0; --stage-fg: #655E59; --halo: #FFFFFF; --mark: #D1242F; --swt: #A59C93; --wave: #B0A79E; --scrim: rgba(31,28,26,.36); --inkring: var(--chip);
   --shadow: 0 16px 40px rgba(31,28,26,.18), 0 0 0 1px var(--line);
   --f-ui: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --f-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
-    --bg: #171615; --surface: #262422; --fg: #EFEBE6; --muted: #A9A29B; --faint: #8C857E; --line: #38342F; --chip: #2B2826;
+    --bg: #11100F; --surface: #262422; --fg: #EFEBE6; --muted: #A9A29B; --faint: #8C857E; --line: #35312C; --chip: #25221F;
     --accent: #86A2FF; --accent-ink: #0E1222; --danger: #FF8A7E; --ok: #5BCB8A;
-    --stage: #0F0E0E; --stage-fg: #B7B0A9; --mark: #F0524A; --swt: #57514B; --wave: #6B645D; --scrim: rgba(10,9,9,.62); --inkring: #A9A29B; --shadow: 0 20px 48px rgba(0,0,0,.55), 0 0 0 1px var(--line);
+    --strip: #090908; --tabon: #242220; --onchip: #35322E; --online: #443F3A; --onmuted: #B0A9A2; --onfaint: #98918A; --stage: #0B0A0A; --stage-fg: #B7B0A9; --mark: #F0524A; --swt: #57514B; --wave: #6B645D; --scrim: rgba(10,9,9,.62); --inkring: #A9A29B; --shadow: 0 20px 48px rgba(0,0,0,.55), 0 0 0 1px var(--line);
     color-scheme: dark;
   }
 }
 :root[data-theme="dark"] {
-  --bg: #171615; --surface: #262422; --fg: #EFEBE6; --muted: #A9A29B; --faint: #8C857E; --line: #38342F; --chip: #2B2826;
+  --bg: #11100F; --surface: #262422; --fg: #EFEBE6; --muted: #A9A29B; --faint: #8C857E; --line: #35312C; --chip: #25221F;
   --accent: #86A2FF; --accent-ink: #0E1222; --danger: #FF8A7E; --ok: #5BCB8A;
-  --stage: #0F0E0E; --stage-fg: #B7B0A9; --mark: #F0524A; --swt: #57514B; --wave: #6B645D; --scrim: rgba(10,9,9,.62); --inkring: #A9A29B; --shadow: 0 20px 48px rgba(0,0,0,.55), 0 0 0 1px var(--line);
+  --strip: #090908; --tabon: #242220; --onchip: #35322E; --online: #443F3A; --onmuted: #B0A9A2; --onfaint: #98918A; --stage: #0B0A0A; --stage-fg: #B7B0A9; --mark: #F0524A; --swt: #57514B; --wave: #6B645D; --scrim: rgba(10,9,9,.62); --inkring: #A9A29B; --shadow: 0 20px 48px rgba(0,0,0,.55), 0 0 0 1px var(--line);
   color-scheme: dark;
 }
 
@@ -41,7 +41,11 @@ body { margin: 0; background: var(--bg); color: var(--fg); font: 14px/20px var(-
    Row 2 (36 px): the files, and at its end all files and the round. */
 .top { min-width: 0; }
 .row1 { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; column-gap: 16px; height: 34px; padding: 0 12px; }
-.row2 { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: 16px; height: 32px; padding: 0 12px; }
+.row2 { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: 16px; height: 35px; padding: 0 12px; margin-bottom: 12px; background: var(--strip); }
+/* the tab in view and everything under the row are one surface (--tabon), with its own greys (--on…); in it only the picture's ground stays dark */
+.app { background: var(--tabon); } .row1 { background: var(--bg); }
+.work { --bg: var(--tabon); --chip: var(--onchip); --line: var(--online); --muted: var(--onmuted); --faint: var(--onfaint); }
+.row2:has(.imgtabs[hidden]) { background: none; }
 .r2end { display: flex; align-items: center; gap: 6px; }
 /* The lockup (the same in every tool): the bare M, then the name (drawn as a shape: Bespoke Sans 800's outlines, 14 px,
    letter-spacing -0.02em; its font file may not ship) over "by Zoke" in Hubot Sans 400, the
@@ -88,15 +92,15 @@ body { margin: 0; background: var(--bg); color: var(--fg); font: 14px/20px var(-
 /* the tab row scrolls sideways (a wheel or a trackpad, see tabRow's wheel handler) with no native scroll bar, so the slim
    row keeps its height (a thin bar of its own, .tabbar, lies over its foot); it keeps the open tab in view. When tabs run past an edge, that edge fades out and a chevron sits on
    it (shown only while there is more that way); a click scrolls the row by about its width. */
-.tabsrow { position: relative; min-width: 0; display: flex; align-items: center; }
-.imgtabs { flex: 1; min-width: 0; display: flex; align-items: center; gap: 4px; overflow-x: auto; scrollbar-width: none;
+.tabsrow { position: relative; align-self: stretch; min-width: 0; display: flex; align-items: flex-end; }
+.imgtabs { flex: 1; min-width: 0; display: flex; align-items: flex-end; gap: 2px; height: 35px; padding: 0 8px; overflow-x: auto; overflow-y: hidden; scrollbar-width: none;
   --l0: 0px; --l1: 0px; --r0: 0px; --r1: 0px;
   -webkit-mask-image: linear-gradient(to right, transparent var(--l0), #000 var(--l1), #000 calc(100% - var(--r1)), transparent calc(100% - var(--r0)));
           mask-image: linear-gradient(to right, transparent var(--l0), #000 var(--l1), #000 calc(100% - var(--r1)), transparent calc(100% - var(--r0))); }
 .imgtabs::-webkit-scrollbar { display: none; }
 .imgtabs.more-l { --l0: 26px; --l1: 64px; }
 .imgtabs.more-r { --r0: 26px; --r1: 64px; }
-.tabmore { position: absolute; top: 2px; z-index: 1; display: grid; place-items: center; width: 24px; height: 24px; padding: 0; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); color: var(--muted); cursor: pointer; }
+.tabmore { position: absolute; top: 5px; z-index: 1; display: grid; place-items: center; width: 24px; height: 24px; padding: 0; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); color: var(--muted); cursor: pointer; }
 .tabmore:hover { color: var(--fg); background: var(--chip); }
 .tabmore svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .tabmore.l { left: 0; }
@@ -104,30 +108,38 @@ body { margin: 0; background: var(--bg); color: var(--fg); font: 14px/20px var(-
 /* a thin scroll bar under the tabs, only while they overflow: its 3 px thumb lies in the 4 px between the tabs and the
    picture (laid over, so the header keeps its height and the labels stay clear); its grab area runs on down
    into the gap above the image. It shows where the row is scrolled and can be dragged; a click on its track pages. */
-.tabbar { position: absolute; left: 0; right: 0; top: calc(100% + 1px); height: 10px; z-index: 1; touch-action: none; }
-.tabbar::before { content: ""; position: absolute; inset: 0 0 auto; height: 3px; border-radius: 2px; background: var(--line); opacity: .45; }
-.tabbar > i { position: absolute; top: 0; left: 0; height: 3px; border-radius: 2px; background: var(--muted); opacity: .55; cursor: default; }
-.tabbar:hover > i, .tabbar.drag > i { opacity: .9; }
-.imgtabs { margin-left: -4px; }
-.imgtab { appearance: none; flex: none; display: flex; align-items: center; gap: 8px; height: 28px; padding: 0 10px 0 3px; border: 0; border-radius: 6px; background: transparent; color: var(--muted); font: 500 12px var(--f-ui); cursor: pointer; }
+.tabbar { position: absolute; left: 0; right: 0; top: 100%; height: 12px; z-index: 1; touch-action: none; }
+.tabbar::before { content: ""; position: absolute; inset: 2px 0 auto; height: 3px; border-radius: 4px; background: var(--fg); opacity: 0; transition: height .14s, opacity .14s; }
+.tabbar > i { position: absolute; top: 2px; left: 0; height: 3px; border-radius: 4px; background: var(--muted); opacity: .6; cursor: default; transition: height .14s, opacity .14s; }
+/* under the pointer it grows, so it is easy to take hold of */
+.tabbar.near::before, .tabbar.drag::before { height: 8px; opacity: .12; } .tabbar.near > i, .tabbar.drag > i { height: 8px; opacity: 1; }
+.imgtabs { margin-left: -8px; }
+.imgtab { appearance: none; flex: none; display: flex; align-items: center; gap: 8px; height: 31px; padding: 0 10px 1px 7px; border: 0; border-radius: 9px 9px 0 0; background: transparent; color: var(--muted); font: 500 12px var(--f-ui); cursor: pointer; }
 .imgtab > span { white-space: nowrap; }
-.imgtab:hover { color: var(--fg); }
+.imgtab:hover { color: var(--fg); background: color-mix(in srgb, var(--tabon) 45%, transparent); }
+.imgtab:not([aria-current="true"]) img { opacity: .7; } .imgtab:hover img { opacity: 1; }
 .imgtab img { width: 34px; height: 20px; object-fit: cover; border-radius: 4px; max-width: none; }
 .imgtab .cnt { color: var(--muted); font-weight: 400; font-variant-numeric: tabular-nums; }
 .imgtab .cnt:empty { display: none; }
-.imgtab[aria-current="true"] { color: var(--fg); background: var(--chip); font-weight: 600; }
+.imgtab[aria-current="true"] { color: var(--fg); background: var(--tabon); font-weight: 600; } .imgtab[aria-current="true"] .cnt { color: var(--fg); }
+/* its feet curve out into the line; between two others a thin line, gone beside it and under the pointer */
+.tabw:has([aria-current="true"])::before, .tabw:has([aria-current="true"])::after { content: ""; position: absolute; bottom: 0; width: 8px; height: 8px; pointer-events: none; }
+.tabw:has([aria-current="true"])::before { left: -8px; background: radial-gradient(circle at 0 0, transparent 7.5px, var(--tabon) 8px); }
+.tabw:has([aria-current="true"])::after { right: -8px; background: radial-gradient(circle at 100% 0, transparent 7.5px, var(--tabon) 8px); }
+.tabw + .tabw:not(:has([aria-current="true"])) > .imgtab::before { content: ""; position: absolute; left: -1px; top: 9px; height: 14px; width: 1px; background: var(--muted); opacity: .35; }
+.tabw:has([aria-current="true"]) + .tabw > .imgtab::before, .tabw:hover > .imgtab::before, .tabw:hover + .tabw > .imgtab::before, .imgtabs.reordering .imgtab::before { opacity: 0 !important; }
 /* closing a tab hides it (with all its versions) for everyone; All files brings it back. Images and notes stay. */
 .tabw { flex: none; position: relative; display: flex; }
 .tabw .imgtab { padding-right: 28px; }
 .tabw.dragging { z-index: 2; }
-.tabw.dragging .imgtab { cursor: grabbing; background: var(--chip); box-shadow: 0 4px 14px rgba(0,0,0,.28); }
+.tabw.dragging .imgtab { cursor: grabbing; background: var(--tabon); box-shadow: 0 4px 14px rgba(0,0,0,.28); }
 /* the tabs that make way slide; the dragged one follows the pointer with nothing in between */
 @media (prefers-reduced-motion: no-preference) { .imgtabs.reordering .tabw:not(.dragging) { transition: transform .2s cubic-bezier(.2, 0, 0, 1); } }
 .imgtabs.reordering, .imgtabs.reordering * { cursor: grabbing !important; }
 /* while a tab or the playhead is dragged, no text anywhere on the page gets selected */
 html.drag-lock, html.drag-lock * { user-select: none !important; -webkit-user-select: none !important; }
 .tabw.solo .imgtab { padding-right: 10px; }
-.tabx { appearance: none; position: absolute; right: 2px; top: 2px; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 6px; background: transparent; color: var(--muted); cursor: pointer; display: grid; place-items: center; }
+.tabx { appearance: none; position: absolute; right: 3px; top: 3px; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 6px; background: transparent; color: var(--muted); cursor: pointer; display: grid; place-items: center; }
 .tabx svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }
 .tabx:hover { background: color-mix(in srgb, var(--fg) 12%, transparent); color: var(--fg); }
 .tabx:focus-visible { outline: 2px solid var(--accent); }
@@ -147,7 +159,11 @@ html.drag-lock, html.drag-lock * { user-select: none !important; -webkit-user-se
 /* what View, the rounds and All files open */
 .menu { position: fixed; z-index: 30; width: 288px; max-height: calc(100vh - 100px); box-sizing: border-box; overflow: hidden auto; scrollbar-width: thin; padding: 8px; border-radius: 14px; background: var(--surface); box-shadow: var(--shadow); outline: none; }
 .mi { appearance: none; width: 100%; box-sizing: border-box; display: flex; align-items: center; gap: 8px; min-height: 36px; padding: 0 8px; border: 0; border-radius: 8px; background: none; color: var(--fg); font: 14px var(--f-ui); text-align: left; cursor: pointer; }
-.mi:hover, .mi[aria-current="true"] { background: var(--chip); }
+.mi:hover { background: var(--chip); }
+/* the one on screen, in the rounds and in All files */
+.mi[aria-current="true"] { position: relative; background: color-mix(in srgb, var(--accent) 20%, var(--surface)); font-weight: 600; } .mi[aria-current="true"] .dim { color: var(--fg); font-weight: 400; }
+.mi[aria-current="true"]::before { content: ""; position: absolute; left: 0; top: 7px; bottom: 7px; width: 3px; margin: 0; border-radius: 2px; background: var(--accent); }
+#versMenu .mi { padding-left: 14px; }
 .mi > :first-child { margin-right: auto; }
 .mi.back > :first-child { margin-right: 0; } .mi.back b { font-weight: 600; }
 .mzoom, .mzoom:hover { background: none; cursor: default; display: none; }
@@ -166,6 +182,11 @@ kbd { min-width: 24px; height: 24px; box-sizing: border-box; padding: 0 7px; bor
 .menu.all { width: 320px; } .menu.all ol { list-style: none; margin: 0; padding: 0; }
 .all .mi { min-height: 40px; gap: 12px; } .all .mi img { width: 48px; height: 28px; object-fit: cover; border-radius: 5px; flex: none; margin-right: 0; } .all .mi .nm { margin-right: auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .all .mi .dim { flex: none; }
+/* All files' open tabs are dragged into another order by their row; the grip shows that they can be */
+.all .grip { flex: none; width: 14px; height: 20px; margin: 0 -4px 0 -2px !important; color: var(--muted); opacity: 0; cursor: grab; touch-action: none; } .all .grip svg { width: 14px; height: 20px; fill: currentColor; stroke: none; }
+.all li.can:hover .grip, .all li.can:focus-within .grip, .all .drag .grip { opacity: .8; } @media (hover: none) { .all li.can .grip { opacity: .8; } }
+.all li.drag { position: relative; z-index: 1; } .all li.drag .mi { cursor: grabbing; background: var(--chip); box-shadow: 0 4px 14px rgba(0,0,0,.28); }
+@media (prefers-reduced-motion: no-preference) { .all ol.sorting li:not(.drag) { transition: transform .18s cubic-bezier(.2, 0, 0, 1); } }
 .find { display: flex; align-items: center; gap: 8px; height: 36px; box-sizing: border-box; padding: 0 12px; border-radius: 10px; background: var(--chip); color: var(--muted); }
 .all .find { margin-bottom: 8px; } .find svg { width: 16px; height: 16px; }
 .find input { flex: 1; min-width: 0; border: 0; padding: 0; background: none; color: var(--fg); font: 14px var(--f-ui); outline: none; } .find:focus-within { outline: 2px solid var(--accent); outline-offset: -1px; }
@@ -177,8 +198,28 @@ kbd { min-width: 24px; height: 24px; box-sizing: border-box; padding: 0 7px; bor
 .mainc, .transport { display: contents; }
 .viewer { grid-column: 1; grid-row: 1; position: relative; min-width: 0; min-height: 0; background: var(--stage); border-radius: 10px; overflow: hidden;
   touch-action: none; user-select: none; -webkit-user-select: none; cursor: grab; }
-.side { grid-column: 2; grid-row: 1; display: flex; flex-direction: column; min-width: 0; min-height: 0; margin: 0 -12px; padding: 0 12px; overflow: hidden auto; scrollbar-width: thin; }
+.side { grid-column: 2; grid-row: 1; display: flex; flex-direction: column; min-width: 0; min-height: 0; margin: 0 -12px; padding: 0 12px; overflow: hidden auto; scrollbar-width: none; }
 .app.is-image .side { grid-row: 1 / -1; }
+/* beside a video the notes and the player are a column of their own, from top to foot: the timeline's height never moves them */
+@media (min-width: 1001px) { .app.is-video:not(.sides) .side { grid-row: 1 / 3; margin-bottom: calc(var(--ctlh, 56px) + 20px); contain: size; } .app.is-video:not(.sides) .ctl { align-self: end; } }
+.side::-webkit-scrollbar, #notesList::-webkit-scrollbar { display: none; }
+/* their scroll bar, as the tab row's: thin, no ground of its own, and thicker under the pointer (scrollbar.js) */
+.listbar { position: absolute; z-index: 2; width: 12px; touch-action: none; }
+.listbar::before { content: ""; position: absolute; inset: 0 2px 0 auto; width: 3px; border-radius: 4px; background: var(--fg); opacity: 0; transition: width .14s, opacity .14s; }
+.listbar > i { position: absolute; top: 0; right: 2px; width: 3px; border-radius: 4px; background: var(--muted); opacity: .6; cursor: default; transition: width .14s, opacity .14s; }
+.listbar.near::before, .listbar.drag::before { width: 8px; opacity: .12; } .listbar.near > i, .listbar.drag > i { width: 8px; opacity: 1; }
+.app.solo .listbar { display: none; }
+/* the notes' edge: dragged, it sets how wide they are (layout.js) */
+.work { position: relative; }
+.sidegrip { position: absolute; z-index: 3; top: 0; bottom: 12px; left: calc(12px + var(--pw, 70%) - 2px); width: 14px; cursor: col-resize; touch-action: none; outline: none; }
+.sidegrip::after { content: ""; position: absolute; left: 2px; top: 0; bottom: 0; width: 2px; border-radius: 1px; background: var(--accent); opacity: 0; transition: opacity .12s; }
+.sidegrip:hover::after, .sidegrip.drag::after, .sidegrip:focus-visible::after { opacity: 1; }
+.app.sides .sidegrip, .app.solo .sidegrip { display: none; } @media (max-width: 1000px) { .sidegrip { display: none; } }
+/* the timeline's top edge, on the picture's foot: dragged, it sets how tall the timeline is */
+.tallgrip { position: absolute; z-index: 3; top: calc(var(--ph, 50vh) - 2px); left: 12px; width: var(--pw, 70%); height: 10px; cursor: row-resize; touch-action: none; outline: none; }
+.tallgrip::after { content: ""; position: absolute; left: 0; right: 0; top: 2px; height: 2px; border-radius: 1px; background: var(--accent); opacity: 0; transition: opacity .12s; }
+.tallgrip:hover::after, .tallgrip.drag::after, .tallgrip:focus-visible::after { opacity: 1; }
+.app.is-image .tallgrip, .app.sides .tallgrip, .app.solo .tallgrip { display: none; } @media (max-width: 1000px) { .tallgrip { display: none; } }
 .tl { grid-column: 1; grid-row: 2; align-self: start; position: relative; margin-top: 11px; min-width: 0; }
 .ctl { grid-column: 2; grid-row: 2; align-self: center; margin-top: 11px; min-width: 0; }
 .mini { grid-column: 1; grid-row: 2; margin-top: 12px; }
@@ -310,7 +351,7 @@ textarea.drop-on { outline: 2px dashed var(--accent); outline-offset: -2px; }
 .ov-head .state { margin-left: auto; }
 .ov-saved { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: var(--muted); }
 .ov-saved[data-state="failed"] { flex: 1 0 100%; white-space: normal; color: var(--danger); }
-.overall .reply { margin-top: 6px; } .ov-foot { margin-top: 4px; }
+.overall .replies { margin: 8px 0 0 6px; } .ov-foot { margin-top: 4px; }
 .vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }   /* for screen readers only */
 textarea { width: 100%; box-sizing: border-box; min-height: 40px; max-height: 30vh; resize: none; field-sizing: content; font: 14px/20px var(--f-ui); color: var(--fg); background: var(--chip); border: 0; border-radius: 10px; padding: 10px 12px; display: block; }
 @supports not (field-sizing: content) { textarea { min-height: 60px; resize: vertical; } }
@@ -323,23 +364,28 @@ textarea::placeholder { color: var(--muted); }
 .filters { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 4px; margin: 16px -4px 4px -8px; background: var(--bg); }
 .filters .tbtn { height: 28px; padding: 0 7px; }
 .filters #scopeSeg .tbtn { padding: 0 5px; } .app.slim .sendbtn .w { display: none; } .app.slim .filters { gap: 0; } .app.slim .filters .tbtn { padding: 0 5px; } .app.slim .filters #scopeSeg .tbtn { padding: 0 3px; } .app.slim .filters .seg { gap: 0; } .filters #scopeSeg .tbtn[aria-pressed="true"] { background: none; text-decoration: underline; text-underline-offset: 4px; text-decoration-thickness: 2px; }
-#notesList { flex: 1; min-height: 0; overflow: hidden auto; scrollbar-width: thin; margin: 0 -12px; padding: 0 12px 16px; }
+#notesList { flex: 1; min-height: 0; overflow: hidden auto; scrollbar-width: none; margin: 0 -12px; padding: 0 12px 16px; }
 .cards { list-style: none; margin: 0 -12px; padding: 0; }
-.card { position: relative; min-width: 0; padding: 8px 12px 10px 46px; border-radius: 10px; }
+.card { position: relative; min-width: 0; padding: 14px 12px 18px 46px; border-radius: 10px; }
+.card + .card::after { content: ""; position: absolute; left: 12px; right: 12px; top: 0; height: 1px; background: var(--line); } .card.sel::after, .card.sel + .card::after, .app.under .card::after { display: none; }
 .card:hover { background: color-mix(in srgb, var(--chip) 45%, transparent); }
 .card.sel { background: var(--chip); }
 .card-head { display: flex; align-items: center; gap: 6px; min-height: 24px; min-width: 0; font-size: 13px; color: var(--muted); }
 .card-head .kind { font-weight: 500; } .card.sel .kind { color: var(--fg); }
 .card-head .where { margin-left: auto; font: 12px var(--f-mono); text-align: right; min-width: 0; font-variant-numeric: tabular-nums; }
 .num { appearance: none; border: 0; background: var(--c); color: #fff; min-width: 24px; height: 24px; padding: 0 5px; border-radius: 12px; font: 600 12px var(--f-ui); cursor: pointer; flex: none; }
-.card .num { position: absolute; left: 12px; top: 8px; }
+.card .num { position: absolute; left: 12px; top: 14px; }
 .card > textarea { background: none; border-radius: 4px; padding: 0; min-height: 20px; max-height: none; } .card > textarea:focus { outline: none; }
-.card.is-done > textarea, .card.is-done .kind { opacity: .65; } .card.is-done .num { opacity: .55; }
+.card.is-done .kind { opacity: .65; } .card.is-done .num { opacity: .7; }
 .card .pics { margin-top: 6px; }
 .ontext { font-size: 13px; line-height: 18px; color: var(--muted); overflow-wrap: anywhere; white-space: pre-wrap; }
 .state { font-size: 12px; color: var(--muted); } .state.done { color: var(--ok); font-weight: 500; } .state:not(.done) { display: none; }
-.reply { margin-top: 4px; font-size: 13px; line-height: 18px; color: var(--muted); white-space: pre-wrap; overflow-wrap: anywhere; }
-.reply b { color: var(--accent); font-weight: 600; margin-right: 6px; }
+/* Claude's answers: a message each, under the note they answer and closer to it than to the next note; the first has a small tail at its top left, and where two meet their left corners are tighter */
+.replies { display: grid; justify-items: start; gap: 6px; margin-top: 10px; }
+.reply { --msg: color-mix(in srgb, var(--accent) 17%, var(--bg)); position: relative; max-width: 100%; box-sizing: border-box; display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 8px; padding: 8px 13px 10px; border-radius: 15px; background: var(--msg); font-size: 13px; line-height: 18px; color: var(--fg); white-space: pre-wrap; overflow-wrap: anywhere; }
+.reply:first-child::before { content: ""; position: absolute; left: -4px; top: 0; width: 14px; height: 11px; background: var(--msg); clip-path: path("M.8 0 L14 0 L14 11 L4 11 C4 6.500 3 3.500 .3 1.200 C-.2 .7 .1 0 .8 0 Z"); }
+.reply:first-child { border-top-left-radius: 2px; } .reply:not(:last-child) { border-bottom-left-radius: 5px; } .reply:not(:first-child) { border-top-left-radius: 5px; }
+.reply b { color: var(--accent); font-weight: 600; } .reply i { font: 500 12px/18px var(--f-mono); color: var(--muted); } .reply span { grid-column: 1 / -1; margin-top: 1px; }
 .card-foot { display: none; justify-content: space-between; gap: 16px; margin-top: 6px; } .card.sel .card-foot, .card:focus-within .card-foot { display: flex; }
 .card-foot .r { display: flex; gap: 16px; flex: 1; justify-content: space-between; }
 .link { appearance: none; border: 0; background: none; min-height: 24px; padding: 2px 0; color: var(--accent); font: 500 13px var(--f-ui); cursor: pointer; }
@@ -391,7 +437,7 @@ textarea::placeholder { color: var(--muted); }
 .vhead::before { content: ""; position: absolute; left: -5px; top: -9px; width: 12px; height: 11px; background: var(--accent); border-radius: 2px 2px 0 0; clip-path: polygon(0 0, 100% 0, 100% 50%, 50% 100%, 0 50%); pointer-events: auto; cursor: ew-resize; }
 #vframe { position: absolute; left: 1px; top: 0; bottom: 0; border-top: 3px solid var(--accent); background: color-mix(in srgb, var(--accent) 22%, transparent); box-sizing: border-box; } #vframe[style*="width: 0"] { display: none; }
 .vin { position: absolute; top: 0; bottom: 0; border-left: 2px dashed var(--accent); pointer-events: none; }
-.wave { position: relative; height: 22px; margin-top: 4px; cursor: pointer; touch-action: none; overflow: hidden; }
+.wave { position: relative; height: var(--wh, 22px); margin-top: 4px; cursor: pointer; touch-action: none; overflow: hidden; }
 .wave canvas { position: absolute; inset: 0; width: 100%; height: 100%; } #wavePast { clip-path: inset(0 100% 0 0); }
 .wcut { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--fg); opacity: .22; } .wrng { position: absolute; top: 0; bottom: 0; border-radius: 4px; background: color-mix(in srgb, var(--c) 16%, transparent); }
 /* the bar that zooms: its thumb is the stretch on show, a ring at each end to pull */

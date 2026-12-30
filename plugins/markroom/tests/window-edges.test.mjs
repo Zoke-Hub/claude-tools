@@ -138,7 +138,7 @@ test("render_marks lists an image note without a mark, and one with only a pictu
   const dir = tmpDir("bare"), home = tmpDir("home"), img = path.join(dir, "One.png"), out = path.join(dir, "board"); fs.writeFileSync(img, png(80, 60)); build(["--out", out, "--title", "T", img], home);
   const n = (id, d) => fs.writeFileSync(path.join(dir, "marks", id + ".json"), JSON.stringify({ id, data: { v: 2, img: "one", status: "open", items: [], ...d } })); fs.mkdirSync(path.join(dir, "marks"));
   n("a", { n: 1, text: "Warmer overall" }); n("b", { n: 2, text: "", atts: ["c".repeat(32)] }); n("d", { n: 3, text: "Here", items: [{ kind: "pin", color: "red", x: 20, y: 20 }] });
-  const r = spawnSync(process.platform === "win32" ? "python" : "python3", ["-B", path.join(SKILL, "scripts", "render_marks.py"), "--board", out, "--marks", path.join(dir, "marks")], { encoding: "utf8" });
+  const r = spawnSync(process.platform === "win32" ? "python" : "python3", ["-B", path.join(SKILL, "scripts", "render_marks.py"), "--board", out, "--marks", path.join(dir, "marks"), "--overall", "empty"], { encoding: "utf8" });
   if (r.error || /Pillow is missing/.test(r.stderr)) { t.skip("no Python with Pillow"); return; }
   assert.equal(r.status, 0, r.stderr); const md = fs.readFileSync(path.join(out, "feedback-render", "notes.md"), "utf8");
   assert.match(md, /#1\*\* Note without a mark[\s\S]*Warmer overall/); assert.match(md, /#2\*\* Note without a mark[\s\S]*c{32}/); assert.match(md, /#3\*\* Marker/);

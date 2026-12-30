@@ -5,7 +5,7 @@
 """Draw a MarkRoom board's notes onto its images so Claude can see each note in context.
 
     python render_marks.py --board <board dir or board.json> --marks <ArtifactData out_dir | marks.json> [--out <dir>]
-                           [--overall <ArtifactData out_dir | json>] [--status open|done|all] [--image <id>]
+                           --overall <ArtifactData out_dir | json | empty> [--status open|done|all] [--image <id>]
 
 Reads the note documents saved by `ArtifactData list` with `out_dir` (one JSON per note under .../marks/), or one
 JSON file holding a list of documents. A note is one numbered comment with every mark drawn for it (`items`); older
@@ -71,8 +71,12 @@ def read_docs(path, skip=None):
     for f in files:
         if skip and os.path.basename(os.path.dirname(f)) == skip:
             continue
-        with open(f, encoding="utf-8") as fh:
-            d = json.load(fh)
+        with open(f, encoding="utf-8-sig") as fh:
+            text = fh.read()
+        try:
+            d = json.loads(text)
+        except ValueError:                     # the server's db_list with as_file: one JSON object a line
+            d = [x for x in (json.loads(l) for l in text.splitlines() if l.strip().startswith("{")) if x.get("id") is not None]
         for it in (d if isinstance(d, list) else d.get("documents", [d]) if isinstance(d, dict) else []):
             yield f, it, it.get("data", it) if isinstance(it, dict) else None
 
@@ -233,7 +237,8 @@ def reply_lines(m, since=": work from the note and marks as they are now"):
     """Claude's reply, and a flag when the note changed after it (the whole-file notes say only that it changed)."""
     if not m.get("reply"):
         return ""
-    return f"\n  - Claude replied: {m['reply']}" + (f"\n  - changed after that reply{since}" if m.get("edited") else "")
+    before = "".join(f"\n  - Claude replied earlier: {t}" for t in m.get("past") or [] if t != m["reply"])
+    return before + f"\n  - Claude replied: {m['reply']}" + (f"\n  - changed after that reply{since}" if m.get("edited") else "")
 
 
 def ffmpeg_bin():
@@ -259,7 +264,7 @@ def frame_at(video, t):
 def render_video(im, mine, board_dir, out, lines):
     fps = im.get("fps", 25) or 25
     video = os.path.join(board_dir, im["src"])
-    lines.append(f"\n## {im['label']} ({im['id']}, video {im['w']}×{im['h']}, {im.get('dur', '?')} s at {fps} fps, from {im.get('source', '?')})\n")
+    lines.append(f"\n## {im.get('name') or im['label']} ({im['id']}, video {im['w']}×{im['h']}, {im.get('dur', '?')} s at {fps} fps, from {im.get('source', '?')})\n")
     for m in mine:
         t = m.get("t") or 0
         base = frame_at(video, t + 0.5 / fps)
@@ -289,8 +294,14 @@ def main():
     ap.add_argument("--out")
     ap.add_argument("--status", default="all", choices=["open", "done", "all"])
     ap.add_argument("--image")
-    ap.add_argument("--overall", help="ArtifactData out_dir (or json) of the `overall` collection: the whole-image/video notes")
+    ap.add_argument("--overall", help="ArtifactData out_dir (or json) of the `overall` collection: the whole-image/video notes; "
+                    "the word empty when it was read and holds nothing")
     a = ap.parse_args()
+    if not a.overall:
+        ap.error("--overall is missing: list the `overall` collection too (the Overall notes box, where whole change requests are "
+                 "written) and give its export, or the word empty when it holds nothing")
+    if a.overall != "empty" and not os.path.exists(a.overall):
+        ap.error(f"{a.overall} isn't there: read the `overall` collection again, or pass the word empty when it holds nothing")
 
     board_json = a.board if a.board.endswith(".json") else os.path.join(a.board, "board.json")
     board_dir = os.path.dirname(os.path.abspath(board_json))
@@ -322,7 +333,7 @@ def main():
         small = full.copy()
         small.thumbnail((3000, 3000))
         small.save(os.path.join(out, f"{im['id']}_marked_small.jpg"), quality=88)
-        lines.append(f"\n## {im['label']} ({im['id']}, {W}×{H}, scale {im.get('scale', 1)} of {im.get('source', '?')})\n")
+        lines.append(f"\n## {im.get('name') or im['label']} ({im['id']}, {W}×{H}, scale {im.get('scale', 1)} of {im.get('source', '?')})\n")
         sc = im.get("scale", 1) or 1
 
         for m in mine:
@@ -347,7 +358,7 @@ def main():
                     + note_line(m) + "\n  - marks: " + "; ".join(describe(it, sc) for it in m["items"]))
             lines.append(line + pics_line(m) + reply_lines(m))
 
-    if a.overall:
+    if a.overall != "empty":
         ov = [b for _, _, b in read_docs(a.overall) if isinstance(b, dict) and ((b.get("text") or "").strip() or b.get("atts") or b.get("vids"))]
         if ov:
             lines.insert(1, "\n## Overall notes (the box at the top of the notes panel)\n")

@@ -1,5 +1,8 @@
 # The `claude-artifacts` server: its step for each Artifact-tool step
 
+**Notes for the scripts:** `db_list` with `as_file: true` saves a collection to a `.txt`, one note a line: give that file as `--notes`,
+`--marks` or `--overall`. `count: 0`: pass the word `empty`.
+
 Read the server's `guide` (topic `pages`) once per session before this chat's first publish, also when it only joins a board.
 Where this skill names an Artifact-tool step, the server's step is:
 

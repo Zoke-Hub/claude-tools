@@ -11,12 +11,12 @@ import { shortcuts } from "./shortcuts.mjs";
 
 export const escHtml = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
-// One image or video as the page (and the `rounds` collection) reads it: id, label, src, w, h, then group, for, added and
-// chat (the chat that posted it), and for a video type, poster, fps, dur, beats, wave, cuts. srcOf(im, "src" | "poster") gives each
+// One image or video as the page (and the `rounds` collection) reads it: id, label, src, w, h, then group, tab (the tab's
+// name from this round on), name (its whole name, A19_r12), closes (storyboard tabs it closes), for, added and chat (the chat that posted it), and for a video type, poster, fps, dur, beats, wave, cuts. srcOf(im, "src" | "poster") gives each
 // file as that copy serves it (a path in img/, an asset's /_blob/ url, an asset id, a data URI).
 export function entryOf(im, srcOf) {
   return Object.assign({ id: im.id, label: im.label, src: srcOf(im, "src"), w: im.w, h: im.h },
-    im.group ? { group: im.group } : {}, im.for ? { for: im.for } : {}, im.added ? { added: im.added } : {}, im.chat ? { chat: im.chat } : {},
+    im.group ? { group: im.group } : {}, im.tab ? { tab: im.tab } : {}, im.name ? { name: im.name } : {}, im.closes ? { closes: im.closes } : {}, im.for ? { for: im.for } : {}, im.added ? { added: im.added } : {}, im.chat ? { chat: im.chat } : {},
     im.type === "video" ? { type: "video", poster: srcOf(im, "poster"), fps: im.fps, dur: im.dur, beats: im.beats || undefined, wave: im.wave || undefined, cuts: im.cuts && im.cuts.length ? im.cuts : undefined } : {});
 }
 

@@ -12,6 +12,16 @@
 //                     and pass its new title here on the next build. (--subtitle is still accepted, and ignored.)
 //   --group "<name>"  puts these files in one tab as rounds of the same thing: the tab opens the latest, and a
 //                     Version dropdown opens older ones (e.g. --append --group "Preview" r05.mp4="Preview r05").
+//   --as animation|storyboard   the file is an animation's render or storyboard, named <animation>_rNN (A19_r12.mp4): its tab
+//                     ("A19 Animation"), its round ("r12") and its --for come from the file's name, so leave out --group and =<label>.
+//                     A tab that began as a storyboard becomes the animation's; a storyboard made again gets a tab of its own, which
+//                     closes by itself with the next render. A second version (A19v2_r01) has its own tabs; --same-tab puts it in the first
+//                     one's (names.mjs says it all).
+//   --next <animation>   prints that animation's next free file name, after its rounds on the board (--out) and the project's files.
+//   --notes <marks export> --overall <overall export>   what this chat just read from the board: needed to add a round to a tab
+//                     that has files, on a published board. Stops while an open note there has no reply, and prints it. "empty": the
+//                     collection was read and holds nothing. --leave "<note id>=<why>" lets one through.
+//   --open            with those two: lists every open note (of --group "<tab>" only, if given), before saying all are answered.
 //   --for "<tab>"     these files are made for another tab's work (a character sheet for an animation's tab, say):
 //                     the two tabs are related, so a new round in either comes forward for a viewer on the other.
 //                     A new round in an unrelated tab only shows a notice.
@@ -53,6 +63,8 @@ import os from "os";
 import path from "path";
 import { execFileSync, spawnSync } from "child_process";
 import { fileURLToPath } from "url";
+import { boardTabFor, nameRound, nextName, parseName, tabsOf } from "./names.mjs";
+import { noteLine, openNotes, readExport } from "./notes_check.mjs";
 import { ASSET_ID, boardTemplate, checkTemplate, entryOf, fillTemplate } from "./page.mjs";
 
 const MAX_BYTES = 14.5 * 1024 * 1024;   // the Artifact tool takes up to 15 MB per binary file
@@ -62,7 +74,7 @@ const MAX_SIDE = 16000;                 // browsers draw bigger images unreliabl
 // ---------- args ----------
 const args = process.argv.slice(2);
 const opt = { out: null, title: null, key: null, append: false, group: null, live: false, assets: [], images: [], link: null, published: null,
-  chat: null, project: null, find: false, tool: null };
+  chat: null, project: null, find: false, tool: null, as: null, sameTab: false, next: null, notes: null, overall: null, open: false, leave: [] };
 for (let i = 0; i < args.length; i++) {
   const a = args[i];
   if (a === "--out") opt.out = args[++i];
@@ -80,6 +92,13 @@ for (let i = 0; i < args.length; i++) {
   else if (a === "--project") opt.project = args[++i];
   else if (a === "--find") opt.find = true;
   else if (a === "--tool") opt.tool = args[++i];
+  else if (a === "--as") opt.as = args[++i];
+  else if (a === "--same-tab") opt.sameTab = true;
+  else if (a === "--next") opt.next = args[++i];
+  else if (a === "--notes") opt.notes = args[++i];
+  else if (a === "--overall") opt.overall = args[++i];
+  else if (a === "--open") opt.open = true;
+  else if (a === "--leave") opt.leave.push(args[++i] || "");
   else if (a === "-h" || a === "--help") {   // the header comment: every line before the first import
     const lines = fs.readFileSync(fileURLToPath(import.meta.url), "utf8").split("\n");
     console.log(lines.slice(1, lines.findIndex((l) => l.startsWith("import "))).join("\n")); process.exit(0);
@@ -106,6 +125,9 @@ function recordChat(b) {
   if (first) for (const im of b.images) if (!im.chat) im.chat = me.key;
   if (!b.project) b.project = project;
 }
+// a tab's name as the page shows it: its newest round's
+const tabLabel = (b, g) => { const im = b.images.filter((x) => (x.group || x.id) === g).reduce((a, x) => (!a || (x.added || "") >= (a.added || "") ? x : a), null); return im ? im.tab || im.group || im.label : g; };
+const fileLabel = (im) => im.name || im.label;                // a round's whole name (A19_r12), where its short one could be another's too
 const chatLabel = (b, key) => { const c = (b.chats || {})[key]; return c ? c.name + (c.ref ? " [" + c.ref + "]" : "") : ""; };
 // ~/.claude/markroom/boards.json: every board built on this computer, by folder (its board.json holds the rest), so a chat
 // can find the boards the other chats in its project use
@@ -136,7 +158,7 @@ if (opt.find) {
   found.forEach(([dir, b, at], i) => {
     const when = at ? new Date(at).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" }) : "unknown";
     console.log(`${i + 1}. ${b.title} · ${b.url || "not published yet"} · last built ${when}\n   folder: ${dir}`);
-    const tabs = (key) => [...new Set(b.images.filter((im) => (im.chat || "") === key).map((im) => im.group || im.label))];
+    const tabs = (key) => [...new Set(b.images.filter((im) => (im.chat || "") === key).map((im) => tabLabel(b, im.group || im.id)))];
     for (const key of Object.keys(b.chats || {})) {
       const mine = me ? key === me.key : key === process.env.CLAUDE_CODE_SESSION_ID;
       console.log(`   - ${chatLabel(b, key)}${mine ? " (this chat)" : ""}: ${tabs(key).map((t) => `"${t}"`).join(", ") || "no tabs yet"}`);
@@ -182,6 +204,26 @@ if (opt.link || opt.published) {
     }
   }
   process.exit(0);
+}
+// ---------- --next: an animation's next free name; --open: the notes still open ----------
+const readBoard = () => { const f = opt.out && path.join(path.resolve(opt.out), "board.json"); return f && fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, "utf8")) : null; };
+if (opt.next) { console.log(nextName((readBoard() || { images: [] }).images, opt.next, project)); process.exit(0); }
+// the open notes on these tabs, from what the chat just read; stops when either collection wasn't read
+function notesOn(b, tabs) {
+  try {
+    const marks = readExport(opt.notes, "notes"), overall = readExport(opt.overall, "overall notes"), first = b.images[0].id;
+    return openNotes(marks.map((d) => (d.img ? d : Object.assign(d, { img: first }))), overall, tabs && b.images.filter((im) => tabs.includes(im.group || im.id)).map((im) => im.id));
+  } catch (e) { console.error("Stopped: " + e.message); process.exit(1); }
+}
+const onFile = (b, x) => { const im = b.images.find((i) => i.id === x.img); return im ? `"${tabLabel(b, im.group || im.id)}" ${fileLabel(im)}` : x.img; };
+if (opt.open) {
+  const b = readBoard(); if (!b) { console.error("--open needs --out <board dir> (its board.json)."); process.exit(1); }
+  const tabs = opt.group ? [...new Set(b.images.map((im) => im.group || im.id))].filter((g) => g === opt.group || tabLabel(b, g) === opt.group) : null;
+  if (tabs && !tabs.length) { console.error(`No tab called "${opt.group}" on this board.`); process.exit(1); }
+  const l = notesOn(b, tabs), todo = l.filter((x) => x.blocks);
+  if (!l.length) console.log("No open notes" + (opt.group ? ` in "${opt.group}"` : " on this board") + ": every note is answered.");
+  else console.log(`${l.length} open, ${todo.length} without an answer. Don't say every note is answered while one is here${todo.length ? "" : ": say which these are"}.\n` + l.map((x) => noteLine(x, onFile(b, x))).join("\n"));
+  process.exit(todo.length ? 1 : 0);
 }
 // --append with no files re-renders index.html from the current template (after a template update)
 if (opt.assets.length) opt.append = true;
@@ -337,14 +379,43 @@ const poster = me ? me.key : chatKeys.length === 1 ? chatKeys[0] : null;
 
 const added = [];
 // what every new round gets, image or video: its tab group, the chat that posted it, the live flag, and a place on the board
-const addRound = (im) => { if (opt.group) im.group = opt.group; if (opt.for) im.for = opt.for; if (poster) im.chat = poster; if (opt.live) im.live = true; board.images.push(im); added.push(im); };
-for (const spec of opt.images) {
-  const eq = spec.lastIndexOf("=");
-  const src = path.resolve(eq > 0 && fs.existsSync(spec.slice(0, eq)) ? spec.slice(0, eq) : spec);
-  const label = eq > 0 && fs.existsSync(spec.slice(0, eq)) ? spec.slice(eq + 1) : path.basename(src).replace(/\.[^.]+$/, "");
+const addRound = (im, round) => { if (round) Object.assign(im, round); if (opt.group) im.group = opt.group; if (opt.for) im.for = opt.for; if (poster) im.chat = poster; if (opt.live) im.live = true; board.images.push(im); added.push(im); };
+// each file with its label, and for an animation's (--as) what its name says: all of it settled before anything is prepared
+const specs = opt.images.map((spec) => {
+  const eq = spec.lastIndexOf("="), named = eq > 0 && fs.existsSync(spec.slice(0, eq)), src = path.resolve(named ? spec.slice(0, eq) : spec);
   if (!fs.existsSync(src)) { console.error("Missing file: " + src); process.exit(1); }
-  let id = slug(label), n = 2;
-  while (board.images.some((im) => im.id === id)) id = slug(label) + "-" + n++;
+  return { src, label: named ? spec.slice(eq + 1) : path.basename(src).replace(/\.[^.]+$/, ""), named };
+});
+if (opt.as) {
+  if (opt.group || specs.some((x) => x.named)) { console.error("--as takes the tab and the round from the file's name: leave out --group and =<label>."); process.exit(1); }
+  const soFar = board.images.slice();
+  try { for (const x of specs) { x.round = nameRound(soFar, x.src, opt.as, opt.sameTab); soFar.push(Object.assign({ id: x.round.name, added: new Date().toISOString() }, x.round)); } }
+  catch (e) { console.error(e.message); process.exit(1); }
+} else {
+  const kept = opt.group && specs.length ? boardTabFor(board.images, opt.group) : null;
+  if (kept) { console.error(`Stopped, nothing was added: ${kept.full} has its storyboard in the tab "${kept.tab}", and its animation goes in that same tab, which then takes the new name. Name the file ${kept.full}_rNN (--next ${kept.full} gives the number) and post it with --as animation, without --group.`); process.exit(1); }
+  const plain = specs.find((x) => !opt.group && parseName(x.src));
+  if (plain) { console.error(`${path.basename(plain.src)} is named as an animation's round: say what it is with --as animation or --as storyboard (or give it a tab with --group).`); process.exit(1); }
+}
+// ---------- no open note is missed ----------
+// A round for a tab that has files already: every open note there (an animation's: on all its tabs) has its reply first.
+if (board.url && specs.length) {
+  const has = new Set(board.images.map((im) => im.group || im.id));
+  const tabs = [...new Set(specs.flatMap((x) => (x.round ? [x.round.group, ...tabsOf(board.images, x.round.piece)] : opt.group ? [opt.group] : [])))].filter((g) => has.has(g));
+  if (tabs.length) {
+    const why = new Map(opt.leave.map((l) => { const i = l.indexOf("="); return [l.slice(0, i < 0 ? undefined : i), i < 0 ? "" : l.slice(i + 1).trim()]; }));
+    const l = notesOn(board, tabs), stop = l.filter((x) => x.blocks && !why.get(x.id)), left = l.filter((x) => x.blocks && why.get(x.id));
+    if (stop.length) {
+      console.error(`Stopped, nothing was added: ${stop.length} open note${stop.length > 1 ? "s" : ""} here without an answer.\n${stop.map((x) => noteLine(x, onFile(board, x))).join("\n")}\nDo what each asks and reply to it (with "awaiting", or why you won't act on it), read both collections again, then post the round.`);
+      process.exit(1);
+    }
+    for (const x of left) console.log(`Left open (${why.get(x.id)}), tell the reviewer in your message:\n${noteLine(x, onFile(board, x))}`);
+  }
+}
+for (const { src, label: given, round } of specs) {
+  const label = round ? round.label : given, idOf = slug(round ? round.name : given);
+  let id = idOf, n = 2;
+  while (board.images.some((im) => im.id === id)) id = idOf + "-" + n++;
   if (VIDEO_EXT.test(src)) {
     const v = prepVideo(src, id);
     const bytes = fs.statSync(v.dst).size;
@@ -353,7 +424,7 @@ for (const spec of opt.images) {
       fps: v.o.fps, dur: v.o.dur, source: src, scale: +(v.o.w / v.info.w).toFixed(6), added: new Date().toISOString() };
     if (v.beats) im.beats = v.beats;
     Object.assign(im, readTimeline(v.dst, im.dur));
-    addRound(im);
+    addRound(im, round);
     continue;
   }
 
@@ -373,7 +444,8 @@ for (const spec of opt.images) {
   if (work !== src) fs.rmSync(work);
   const o = probe(dst), bytes = fs.statSync(dst).size;
   if (bytes > MAX_BYTES) console.warn(`warning: ${path.basename(dst)} is ${(bytes / 1048576).toFixed(1)} MB, over the 15 MB publish limit.`);
-  addRound({ id, label, src: "img/" + path.basename(dst), w: o.w, h: o.h, source: src, scale: +(o.w / info.w).toFixed(6), added: new Date().toISOString() });
+  const im = { id, label, src: "img/" + path.basename(dst), w: o.w, h: o.h, source: src, scale: +(o.w / info.w).toFixed(6), added: new Date().toISOString() };
+  addRound(im, round);
 }
 // --for names a tab as the page knows it (its group, or a lone file's id): a name that matches none relates these files to
 // nothing, so say so
@@ -429,7 +501,7 @@ register(board, out);
 const toPublish = !board.url ? board.images : board.publishedAt ? board.images.filter((im) => !im.live && im.added > board.publishedAt) : added;
 const files = Object.fromEntries(toPublish.flatMap((im) => [[im.src, path.join(out, im.src)], ...(im.poster ? [[im.poster, path.join(out, im.poster)]] : [])]));
 console.log(`Board: ${board.title}`);
-for (const im of added) console.log(`  + ${im.id}: ${im.type === "video" ? "video · " : ""}${im.label} · ${im.w}×${im.h}${im.type === "video" ? ` · ${im.dur}s @ ${im.fps}fps` : ""} · ${(fs.statSync(path.join(out, im.src)).size / 1048576).toFixed(1)} MB${im.scale !== 1 ? ` · scaled ${im.scale}` : ""}`);
+for (const im of added) console.log(`  + ${im.id}: ${im.type === "video" ? "video · " : ""}${im.tab ? im.tab + " · " : ""}${im.label} · ${im.w}×${im.h}${im.type === "video" ? ` · ${im.dur}s @ ${im.fps}fps` : ""} · ${(fs.statSync(path.join(out, im.src)).size / 1048576).toFixed(1)} MB${im.scale !== 1 ? ` · scaled ${im.scale}` : ""}`);
 const CAPS = '{"db": {}, "user": {"scopes": ["profile"]}, "comments": {}, "assets": {}, "downloads": true}';   // comments: Send to Claude; assets: live rounds and pictures or videos pasted into notes; downloads: Save the frame
 // The Claude app's artifact runtime every board is published on. On 0.2.98 and 0.2.99 the app refuses Send notes to Claude
 // (claude_unavailable just after canSendToClaude says "available"); on 0.2.96 it sends. Move it only once a newer one is
@@ -444,6 +516,9 @@ const show = (t) => !TOOL || TOOL === t;
 // beside "url" after the first publish
 const slugOf = (url) => board.slug || ((/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i.exec(url || "") || [])[0] || url || "<slug>");
 const SELF = `node "${fileURLToPath(import.meta.url)}" --out "${out}"`;
+for (const im of added) if (im.closes) console.log(`    closes by itself: ${im.closes.map((g) => `"${tabLabel(board, g)}"`).join(", ")}`);
+if (opt.live && opt.as && board.page != null && board.page < 6)
+  console.log(`note: the published page (page ${board.page}) came before these tab names: it shows the tab as "${added[0].group}" and closes no storyboard tab. A republish, on the user's OK, brings it up to date.`);
 if (opt.live) {
   const up = added.flatMap((im) => [path.join(out, im.src), ...(im.poster ? [path.join(out, im.poster)] : [])]);
   console.log("\nLive round (no republish). 1) Upload the file(s) to the board's asset store:");

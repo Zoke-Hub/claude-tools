@@ -1,6 +1,6 @@
 /* PART send.js · MarkRoom · by Zoke · Copyright 2026 Zoke. Free to use and to share unchanged; fixes only, no other changes (see LICENSE).
    Holds: Copy all notes, and Send notes to Claude.
-   Needs: core, tabs, marks, saving, input, layout, frame, panel
+   Needs: core, tabs, marks, notes, saving, input, layout, frame, panel
    Gives: commentsNs, commentsP, renderSendBtn, toast */
   // ---------- copy all ----------
   function notesText() {
@@ -8,13 +8,13 @@
     for (const im of IMAGES) {
       const list = sorted().filter((m) => m.img === im.id), ov = ovHas(im.id) && ((overall.get(im.id) || "").trim() || "(attachments only)");   // as Send words it
       if ((!list.length && !ov) || !tabShown(im.id)) continue;                   // closed tabs are listed at the end instead
-      if (IMAGES.length > 1) lines.push("## " + im.label);
+      if (IMAGES.length > 1) lines.push("## " + (im.name ? tabTitle(im) : im.label));
       if (ov) lines.push("Whole " + (isVid(im) ? "video" : "image") + ": " + ov + picsNote(ovMeta.get(im.id)));
       for (const m of list) {
         const [ax, ay] = anchorI(m), words = textsOf(m);
         lines.push("#" + m.n + " " + summary(m) + " (" + m.status + ")" + (whereText(m, false) ? " at " + whereText(m, false) : "") + (m.t != null && m.items.length ? ", x " + Math.round(ax) + ", y " + Math.round(ay) : "")
           + " · note: " + (m.text.trim() || "(no note)") + picsNote(m) + (words.length ? " · text on image: " + words.map((w) => "“" + w + "”").join(", ") : "")
-          + (m.reply ? "\n   Claude: " + m.reply : ""));
+          + [...withPast(m)].map((t) => "\n   Claude: " + t).join(""));
       }
       lines.push("");
     }
@@ -46,7 +46,7 @@
   const sendBtn = $("#sendClaude");
   let commentsNs = null, commentsP = null;      // commentsP: the comments capability's answer, still on its way in the first moments
   const allScope = () => scope === "all" && !$("#scopeSeg").hidden;
-  const tabTitle = (im) => (im.group && im.group !== im.label ? im.group + " · " + im.label : im.label);
+  const tabTitle = (im) => (im.name ? tabName(groupOf(im)) + " · " + im.name : im.group && im.group !== im.label ? im.group + " · " + im.label : im.label);
   function openSet(all) {
     const ims = all ? IMAGES.filter((im) => tabShown(im.id)) : cur ? [cur] : [];
     const ids = ims.map((im) => im.id);
