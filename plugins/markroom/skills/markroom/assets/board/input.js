@@ -193,9 +193,10 @@
     $("#hide").setAttribute("aria-pressed", String(hide !== "shown")); if (menuEl) paintView();
     schedule();
   }
-  // the button and Shift + E: hidden on or off, the hold (if any) going on
+  // the button: hidden on or off, the hold (if any) going on
   const toggleHide = () => setHide({ shown: "hidden", hidden: "shown", peek: "peek-hidden", "peek-hidden": "peek" }[hide]);
-  const endHold = () => { if (isHeld()) setHide(hide === "peek" ? "shown" : "hidden"); };
+  // the key coming up: a tap switched them, a hold only lasted as long as it did
+  const TAP_MS = 250, endHold = (isTap) => { if (isHeld()) setHide((hide === "peek") === !!isTap ? "hidden" : "shown"); };
   // a store copy that replaces a note's marks during a hold: the marks drawn in it stay marked (matched by what they are)
   function carryHeld(from, to) {
     if (!isHeld() || !from || !to || from === to) return;
@@ -225,8 +226,7 @@
     move: () => setTool("move"), marker: () => setTool("pin"), arrow: () => setTool("arrow"), box: () => setTool("box"), draw: () => setTool("pen"), text: () => setTool("text"),
     red: () => pickColor("red"), blue: () => pickColor("blue"), green: () => pickColor("green"), black: () => pickColor("ink"),
     undo: () => doUndo(), delete: deletePicked,
-    hideHold: (e) => { if (e.repeat) return; holdKey = { code: e.code, key: e.key.toLowerCase() }; if (!isHeld()) setHide(hide === "hidden" ? "peek-hidden" : "peek"); },
-    hideToggle: (e) => { if (!e.repeat) toggleHide(); },
+    hide: (e) => { if (e.repeat) return; holdKey = { code: e.code, key: e.key.toLowerCase(), at: performance.now() }; if (!isHeld()) setHide(hide === "hidden" ? "peek-hidden" : "peek"); },
     zoomIn: pressed("#zin"), zoomOut: pressed("#zout"), fit: pressed("#fit"), fill: pressed("#fill"), actualSize: pressed("#actual"),
     fullScreen: () => setFull(!app.classList.contains("full")),
     // the tab beside this one, this tab along the row, and up or down the Version list (the newest is at its top)
@@ -244,8 +244,11 @@
   window.addEventListener("keydown", (e) => {
     const typing = e.target.closest && e.target.closest("textarea, input");
     if (isHeld() && e.repeat && isHoldKey(e)) { e.preventDefault(); return; }   // a held key typing on into a box just opened
-    if (typing) { if (e.key === "Escape" && e.target !== popText && e.target !== tedit) e.target.blur(); return; }   // those two handle their own keys
+    if (typing) { if (e.key === "Escape" && e.target !== popText && e.target !== tedit) { e.preventDefault(); e.target.blur(); } return; }   // those two handle their own keys
+    // Escape closes one thing at a time. The page an artifact stands in closes its own full screen on an Escape nobody took
+    // (preventDefault says it was), so it is let through only when nothing here was open.
     if (e.key === "Escape") {                                     // a picked mark goes back to its whole note, then the note closes
+      if (selIndex(marks.get(activeId)) >= 0 || menuEl || isSolo() || activeId || cmp || app.classList.contains("full")) e.preventDefault();
       if (selIndex(marks.get(activeId)) >= 0) { selMark = null; setHint(); renderAll(); }
       else if (menuEl) closeMenu(true); else if (isSolo()) setSolo(false); else if (activeId) finish(); else if (cmp) stopCompare(); else if (app.classList.contains("full")) setFull(false);
       return;
@@ -266,7 +269,7 @@
   });
   window.addEventListener("keyup", (e) => {
     if (e.key === " ") { spaceDown = false; viewer.classList.remove("grab"); }
-    if (isHoldKey(e)) { holdKey = null; endHold(); }
+    if (isHoldKey(e)) { const isTap = performance.now() - holdKey.at < TAP_MS; holdKey = null; endHold(isTap); }
   });
   window.addEventListener("blur", () => { spaceDown = false; viewer.classList.remove("grab"); endHold(); });
 

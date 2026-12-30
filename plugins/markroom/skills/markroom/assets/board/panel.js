@@ -9,7 +9,7 @@
   const KEYS0 = JSON.parse(JSON.stringify(KEYS)), kp = $("#keysPanel"), kList = $("#kList");
   const KEY_GROUPS = [
     ["Tools", { move: "Move", marker: "Marker", arrow: "Arrow", box: "Box", draw: "Draw", text: "Text", red: "Red", blue: "Blue", green: "Green", black: "Black", undo: "Undo" }],
-    ["Notes", { writeNote: "Write a note", range: "Start a range", delete: "Delete a mark or note", hideHold: "Hide marks while held", hideToggle: "Hide marks", lastMarks: "Last round’s notes" }],
+    ["Notes", { writeNote: "Write a note", range: "Start a range", delete: "Delete a mark or note", hide: "Hide marks (hold: only while held)", lastMarks: "Last round’s notes" }],
     ["Playing", { play: "Play or pause", frameBack: "Back a frame", frameForward: "Forward a frame", secondBack: "Back a second", secondForward: "Forward a second", cutPrev: "Previous cut", cutNext: "Next cut", doubleSpeed: "Play at 2×" }],
     ["Timeline", { timelineIn: "Zoom in on the timeline", timelineOut: "Zoom out on the timeline", timelineWhole: "Whole video, and back", waveToggle: "Sound wave on or off" }],
     ["Picture", { fit: "Fit", fill: "Fill", actualSize: "Actual size", zoomIn: "Zoom in", zoomOut: "Zoom out", compare: "Compare", guides: "Guides", copyFrame: "Copy the image or frame", saveFrame: "Save the image or frame", fullScreen: "Full screen", previewFull: "Preview full screen" }],
@@ -27,11 +27,14 @@
       const rows = Object.entries(g).filter(([a, l]) => !q || l.toLowerCase().includes(q) || keysNow(a).some((k) => k === q || capText(k).toLowerCase() === q)).map(([a, l]) => {
         const ks = keysNow(a), isNew = !!pend[a], cap = (k, i) => (picking && picking.a === a && picking.i === i ? `<button class="kcap rec" data-a="${a}" data-i="${i}">Press a key</button>`
           : `<button class="kcap${k == null ? " none" : isNew ? " new" : ""}" data-a="${a}" data-i="${i}" aria-label="${esc(l)}: ${k == null ? "no key" : esc(keyShown(k))}. Change it">${k == null ? "None" : esc(capText(k))}</button>`);
+        const list = ks.length ? ks.slice() : [null], pickNew = picking && picking.a === a && picking.i >= list.length; if (pickNew) list.push(null);
+        const more = RO ? "" : ks.length > 1 ? `<button class="kmore" data-less="${a}" title="Remove the added key" aria-label="Remove the added key of ${esc(l)}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17"/></svg></button>`
+          : ks.length && !pickNew ? `<button class="kmore" data-more="${a}" title="Add another key" aria-label="Add another key for ${esc(l)}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6v12M6 12h12"/></svg></button>` : '<span class="kmore"></span>';
         const c = clash && clash.a === a ? `<div class="clash"><p>${esc(capText(clash.id))} is already ${esc(keyName[clash.with])}. Use it for ${esc(l)} instead?</p><button class="btn" data-k="use">Use it</button> <button class="btn" data-k="other">Pick another</button></div>` : "";
         const dot = COLORS[a === "black" ? "ink" : a] ? `<span class="dot" style="--c:${COLORS[a === "black" ? "ink" : a]}"></span>` : "";
-        return `<div class="kr${c ? " wrap" : ""}">${dot}<span class="nm2">${esc(l)}</span>${(ks.length ? ks : [null]).map(cap).join("")}${c}</div>`; });
+        return `<div class="kr${c ? " wrap" : ""}">${dot}<span class="nm2">${esc(l)}</span>${list.map(cap).join("")}${more}${c}</div>`; });
       return rows.length ? `<section><h3>${title}</h3>${rows.join("")}</section>` : ""; }).join("") || `<p class="dim">No shortcut like that</p>`) + `</div>`;
-    $("#kMsg").textContent = picking ? "Esc cancels, Backspace leaves it with no key" : n ? n + (n > 1 ? " changes" : " change") + " not applied" : RO ? "" : "Click a key to change it";
+    $("#kMsg").textContent = picking ? "Esc cancels, Backspace leaves it with no key" : n ? n + (n > 1 ? " changes" : " change") + " not applied" : RO ? "" : "Click a key to change it, + to add another";
     $("#kApply").disabled = !n || !!picking || !!clash; $("#kReset").hidden = $("#kApply").hidden = RO;
     const to = kList.querySelector(".rec, .clash .btn") || (kp.contains(document.activeElement) ? null : kp.querySelector(".dlg")); if (to) to.focus({ preventScroll: true });
   }
@@ -39,14 +42,15 @@
     const b = e.target.closest("button"); if (!b || RO) return;
     if (b.dataset.k === "use") { const c = clash; clash = null; pend[c.with] = keysNow(c.with).filter((k) => k !== c.id); setKey(c.a, c.i, c.id); }
     else if (b.dataset.k === "other") { picking = { a: clash.a, i: clash.i }; clash = null; }
-    else { clash = null; picking = { a: b.dataset.a, i: +b.dataset.i }; }
+    else if (b.dataset.less) { clash = null; stopRec(); setKey(b.dataset.less, keysNow(b.dataset.less).length - 1, null); }
+    else { clash = null; picking = b.dataset.more ? { a: b.dataset.more, i: 1 } : { a: b.dataset.a, i: +b.dataset.i }; }
     paintKeys();
   });
   function setKey(a, i, id) { const l = keysNow(a).slice(); if (id == null) l.splice(i, 1); else l[Math.min(i, l.length)] = id; pend[a] = [...new Set(l)]; if (JSON.stringify(pend[a]) === JSON.stringify(KEYS[a] || [])) delete pend[a]; }
   function recorded(e) {
     if (["Shift", "Control", "Alt", "Meta"].includes(e.key)) return;
     const { a, i } = picking;
-    if (e.key === "Escape") { stopRec(); return paintKeys(); }
+    if (e.key === "Escape") { e.preventDefault(); stopRec(); return paintKeys(); }
     if (e.key === "Backspace") { stopRec(); setKey(a, i, null); return paintKeys(); }
     const id = keyIds(e)[0], no = ["enter", "tab"].includes(id.split("+").pop()) ? "Enter and Tab keep their own jobs" : id.endsWith("space") && a !== "play" ? "Space plays, and pans the picture while held" : /^mod\+[wtnqrl]$/.test(id) ? "The browser keeps that one for itself" : "";
     if (no) { $("#kMsg").textContent = no; return; }
@@ -60,7 +64,7 @@
     if (kp.hidden) return;
     e.stopImmediatePropagation();
     if (picking) { e.preventDefault(); recorded(e); return; }
-    if (e.key === "Escape") { if (clash) { clash = null; paintKeys(); } else closeKeys(); return; }
+    if (e.key === "Escape") { e.preventDefault(); if (clash) { clash = null; paintKeys(); } else closeKeys(); return; }
     if (e.key === "Tab") { const all = [...kp.querySelectorAll("button, input")].filter((x) => !x.disabled && x.getClientRects().length), at = document.activeElement, end = e.shiftKey ? all[0] : all[all.length - 1]; if (at === end || !kp.contains(at)) { e.preventDefault(); (e.shiftKey ? all[all.length - 1] : all[0]).focus(); } }
   }, true);
   kp.addEventListener("pointerdown", (e) => { e.stopPropagation(); if (e.target === kp) closeKeys(); });
@@ -79,5 +83,5 @@
     const doc = { keys: ownKeys(), at: new Date().toISOString() };
     if (mode === "db") enqueue("__keys", () => layoutCol.doc(keysDoc()).set(doc)); else try { localStorage.setItem(KEYS_KEY, JSON.stringify(doc)); } catch (_) {}
   }
-  function takeKeys(doc) { if (doc && doc.keys && typeof doc.keys === "object") useKeys(Object.assign({}, KEYS0, Object.fromEntries(Object.entries(doc.keys).filter(([a, l]) => keyName[a] && Array.isArray(l)).map(([a, l]) => [a, l.map(String)])))); }
+  function takeKeys(doc) { if (doc && doc.keys && typeof doc.keys === "object") { const old = doc.keys.hideHold || doc.keys.hideToggle; if (old && !doc.keys.hide) doc = { keys: Object.assign({ hide: old }, doc.keys) }; useKeys(Object.assign({}, KEYS0, Object.fromEntries(Object.entries(doc.keys).filter(([a, l]) => keyName[a] && Array.isArray(l)).map(([a, l]) => [a, l.map((k) => String(k).replace("backspace", "delete"))])))); } }
 

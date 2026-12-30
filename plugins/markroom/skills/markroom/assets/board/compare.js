@@ -3,9 +3,8 @@
    Needs: core, tabs, input, send, video, layout, start
    Gives: cmp, cmpHow, cmpBar, cmpDefault, startCompare, stopCompare, toggleCompare, followCompare, placeCompare, syncCompare, slide */
   // ---------- comparing two rounds ----------
-  // The newer of the two is always on the left. cmp.im is the other round, drawn at the size and place of the one on screen; a video's other round follows the playhead without its sound. Notes and marks stay those of the round on screen.
-  let cmp = null, cmpX = .5;                                   // { im, how: "slider" | "sides" }
-  const isCurNewer = () => { const all = versionsOf(groupOf(cur)); return !!cmp && all.indexOf(cur) > all.indexOf(cmp.im); };
+  // The round on screen (the selected one) is always on the left. cmp.im is the other round, on the right, drawn at the size and place of the one on screen; a video's other round follows the playhead without its sound. Notes and marks stay those of the round on screen.
+  let cmp = null, cmpX = .5;                                   // { im, how: "slider" | "sides", of: the round on screen }
   const cmpHow = () => (cmp ? cmp.how : ""), pane = $("#cmpPane"), img2 = $("#img2"), vid2 = $("#vid2"), cmpBar = $("#cmpBar");
   const cmpOthers = () => versionsOf(groupOf(cur)).filter((im) => im !== cur && isVid(im) === VID());
   function cmpDefault() { const all = versionsOf(groupOf(cur)), o = cmpOthers(); return o.filter((im) => all.indexOf(im) < all.indexOf(cur)).pop() || o[0] || null; }
@@ -13,7 +12,7 @@
     if (!cur) return;
     if (!im) { toast("This file has one round, so there is nothing to compare it with."); return; }
     const fresh = !cmp || cmp.how !== how;                     // another round in the same layout keeps the zoom
-    cmp = { im, how };
+    cmp = { im, how, of: cur };
     const v = isVid(im), sides = how === "sides";
     (sides ? viewer.parentNode : viewer).insertBefore(pane, sides ? viewer : $("#gd"));
     pane.hidden = false; img2.hidden = v; vid2.hidden = !v; cmpBar.hidden = sides; $("#cmpLabB").hidden = false;
@@ -26,7 +25,7 @@
   function paintCompare() {
     const on = !!cmp, all = cur ? versionsOf(groupOf(cur)) : [], short = (im) => roundShort(im, all.indexOf(im) + 1);
     for (const s of ["#cmpPick", "#cmpWith", "#cmpHow"]) $(s).hidden = !on;
-    app.classList.toggle("cur-left", isCurNewer());
+    app.classList.toggle("cur-left", on);
     if (!on) return;
     const said = (im) => short(im) + (im === all[all.length - 1] ? " · latest" : "");
     $("#cmpShort").textContent = $("#cmpLabA").textContent = said(cmp.im); $("#cmpLabB").textContent = said(cur);
@@ -34,11 +33,12 @@
     for (const [s, h] of [["#cmpSlider", "slider"], ["#cmpSides", "sides"]]) $(s).setAttribute("aria-pressed", String(cmp.how === h));
   }
   // another file or round came on screen: the comparison goes on with it while there is another round of the same file
-  function followCompare() { if (!cmp) return; const o = cmpOthers(); if (o.length) startCompare(o.includes(cmp.im) ? cmp.im : cmpDefault()); else stopCompare(); }
+  // (opening the one on the right swaps the two)
+  function followCompare() { if (!cmp) return; const o = cmpOthers(); if (o.length) startCompare(o.includes(cmp.im) ? cmp.im : o.includes(cmp.of) ? cmp.of : cmpDefault()); else stopCompare(); }
   function placeCompare() {
     if (!cmp) return;
     $("#cmpStage").style.transform = `translate(${view.tx}px, ${view.ty}px) scale(${view.z})`;
-    pane.style.clipPath = cmp.how !== "slider" ? "" : isCurNewer() ? `inset(0 0 0 ${cmpX * 100}%)` : `inset(0 ${(1 - cmpX) * 100}% 0 0)`;
+    pane.style.clipPath = cmp.how !== "slider" ? "" : `inset(0 0 0 ${cmpX * 100}%)`;
     cmpBar.style.left = cmpX * 100 + "%"; cmpBar.setAttribute("aria-valuenow", Math.round(cmpX * 100));
   }
   function syncCompare() {

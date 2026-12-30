@@ -252,7 +252,7 @@
     if (!stay) { newBox.value = ""; discard(m.id); }           // discard: only a note left with nothing in it
     renderAll();
   }
-  newBox.addEventListener("keydown", (e) => { if (e.isComposing) return; if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); takeNewNote(false); } else if (e.key === "Escape") { newBox.value = ""; newBox.blur(); } });
+  newBox.addEventListener("keydown", (e) => { if (e.isComposing) return; if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); takeNewNote(false); } else if (e.key === "Escape") { e.preventDefault(); newBox.value = ""; newBox.blur(); } });
   newBox.addEventListener("blur", () => takeNewNote(document.activeElement === newBox));
   addEventListener("pagehide", () => takeNewNote(true), true);
   popText.addEventListener("input", () => {

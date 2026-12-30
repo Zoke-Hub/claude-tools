@@ -67,10 +67,10 @@
   let tool = "move", color = "red", hoverId = null, focusId = null, pulseId = null, draft = null, spaceDown = false, lastDown = null, hinted = false;
   let draftId = null;                          // video: the note being drawn or typed, kept out of the list until it is saved (Enter or Save in the note box)
   let activeId = null, ui = null;              // the note being made or edited; ui: "collect" (Done button showing) or "edit" (comment box open)
-  // Hide marks, one state: "shown"; "hidden" (the button or Shift + E, until a new mark starts); "peek" (E held: only the
+  // Hide marks, one state: "shown"; "hidden" (the button or a tap on E, until a new mark starts); "peek" (E held: only the
   // marks drawn meanwhile show); "peek-hidden" (E held while hidden: nothing shows; letting go goes back to hidden).
-  // The button or Shift + E switches shown <-> hidden and peek <-> peek-hidden; E down: shown -> peek, hidden -> peek-hidden;
-  // E up or the window losing focus: back again; a new mark: hidden -> shown, peek-hidden -> peek. The hide-marks class and
+  // The button switches shown <-> hidden and peek <-> peek-hidden; E down: shown -> peek, hidden -> peek-hidden; E up after a
+  // hold, or the window losing focus: back again; E up after a tap: the other way round; a new mark: hidden -> shown, peek-hidden -> peek. The hide-marks class and
   // the button's aria-pressed come from it (setHide). A mark drawn while E is held carries the hold's number (heldIn = holdNo),
   // so Undo or Delete of an earlier mark can't shift what shows; carryHeld moves it onto the store's copy of the note.
   let hide = "shown", holdNo = 0;
@@ -90,7 +90,7 @@
   // mode: "connecting" (until the store answers), "db", "local" (this browser only), "snapshot" (a saved copy).
   // offline: local because the store didn't answer (not because this view has none)
   let mode = "connecting", col = null, ovCol = null, inflight = 0, myId = null, users = null, offline = false;
-  const overall = new Map();                   // image id -> the text in its "Notes on the whole image" box
+  const overall = new Map();                   // image id -> the text in its "Overall notes" box
   const ovMeta = new Map();                    // image id -> its save record and Claude's side of it (ovRec)
   function renderOverallMeta() {
     if (!cur) return;

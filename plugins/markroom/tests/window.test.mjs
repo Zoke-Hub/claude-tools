@@ -17,7 +17,7 @@ test.before(async () => {
   const dir = tmpDir("window"), home = tmpDir("home"), at = (n) => path.join(dir, n); board = at("board");
   const film = (f) => execFileSync("ffmpeg", ["-v", "error", "-y", ...["red", "blue", "green"].flatMap((c) => ["-f", "lavfi", "-i", `color=${c}:s=320x180:r=25:d=2`]), "-f", "lavfi", "-i", "sine=frequency=300:duration=6",
     "-filter_complex", "[0][1][2]concat=n=3:v=1[v]", "-map", "[v]", "-map", "3:a", "-g", "12", "-pix_fmt", "yuv420p", "-c:a", "aac", f]);
-  film(at("r01.mp4")); film(at("r02.mp4")); fs.writeFileSync(at("One.png"), png(640, 360));
+  film(at("r01.mp4")); film(at("r02.mp4")); fs.writeFileSync(at("r01.beats.json"), JSON.stringify([{ label: "Red", a: 0, b: 2 }, { label: "Blue", a: 2, b: 4 }, { label: "Green", a: 4, b: 6 }])); fs.writeFileSync(at("One.png"), png(640, 360));
   build(["--out", board, "--title", "Test MarkRoom", "--group", "Film", at("r01.mp4") + "=Film r01", at("r02.mp4") + "=Film r02"], home);
   build(["--append", "--out", board, at("One.png")], home);
   b = await openBrowser(); p = b.page;
@@ -73,10 +73,10 @@ test("Q compares with the round before, with a slider and side by side; Done end
   await key("ArrowDown"); await key("q"); assert.ok(await p.until(`document.getElementById("vid2").readyState >= 2`));
   assert.match(await $(`s("#vid2").src`), /film-r01\.mp4$/); assert.ok(await p.until(`Math.abs(document.getElementById("vid2").currentTime - document.getElementById("vid").currentTime) < .05`), "on the same frame");
   const v = await p.rect("#viewer"); await p.drag([[v.x + v.w / 2, v.y + v.h / 2], [v.x + v.w / 4, v.y + v.h / 2]]); await p.sleep(100);
-  assert.match(await $(`s("#cmpPane").style.clipPath`), /^inset\(0(px)?( 0(px)?){2} 25%\)$/, "the slider moves, the newer round left of it");
+  assert.match(await $(`s("#cmpPane").style.clipPath`), /^inset\(0(px)?( 0(px)?){2} 25%\)$/, "the slider moves, the round on screen left of it");
   await p.press("#cmpSides"); await p.sleep(400);
-  const [l, r] = [await p.rect("#cmpPane"), await p.rect("#viewer")]; near(l.w, r.w, 1, "two frames of one size"); assert.ok(r.x + r.w <= l.x, "the latest on the left"); assert.ok((await p.rect("#versBtn")).x < (await p.rect("#cmpPick")).x, "and its name first");
-  await p.press("#versBtn"); await p.press('#versMenu [data-id="film-r01"]'); await p.sleep(400); assert.ok((await p.rect("#cmpPane")).x < (await p.rect("#viewer")).x, "still on the left with the older round on screen"); assert.match(await $(`s("#cmpLabA").textContent`), /latest/);
+  const [l, r] = [await p.rect("#cmpPane"), await p.rect("#viewer")]; near(l.w, r.w, 1, "two frames of one size"); assert.ok(r.x + r.w <= l.x, "the round on screen on the left"); assert.ok((await p.rect("#versBtn")).x < (await p.rect("#cmpPick")).x, "and its name first");
+  await p.press("#versBtn"); await p.press('#versMenu [data-id="film-r01"]'); await p.sleep(400); assert.ok((await p.rect("#cmpPane")).x > (await p.rect("#viewer")).x, "the older round, now on screen, is on the left"); assert.match(await $(`s("#cmpLabA").textContent`), /latest/);
   await p.press("#versBtn"); await p.press('#versMenu [data-id="film-r02"]'); await p.sleep(400);
   await p.press("#cmpDone"); await p.sleep(300); assert.equal(await hidden("cmpPane"), true); near((await p.rect("#viewer")).w, v.w, 1, "the window as it was");
   assert.deepEqual(p.errors, []);
@@ -87,9 +87,50 @@ test("the round list opens an older round and starts a comparison; the last roun
   await key("w"); assert.equal(await p.eval(`document.querySelectorAll("#labels .lastmarks .badge").length + "/" + document.querySelectorAll("#vpins .last").length + "/" + document.querySelectorAll("#vranges .last").length`), "1/2/1", "on the frame and on the timeline");
   assert.ok(+(await p.eval(`getComputedStyle(document.querySelector("#labels .lastmarks")).opacity`)) < .7, "faint"); await key("w"); assert.equal(await p.eval(`document.querySelectorAll(".lastmarks, #vpins .last").length`), 0);
   await p.press("#versBtn"); assert.equal(await p.eval(`document.querySelectorAll("#versMenu [data-id]").length`), 2);
-  await p.press("#versCmp"); await p.sleep(200); assert.equal(await hidden("cmpPane"), false); await key("Escape"); assert.equal(await hidden("cmpPane"), true);
+  await p.press('.vcmp[data-cmp="film-r01"]'); await p.sleep(200); assert.equal(await hidden("cmpPane"), false); await key("Escape"); assert.equal(await hidden("cmpPane"), true);
   await p.press("#versBtn"); await p.press('#versMenu [data-id="film-r01"]'); await p.sleep(300); assert.match(await $(`s("#versShort").textContent`), /^r01$/);
   assert.deepEqual(p.errors, []);
+});
+
+test("any round is compared from the list, the one on screen on the left; the last round's marks say what they said and what Claude answered", { skip }, async () => {
+  await open("Film", [note("old", 1, "film-r01", { t: 0, t2: 5.9, text: "Slower here", reply: "Now 2 s", items: [{ kind: "pin", color: "red", x: 80, y: 80 }] })]);
+  await key("ArrowUp", { held: 1 }); await p.sleep(300);        // the test before ended on the older round, and the place is kept
+  await key("w"); assert.ok(await p.until(`document.querySelector(".lastmarks > *")`)); assert.match(await $(`s(".lastmarks > *").title || s(".lastmarks > *").dataset.tip`), /#1\n“Slower here”\nClaude: Now 2 s/); assert.match(await $(`s("#vpins .last").title`), /Claude: Now 2 s/); await key("w");
+  const left = () => p.eval(`document.querySelector(".app").classList.contains("cur-left") + " " + document.querySelector("#cmpPane").style.clipPath`);
+  await p.press("#versBtn"); assert.equal(await p.eval(`document.querySelectorAll(".vcmp").length`), 1, "a button on each round but the one on screen"); await p.press(".vcmp"); await p.sleep(200); assert.match(await left(), /^true inset\(0(px)? 0(px)? 0(px)? 50%\)/); assert.match(await $(`s("#cmpShort").textContent`), /^r01/);
+  await p.press("#versBtn"); await p.press('#versMenu [data-id="film-r01"]'); await p.sleep(300); assert.match(await left(), /^true/, "the older round, selected, is on the left too"); assert.match(await $(`s("#cmpShort").textContent`), /^r02/, "beside the one it was compared with"); await key("Escape"); assert.deepEqual(p.errors, []);
+});
+
+test("the video's parts over the timeline: each counts its open notes as they change, a click goes to its start, a double-click zooms to it", { skip }, async () => {
+  await open("Film", [note("a", 1, "film-r01", { t: 2.5 }), note("b", 2, "film-r01", { t: 3 }), note("c", 3, "film-r01", { t: 4.5, status: "done" })]); await key("ArrowDown", { held: 1 }); await p.sleep(400);
+  const counts = () => p.eval(`[...document.querySelectorAll(".vbeat")].map((e) => { const b = e.querySelector("b"); return e.querySelector("span").textContent + (b.hidden ? 0 : b.textContent); }).join(" ")`);
+  assert.equal(await counts(), "Red0 Blue2 Green0"); await p.press('.vbeat[data-i="0"]'); near(await at(), 0, .05, "at the start"); await key("c"); await p.type("At the start"); await key("Enter"); await p.sleep(300); assert.equal(await counts(), "Red1 Blue2 Green0", "a new note is counted at once");
+  const r = await p.rect('.vbeat[data-i="1"]'), x = r.x + r.w / 2, y = r.y + r.h / 2; await p.move(x, y); await p.sleep(200); assert.match(await $(`s("#tip").textContent`), /^Blue\n.* · 2 open notes\n/);
+  await p.click(x, y); near(await at(), 2, .05, "its start"); await $(`s('.vbeat[data-i="1"]').dispatchEvent(new MouseEvent("dblclick", { bubbles: true }))`); await p.sleep(300);
+  assert.ok((await p.rect('.vbeat[data-i="1"]')).w > (await p.rect("#vtrack")).w * .85, "it fills the timeline"); assert.deepEqual(p.errors, []);
+});
+
+test("a range on the timeline tells its note all along, slides by its middle, and the playhead moves by its handle or below the range", { skip }, async () => {
+  await open("Film", [note("old", 1, "film-r01", { t: .5, t2: 5.5, text: "Slower here", reply: "Now 2 s" }), note("b", 2, "film-r02", { t: 1, t2: 4, text: "Too fast" })]); await key("ArrowUp", { held: 1 }); await p.sleep(300);
+  const tr = await p.rect("#vtrack"), len = await $("s('#vid').duration"), x = (t) => tr.x + tr.w * t / len, y = tr.y + 8, low = tr.y + tr.h - 4, range = () => p.eval(`(({ t, t2 }) => ({ t, t2 }))(window.__docs.get("marks/b"))`), tip = () => $(`s("#tip").hidden ? "" : s("#tip").textContent`);
+  const over = async (px, py) => { await p.move(px, py); await p.sleep(700); return tip(); };
+  assert.equal(await over(x(5.7), low), "", "no box on the timeline itself"); assert.match(await over(x(2.5), y), /#2 .*Too fast/, "the middle says what the ends say"); assert.match(await over(x(1) + 4, y), /#2 starts/);
+  await p.drag([[x(2.5), y], [x(3), y], [x(3.5), y]]); await p.sleep(300); let m = await range(); near(m.t, 2, .1, "the whole range went along"); near(m.t2 - m.t, 3, .001, "as long as before");
+  await p.drag([[x(3), low], [x(3.2), low], [x(3.4), low]]); await p.sleep(300); near(await at(), 3.4, .1, "below it the playhead moves"); assert.deepEqual([(await range()).t, (await range()).t2], [m.t, m.t2], "and the range stays");
+  await p.click(x(2.6), y); await p.sleep(300); near(await at(), 3.4, .1, "a click on the range leaves the playhead"); assert.ok(await $(`!!s('.card[data-id="b"].active, .card[data-id="b"].sel, #pop:not([hidden])')`), "and opens its note"); await key("Escape");
+  const h = await p.rect("#vhead"); await p.drag([[h.x + 1, h.y - 4], [h.x + 20, h.y - 4], [x(5), h.y - 4]]); await p.sleep(300); near(await at(), 5, .15, "by its handle, over the range"); assert.equal((await range()).t, m.t);
+  await key("w"); await p.sleep(200); assert.match(await over(x(5.3), y), /Last round, #1[^]*Slower here[^]*Claude: Now 2 s/, "the last round's too"); await key("w"); assert.deepEqual(p.errors, []);
+});
+
+test("the timeline's ends are round where the video ends and square where a stretch is cut from it; the roof comes with the frames", { skip }, async () => {
+  await open(); const cuts = () => p.eval(`["cut-a","cut-b"].map((c) => +document.querySelector("#tline").classList.contains(c)).join("")`), roof = () => p.eval(`document.getElementById("vframe").offsetWidth`); assert.equal(await cuts(), "00");
+  await p.size(700, 900); await p.sleep(200); assert.equal(await roof(), 0, "too narrow to tell the frames apart: no roof"); await p.size(1600, 950); await p.sleep(200);
+  await key("ArrowDown"); for (let i = 0; i < 6; i++) await key("."); assert.equal(await cuts(), "11"); assert.ok(await roof() > 5); await key(";"); assert.equal(await cuts(), "00"); assert.deepEqual(p.errors, []);
+});
+
+test("shortcuts: + adds a second key to an action, and it goes again", { skip }, async () => {
+  await open("one"); await p.press("#keysOpen"); assert.equal(await p.eval(`Math.max(...[...document.querySelectorAll(".kr")].map((r) => r.querySelectorAll(".kcap").length))`), 1, "one key each"); await p.press('[data-more="marker"]'); await key("y"); await p.press("#kApply");
+  const tool = () => $(`s('[data-tool][aria-pressed="true"]').dataset.tool`); await key("y"); assert.equal(await tool(), "pin"); await key("v"); await key("m"); assert.equal(await tool(), "pin", "the first one still works"); await p.press("#keysOpen"); await p.press('[data-less="marker"]'); await p.press("#kApply"); await key("v"); await key("y"); assert.equal(await tool(), "move"); assert.deepEqual(p.errors, []);
 });
 
 test("guides: the reviewer's own, kept in the browser, and the ones Claude added to the board", { skip }, async () => {
@@ -121,12 +162,12 @@ test("the preview alone: Shift + F leaves only the picture and its bar, which se
 test("the shortcuts window: a new key works at once after Apply, a taken one is asked about, Esc closes it, and it is kept", { skip }, async () => {
   await open("one");
   const openIt = async () => { await p.press("#keysOpen"); }, cap = (a) => p.press(`.kcap[data-a="${a}"]`), tool = () => $(`s('[data-tool][aria-pressed="true"]').dataset.tool`);
-  await openIt(); await cap("marker"); await key("p"); await cap("compare"); await key("b");
+  await openIt(); await cap("marker"); await key("o"); await cap("compare"); await key("b");
   assert.match(await $(`s(".clash").textContent`), /B is already Box\. Use it for Compare instead\?/); await p.press('[data-k="other"]'); await key("y");
   assert.match(await $(`s("#kMsg").textContent`), /^2 changes not applied$/); await key("m"); assert.equal(await tool(), "move", "nothing works behind the window");
-  await p.press("#kApply"); assert.equal(await hidden("keysPanel"), true); await key("m"); assert.equal(await tool(), "move", "M is free now"); await key("p"); assert.equal(await tool(), "pin");
-  assert.match(await $(`s('[data-tool="pin"]').title || s('[data-tool="pin"]').dataset.tip`), /Marker \(P\)/, "the hint says so too");
-  assert.deepEqual(await p.eval(`window.__docs.get("layout/keys-u_me").keys`), { marker: ["p"], compare: ["y"] });
+  await p.press("#kApply"); assert.equal(await hidden("keysPanel"), true); await key("m"); assert.equal(await tool(), "move", "M is free now"); await key("o"); assert.equal(await tool(), "pin");
+  assert.match(await $(`s('[data-tool="pin"]').title || s('[data-tool="pin"]').dataset.tip`), /Marker \(O\)/, "the hint says so too");
+  assert.deepEqual(await p.eval(`window.__docs.get("layout/keys-u_me").keys`), { marker: ["o"], compare: ["y"] });
   await p.press(".toast.undo button"); await p.sleep(100); await key("m"); assert.equal(await tool(), "pin", "Undo brings M back");
   await openIt(); await key("Escape"); assert.equal(await hidden("keysPanel"), true);
   assert.deepEqual(p.errors, []);

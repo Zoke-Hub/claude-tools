@@ -214,6 +214,9 @@ kbd { min-width: 24px; height: 24px; box-sizing: border-box; padding: 0 7px; bor
 .cmplab { position: absolute; left: 12px; bottom: 12px; z-index: 3; padding: 4px 8px; border-radius: 6px; background: rgba(13,12,11,.72); color: #F3F0EC; font: 500 12px/16px var(--f-ui); pointer-events: none; } .viewer > .cmplab { left: auto; right: 12px; }
 /* the round on screen is the newer one: it takes the left, in the picture and in the names above it */
 .cur-left .cmppane .cmplab { left: auto; right: 12px; } .cur-left .viewer > .cmplab { left: 12px; right: auto; }
+/* a round in the list: opened by a press, compared by its button, which shows on hover (always where nothing hovers) */
+.vrow { position: relative; } .vrow .vcmp { position: absolute; right: 6px; top: 4px; height: 28px; padding: 0 10px; border: 0; border-radius: 7px; background: var(--line); color: var(--fg); font: 500 12px/28px var(--f-ui); cursor: pointer; opacity: 0; } .vrow:hover .vcmp, .vrow .vcmp:focus-visible, .vrow .mi:focus-visible + .vcmp { opacity: 1; } .vrow .vcmp:hover { background: var(--accent); color: var(--accent-ink); } .vrow .vcmp:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.vrow:hover .mi:not(:last-child) .dim, .vrow:has(.vcmp:focus-visible) .dim { visibility: hidden; } @media (hover: none) { .vrow .vcmp { opacity: 1; } .vrow .mi:not(:last-child) { padding-right: 88px; } .vrow:hover .mi:not(:last-child) .dim { visibility: visible; } }
 .cur-left #cmpWith { order: 1; } .cur-left #cmpPick { order: 2; } .cur-left #cmpHow { order: 3; }
 .cmpbar { position: absolute; z-index: 3; top: 0; bottom: 0; width: 24px; margin-left: -12px; cursor: ew-resize; touch-action: none; outline: none; }
 .cmpbar::before { content: ""; position: absolute; left: 11px; top: 0; bottom: 0; width: 2px; background: #fff; }
@@ -288,7 +291,7 @@ textarea.drop-on { outline: 2px dashed var(--accent); outline-offset: -2px; }
 .pop-foot .swatches { padding: 0; margin-right: auto; }
 .pop-foot .sw { width: 22px; height: 22px; } .pop-foot .sw::before { width: 12px; height: 12px; }
 /* the last round's marks: in their own colour, faint, their lines dashed; they only show where they were */
-.ghost, .lastmarks { opacity: .5; } .lastmarks * { pointer-events: none !important; }
+.ghost, .lastmarks { opacity: .5; } .lastmarks * { pointer-events: none !important; } .t-move .lastmarks > * { pointer-events: auto !important; cursor: help; } .t-move .lastmarks > * * { pointer-events: auto !important; cursor: help; }
 
 .mini { position: relative; justify-self: center; width: 100%; max-width: 940px; border-radius: 6px; overflow: hidden;
   border: 1px solid var(--line); cursor: pointer; touch-action: none; background: var(--stage); }
@@ -353,10 +356,14 @@ textarea::placeholder { color: var(--muted); }
 .sentmsg { flex: 1 0 100%; margin: 0; color: var(--muted); font-size: 12px; line-height: 16px; } .sentmsg[data-state="failed"] { color: var(--danger); }
 
 /* a video's timeline: the track with its times and pins, the sound under it, and while it is zoomed a bar to move along it */
-.vbeats { position: relative; height: 18px; margin-bottom: 6px; }
-.vbeat { position: absolute; top: 0; height: 17px; box-sizing: border-box; border-radius: 4px; background: var(--chip); border: 1px solid var(--line); color: var(--muted);
-  font: 11px/15px var(--f-ui); padding: 0 6px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; cursor: pointer; }
-.vbeat.cur { color: var(--fg); border-color: var(--accent); }
+.vbeats { position: relative; height: 20px; margin-bottom: 4px; }
+.vbeat { appearance: none; position: absolute; top: 0; height: 20px; box-sizing: border-box; display: flex; align-items: center; gap: 6px; border: 0; border-right: 2px solid transparent; border-radius: 6px; background: var(--chip) padding-box; color: var(--muted);
+  font: 500 11.5px/20px var(--f-ui); padding: 0 8px; overflow: hidden; text-align: left; cursor: pointer; }
+.vbeat span { position: relative; flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; } .vbeat b { position: relative; flex: none; min-width: 14px; height: 14px; box-sizing: border-box; padding: 0 4px; border-radius: 7px; background: var(--line); color: var(--fg); font: 600 10px/14px var(--f-ui); text-align: center; }
+.vbeat:hover { color: var(--fg); background-color: var(--line); } .vbeat.cur { color: var(--fg); background-color: color-mix(in srgb, var(--accent) 16%, var(--chip)); }
+.vbeat i { position: absolute; left: 0; top: 0; bottom: 0; width: 0; background: color-mix(in srgb, var(--accent) 24%, transparent); } .vbeat.cur i { width: var(--p, 0); }
+.vbeat.from { border-top-left-radius: 0; border-bottom-left-radius: 0; } .vbeat.on { border-top-right-radius: 0; border-bottom-right-radius: 0; border-right-width: 0; }
+.cut-a > .vtrack { border-top-left-radius: 0; border-bottom-left-radius: 0; } .cut-b > .vtrack { border-top-right-radius: 0; border-bottom-right-radius: 0; }
 .vtrack { position: relative; height: var(--th, 26px); border-radius: 7px; background: var(--chip); cursor: pointer; touch-action: none; }
 .tl { user-select: none; -webkit-user-select: none; }
 .vtrack .tick { position: absolute; top: 0; height: 5px; border-left: 1px solid var(--faint); opacity: .5; } .vtrack .tick.fr { height: 3px; }
@@ -367,17 +374,17 @@ textarea::placeholder { color: var(--muted); }
 .vrng { position: absolute; z-index: 1; top: 2px; height: 13px; min-width: 3px; border-radius: 3.5px; background: var(--c); box-shadow: 0 0 0 1.5px var(--pinbg, var(--chip)); }
 .vrng.from { border-top-left-radius: 0; border-bottom-left-radius: 0; } .vrng.on { border-top-right-radius: 0; border-bottom-right-radius: 0; }
 .vpin.vend { width: 9px; height: 13px; margin-left: 0; border-radius: 0; transform: none; background: none; box-shadow: none; }
-.vpin.vend.out { margin-left: -9px; transform: scaleX(-1); } .vpin.vend.thin { width: 3px; } .vpin.vend.thin.out { margin-left: -3px; }
-.vend::before { content: ""; position: absolute; left: 4px; top: 3.5px; width: 1.5px; height: 6px; border-radius: 1px; background: #fff; opacity: .75; } .vend.thin::before, .vend.last::before { display: none; }
-.vend::after { content: ""; position: absolute; inset: -5px -1px -5px -8px; }
+.vpin.vend.out { margin-left: -9px; } .vpin.vend.thin { width: 3px; } .vpin.vend.thin.out { margin-left: -3px; }
+.vend::before { content: ""; position: absolute; left: 4px; top: 3px; height: 7px; border-left: 2px solid #fff; opacity: .75; } .vend.out::before { left: auto; right: 4px; }      /* a border: the browser keeps its width the same wherever it falls */ .vend.thin::before, .vend.last::before { display: none; }
+.vend::after { content: ""; position: absolute; inset: -2px -1px -2px -8px; } .vend.out::after { inset: -2px -8px -2px -1px; }
 .vpin.ink, .vrng.ink { --pinbg: var(--inkring); }
 .vpin.done, .vrng.done { opacity: .5; } .vpin.sel:not(.vend), .vrng.sel { box-shadow: 0 0 0 1.5px var(--pinbg, var(--chip)), 0 0 0 3.5px var(--accent); z-index: 3; } .vend.sel { z-index: 4; }
 /* the last round's: the same shapes, hollow and faint; a click goes to that frame */
 .vpin.last { z-index: 1; opacity: .55; cursor: pointer; background: none; box-shadow: inset 0 0 0 1.5px var(--c); } .vpin.vend.last { box-shadow: none; }
 .vrng.last { z-index: 0; opacity: .55; background: none; box-shadow: inset 0 0 0 1.5px var(--c); cursor: pointer; }
 .vrng::before { content: ""; position: absolute; left: 0; right: 0; top: -2px; bottom: -2px; }
-.vtrack.shift .vrng, .vtrack.shift .vend { cursor: grab; }
-.ro .vpin { cursor: pointer; }
+.vtrack .vrng:not(.last), .vtrack.shift .vend { cursor: grab; } .vtrack.slide, .vtrack.slide * { cursor: grabbing !important; }
+.ro .vpin, .ro .vtrack .vrng { cursor: pointer; }
 /* the playhead: a line down to the foot of the wave, a handle over the track to take it by, and once frames can be told apart a
    roof as wide as the frame it is on, with that frame lit under it */
 .vhead { position: absolute; z-index: 4; width: 2px; margin-left: -1px; background: var(--accent); pointer-events: none; }
@@ -428,6 +435,7 @@ body.idle .dock { opacity: 0; } body.idle .app.solo .viewer { cursor: none; }
 .kr { position: relative; display: flex; align-items: center; gap: 4px; min-height: 32px; margin: 0 -8px; padding: 0 8px; border-radius: 8px; } .kr:hover { background: var(--chip); }
 .kr .nm2 { margin-right: auto; } .kr .dot { width: 10px; height: 10px; margin: 0 2px 0 1px; border-radius: 50%; background: var(--c); box-shadow: 0 0 0 1px var(--faint); }
 .kcap { appearance: none; border: 0; min-width: 24px; height: 24px; padding: 0 7px; border-radius: 6px; background: var(--chip); color: var(--fg); font: 500 12px/1 var(--f-ui); white-space: nowrap; cursor: pointer; } .kr:hover .kcap, .kcap:hover { background: var(--line); }
+.kmore { appearance: none; flex: none; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 6px; background: none; color: var(--muted); display: grid; place-items: center; cursor: pointer; } .kmore svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; } button.kmore:hover { color: var(--fg); background: var(--line); } .kmore:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .kcap.none { background: none !important; color: var(--muted); font-weight: 400; } .kcap.new { background: var(--accent) !important; color: var(--accent-ink); } .kcap.rec { height: 28px; background: var(--bg) !important; color: var(--accent); box-shadow: 0 0 0 2px var(--accent); font-weight: 600; }
 .clash { flex: 1 0 100%; } .kr.wrap { flex-wrap: wrap; background: var(--chip); padding-bottom: 12px; } .clash p { margin: 4px 0 8px; } .clash .btn { height: 32px; background: var(--line); }
 .dlg footer { display: flex; align-items: center; gap: 8px; padding: 12px 20px 20px; } #kMsg { margin-left: auto; margin-right: 8px; }
@@ -441,7 +449,7 @@ body.idle .dock { opacity: 0; } body.idle .app.solo .viewer { cursor: none; }
 /* every hover hint on the board: shown the moment the pointer is on it, gone the moment it leaves
    (the browser's own title tooltip waits about a second) */
 .hovertip { position: fixed; z-index: 45; max-width: 280px; padding: 5px 9px; border-radius: 6px; background: var(--fg); color: var(--bg);
-  font: 500 12px/1.35 var(--f-ui); white-space: normal; pointer-events: none; box-shadow: 0 4px 14px rgba(0,0,0,.25); }
+  font: 500 12px/1.35 var(--f-ui); white-space: pre-line; overflow-wrap: anywhere; pointer-events: none; box-shadow: 0 4px 14px rgba(0,0,0,.25); }
 /* short messages at the foot of the page: one at a time (#toast), and above it the closed tabs with Undo, three at most */
 .toasts { position: fixed; left: 50%; bottom: calc(22px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); z-index: 20; width: max-content;
   max-width: calc(100% - 32px); display: grid; justify-items: center; gap: 8px; pointer-events: none; }

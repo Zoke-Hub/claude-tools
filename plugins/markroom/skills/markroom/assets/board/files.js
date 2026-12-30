@@ -36,7 +36,6 @@
       $("#miniImg").src = im.src;
     }
     setRange(null);                                            // a range armed on the last file goes: its chip and Set in too
-    $("#ovLabel").textContent = v ? "Notes on the whole video" : "Notes on the whole image";
     viewer.setAttribute("aria-label", (v ? "Video" : "Image") + " under review. Scroll to move, pinch or ⌘/Ctrl + scroll to zoom.");
     const mini = $("#mini"); mini.hidden = v || !wide(); mini.style.aspectRatio = W + " / " + H;
     layoutWindow(); measure();

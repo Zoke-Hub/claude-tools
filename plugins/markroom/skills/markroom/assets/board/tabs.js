@@ -252,7 +252,7 @@
     undoTimer(u);
     if (byKey) btn.focus();                                    // closed with the keyboard: its × is gone, so the focus goes to Undo
   }
-  tabPop.addEventListener("keydown", (e) => { if (e.key === "Escape") closeTabPop(); if (e.key !== "Tab") e.stopPropagation(); });   // tool keys don't fire in here
+  tabPop.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.preventDefault(); closeTabPop(); } if (e.key !== "Tab") e.stopPropagation(); });   // tool keys don't fire in here
   document.addEventListener("pointerdown", (e) => { if (tabPopFor && !e.target.closest("#tabPop, #sendClaude")) closeTabPop(); });
   window.addEventListener("resize", () => { if (tabPopFor) closeTabPop(); });
   window.addEventListener("scroll", () => { if (tabPopFor && tabAnchor && tabAnchor.isConnected) placeTabPop(tabAnchor); }, true);   // the page or the tab row
@@ -363,7 +363,7 @@
   tabRow.addEventListener("dragstart", (e) => e.preventDefault());           // the browser's own picture drag would end this one
   window.addEventListener("pointerup", (e) => { if (tabDrag.el && e.pointerId === tabDrag.id) endTabDrag(false); });
   window.addEventListener("pointercancel", (e) => { if (tabDrag.el && e.pointerId === tabDrag.id) endTabDrag(!tabDrag.on); });
-  window.addEventListener("keydown", (e) => { if (tabDrag.on && e.key === "Escape") { e.stopPropagation(); endTabDrag(true); } }, true);
+  window.addEventListener("keydown", (e) => { if (tabDrag.on && e.key === "Escape") { e.preventDefault(); e.stopPropagation(); endTabDrag(true); } }, true);
   // a held touch drag mustn't scroll the row or the page under the finger
   document.addEventListener("touchmove", (e) => { if (tabDrag.on) e.preventDefault(); }, { passive: false });
   // vis: the open tabs in their new order. Closed tabs keep their place among them, so reopening one puts it back where it was.

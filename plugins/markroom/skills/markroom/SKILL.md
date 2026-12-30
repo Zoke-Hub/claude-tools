@@ -115,7 +115,7 @@ working folder (or add `--project <folder>`): that folder is the project the boa
 ## Read the feedback
 
 1. `ArtifactData` `list` on `marks`, with `out_dir: <board>/feedback/<YYYY-MM-DD>`, **and always `list` on `overall`** with
-   `out_dir: <board>/feedback/<YYYY-MM-DD>-overall`. `overall` holds the "Notes on the whole image / video" box at the
+   `out_dir: <board>/feedback/<YYYY-MM-DD>-overall`. `overall` holds the "Overall notes" box at the
    top of the notes panel. Reviewers write real change requests there (it saves as they type; there is no Post button), so missing it means
    missing feedback, and it has been missed before. Check `overall` on every board in the project, every round.
    Also `list` on `tabs` (small; no `out_dir` needed). **Skip the closed tabs** (`hidden: true`) when reading and rendering

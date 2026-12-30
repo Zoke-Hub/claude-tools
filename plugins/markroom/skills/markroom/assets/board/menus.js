@@ -21,7 +21,7 @@
   document.addEventListener("pointerdown", (e) => { if (menuEl && !e.target.closest(".menu") && !menuBtn.contains(e.target)) closeMenu(); }, true);
   addEventListener("resize", () => closeMenu());
   for (const el of document.querySelectorAll(".menu")) el.addEventListener("keydown", (e) => {
-    if (e.key === "Escape") { e.stopPropagation(); closeMenu(true); return; }
+    if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); closeMenu(true); return; }
     if (e.key !== "ArrowDown" && e.key !== "ArrowUp") { if (e.target.matches("input") || e.key === "Enter" || e.key === " " || e.key === "Tab") e.stopPropagation(); return; }
     e.preventDefault(); e.stopPropagation();
     const all = [...el.querySelectorAll("button")].filter((b) => b.getClientRects().length), i = all.indexOf(document.activeElement);
@@ -35,6 +35,7 @@
     const v = VID();
     setSwitch("#swMarks", !isHidden()); setSwitch("#swLast", lastOn); $("#swLast").disabled = !prevRound();
     $("#guidesNow").textContent = guidesSaid();
+    $("#soloMenu").hidden = $("#soloLine").hidden = v;           // a video has its button beside the timeline
     $("#copyFrameLbl").textContent = v ? "Copy the frame" : "Copy the image"; $("#saveFrameLbl").textContent = v ? "Save the frame" : "Save the image";
     for (const [id, z] of [["#fit", fitZ()], ["#fill", fillZ()], ["#actual", 1]]) $(id).setAttribute("aria-pressed", String(Math.abs(view.z - z) < z * .005));
     paintGuideMenu();
@@ -54,10 +55,10 @@
     const vs = versionsOf(groupOf(cur)).reverse(), other = cmpDefault(), el = $("#versMenu");
     const day = (im) => { try { return im.added ? new Date(im.added).toLocaleDateString([], { day: "numeric", month: "short" }) : ""; } catch (_) { return ""; } };
     el.innerHTML = vs.map((im, i) => { const n = [...marks.values()].filter((m) => m.img === im.id && m.status !== "done").length + (ovOpen(im.id) ? 1 : 0);
-      return `<button class="mi" role="menuitemradio" aria-checked="${im === cur}"${im === cur ? ' aria-current="true"' : ""} data-id="${esc(im.id)}"><span>${esc(im.label)}</span><span class="dim">${[n ? n + " open" : "", i ? day(im) : "Latest"].filter(Boolean).join(" · ")}</span></button>`; }).join("")
-      + (other ? `<hr><button class="mi" id="versCmp"><span>Compare with ${esc(roundShort(other, versionsOf(groupOf(cur)).indexOf(other) + 1))}</span><span class="keys">${capsOf("compare")}</span></button>` : "");
+      const can = im !== cur && isVid(im) === VID(), isNow = !!cmp && cmp.im === im;
+      return `<div class="vrow"><button class="mi" role="menuitemradio" aria-checked="${im === cur}"${im === cur ? ' aria-current="true"' : ""} data-id="${esc(im.id)}"><span>${esc(im.label)}</span><span class="dim">${[im === cur ? "Selected" : isNow ? "Compared" : "", n ? n + " open" : "", i ? day(im) : "Latest"].filter(Boolean).join(" · ")}</span></button>${can ? `<button class="vcmp" data-cmp="${esc(im.id)}" title="${esc("Beside " + cur.label + (im === other ? keyHint("compare") : ""))}" aria-label="Compare ${esc(im.label)} with ${esc(cur.label)}">Compare</button>` : ""}</div>`; }).join("");
     el.querySelectorAll("[data-id]").forEach((b) => b.addEventListener("click", pick(() => switchVersion(IMAGES.find((im) => im.id === b.dataset.id)))));
-    const c = $("#versCmp"); if (c) c.addEventListener("click", pick(() => startCompare(other)));
+    el.querySelectorAll("[data-cmp]").forEach((b) => b.addEventListener("click", pick(() => startCompare(imgById(b.dataset.cmp)))));
     openMenu(el, $("#versBtn"));
   });
 

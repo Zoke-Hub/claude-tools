@@ -24,6 +24,7 @@
   function buildTrack() { resetSpan(); layoutWindow(); }
   // the timeline over the stretch it shows (wave.js): times, beats, pins and the sound
   // in seconds while it shows much, in frames once a frame is wide enough: a tick for each, and its timecode on every few
+  const FRAME_SEEN = 6;                                          // px a frame takes from where each has its tick, and the playhead its roof
   const TICKS = [1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 1800];
   function drawTrack() {
     const d = tdur(), span = tB - tA, px = vtrack.clientWidth || 800, f1 = fps(), fw = framePx(), whole = Math.round(f1);
@@ -31,14 +32,16 @@
     let h = "";
     const mark = (t, cls, text) => { const x = tpos(t) * px; if (x < 6 || x > px - 6) return;                          // none on the box's round corners
       h += `<span class="tick${cls}" style="left:${x / px * 100}%"></span>` + (text && t > 0 && x > 30 && x < px - 30 ? `<span class="tlab" style="left:${x / px * 100}%">${text}</span>` : ""); };
-    if (fw >= 5) for (let k = Math.ceil(tA * f1 - 1e-6); k <= tB * f1 + 1e-6; k++) if (few ? k % few : k % whole) mark(k / f1, " fr", "");
+    if (fw >= FRAME_SEEN) for (let k = Math.ceil(tA * f1 - 1e-6); k <= tB * f1 + 1e-6; k++) if (few ? k % few : k % whole) mark(k / f1, " fr", "");
     if (few) for (let k = Math.ceil(tA * f1 / few - 1e-6) * few; k <= tB * f1 + 1e-6; k += few) mark(k / f1, "", tcOf(k / f1));
     else { const step = TICKS.find((s) => s / span * px >= 56) || 3600; for (let k = Math.ceil(tA / step - 1e-6); k * step <= tB + 1e-6; k++) mark(k * step, "", k * step + "s"); }
     $("#vticks").innerHTML = h;
     const beats = cur.beats || [], bl = $("#vbeats");
     bl.hidden = !beats.length;
-    bl.innerHTML = beats.map((b, i) => { const a = clamp(tpos(b.a), 0, 1), z = clamp(tpos(b.b), 0, 1); return z > a ? `<span class="vbeat" data-i="${i}" title="${esc(b.label)}" style="left:${a * 100}%;width:${(z - a) * 100}%">${esc(b.label)}</span>` : ""; }).join("");
-    bl.querySelectorAll(".vbeat").forEach((el) => el.addEventListener("click", () => seekTo(beats[+el.dataset.i].a)));
+    // the video's parts: a click goes to where one starts, a double-click zooms the timeline to it
+    bl.innerHTML = beats.map((b, i) => { const a = clamp(tpos(b.a), 0, 1), z = clamp(tpos(b.b), 0, 1), w = (z - a) * px; if (z <= a) return "";
+      return `<button class="vbeat${tpos(b.a) < -1e-4 ? " from" : ""}${tpos(b.b) > 1.0001 ? " on" : ""}" tabindex="-1" data-i="${i}" aria-label="${esc(b.label)}" style="left:${a * 100}%;width:${(z - a) * 100}%"><i></i>${w >= 34 ? `<span>${esc(b.label)}</span>` : ""}${w >= 70 ? "<b hidden></b>" : ""}</button>`; }).join("");
+    bl.querySelectorAll(".vbeat").forEach((el) => { const b = beats[+el.dataset.i], pad = (b.b - b.a) * .04; el.addEventListener("click", () => seekTo(b.a)); el.addEventListener("dblclick", () => setSpan(b.a - pad, b.b + pad)); });
     renderPins(); drawWave(); if (d) tickVideo();
   }
   // A note on the timeline: a pin at its moment; a range is a solid clip in the note's colour, cut square where it starts and ends,
@@ -46,25 +49,35 @@
   // time placed by at(t) in % of a line w px wide; `last` draws the last round's notes, hollow and faint, which only show where they were.
   const GRIPS = 26;                                              // px: a clip shorter than this has no room for its grips' lines
   function pinsOf(at, a, b, w, notes = onImage(), last = false) {
-    const how = RO || last ? "" : " · drag to move";
+    const how = RO || last || isSolo() ? "" : " · drag to move";
     let p = "", r = "";
     for (const m of notes) {
       if (m.t == null) continue;
       const cls = last ? " last" : (m.status === "done" ? " done" : "") + (m.id === activeId || m.id === focusId ? " sel" : "") + (noteColor(m) === COLORS.ink ? " ink" : ""), c = `--c:${noteColor(m)}`;
-      const id = (t) => (last ? `data-at="${t}"` : `data-id="${esc(m.id)}"`), no = (last ? "Last round, #" : "#") + m.n, about = m.text ? " · " + esc(m.text.slice(0, 80)) : "", inside = (t) => t >= a - 1e-6 && t <= b + 1e-6;
+      const id = (t) => (last ? `data-at="${t}"` : `data-id="${esc(m.id)}"`), no = (last ? "Last round, #" : "#") + m.n, about = last ? esc(noteTip(m)) : m.text ? " · " + esc(m.text.slice(0, 80)) : "", inside = (t) => t >= a - 1e-6 && t <= b + 1e-6;
       if (m.t2 == null) {
         if (inside(m.t)) p += `<span class="vpin${cls}" ${id(m.t)} data-end="t" title="${no} · ${esc(whereText(m, false))}${about}${how}" style="left:${at(m.t)}%;${c}"></span>`;
         continue;
       }
       const x = Math.max(m.t, a), y = Math.min(m.t2, b), thin = (at(m.t2) - at(m.t)) / 100 * w < GRIPS ? " thin" : "";
-      if (y > x) r += `<span class="vrng${cls}${m.t < a ? " from" : ""}${m.t2 > b ? " on" : ""}" ${id(m.t)} style="left:${at(x)}%;width:${at(y) - at(x)}%;${c}"></span>`;
+      if (y > x) r += `<span class="vrng${cls}${m.t < a ? " from" : ""}${m.t2 > b ? " on" : ""}" ${id(m.t)} title="${no} · ${esc(whereText(m, false))}${about}${how}" style="left:${at(x)}%;width:${at(y) - at(x)}%;${c}"></span>`;
       for (const [end, side, word] of [["t", "in", "starts"], ["t2", "out", "ends"]]) if (inside(m[end]))
-        p += `<span class="vpin vend ${side}${thin}${cls}" ${id(m[end])} data-end="${end}" title="${no} ${word} at ${tcOf(m[end])}${about}${how ? " · drag to move this end; Shift + drag moves the whole range" : ""}" style="left:${at(m[end])}%;${c}"></span>`;
+        p += `<span class="vpin vend ${side}${thin}${cls}" ${id(m[end])} data-end="${end}" title="${no} ${word} at ${tcOf(m[end])}${about}${how ? " · drag to move this end" : ""}" style="left:${at(m[end])}%;${c}"></span>`;
     }
     return [r, p];
   }
+  // the open notes of each part of the video, on its box
+  function countBeats() {
+    const open = onImage().filter((m) => m.t != null && m.status !== "done");
+    for (const el of $("#vbeats").querySelectorAll(".vbeat")) {
+      const b = cur.beats[+el.dataset.i], n = open.filter((m) => m.t >= b.a - 1e-3 && m.t < b.b - 1e-3).length, num = el.querySelector("b");
+      el.title = [b.label, tcOf(b.a) + " to " + tcOf(b.b) + (n ? " · " + n + " open note" + (n > 1 ? "s" : "") : ""), "Double-click zooms in on it"].join("\n");
+      if (num) { num.textContent = n; num.hidden = !n; }
+    }
+  }
   function renderPins() {
     if (!VID()) return;
+    countBeats();
     const at = (t) => tpos(t) * 100, w = vtrack.clientWidth, [r, p] = pinsOf(at, tA, tB, w), [r0, p0] = pinsOf(at, tA, tB, w, lastNotes(), true);
     $("#vranges").innerHTML = r0 + r; $("#vpins").innerHTML = p0 + p;
     if (isSolo()) { const d = tdur(); $("#dpins").innerHTML = pinsOf((t) => t / d * 100, 0, d, $("#dline").clientWidth).join(""); }
@@ -76,8 +89,8 @@
     keepInView(t);
     $("#vtc").innerHTML = tcOf(t) + " <small>/ " + tcOf(d) + "</small>";
     // once frames can be told apart the playhead sits on its frame's start, and a roof as wide as the frame shows which it is
-    const fw = framePx(), byFrame = fw >= 3, at = tpos(byFrame ? frameStart(t) : t), h = $("#vhead"), px = vtrack.clientWidth;
-    $("#vframe").style.width = byFrame ? clamp(fw, 0, Math.max(0, px - at * px)) + "px" : "0";
+    const fw = framePx(), byFrame = fw >= 3, isSeen = fw >= FRAME_SEEN, at = tpos(byFrame ? frameStart(t) : t), h = $("#vhead"), px = vtrack.clientWidth;
+    $("#vframe").style.width = isSeen ? clamp(fw, 0, Math.max(0, px - at * px)) + "px" : "0";
     h.style.left = clamp(at, 0, 1) * 100 + "%"; h.style.opacity = at < -.001 || at > 1.001 ? 0 : 1;
     const vin = $("#vin"); vin.hidden = rangeIn == null || rangeIn < tA || rangeIn > tB; if (rangeIn != null) vin.style.left = tpos(rangeIn) * 100 + "%";
     if (waveOn()) paintPast();
@@ -86,7 +99,7 @@
     $("#vplay").querySelector(".lbl").textContent = playing ? "Pause" : "Play"; $("#vplay").classList.toggle("on", playing);
     $("#vplay").querySelector("svg").innerHTML = playing ? '<path d="M8 5v14M16 5v14"/>' : '<path d="M8 5l11 7-11 7z"/>';
     const beats = cur.beats || [];
-    $("#vbeats").querySelectorAll(".vbeat").forEach((el) => { const b = beats[+el.dataset.i]; el.classList.toggle("cur", !!b && t >= b.a && t < b.b); });
+    $("#vbeats").querySelectorAll(".vbeat").forEach((el) => { const b = beats[+el.dataset.i], a = Math.max(b.a, tA), z = Math.min(b.b, tB); el.classList.toggle("cur", t >= b.a && t < b.b); el.style.setProperty("--p", clamp((t - a) / (z - a), 0, 1) * 100 + "%"); });
     schedule();
   }
   function loopVideo() { tickVideo(); vraf = !vid.paused && !vid.ended ? requestAnimationFrame(loopVideo) : 0; }
@@ -98,9 +111,9 @@
   const trackSeek = (e) => { const t = trackTime(e); scrubTo(framePx() >= 3 ? frameStart(t) : t); };
   const endScrub = () => { if (vdrag) { vdrag = false; dragLock(false); } };
   // A note on the timeline moves by dragging it: a pin moves its note's moment; a range's in or out end moves that
-  // end (never past the other: a range stays at least a frame long); Shift + drag on either end or on the bar between them
-  // slides the whole range, keeping its length. The frame follows the end being moved. A press that doesn't move (less
-  // than DRAG_PX) opens the note, as a click on a pin always did; the bar without Shift moves the playhead, as before.
+  // end (never past the other: a range stays at least a frame long); a drag on the bar between them (or Shift + drag on
+  // an end) slides the whole range, keeping its length. The frame follows the end being moved. A press that doesn't move (less
+  // than DRAG_PX) opens the note. The playhead is moved by its handle, or anywhere on the track beside or below the notes.
   // The note is looked up by id on every move: a reply or another viewer's change arriving mid-drag puts a fresh copy of
   // it in marks, and the move goes on that copy.
   const DRAG_PX = 3;
@@ -109,11 +122,12 @@
   vtrack.addEventListener("pointerdown", (e) => {
     const hit = e.target.closest(".vpin, .vrng"), m = hit && marks.get(hit.dataset.id);
     if (hit && hit.dataset.at) { if (e.button === 0) seekTo(+hit.dataset.at); return; }      // a note of the last round: its frame
-    if (m && (e.shiftKey || !hit.classList.contains("vrng"))) {
+    if (m) {
       if (e.button !== 0) return;
       e.preventDefault(); getSelection()?.removeAllRanges(); dragLock(true);
-      const end = e.shiftKey && m.t2 != null ? "both" : hit.dataset.end || "t";
+      const end = hit.classList.contains("vrng") || (e.shiftKey && m.t2 != null) ? "both" : hit.dataset.end || "t";
       pinDrag = { id: m.id, end, x0: e.clientX, grab: trackTime(e), before: { t: m.t, t2: m.t2, tc: m.tc }, moved: false };
+      vtrack.classList.toggle("slide", end === "both" && !RO);
       try { vtrack.setPointerCapture(e.pointerId); } catch (_) {}
       return;
     }
@@ -139,10 +153,11 @@
   // the button comes up (or the window loses it): a move is saved and can be undone; a press that didn't move opens the note
   function endPinDrag() {
     const p = pinDrag; if (!p) return;
-    pinDrag = null; dragLock(false);
+    pinDrag = null; dragLock(false); vtrack.classList.remove("slide");
     const m = marks.get(p.id);
     if (!m) return;                                                // deleted elsewhere meanwhile
-    if (!p.moved) { seekTo(dragEndAt(p, m)); openComment(m.id, false); return; }
+    // a click on the bar leaves the playhead where it is inside the range
+    if (!p.moved) { const t = shownT(); if (p.end !== "both" || t < m.t - 1e-3 || t > m.t2 + 1e-3) seekTo(dragEndAt(p, m)); openComment(m.id, false); return; }
     if (m.t === p.before.t && m.t2 === p.before.t2) return;        // dragged back to where it was
     undo.push({ t: "time", id: m.id, before: p.before });
     touched(m); saveNow(m.id, "time");
@@ -151,7 +166,7 @@
   // the drag follows the pointer and ends wherever the button comes up, also where the track couldn't capture the pointer
   window.addEventListener("pointermove", (e) => { if (pinDrag) dragPin(e); else if (vdrag) trackSeek(e); });
   for (const ev of ["pointerup", "pointercancel", "blur"]) window.addEventListener(ev, () => { endPinDrag(); endScrub(); });
-  // with Shift held, a range's ends and bar show the grab cursor: Shift + drag slides the whole range
+  // with Shift held, a range's ends show the grab cursor too: Shift + drag slides the whole range
   addEventListener("keydown", (e) => { if (e.key === "Shift") vtrack.classList.add("shift"); });
   addEventListener("keyup", (e) => { if (e.key === "Shift") vtrack.classList.remove("shift"); });
   addEventListener("blur", () => vtrack.classList.remove("shift"));
@@ -191,7 +206,14 @@
   }
   // the picture fitted again, once the page has its new shape
   function refit() { autoFit = true; requestAnimationFrame(() => { layoutWindow(); measure(); if (vw && vh) { view.z = fitZ(); clampView(); } schedule(); }); }
+  // In an artifact that already has the browser's full screen MarkRoom only fills the page: there the browser takes Escape before
+  // any page sees it and leaves every full screen at once, so a second one inside the first would always go with it.
+  const isPageFull = () => window.parent !== window && !document.fullscreenElement && innerWidth >= screen.width * .98 && innerHeight >= screen.height * .9;
+  let isTold = false;
   function screenFull(on) {
+    if (on && isPageFull()) {
+      const back = keysOf(isSolo() ? "previewFull" : "fullScreen"); if (back && !isTold) toast(back + " comes back here. Escape leaves the artifact’s full screen first."); isTold = true; return;
+    }
     try {
       // the whole page, not just .app: the Send and Copy pop-ups, messages and the picture viewer sit outside it
       const root = document.documentElement;
@@ -199,6 +221,7 @@
       else if (!on && document.fullscreenElement) document.exitFullscreen().catch(() => {});
     } catch (_) {}
   }
-  document.addEventListener("fullscreenchange", () => { if (!document.fullscreenElement) { app.classList.contains("full") && setFull(false); setSolo(false); } });
+  // the browser's Escape closed it: the last thing opened goes, and what was open before it stays
+  document.addEventListener("fullscreenchange", () => { if (document.fullscreenElement) return; if (isSolo()) setSolo(false); else setFull(false); });
   $("#fullBtn").addEventListener("click", () => setFull(!app.classList.contains("full")));
 

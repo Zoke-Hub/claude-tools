@@ -36,7 +36,7 @@ test("the script saves only what changed, refuses a taken key, and puts keys bac
   assert.deepEqual(saved(), { frameBack: ["Left", "Z"] });
   const taken = run(home, "--set", "frameForward=M");
   assert.equal(taken.status, 1); assert.match(taken.stderr, /Nothing was changed[\s\S]*belongs to marker/); assert.deepEqual(saved(), { frameBack: ["Left", "Z"] });
-  assert.equal(run(home, "--set", "marker=P", "--set", "frameForward=M").status, 0, "both in one call");
+  assert.equal(run(home, "--set", "marker=O", "--set", "frameForward=M").status, 0, "both in one call");
   assert.equal(run(home, "--set", "fill=").status, 0, "an action can have no key");
   assert.match(run(home).stdout, /frameBack\s+Left, Z .*yours/);
   assert.equal(run(home, "--set", "nothing=Z").status, 1); assert.equal(run(home, "--set", "marker=Space").status, 1);
@@ -69,7 +69,7 @@ test("without a file of their own: 0 fits, the arrows step, and Z does nothing",
   const { board } = makeMixedBoard({ size: [960, 540], secs: 4 });
   await open(board, "one");
   assert.equal(await fits({ key: "0", code: "Digit0" }), 1); assert.equal(await fits({ key: "?", code: "Slash", shiftKey: true }), 0);
-  assert.equal(await tip("#fit"), "Fit the whole image (0)"); assert.equal(await tip("[data-tool=move]"), "Move and select (V or H). Drag empty space to pan.");
+  assert.equal(await tip("#fit"), "Fit the whole image (0)"); assert.equal(await tip("[data-tool=move]"), "Move and select (V). Drag empty space to pan.");
   assert.equal(await p.eval(`document.querySelectorAll("[title*='{']").length`), 0, "no hint keeps its {place}");
   await open(board, "clip");
   await p.key("ArrowRight"); assert.equal(await time(), "00:00:01");

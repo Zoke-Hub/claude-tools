@@ -21,7 +21,7 @@ Database collections (the page subscribes to all five):
   awaiting: "<round label>" } // written by Claude only: replied, done once that round is up (SKILL.md, "Reply and resolve")
 // video notes add: t (seconds, frame-rounded), tc ("MM:SS:FF"), t2 (end of a range, optional).
 // A note may have no marks at all (items: []): on a video a comment at a timecode, on an image one written in New note.
-// overall/<image id>: the "Notes on the whole image / video" box
+// overall/<image id>: the "Overall notes" box
 { img, text, atts, vids, at, status: "open" | "done", reply, edited, awaiting }   // reply, awaiting and status written by Claude; atts, vids as in marks
 // rounds/<round id>: a round added live (SKILL.md, "Next round"), without republishing the page
 { id, label, src: "<asset id>", w, h, added: ISO, group?, chat?: "<chat key>", chatName?: "<name> [<ref>]", type?: "video", poster?: "<asset id>", fps?, dur?, beats?, wave?, cuts? }   // wave, cuts: the sound and the cuts on the timeline (build_board.mjs works them out)

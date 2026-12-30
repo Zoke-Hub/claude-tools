@@ -77,14 +77,14 @@
       <div class="mi mzoom"><span>Zoom</span><button class="tbtn" data-press="#zout" aria-label="Zoom out"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12h12"/></svg></button><span class="zoomval" id="mzoomval">100%</span><button class="tbtn" data-press="#zin" aria-label="Zoom in"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12h12M12 6v12"/></svg></button></div>
       <div class="pickrow"><button id="fit" title="Fit the whole image{fit}">Fit</button><button id="fill" title="Fill the viewer{fill}">Fill</button><button id="actual" title="Actual pixels (1:1){actualSize}">Actual</button></div>
       <hr>
-      <button class="mi" id="swMarks" role="switch" aria-checked="false"><span>Marks</span><span class="keys" data-keys="hideToggle"></span><i class="swt"></i></button>
+      <button class="mi" id="swMarks" role="switch" aria-checked="false"><span>Marks</span><span class="keys" data-keys="hide"></span><i class="swt"></i></button>
       <button class="mi" id="swLast" role="switch" aria-checked="false"><span>Last round’s notes</span><span class="keys" data-keys="lastMarks"></span><i class="swt"></i></button>
       <button class="mi" id="guidesOpen"><span>Guides</span><span class="dim" id="guidesNow">Off</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
       <hr>
       <button class="mi" id="copyFrame"><span id="copyFrameLbl">Copy the image</span><span class="keys" data-keys="copyFrame"></span></button>
       <button class="mi" id="saveFrame"><span id="saveFrameLbl">Save the image</span><span class="keys" data-keys="saveFrame"></span></button>
       <p class="tip">Full size, to your Downloads folder</p>
-      <hr>
+      <hr id="soloLine">
       <button class="mi" id="soloMenu"><span>Preview full screen</span><span class="keys" data-keys="previewFull"></span></button>
     </div>
     <div id="viewGuides" hidden>
@@ -133,7 +133,7 @@
   <div class="transport" id="transport" hidden>
     <div class="tl" id="tline">
       <div class="vbeats" id="vbeats" hidden></div>
-      <div class="vtrack" id="vtrack" title="Click or drag to move the playhead"><div id="vticks"></div><div id="vranges"></div><div id="vpins"></div><div class="vin" id="vin" hidden></div></div>
+      <div class="vtrack" id="vtrack"><div id="vticks"></div><div id="vranges"></div><div id="vpins"></div><div class="vin" id="vin" hidden></div></div>
       <div class="wave" id="wave" hidden><canvas id="waveAll"></canvas><canvas id="wavePast"></canvas><div id="wmarks"></div></div>
       <div class="vhead" id="vhead"><i id="vframe"></i></div>
       <div class="zbar" id="zbar" title="Drag an end to zoom the timeline, the middle to move along it. Double-click shows the whole video."><i id="zthumb"><b data-end="a"></b><b data-end="b"></b></i></div>
@@ -169,7 +169,7 @@
     </div>
     <section class="whole" aria-labelledby="ovLabel">
       <div class="overall">
-        <div class="ov-head"><label for="overall"><span class="side-lbl" id="ovLabel">Notes on the whole image</span></label><span class="state" id="ovState" hidden></span>
+        <div class="ov-head"><label for="overall"><span class="side-lbl" id="ovLabel">Overall notes</span></label><span class="state" id="ovState" hidden></span>
           <span class="ov-saved" id="ovSaved" aria-live="polite"><span aria-hidden="true"></span><span class="vh"></span></span></div>
         <textarea id="overall" rows="1" placeholder="Anything that applies everywhere"></textarea>
         <div class="pics" id="ovPics" hidden></div>

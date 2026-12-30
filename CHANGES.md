@@ -3,6 +3,18 @@
 Newest first, each entry dated. A version number can stay the same from one entry to the next, so an update goes by the
 date: the entries after the date a tool's copy was installed on a computer are new there.
 
+## 2026-12-30 (c) · MarkRoom: any two rounds compared, a clearer timeline, one key per action
+
+- **Compare any two rounds:** point at a round in the round list and press Compare. The round you selected is always on the left; opening the other one swaps them. (It was the newer one on the left.)
+- **The last round's notes** (W) say what was noted and what Claude answered when you point at one, on the picture and on the timeline.
+- **A range on the timeline** moves whole when you drag it by its middle; its ends still move by themselves. Its note shows wherever you point at it. The playhead moves by its handle, or by a click below the
+  notes. The hint box over the empty timeline is gone, and a range's two handles are the same width.
+- **The video's parts** over the timeline fill as it plays and count their open notes; a double-click zooms to one. Where the timeline is zoomed in, an end the video runs on past is square.
+- **Shortcuts:** each action has one key, and + in the shortcuts window adds a second. A tap on E switches the marks on or off, holding it hides them only while held (Shift + E is gone).
+  H no longer picks Move (V does) and K no longer plays (Space does); keys you changed yourself stay.
+- **Escape** closes one thing at a time. Where the artifact itself is full screen, Escape leaves that first (the browser's own rule), so F or Shift + F leaves MarkRoom's view there.
+- "Notes on the whole image / video" is now "Overall notes".
+
 ## 2026-12-30 (b) · PulseWise Go: answer Claude from your phone, and a page that fits a tablet
 
 - **Answers.** Open a pulse that needs you and Claude's question stands below its beats, with the same options. One press sends it. Where there are several questions, or more than one answer,

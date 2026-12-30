@@ -14,8 +14,8 @@ pins on the timeline (a click goes there) and each mark dashed in its place on i
 `layout/guides`); **Copy** (⌘/Ctrl + C) and **Save** (Shift + S) the image or frame at full size, without marks (saving goes to the browser's Downloads
 folder: a page can't choose another; the name says what it is, `Bridge film r04 00-41-12.png`); the preview alone, full screen.
 
-**Compare** (Q, or in the round list): another round of the same file over this one with a slider, or side by side; a video's two rounds stay
-on the same frame. The newer round is on the left. Side by side, the notes come under the two frames. Notes and marks are those of the round on screen. **Done**, Q or Esc ends it.
+**Compare** (Q for the round before, or the Compare button a round shows in the round list when the pointer is on it): another round of the same file over this one with a slider, or side by side; a video's two rounds stay
+on the same frame. The round on screen (the one selected) is always on the left; opening the other one swaps them. Side by side, the notes come under the two frames. Notes and marks are those of the round on screen. **Done**, Q or Esc ends it.
 
 **Viewer**: scroll moves, ⌘/Ctrl + scroll or a pinch zooms, Space + drag pans; a very wide strip has a small map under it.
 
@@ -38,9 +38,9 @@ on the same frame. The newer round is on the left. Side by side, the notes come 
 - Undo with ⌘Z / Ctrl+Z (it takes back the last mark, move or edit, wherever on the board it was made: a change on another
   file opens that file first, a video at the note's moment, and a short notice names it). Delete or Backspace removes
   the picked mark, or the whole note when no single mark is picked.
-- The eye button hides all marks. Holding E hides them only while it is held; a mark drawn meanwhile stays in view while
-  E is held and after (the others come back on release, and the next press hides it like any other). Shift + E
-  switches hiding on or off like the button, and starting a new mark brings every mark back. E does nothing while a
+- The eye button hides all marks. One key does both: a tap on E switches them like the button, holding it hides them only while
+  it is held; a mark drawn meanwhile stays in view while E is held and after (the others come back on release, and the next press
+  hides it like any other). Starting a new mark brings every mark back. E does nothing while a
   note or field is being typed in.
 
 **Notes: marks gather into one note until Done**
@@ -56,7 +56,7 @@ on the same frame. The newer round is on the left. Side by side, the notes come 
 - Card actions, on the card in hand: **Show**, **Mark done / Reopen**, **Delete**.
 - Filters: All / Open / Done, plus This file / All files (the item on screen, or every open tab) when the board has several images or videos.
 - Editing a note that is marked Done, or adding a mark to it, reopens it.
-- There is also a "Notes on the whole image" (or video) box per file. It stays in view near the top of the notes panel, under
+- There is also an "Overall notes" box per file. It stays in view near the top of the notes panel, under
   **New note** and above the list of notes, which scrolls on its own.
 - **Pictures and videos in notes:** paste (⌘V) or drop a picture (PNG, JPEG, GIF or WebP) or a video (MP4, MOV or WebM),
   up to 20 MB each (the file store's limit; a bigger file is refused with a plain message), into any note box: the comment
@@ -98,7 +98,7 @@ resized); a row the reviewer scrolled stays where it is until then. Numbers run 
 Rounds of the same thing (built with `--group`) share **one tab**: the tab opens the latest round, and the round's button
 at the right end of the tabs' row (outside the scrolling tabs, so it never scrolls away) opens an older one. It shows a
 short form of the round ("r07 · latest": the label's round number, else "Round 7"); its list has each round's full
-label with its open-note count, and Compare. Alt/Option + ↑/↓ steps to the newer or older
+label with its open-note count, and a Compare button on each but the one on screen. Alt/Option + ↑/↓ steps to the newer or older
 version. Notes stay on the round they were written on. None of these keys act while a note or field is being typed in.
 Switching versions keeps your place, so the same part can be compared round to round: the other round opens at the same
 zoom and on the same spot (mapped by proportion when the two are different sizes; an untouched, fitted view stays fitted).
@@ -154,19 +154,20 @@ Alt/Option + ←/→, the "All files" note filter and **Copy all** (which names 
   it. While marking, **Done** sits beside the marks (as on images); Done, Enter or C puts the cursor in the box. Enter or **Save** saves the
   note (so does Esc; one left empty is thrown away). It joins the cards only once it is saved, but is stored as you go. On an image the box
   makes a note without a mark, on Enter.
-- Under the picture, as wide as it: an optional lane of named beats, then the timeline with a pin for each note, and a range as one solid
-  clip in its colour, from where it starts to where it ends. Click a pin or an end of a clip to open its note, drag it to move that moment or end (an end never passes the
-  other), Shift + drag on a range to slide it whole. The frame follows, ⌘Z / Ctrl+Z takes it back.
+- Under the picture, as wide as it: an optional lane of the video's named parts (its beats: a click goes to where one starts, a double-click zooms the timeline to it, its open notes are counted on it), then the timeline with a pin for each note, and a range as one solid
+  clip in its colour, from where it starts to where it ends. Click a pin or a clip to open its note. Drag a pin or an end of a clip to move that moment or end (an end never passes the
+  other), and a clip by its middle to slide it whole (Shift + drag on an end does too). The playhead moves by its handle, or by a click or drag on the track beside or below the notes. The frame follows, ⌘Z / Ctrl+Z takes it back.
 - **Sound wave** (R, or its button): the sound under the timeline, with the video's cuts. Off, its room goes to the picture. ↑ / ↓ go to
   the cut before or after.
 - **Zoom the timeline**: `.` and `,`, or ⌘/Ctrl + scroll on it; `;` shows the whole video, and back. The bar under it is
   always there: pull an end to zoom, the middle to move along, double-click for the whole video. Close in, each frame has its tick, every few their
-  timecode, and the playhead a roof as wide as the frame it is on.
+  timecode, and the playhead a roof as wide as the frame it is on. Round ends are the video's own; where a stretch is cut from it the end is square.
 - Beside it the player: speed (0.25× to 2×, kept for the visit), previous / next note, −1f, play, +1f, next. **Set in** (I) starts a range.
-- **Preview full screen** (Shift + F): the picture alone, with one slim bar (play, time, seek line with the notes' pins). Esc comes back.
+- **Preview full screen** (Shift + F): the picture alone, with one slim bar (play, time, seek line with the notes' pins). Esc comes back. Where the artifact itself is in the browser's
+  full screen, Esc always leaves that one first (no page can stop it), so there Shift + F comes back.
 - The notes panel on the right holds the cards, the same as images (**Show** seeks to the note).
 - A note's marks show on its frame (or across its range, and 0.4 s after a single frame), and whenever the note is selected.
   Moving the playhead and marking again starts a new note.
 - **Full screen** (F, or the button at the end of the tool bar; images and videos alike): the frame and the notes panel take
   the screen, the slim header stays so the tabs still switch files, and switching tabs stays in full screen. Esc or the button exits.
-- Keys: Space or K play/pause · ←/→ one frame · Shift + ←/→ one second · ↑/↓ the cut before or after · I range in · N plays at 2×, and back to normal on N or a pause · C or Enter type the note · F full screen.
+- Keys: Space play/pause · ←/→ one frame · Shift + ←/→ one second · ↑/↓ the cut before or after · I range in · N plays at 2×, and back to normal on N or a pause · C or Enter type the note · F full screen.

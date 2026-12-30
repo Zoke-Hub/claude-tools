@@ -23,7 +23,7 @@ export const ACTIONS = {
   draw: ["Draw tool", "any"], text: ["Text tool", "any"],
   red: ["Red", "any"], blue: ["Blue", "any"], green: ["Green", "any"], black: ["Black", "any"],
   undo: ["Undo", "any"], delete: ["Delete the picked mark or note", "any"],
-  hideHold: ["Hide the marks while held", "any"], hideToggle: ["Hide the marks, on or off", "any"],
+  hide: ["Hide the marks: a tap switches, a hold only while held", "any"],
   zoomIn: ["Zoom in", "any"], zoomOut: ["Zoom out", "any"], fit: ["Fit the whole image", "any"], fill: ["Fill the viewer", "any"],
   actualSize: ["Actual pixels (1:1)", "any"], fullScreen: ["Full screen", "any"],
   tabLeft: ["Open the tab to the left", "any"], tabRight: ["Open the tab to the right", "any"],
@@ -41,8 +41,8 @@ export const ACTIONS = {
 
 const MODS = { shift: "shift", alt: "alt", option: "alt", opt: "alt", mod: "mod", ctrl: "mod", control: "mod", cmd: "mod", command: "mod", meta: "mod", "⌘": "mod" };
 const NAMED = { arrowleft: "left", arrowright: "right", arrowup: "up", arrowdown: "down", "←": "left", "→": "right", "↑": "up", "↓": "down",
-  spacebar: "space", del: "delete", plus: "+", minus: "-", comma: ",", slash: "/", period: ".", dot: "." };
-const WORDS = new Set(["left", "right", "up", "down", "space", "delete", "backspace", "home", "end", "pageup", "pagedown", ...Array.from({ length: 12 }, (_, i) => "f" + (i + 1))]);
+  spacebar: "space", del: "delete", backspace: "delete", plus: "+", minus: "-", comma: ",", slash: "/", period: ".", dot: "." };
+const WORDS = new Set(["left", "right", "up", "down", "space", "delete", "home", "end", "pageup", "pagedown", ...Array.from({ length: 12 }, (_, i) => "f" + (i + 1))]);
 const FIXED = new Set(["enter", "return", "escape", "esc", "tab"]);
 const SHIFTED = { "/": "?", "=": "+", "-": "_", ";": ":", "'": '"', ",": "<", ".": ">", "[": "{", "]": "}", "\\": "|", "`": "~" };
 const BROWSER = new Set(["w", "t", "n", "q", "r", "l"]);
@@ -72,13 +72,14 @@ const meet = (a, b) => a === "any" || b === "any" || a === b;
 // action or key, or a key another entry of theirs has) is left out, that action keeps MarkRoom's keys, and `problems` says so in
 // words. A key of theirs that MarkRoom gives another action (a new one, after an update) stays theirs: `yields` lists each as
 // { own, other, key }, the other action going without it.
-const GONE = new Set(["imageTabLeft", "imageTabRight"]);        // actions that are no more: an old file's entries for them are passed over
+const GONE = new Set(["imageTabLeft", "imageTabRight", "hideHold", "hideToggle"]);        // actions that are no more: an old file's entries for them are passed over
 export function shortcuts(own) {
   const base = read(DEFAULTS), problems = [], yields = [], mine = {}, ids = {};
   if (own === undefined) {
     try { own = fs.existsSync(ownFile()) ? read(ownFile()) : {}; } catch (e) { own = {}; problems.push(`${ownFile()} can't be read (${e.message}), so MarkRoom's own are used`); }
   }
   if (!own || typeof own !== "object" || Array.isArray(own)) own = {};
+  if (!own.hide && (own.hideHold || own.hideToggle)) own = Object.assign({}, own, { hide: own.hideHold || own.hideToggle });      // two keys became one
   for (const a of Object.keys(ACTIONS)) ids[a] = base[a].map(keyId);
   for (const [a, v] of Object.entries(own)) {
     if (a === "about" || GONE.has(a)) continue;

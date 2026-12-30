@@ -350,7 +350,7 @@ def main():
     if a.overall:
         ov = [b for _, _, b in read_docs(a.overall) if isinstance(b, dict) and ((b.get("text") or "").strip() or b.get("atts") or b.get("vids"))]
         if ov:
-            lines.insert(1, "\n## Notes on the whole image / video (the box at the top of the notes panel)\n")
+            lines.insert(1, "\n## Overall notes (the box at the top of the notes panel)\n")
             for i, b in enumerate(ov):
                 ln = f"- **{b.get('img', '?')}** ({b.get('status', 'open')}): {(b.get('text') or '').strip() or '(pictures only)'}"
                 lines.insert(2 + i, ln + pics_line(b) + reply_lines(b, since=""))

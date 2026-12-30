@@ -92,15 +92,14 @@ test("Delete removes a note, undo brings it back in full, Mark done and Reopen a
   assert.deepEqual(p.errors, []);
 });
 
-test("holding E hides the marks, letting go shows them; Shift + E switches", { skip }, async () => {
+test("holding E hides the marks while it is held, a tap on E switches them", { skip }, async () => {
   await open("one");
   await p.key("m"); await p.click(...at(0.5, 0.5)); await p.key("Escape"); await p.sleep(100);
   const shown = async () => { await p.sleep(80); return p.eval(`[...document.querySelectorAll("#labels .pin")].filter((e) => e.checkVisibility({ opacityProperty: true, visibilityProperty: true })).length`); };
   assert.equal(await shown(), 1);
   await p.key("e", { up: false }); assert.equal(await shown(), 0, "hidden while E is held");
-  await p.key("e", { down: false }); assert.equal(await shown(), 1, "back when it's let go");
-  await p.key("E", { held: 8 }); assert.equal(await shown(), 0, "Shift + E hides");
-  await p.key("E", { held: 8 }); assert.equal(await shown(), 1, "and shows again");
+  await p.sleep(260); await p.key("e", { down: false }); assert.equal(await shown(), 1, "back when it's let go");
+  await p.key("e"); assert.equal(await shown(), 0, "a tap hides"); await p.key("e"); assert.equal(await shown(), 1, "and another shows them");
   assert.deepEqual(p.errors, []);
 });
 

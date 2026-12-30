@@ -230,7 +230,7 @@
   }
 
   // ---------- the whole-file box ----------
-  // ovRec(id), a file's "Notes on the whole image" record: reply, status, atts (Claude's side, and the box's pictures), exists
+  // ovRec(id), a file's "Overall notes" record: reply, status, atts (Claude's side, and the box's pictures), exists
   // ("unknown" until the store answers: no set then, it could wipe a reply the page hasn't seen yet; then "yes" | "no"),
   // fields (changes not sent yet), flying (the write under way), timer (typing waits 600 ms, for each file on its own),
   // queued, said (the line beside the box's label). A field waiting or under way is this viewer's: a copy arriving from the
@@ -242,7 +242,7 @@
     return m;
   }
   const ovMine = (m, k) => !!((m.fields && k in m.fields) || (m.flying && k in m.flying));
-  // The save status beside "Notes on the whole image", by state: the short word shown, and the full sentence (the hover
+  // The save status beside "Overall notes", by state: the short word shown, and the full sentence (the hover
   // hint, and what screen readers hear). A failed save shows its full sentence (see .ov-saved[data-state="failed"]).
   const OV_SAID = {
     saving: ["Saving…", "Saving. Claude reads it with the other notes once it's saved."],

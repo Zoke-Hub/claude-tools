@@ -1,7 +1,7 @@
 /* PART guides.js · MarkRoom · by Zoke · Copyright 2026 Zoke. Free to use and to share unchanged; fixes only, no other changes (see LICENSE).
    Holds: The guides over the picture, and the last round's marks.
    Needs: core, tabs, marks, cards, input, send, video, layout, menus
-   Gives: guides, claudeGuides, guidesSaid, toggleGuides, paintGuideMenu, renderGuides, lastOn, prevRound, lastNotes, toggleLast, ghostMarks */
+   Gives: guides, claudeGuides, guidesSaid, toggleGuides, paintGuideMenu, renderGuides, lastOn, prevRound, lastNotes, toggleLast, noteTip, ghostMarks */
   // ---------- guides ----------
   // Safe area, thirds, centre and a crop are each viewer's own (kept in this browser). Claude's own guides come with the
   // board, for everyone: layout/guides = { list: [{ label, v: 0..1 } | { label, h: 0..1 } | { label, box: [x, y, w, h] }, …] },
@@ -60,6 +60,8 @@
     const n = lastNotes().length, name = p && roundShort(p, versionsOf(groupOf(cur)).indexOf(p) + 1);
     toast(!lastOn ? "The last round’s notes are off" : n ? `Showing ${name}’s ${n} note${n > 1 ? "s" : ""}, faint${VID() ? ": on the timeline, and each mark on its frame" : ""}` : name + " has no notes");
   }
+  // a last round's note under the pointer: what it said, and what Claude answered
+  const noteTip = (m) => { const cut = (s) => (s.length > 420 ? s.slice(0, 420) + "…" : s); return "\n" + (m.text ? "“" + cut(m.text) + "”" : "No text, marks only") + "\n" + (m.reply ? "Claude: " + cut(m.reply) : "No reply from Claude"); };
   function ghostMarks() {
     const p = lastOn && prevRound(); if (!p) return ["", ""];
     const kx = W / p.w, ky = H / p.h, t = vid.currentTime || 0; let s = "", h = "";
@@ -69,7 +71,7 @@
         const it = Object.assign({}, o), c = COLORS[it.color] || COLORS.red;
         if (it.p) it.p = it.p.map((v, k) => v * (k % 2 ? ky : kx)); else { it.x *= kx; it.y *= ky; if (it.x2 != null) { it.x2 *= kx; it.y2 *= ky; } }
         s += `<g class="ghost" stroke-dasharray="8 7">${shapeSVG(it, c, false, "", 1)}</g>`;
-        h += labelHTML({ id: "", n: m.n, status: "open" }, it, i, c, false);
+        h += labelHTML({ id: "", n: m.n, status: "open" }, it, i, c, false).replaceAll('data-id=""', "").replace(/^<\w+/, `$& title="${esc("Last round, #" + m.n + noteTip(m)).replaceAll("$", "$$$$")}"`);
       });
     }
     return [s, h && `<div class="lastmarks">${h}</div>`];

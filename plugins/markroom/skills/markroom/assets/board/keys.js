@@ -1,12 +1,12 @@
 /* PART keys.js · MarkRoom · by Zoke · Copyright 2026 Zoke. Free to use and to share unchanged; fixes only, no other changes (see LICENSE).
    Holds: The keyboard shortcuts: which action a key press asks for, and how each action's keys are written on the page.
    Needs: core, tabs, cards, saving, input, video
-   Gives: KEYS, keyIds, actionOf, keyShown, capText, capsOf, keysOf, keyHint, pairOf, paintHints */
+   Gives: KEYS, keyIds, actionOf, keyShown, capText, keysOf, keyHint, pairOf, paintHints */
   // CFG.keys: { action: [key ids] }, put in at the build by scripts/shortcuts.mjs from assets/shortcuts.json and the user's own
   // file. The shortcuts are free to change (LICENSE, section 9): change them there, not in this code.
   const KEYS = CFG.keys || {};
   const VIDEO_KEYS = new Set(["play", "frameBack", "frameForward", "secondBack", "secondForward", "range", "writeNote", "doubleSpeed", "cutPrev", "cutNext", "timelineIn", "timelineOut", "timelineWhole", "waveToggle"]);
-  const KEY_NAMES = { " ": "space", arrowleft: "left", arrowright: "right", arrowup: "up", arrowdown: "down", "=": "+", _: "-" };
+  const KEY_NAMES = { " ": "space", arrowleft: "left", arrowright: "right", arrowup: "up", arrowdown: "down", "=": "+", _: "-", backspace: "delete" };      // Backspace is a Mac's Delete
   // The ids a key press can stand for, the closest first. A sign goes by itself, with or without Shift, since keyboards differ
   // in where it sits; for a letter or a named key Shift counts, and where no action has it with Shift, the plain key's does it.
   function keyIds(e) {
@@ -51,9 +51,9 @@
   function paintHints() {
     for (const [el, t] of HINTS) { el.title = t.replace(/\{(\w+)\}/g, (_, a) => keyHint(a)); delete el.dataset.tip; }
     for (const el of document.querySelectorAll("[data-keys]")) el.innerHTML = capsOf(el.dataset.keys);
-    const hold = keysOf("hideHold"), flip = keysOf("hideToggle"), ways = [hold && "Hold " + hold + " to hide them while held", flip && flip + " switches hiding on or off"].filter(Boolean);
-    $("#hide").title = "Hide marks to see the image clean" + (ways.length ? ". " + ways.join("; ") : "");
-    $("#hide").setAttribute("aria-keyshortcuts", ariaKeys(["hideHold", "hideToggle"]));
+    const key = keysOf("hide");
+    $("#hide").title = "Hide marks to see the image clean" + (key ? ". Tap " + key + " to switch, hold it to hide them only while held" : "");
+    $("#hide").setAttribute("aria-keyshortcuts", ariaKeys(["hide"]));
     $("#vspeedSel").setAttribute("aria-keyshortcuts", ariaKeys(["doubleSpeed"]));
     $("#vspeed").title = "Speed" + (keysOf("doubleSpeed") ? " (" + keysOf("doubleSpeed") + " toggles 2×)" : "");
     const rounds = pairOf("versionNewer", "versionOlder");

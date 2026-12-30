@@ -1,7 +1,7 @@
 /* PART wave.js · MarkRoom · by Zoke · Copyright 2026 Zoke. Free to use and to share unchanged; fixes only, no other changes (see LICENSE).
    Holds: The timeline's zoom, the sound wave under it, and the cuts.
    Needs: core, marks, input, send, video, layout
-   Gives: tA, tB, tdur, tpos, framePx, resetSpan, zoomAtHead, toggleSpan, keepInView, waveOn, toggleWave, drawWave, paintPast, stepCut */
+   Gives: tA, tB, tdur, tpos, framePx, setSpan, resetSpan, zoomAtHead, toggleSpan, keepInView, waveOn, toggleWave, drawWave, paintPast, stepCut */
   // ---------- the stretch of the video the timeline shows ----------
   // tA to tB, the whole video unless zoomed in. The keys zoom around the playhead, Ctrl / ⌘ + scroll around the pointer; a
   // plain scroll moves along it. The bar under the timeline shows which stretch it is: drag it, or an end of it to zoom.
@@ -18,6 +18,8 @@
     tA = clamp(a, 0, d - s); tB = tA + s; spanD = d;
     if (isZoomed()) lastSpan = [tA, tB];
     $("#zbar").classList.toggle("all", !isZoomed());
+    // round ends are the video's own; a stretch cut from it runs on past them, so that side is square
+    $("#tline").classList.toggle("cut-a", tA > 1e-3); $("#tline").classList.toggle("cut-b", tB < d - 1e-3);
     Object.assign($("#zthumb").style, { left: tA / d * 100 + "%", width: s / d * 100 + "%" });
     drawTrack();
   }

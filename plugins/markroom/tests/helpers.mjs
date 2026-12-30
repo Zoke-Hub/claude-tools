@@ -126,6 +126,8 @@ export async function openBrowser() {
       for (let i = 1; i < points.length; i++) { const [a, z] = [points[i - 1], points[i]]; for (let k = 1; k <= 4; k++) await ev("mouseMoved", [a[0] + (z[0] - a[0]) * k / 4, a[1] + (z[1] - a[1]) * k / 4], 1); }
       await ev("mouseReleased", points[points.length - 1], 0);
     },
+    // the pointer, with no button held
+    async move(x, y) { await send("Input.dispatchMouseEvent", { type: "mouseMoved", x, y, button: "none", buttons: 0, pointerType: "mouse" }); },
     // the mouse wheel at page coordinates; `held` as in drag
     async wheel(x, y, deltaY, held = 0) { await send("Input.dispatchMouseEvent", { type: "mouseWheel", x, y, deltaX: 0, deltaY, modifiers: held }); },
     // a real key: down and up (`up: false` keeps it down, `down: false` only lets it go); `held` as in drag
@@ -140,8 +142,8 @@ export async function openBrowser() {
     async press(sel) { const r = await page.rect(sel); await page.click(r.x + r.w / 2, r.y + r.h / 2); },
     // types words into whatever has the focus
     async type(words) { await send("Input.insertText", { text: words }); },
-    // the window's size, and the light or dark theme (null: the browser's own again)
-    async size(w, h) { await send("Emulation.setDeviceMetricsOverride", { width: w, height: h, deviceScaleFactor: 1, mobile: false }); },
+    // the window's size (and the screen's scaling), and the light or dark theme (null: the browser's own again)
+    async size(w, h, scale = 1) { await send("Emulation.setDeviceMetricsOverride", { width: w, height: h, deviceScaleFactor: scale, mobile: false }); },
     async theme(name) { await send("Emulation.setEmulatedMedia", { features: name ? [{ name: "prefers-color-scheme", value: name }] : [] }); },
     // turns prefers-reduced-motion on or off
     async reducedMotion(on) { await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: on ? "reduce" : "no-preference" }] }); },
