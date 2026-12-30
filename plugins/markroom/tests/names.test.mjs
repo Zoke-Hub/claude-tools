@@ -9,7 +9,7 @@ import { spawnSync } from "child_process";
 import { BROWSER, BUILD, CONNECTED, build, mockPage, openBrowser, png, tmpDir } from "./helpers.mjs";
 import { nameRound, nextName, parseName } from "../skills/markroom/scripts/names.mjs";
 
-const skip = !BROWSER ? "no Edge or Chrome found" : false;
+const skip = !BROWSER ? "no browser found" : false;
 let clock = 0;
 // posts a file on a list of rounds, as the build does
 const post = (images, file, kind, sameTab) => { const r = nameRound(images, file + ".png", kind, sameTab); images.push(Object.assign({ id: file.toLowerCase(), added: new Date(2026, 0, 1, 0, 0, clock++).toISOString() }, r)); return r; };

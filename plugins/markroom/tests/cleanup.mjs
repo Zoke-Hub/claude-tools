@@ -47,7 +47,7 @@ function newest(dir) {
 // browsers left running on a folder, found by the folder's name in their command line
 function browsersOn(name) {
   try {
-    const out = WIN ? execFileSync("powershell", ["-NoProfile", "-Command", "Get-CimInstance Win32_Process -Filter \"Name='msedge.exe' OR Name='chrome.exe'\" | ForEach-Object { \"$($_.ProcessId) $($_.CommandLine)\" }"], { encoding: "utf8", windowsHide: true })
+    const out = WIN ? execFileSync("powershell", ["-NoProfile", "-Command", "Get-CimInstance Win32_Process -Filter \"Name LIKE '%headless%shell.exe' OR Name='msedge.exe' OR Name='chrome.exe' OR Name='brave.exe'\" | ForEach-Object { \"$($_.ProcessId) $($_.CommandLine)\" }"], { encoding: "utf8", windowsHide: true })
       : execFileSync("ps", ["-axww", "-o", "pid=,command="], { encoding: "utf8" });
     return out.split("\n").filter((l) => l.includes("--user-data-dir=") && l.includes(name)).map((l) => parseInt(l, 10)).filter(Boolean);
   } catch (_) { return []; }

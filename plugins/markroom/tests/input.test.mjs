@@ -5,7 +5,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { BROWSER, CONNECTED, HAS_FFMPEG, makeMixedBoard, mockPage, openBrowser } from "./helpers.mjs";
 
-const skip = !BROWSER ? "no Edge or Chrome found" : !HAS_FFMPEG ? "no ffmpeg found" : false;
+const skip = !BROWSER ? "no browser found" : !HAS_FFMPEG ? "no ffmpeg found" : false;
 let b = null, p = null, url = null;
 test.before(async () => {
   if (skip) return;

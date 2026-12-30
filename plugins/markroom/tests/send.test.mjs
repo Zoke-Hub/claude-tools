@@ -7,7 +7,7 @@ import fs from "fs";
 import path from "path";
 import { BROWSER, CONNECTED, build, makeBoard, mockPage, openBrowser, png } from "./helpers.mjs";
 
-const skip = BROWSER ? false : "no Edge or Chrome found";
+const skip = BROWSER ? false : "no browser found";
 let b = null, p = null;
 test.before(async () => { if (!skip) { b = await openBrowser(); p = b.page; } });
 test.after(async () => { if (b) await b.close(); });

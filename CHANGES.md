@@ -3,6 +3,18 @@
 Newest first, each entry dated. A version number can stay the same from one entry to the next, so an update goes by the
 date: the entries after the date a tool's copy was installed on a computer are new there.
 
+## 2026-12-30 (e) · MarkRoom: animations named A19_r12, no missed notes, a clearer window
+
+- **Names.** An animation's file is named A19_r12; its tab reads "A19 Animation" or "A19 Storyboard" and its version r12. A storyboard and its animation share one tab, and one made again later
+  closes by itself when the next render is posted. A second version of an animation has its own tabs (A19v2). Boards you have go on as they are.
+- **No missed notes.** Claude can't post a new version while an open note, Overall notes included, has no answer.
+- **A clearer window.** The tab you are on and everything under it are one colour, and only the picture's background is dark. All files lets you drag the files into another order.
+- **Claude's answers** are message bubbles under the note they belong to. Open a note again and the next answer comes under the last one.
+- **Sizes.** Drag the notes' edge to make them wider, and the timeline's top edge to make it taller; a double-click puts either back. The player stays at the foot of the notes.
+- **Timeline.** Zoomed in, a drag past its edge moves it along.
+- **Wide images** use the whole height of the window.
+- **Shortcuts** you changed stay yours after an update.
+
 ## 2026-12-30 (d) · Folio: a default that stays
 
 - Ask Claude to make a setting your default in Folio, for example "make Balanced Automatic my default in Folio", and every new chat starts with it. Until now a new chat always

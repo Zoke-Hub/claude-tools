@@ -5,7 +5,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { BROWSER, CONNECTED, makeBoard, mockPage, openBrowser } from "./helpers.mjs";
 
-const skip = !BROWSER ? "no Edge or Chrome found" : false, NAMES = ["One", "Two", "Three", "Four", "Five", "Six", "Seven"];
+const skip = !BROWSER ? "no browser found" : false, NAMES = ["One", "Two", "Three", "Four", "Five", "Six", "Seven"];
 let b = null, p = null, url = null;
 test.before(async () => {
   if (skip) return;

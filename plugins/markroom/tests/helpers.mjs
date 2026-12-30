@@ -1,8 +1,9 @@
 // MarkRoom · by Zoke · Copyright 2026 Zoke. Free to use and to share unchanged; fixes only, no other changes (see LICENSE).
 // Test helpers: a tiny PNG made in code, a board built in a throwaway folder (its own home, so the real
-// ~/.claude/markroom/boards.json is never touched), and a headless Chromium browser (Edge or Chrome) driven over the
+// ~/.claude/markroom/boards.json is never touched), and a windowless Chromium browser driven over the
 // DevTools protocol, with the page loaded beside assets/mock-runtime.js. No npm packages: Node 22+ (global WebSocket).
 import fs from "fs";
+import os from "os";
 import path from "path";
 import zlib from "zlib";
 import { spawn, execFileSync } from "child_process";
@@ -69,14 +70,26 @@ export function mockPage(board, seed = "") {
   return "file:///" + f.split(path.sep).join("/");
 }
 
-function findBrowser() {
-  const c = process.platform === "win32"
-    ? ["C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe", "C:/Program Files/Microsoft/Edge/Application/msedge.exe",
-       "C:/Program Files/Google/Chrome/Application/chrome.exe"]
-    : process.platform === "darwin"
-      ? ["/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", "/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge"]
-      : ["/usr/bin/google-chrome", "/usr/bin/chromium", "/usr/bin/microsoft-edge"];
-  return c.find((p) => fs.existsSync(p)) || null;
+// The browser the tests draw with: the one named in CHROME; then a windowless build (HyperFrames', puppeteer's or Playwright's copy,
+// the newest first), which never shows a window, a Dock icon or a taskbar button; an installed browser only when there is none.
+const BROWSERS = [["Google Chrome", "Google/Chrome/Application/chrome.exe"], ["Microsoft Edge", "Microsoft/Edge/Application/msedge.exe"],
+  ["Brave Browser", "BraveSoftware/Brave-Browser/Application/brave.exe"], ["Chromium", "Chromium/Application/chrome.exe"]];
+const BROWSER_COMMANDS = ["google-chrome", "google-chrome-stable", "microsoft-edge", "microsoft-edge-stable", "brave-browser", "chromium", "chromium-browser"];
+const BROWSER_COPIES = [".cache/hyperframes/chrome", ".cache/puppeteer", ".cache/ms-playwright", "Library/Caches/ms-playwright", "AppData/Local/ms-playwright"];
+function shellsIn(dir, deep = 4) {
+  let l; try { l = fs.readdirSync(dir, { withFileTypes: true }); } catch (_) { return []; }
+  return l.flatMap((e) => { const p = path.join(dir, e.name); return e.isDirectory() ? (deep ? shellsIn(p, deep - 1) : []) : /^(chrome-headless-shell|headless_shell)(\.exe)?$/.test(e.name) ? [p] : []; });
+}
+// Chrome's version in the folder's name (win64-152.0.7977.30); Playwright's folders have a build number instead, so its file's date decides
+const age = (p) => { const v = /(\d+)\.\d+\.\d+\.\d+/.exec(p); return [v ? +v[1] : 0, fs.statSync(p).mtimeMs]; };
+export function findBrowser(env = process.env, home = os.homedir()) {
+  if (env.CHROME) return fs.existsSync(env.CHROME) ? env.CHROME : null;
+  const shells = BROWSER_COPIES.flatMap((d) => shellsIn(path.join(home, d))).map((p) => ({ p, a: age(p) }));
+  if (shells.length) return shells.sort((x, y) => (x.a[0] && y.a[0] ? y.a[0] - x.a[0] : 0) || y.a[1] - x.a[1])[0].p;
+  const spots = [env.ProgramFiles, env["ProgramFiles(x86)"], env.LOCALAPPDATA].filter(Boolean).flatMap((d) => BROWSERS.map(([, exe]) => path.join(d, exe)));
+  for (const [app] of BROWSERS) for (const root of ["/", home]) spots.push(path.join(root, "Applications", app + ".app", "Contents/MacOS", app));
+  for (const d of (env.PATH || env.Path || "").split(path.delimiter).filter(Boolean)) for (const n of BROWSER_COMMANDS) spots.push(path.join(d, n));
+  return spots.find((p) => fs.existsSync(p)) || null;
 }
 export const BROWSER = findBrowser();
 
@@ -90,7 +103,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 export async function openBrowser() {
   const profile = tmpDir("profile"), own = path.join(profile, "tmp"); fs.mkdirSync(own);   // the browser's own temp files go with it
   const proc = spawn(BROWSER, ["--headless=new", "--remote-debugging-port=0", "--user-data-dir=" + profile, "--no-first-run", "--window-size=1400,900",
-    "--no-default-browser-check", "--disable-extensions", "--allow-file-access-from-files", "about:blank"], { stdio: "ignore", env: { ...process.env, TEMP: own, TMP: own, TMPDIR: own } });
+    "--no-default-browser-check", "--disable-extensions", "--allow-file-access-from-files", "about:blank"], { stdio: "ignore", windowsHide: true, env: { ...process.env, TEMP: own, TMP: own, TMPDIR: own } });
   watch(proc.pid);
   const portFile = path.join(profile, "DevToolsActivePort");
   for (let i = 0; i < 100 && !fs.existsSync(portFile); i++) await sleep(100);

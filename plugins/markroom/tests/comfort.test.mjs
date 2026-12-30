@@ -9,7 +9,7 @@ import path from "path";
 import { BROWSER, CONNECTED, HAS_FFMPEG, build, makeBoard, mockPage, mp4, openBrowser, tmpDir } from "./helpers.mjs";
 import { shortcuts } from "../skills/markroom/scripts/shortcuts.mjs";
 
-const skip = !BROWSER ? "no Edge or Chrome found" : !HAS_FFMPEG ? "no ffmpeg found" : false;
+const skip = !BROWSER ? "no browser found" : !HAS_FFMPEG ? "no ffmpeg found" : false;
 let b = null, p = null, many = null, film = null, home = null;
 test.before(async () => {
   if (skip) return; b = await openBrowser(); p = b.page; await p.size(1300, 800);

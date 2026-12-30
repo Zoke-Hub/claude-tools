@@ -10,7 +10,7 @@ import { execFileSync, spawnSync } from "child_process";
 import { BROWSER, CONNECTED, HAS_FFMPEG, SKILL, build, mockPage, openBrowser, png, tmpDir } from "./helpers.mjs";
 import { shortcuts } from "../skills/markroom/scripts/shortcuts.mjs";
 
-const skip = !BROWSER ? "no Edge or Chrome found" : !HAS_FFMPEG ? "no ffmpeg found" : false;
+const skip = !BROWSER ? "no browser found" : !HAS_FFMPEG ? "no ffmpeg found" : false;
 let b = null, p = null, board = null;
 // "Film": a round of 2 s and one of 5 s; "Odd": 130 frames at 30 fps, 4.3333 s; "Shot": two rounds of an image; "One": an image
 test.before(async () => {

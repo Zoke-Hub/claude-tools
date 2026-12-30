@@ -9,7 +9,7 @@ import { spawnSync } from "child_process";
 import { ACTIONS, keyId, shortcuts } from "../skills/markroom/scripts/shortcuts.mjs";
 import { BROWSER, CONNECTED, HAS_FFMPEG, SKILL, build, makeMixedBoard, mockPage, openBrowser, tmpDir } from "./helpers.mjs";
 
-const skip = !BROWSER ? "no Edge or Chrome found" : !HAS_FFMPEG ? "no ffmpeg found" : false;
+const skip = !BROWSER ? "no browser found" : !HAS_FFMPEG ? "no ffmpeg found" : false;
 let b = null, p = null;
 test.before(async () => { if (!skip) { b = await openBrowser(); p = b.page; } });
 test.after(async () => { if (b) await b.close(); });

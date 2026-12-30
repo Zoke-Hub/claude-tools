@@ -9,7 +9,7 @@ import path from "path";
 import { execFileSync } from "child_process";
 import { BROWSER, CONNECTED, HAS_FFMPEG, build, mockPage, openBrowser, png, tmpDir } from "./helpers.mjs";
 
-const skip = !BROWSER ? "no Edge or Chrome found" : !HAS_FFMPEG ? "no ffmpeg found" : false;
+const skip = !BROWSER ? "no browser found" : !HAS_FFMPEG ? "no ffmpeg found" : false;
 let b = null, p = null, board = null;
 // two rounds of a 6 s film with sound, which cuts from red to blue at 2 s and to green at 4 s, and one image
 test.before(async () => {

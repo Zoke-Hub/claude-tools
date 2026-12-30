@@ -1,11 +1,11 @@
 // MarkRoom · by Zoke · Copyright 2026 Zoke. Free to use and to share unchanged; fixes only, no other changes (see LICENSE).
-// The board page in a headless browser (Edge or Chrome) on the mock runtime (assets/mock-runtime.js).
+// The board page in a headless browser on the mock runtime (assets/mock-runtime.js).
 //   node --test tests/
 import test from "node:test";
 import assert from "node:assert/strict";
 import { BROWSER, CONNECTED, HAS_FFMPEG, makeBoard, makeMixedBoard, mockPage, openBrowser } from "./helpers.mjs";
 
-const skip = BROWSER ? false : "no Edge or Chrome found";
+const skip = BROWSER ? false : "no browser found";
 let b = null;
 test.before(async () => { if (!skip) b = await openBrowser(); });
 test.after(async () => { if (b) await b.close(); });

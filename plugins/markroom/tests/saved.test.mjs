@@ -8,7 +8,7 @@ import path from "path";
 import { spawnSync } from "child_process";
 import { BROWSER, HAS_FFMPEG, SKILL, makeMixedBoard, mp4, openBrowser, png } from "./helpers.mjs";
 
-const skip = !BROWSER ? "no Edge or Chrome found" : !HAS_FFMPEG ? "no ffmpeg found" : false;
+const skip = !BROWSER ? "no browser found" : !HAS_FFMPEG ? "no ffmpeg found" : false;
 const PIC = "a".repeat(32), VID = "b".repeat(32), OV = "c".repeat(32);
 
 test("a saved copy keeps marks, notes, replies, and the pictures and videos in notes and whole-file boxes", { skip }, async () => {

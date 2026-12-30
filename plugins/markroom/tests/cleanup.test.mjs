@@ -7,7 +7,7 @@ import os from "os";
 import path from "path";
 import { spawn, spawnSync } from "child_process";
 import { pathToFileURL } from "url";
-import { BROWSER } from "./helpers.mjs";
+import { BROWSER, findBrowser } from "./helpers.mjs";
 import { sweep, tmpDir } from "./cleanup.mjs";
 
 const HELPERS = pathToFileURL(path.join(import.meta.dirname, "helpers.mjs")).href, sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -18,12 +18,12 @@ const run = (then) => spawn(process.execPath, ["--input-type=module", "-e",
   `const h = await import(${JSON.stringify(HELPERS)}); h.makeBoard({ One: [10, 10] }); const b = await h.openBrowser(); console.log("open"); ${then}`], { stdio: ["ignore", "pipe", "ignore"] });
 const opened = (p) => new Promise((r, j) => { p.stdout.once("data", r); p.once("exit", () => j(new Error("ended early"))); });
 
-test("a run that ends leaves nothing", { skip: !BROWSER && "no Edge or Chrome found" }, async () => {
+test("a run that ends leaves nothing", { skip: !BROWSER && "no browser found" }, async () => {
   const p = run("await b.close(); process.exit(0)"); await opened(p);
   assert.ok(await until(() => p.exitCode != null && !of(p.pid).length), of(p.pid).join(" "));
 });
 
-test("a run stopped halfway leaves nothing, and its browser closes", { skip: !BROWSER && "no Edge or Chrome found" }, async () => {
+test("a run stopped halfway leaves nothing, and its browser closes", { skip: !BROWSER && "no browser found" }, async () => {
   const p = run("setInterval(() => {}, 1000)"); await opened(p); assert.ok(of(p.pid).length >= 3);
   p.kill("SIGKILL"); assert.ok(await until(() => !of(p.pid).length), of(p.pid).join(" "));
 });
@@ -45,4 +45,13 @@ test("the sweep takes only old folders of runs that are over", () => {
     for (const k of ["gone", "fresh", "used", "other"]) fs.rmSync(dirs[k], { recursive: true, force: true });
     try { fs.unlinkSync(dirs.link); } catch (_) { try { fs.rmdirSync(dirs.link); } catch (_) {} }
   }
+});
+
+test("the tests draw with a windowless browser first, the newest, and with an installed one only when there is none", () => {
+  const home = tmpDir("browsers"), put = (...p) => { const f = path.join(home, ...p); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, ""); return f; };
+  const env = { ProgramFiles: path.join(home, "Programs"), PATH: "" }, exe = process.platform === "win32" ? ".exe" : "";
+  const installed = put("Programs", "Google/Chrome/Application/chrome.exe"); assert.equal(findBrowser(env, home), installed);
+  put(".cache/hyperframes/chrome/chrome-headless-shell/win64-99.0.1.1/x", "chrome-headless-shell" + exe); const newest = put(".cache/puppeteer/chrome-headless-shell/win64-152.0.1.1/x", "chrome-headless-shell" + exe);
+  assert.equal(findBrowser(env, home), newest);
+  assert.equal(findBrowser({ ...env, CHROME: installed }, home), installed); assert.equal(findBrowser({ ...env, CHROME: path.join(home, "none") }, home), null);
 });
