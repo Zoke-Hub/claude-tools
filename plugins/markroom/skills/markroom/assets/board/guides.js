@@ -55,7 +55,7 @@
   function prevRound() { const all = cur ? versionsOf(groupOf(cur)) : []; return all[all.indexOf(cur) - 1] || null; }
   const lastNotes = () => { const p = lastOn && prevRound(); return p ? sorted().filter((m) => m.img === p.id) : []; };
   function toggleLast() {
-    const p = prevRound(); if (!lastOn && !p) { toast("This is the file's first round."); return; }
+    const p = prevRound(); if (!lastOn && !p) { toast("This is the tab's first round."); return; }
     lastOn = !lastOn; renderPins(); schedule();
     const n = lastNotes().length, name = p && roundShort(p, versionsOf(groupOf(cur)).indexOf(p) + 1);
     toast(!lastOn ? "The last round’s notes are off" : n ? `Showing ${name}’s ${n} note${n > 1 ? "s" : ""}, faint${VID() ? ": on the timeline, and each mark on its frame" : ""}` : name + " has no notes");

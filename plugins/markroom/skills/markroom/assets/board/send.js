@@ -12,7 +12,7 @@
       if (ov) lines.push("Whole " + (isVid(im) ? "video" : "image") + ": " + ov + picsNote(ovMeta.get(im.id)));
       for (const m of list) {
         const [ax, ay] = anchorI(m), words = textsOf(m);
-        lines.push("#" + m.n + " " + summary(m) + " (" + m.status + ")" + (whereText(m, false) ? " at " + whereText(m, false) : "") + (m.t != null && m.items.length ? ", x " + Math.round(ax) + ", y " + Math.round(ay) : "")
+        lines.push("#" + m.n + " " + summary(m) + " (" + m.status + ")" + (whereText(m) ? " at " + whereText(m) : "") + (m.t != null && m.items.length ? ", x " + Math.round(ax) + ", y " + Math.round(ay) : "")
           + " · note: " + (m.text.trim() || "(no note)") + picsNote(m) + (words.length ? " · text on image: " + words.map((w) => "“" + w + "”").join(", ") : "")
           + [...withPast(m)].map((t) => "\n   Claude: " + t).join(""));
       }
@@ -38,9 +38,9 @@
   $("#copyAll").addEventListener("click", () => copyText(notesText(), "Copied " + marks.size + " note" + (marks.size === 1 ? "" : "s")));
 
   // ---------- send the open notes to Claude ----------
-  // The button beside This file / All files posts ONE comment on the artifact with the comments capability's sendToClaude:
+  // The button under the notes posts ONE comment on the artifact with the comments capability's sendToClaude:
   // it names the board, the tab(s) and every open note, and the Claude session watching this board starts on them.
-  // This file: the open notes (and the whole-image box) of the round in view. All files: every open note on the board,
+  // This tab: the open notes, Overall notes with them, of the version on screen and of the tab's others. All tabs: every open note on the board,
   // closed tabs left out. Where sending can't go through (no Claude session watching, not an editor of the artifact, a
   // local copy) the same text is copied to paste into the Claude chat instead.
   const sendBtn = $("#sendClaude");
@@ -48,7 +48,7 @@
   const allScope = () => scope === "all" && !$("#scopeSeg").hidden;
   const tabTitle = (im) => (im.name ? tabName(groupOf(im)) + " · " + im.name : im.group && im.group !== im.label ? im.group + " · " + im.label : im.label);
   function openSet(all) {
-    const ims = all ? IMAGES.filter((im) => tabShown(im.id)) : cur ? [cur] : [];
+    const ims = all ? IMAGES.filter((im) => tabShown(im.id)) : cur ? versionsFrom(cur) : [];
     const ids = ims.map((im) => im.id);
     const notes = sorted().filter((m) => m.id !== draftId && m.status !== "done" && ids.includes(m.img));
     const ovs = ims.filter((im) => ovOpen(im.id));
@@ -58,7 +58,7 @@
     const all = allScope(), { notes, ovs } = openSet(all), n = notes.length + ovs.length;
     $("#sendLbl").innerHTML = "Send " + (n ? n + " " : "") + (n === 1 ? "note" : "notes") + `<span class="w"> to Claude</span>`;
     sendBtn.disabled = !n || RO;
-    sendBtn.title = !n ? "No open notes " + (all ? "on this board" : "here") : "Tell Claude to start on " + (all ? "every open note on this board" : "the open notes on this file");
+    sendBtn.title = !n ? "No open notes " + (all ? "on this board" : "here") : "Tell Claude to start on every open note " + (all ? "on this board" : "in this tab");
   }
   const clip = (t, k) => { t = String(t || "").replace(/[\u0000-\u0008\u000B-\u001F\u007F]/g, " ").replace(/\s+/g, " ").trim(); return t.length > k ? t.slice(0, k - 1) + "…" : t; };
   const bytes = (t) => new TextEncoder().encode(t).length;
@@ -69,24 +69,24 @@
     return parts.length ? " [" + parts.join(", ") + "]" : "";
   };
   function sendText(all) {
-    const { ims, notes, ovs } = openSet(all);
+    const { ims, notes, ovs } = openSet(all), older = !all && [...notes.map((m) => m.img), ...ovs.map((im) => im.id)].some((id) => id !== cur.id);
     // several chats post to this board: each file is named with its chat, and each chat takes only its own files
     const chats = [...new Set(IMAGES.filter((im) => tabShown(im.id)).map(chatName).filter(Boolean))], many = chats.length > 1;
     const by = (im) => (many ? " · chat: " + (chatName(im) || "not recorded") : "");
-    const out = ["MarkRoom: please start working on the open notes " + (all ? "across this board" : "on this file") + ".",
+    const out = ["MarkRoom: please start working on the open notes " + (all ? "across this board" : "in this tab") + ".",
       "Board: " + (CFG.title || "MarkRoom") + (CFG.url ? " · " + CFG.url : ""),
-      all ? "Files: every open tab (closed tabs left out)" : "File: " + tabTitle(cur) + " (id " + cur.id + ")" + by(cur)]
+      all ? "Tabs: every open tab (closed tabs left out)" : "Tab: " + tabTitle(cur) + " (id " + cur.id + ")" + by(cur) + (older ? ", the version on screen. Some notes are on its other versions: each is listed under its own" : "")]
       .concat(many ? ["Chats on this board: " + chats.join(", ") + ". Each chat works only on the files it posted; the chat this reaches passes the others their files."] : [],
-        ["Open notes: " + notes.length + (ovs.length ? ", plus " + ovs.length + " whole-" + (ovs.length > 1 ? "file notes" : "file note") : ""), ""]);
+        ["Open notes: " + notes.length + (ovs.length ? ", plus " + ovs.length + " overall note" + (ovs.length > 1 ? "s" : "") : ""), ""]);
     const tail = ["", "Read the marks from the board's database (markroom skill, Read the feedback), work on these notes only" + (many ? ", on your own chat's files (pass each other chat its files: markroom skill, A board several chats post to)" : "")
       + ", then reply to and resolve each one when its change is made."];
     const body = [];
     for (const im of ims) {
       const list = notes.filter((m) => m.img === im.id), ov = ovs.includes(im);
       if (!list.length && !ov) continue;
-      if (all) body.push("— " + tabTitle(im) + " (id " + im.id + ")" + by(im));
+      if (all || older) body.push("— " + tabTitle(im) + " (id " + im.id + ")" + by(im));
       if (ov) body.push("Whole " + (isVid(im) ? "video" : "image") + ": " + clip(overall.get(im.id) || "(attachments only)", 220) + picsNote(ovMeta.get(im.id)));
-      for (const m of list) body.push("#" + m.n + (whereText(m, false) ? " at " + whereText(m, false) : "") + ": " + clip(m.text || "(no comment, marks only)", 180) + picsNote(m));
+      for (const m of list) body.push("#" + m.n + (whereText(m) ? " at " + whereText(m) : "") + ": " + clip(m.text || "(no comment, marks only)", 180) + picsNote(m));
     }
     const LIMIT = 3900;                                          // a comment holds 4 KiB
     let kept = body.length;
@@ -118,7 +118,7 @@
     const state = await sendState(), live = state === "available";
     renderSendBtn();
     if (live && (await commentsPerm()) === "denied") { askAllowComments(all); return; }   // a "no" given earlier: offer the way back first
-    const what = n + " open " + (n > 1 ? "notes" : "note") + (all ? " on this board" : " on “" + tabTitle(cur) + "”");
+    const what = n + " open " + (n > 1 ? "notes" : "note") + (all ? " on this board" : " in “" + tabName(groupOf(cur)) + "”");
     popDialog("send", live ? "Send notes to Claude?" : "Copy notes for Claude?",
       `<b>${live ? "Send " + esc(what) + " to Claude?" : "Copy " + esc(what) + " for Claude?"}</b>`
       + `<p>${live ? "Claude starts working on them, replies on each note and marks it done. This goes as one comment on the board."

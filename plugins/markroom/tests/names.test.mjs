@@ -103,7 +103,7 @@ test("render_marks won't go on without the overall notes", (t) => {
   assert.equal(r.status, 2); assert.match(r.stderr, /Overall notes box/);
 });
 
-test("in the page: the tab renames itself, the storyboard's closes by itself, and All files brings it back", { skip }, async () => {
+test("in the page: the tab renames itself, the storyboard's closes by itself, and All tabs brings it back", { skip }, async () => {
   const dir = tmpDir("tabs"), home = tmpDir("home"), at = (n) => path.join(dir, n), board = at("board"), add = (kind, n, ...more) => { fs.writeFileSync(at(n + ".png"), png(640, 360)); build(["--out", board, ...more, "--as", kind, at(n + ".png")], home); };
   add("storyboard", "A19_r01", "--title", "T"); add("storyboard", "A7_r01", "--append"); add("animation", "A19_r02", "--append"); add("storyboard", "A19_r03", "--append");
   const { page: p, close } = await openBrowser();

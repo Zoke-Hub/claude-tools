@@ -1,7 +1,7 @@
 /* PART saving.js · MarkRoom · by Zoke · Copyright 2026 Zoke. Free to use and to share unchanged; fixes only, no other changes (see LICENSE).
    Holds: Saving: what is written when, each note's save state, and the whole-file box.
    Needs: core, tabs, marks, notes, attachments, cards, input, send
-   Gives: GROUPS, itemDoc, isNote, textList, fromDoc, setSave, showSave, stillConnecting, sizeChip, sleep, enqueue, flushAll, saves, rec, isDirty, addPending, saveSoon, saveNow, flush, writeNote, removeNow, remoteRemoved, saveLocal, loadLocal, ovSeen, ovRec, ovMine, paintOvSaid, ovSave */
+   Gives: GROUPS, itemDoc, isNote, textList, fromDoc, setSave, showSave, stillConnecting, sizeChip, sleep, enqueue, flushAll, saves, rec, isDirty, addPending, saveSoon, saveNow, flush, writeNote, removeNow, remoteRemoved, saveLocal, loadLocal, ovSeen, ovRec, ovMine, paintOvSaid, ovSave, ovToggle */
   // ---------- saving: the page writes only the fields it changed, so Claude's replies are never overwritten ----------
   const GROUPS = { text: ["text", "edited", "past"], items: ["items", "v"], color: ["color"], status: ["status"], time: ["t", "t2", "tc"], atts: ["atts", "vids"] };
   function itemDoc(it) {
@@ -301,10 +301,10 @@
     ovSave(cur.id, { text: overallEl.value }, 600);
     ovSaid(cur.id, "saving"); renderOv();
   });
-  $("#ovToggle").addEventListener("click", () => {
-    if (!cur || mode !== "db") return;
-    const id = cur.id, m = ovRec(id);
-    m.status = m.status === "done" ? "open" : "done"; renderOv();
+  function ovToggle(id) {
+    if (RO || mode !== "db") return;
+    const m = ovRec(id); m.status = m.status === "done" ? "open" : "done"; renderOv();
     if (m.status === "open" && m.reply) { m.past = withPast(m); ovSave(id, { status: "open", past: m.past, edited: new Date().toISOString() }); } else ovSave(id, { status: m.status });
-  });
+  }
+  $("#ovToggle").addEventListener("click", () => { if (cur) ovToggle(cur.id); });
 

@@ -17,7 +17,7 @@ instead. The rest of such a rule stands: every render is kept, none overwritten,
 - **From storyboard to animation: one tab, never a second one.** The first render goes in as the next round of the storyboard's own tab, and the
   tab takes the new name; its notes, older rounds, place and links stay with it. `--group "Animation · A19"` beside a storyboard tab is refused.
 - **A storyboard made again** later, for all of it or a part: `--as storyboard`. It gets its own "A19 Storyboard" tab. The next
-  `--as animation` goes in the Animation tab, and the storyboard's tab closes by itself (All files brings it back).
+  `--as animation` goes in the Animation tab, and the storyboard's tab closes by itself (All tabs brings it back).
 - **Two versions of one animation**: `A19v2_r01`, counted from r01 again, in tabs of its own. To put it in the first one's tab instead, add
   `--same-tab` to its first post: it shows there as v2·r01, then r02, r03, and stays in that tab. Which of the two: ask the user if they
   haven't said.

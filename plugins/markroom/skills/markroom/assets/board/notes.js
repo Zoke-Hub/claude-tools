@@ -216,7 +216,7 @@
     $("#vsetin").textContent = rangeIn == null ? "Set in" : "Cancel range"; $("#vsetin").hidden = on || RO;
     if (on) {
       fillPopHead(m);
-      $("#sideLbl").textContent = "Note " + m.n; $("#cWhere").textContent = whereText(m, false);
+      $("#sideLbl").textContent = "Note " + m.n; $("#cWhere").textContent = whereText(m);
     } else {
       const t = nowT();
       $("#popKind").textContent = rangeIn != null ? "New note for a range" : "New note";
@@ -232,7 +232,7 @@
   }
   function fillPopHead(m) {
     const num = $("#popNum"); num.textContent = m.n; num.style.setProperty("--c", noteColor(m));
-    $("#popKind").textContent = summary(m); $("#popWhere").textContent = whereText(m, false);
+    $("#popKind").textContent = summary(m); $("#popWhere").textContent = whereText(m);
   }
   function positionUI() {
     const m = activeId && marks.get(activeId);

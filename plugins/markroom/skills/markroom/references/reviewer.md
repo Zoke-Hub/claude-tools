@@ -54,9 +54,11 @@ on the same frame. The round on screen (the one selected) is always on the left;
 - Each note also has a card in the notes panel. The card shows the number, what marks it has (e.g. "2 Markers + Arrow"), a video
   note's timecode, any text written on the image, **Done** once it is, and Claude's reply, set in under the note with the round it names. The card's box edits the same comment.
 - Card actions, on the card in hand: **Show**, **Mark done / Reopen**, **Delete**.
-- Filters: All / Open / Done, plus This file / All files (the item on screen, or every open tab) when the board has several images or videos.
+- Filters: All / Open / Done, plus This tab / All tabs when the board has several images or videos. This tab lists the notes of all the tab's versions:
+  those of the version on screen first, then each other version's (the newest first) under a dashed line that starts with its name (r11, or v2·r02). **Show** opens that version at the note.
+  All tabs lists every open tab's, each with its version. The Overall notes of a version that isn't on screen are a card in the list, to read, open or mark done.
 - Editing a note that is marked Done, or adding a mark to it, reopens it.
-- There is also an "Overall notes" box per file. It stays in view near the top of the notes panel, under
+- There is also an "Overall notes" box per version. It stays in view near the top of the notes panel, under
   **New note** and above the list of notes, which scrolls on its own.
 - **Pictures and videos in notes:** paste (⌘V) or drop a picture (PNG, JPEG, GIF or WebP) or a video (MP4, MOV or WebM),
   up to 20 MB each (the file store's limit; a bigger file is refused with a plain message), into any note box: the comment
@@ -76,8 +78,8 @@ on the same frame. The round on screen (the one selected) is always on the left;
   doesn't answer at first, the page asks again for a few seconds before keeping notes in this browser for that visit
   (showing only that visit's notes; earlier ones kept in the browser stay stored). While it is still connecting, Send and
   pasting a picture or video say so.
-- **Send notes to Claude** sits at the foot of the notes panel, with the number of open notes it will send. With **This file** it
-  sends the open notes of the round in view (plus its whole-image box when that is open); with **All files** it sends every open note and open whole-image/video box on the board, closed tabs left out.
+- **Send notes to Claude** sits at the foot of the notes panel, with the number of open notes it will send. With **This tab** it
+  sends every open note of all the tab's versions, their open Overall notes with them, whatever the All / Open / Done filter shows; with **All tabs** it sends every open note and open whole-image/video box on the board, closed tabs left out.
   Notes marked Done, and a video note still being drafted, are never sent. A confirm opens inside the page first. The send is
   ONE comment on the artifact (comments capability, `sendToClaude`), anchored on the button, that names the board (title and
   url), the file(s) and each note's number, position or timecode and comment, so the Claude session watching the board starts
@@ -142,10 +144,10 @@ newest render.
 **Closing tabs.** Each tab has a small × at its right edge. Clicking it hides that tab at once, with every round
 in it, for everyone on the board, and a message at the foot of the page says "Closed “Intro Preview”" with **Undo**. Several
 closed one after another stack, three messages at most (a fourth pushes the oldest out); each goes by itself after 6 seconds. Nothing is deleted:
-the image or video files, the notes and the whole-image box all stay. A **list button** beside the round (there only while a file is closed or the tabs run past the row) opens All files, which lists
-the closed ones with **Reopen**. An open file's row dragged up or down there moves its tab (or Alt/Option + Shift + ↑ / ↓ on it). The board always keeps one tab open: the × disappears when only one is left. If the tab in view
+the image or video files, the notes and the whole-image box all stay. A **list button** beside the round (there only while a tab is closed or the tabs run past the row) opens All tabs, which lists
+the closed ones with **Reopen**. An open tab's row dragged up or down there moves its tab (or Alt/Option + Shift + ↑ / ↓ on it). The board always keeps one tab open: the × disappears when only one is left. If the tab in view
 is closed (here, by another viewer, or by Claude), the page moves to the nearest open tab and says so. Closed tabs are left out of
-Alt/Option + ←/→, the "All files" note filter and **Copy all** (which names them at the end).
+Alt/Option + ←/→, the "All tabs" note filter and **Copy all** (which names them at the end).
 
 **Video tabs** (same page, same tools; the layout follows the image tabs)
 - Top: the same header (Move, Marker, Arrow, Box, Draw, Text, colours, undo, hide marks, zoom). Marks are drawn on the paused

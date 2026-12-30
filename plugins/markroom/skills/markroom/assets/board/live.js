@@ -1,7 +1,7 @@
 /* PART live.js · MarkRoom · by Zoke · Copyright 2026 Zoke. Free to use and to share unchanged; fixes only, no other changes (see LICENSE).
    Holds: The live board: connecting to the store, its listeners, and rounds added without a republish.
    Needs: core, files, tabs, notes, attachments, cards, saving, input, send, menus, compare, guides, panel, start
-   Gives: connect, busy, linkWait, interacted, arrive */
+   Gives: connect, busy, linkWait, interacted, goTo, arrive */
   // ---------- connecting ----------
   async function connect() {
     if (SNAP) {

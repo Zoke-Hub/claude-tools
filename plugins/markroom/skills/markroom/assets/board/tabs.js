@@ -1,7 +1,7 @@
 /* PART tabs.js · MarkRoom · by Zoke · Copyright 2026 Zoke. Free to use and to share unchanged; fixes only, no other changes (see LICENSE).
    Holds: The row of tabs: groups and versions, the Version list, closing and reopening, dragging into another order.
    Needs: core, keys, files, notes, cards, saving, input, send, scrollbar, compare, start
-   Gives: groupOf, tabOrder, groups, versionsOf, latestOf, tabName, fullName, tabState, tabCol, tabDocId, visGroups, closedGroups, tabShown, renderTabs, openIn, roundShort, tabRow, tabPopFor, closeTabPop, popDialog, pushUndo, setTabClosed, tabDrag, stepTab, stepVersion, moveTab, setTabOrder, layoutCol, afterTabsChange */
+   Gives: groupOf, tabOrder, groups, versionsOf, latestOf, tabName, fullName, tabState, tabCol, tabDocId, visGroups, closedGroups, tabShown, renderTabs, openIn, roundShort, versionsFrom, versTag, tabRow, tabPopFor, closeTabPop, popDialog, pushUndo, setTabClosed, tabDrag, stepTab, stepVersion, moveTab, setTabOrder, layoutCol, afterTabsChange */
   // tabs: one per group. Rounds of the same thing (build_board --group) share a tab; the tab opens the latest round and
   // the Version dropdown beside the tabs opens an older one. Notes stay on the round they were written on.
   const groupOf = (im) => (im && (im.group || im.id)) || "";
@@ -22,7 +22,7 @@
   const tabName = (gid) => { const im = latestOf(gid); return (im && (im.tab || im.group || im.label)) || gid; };
   const fullName = (im) => im.name || im.label;               // A19_r12, where only "r12" could be another tab's too
   // closed tabs: tabs/<tabDocId(group)> = { id: <group or image id>, label, hidden: true | false, at, by }. Closing hides the tab and
-  // all of its versions for everyone; the images and notes stay. All files (end of the tab row) reopens one. One tab always stays open.
+  // all of its versions for everyone; the images and notes stay. All tabs (end of the tab row) reopens one. One tab always stays open.
   const tabState = new Map();                  // group id -> { hidden, at, by, label, src: doc id }
   let tabCol = null;
   const tabDocId = (gid) => String(gid).replace(/[^\w.-]+/g, "_").slice(0, 120) || "_";
@@ -108,6 +108,13 @@
     const all = String(im.label || "").match(/\b[rv]\d+[a-z]?\b/gi);
     return all ? all[all.length - 1] : "Round " + n;
   }
+  // a tab's versions as the notes list and Send go through them: the one on screen, then the others, the newest first
+  const versionsFrom = (im) => [im, ...versionsOf(groupOf(im)).filter((x) => x !== im).reverse()];
+  // a version's name at the dashed line over its notes: "r11"; "v2·r02" where a second version shares the first one's tab
+  function versTag(im) {
+    const vs = versionsOf(groupOf(im)), ver = (x) => (/v(\d+)_r\d+$/i.exec(x.name || "") || [])[1] || "", s = roundShort(im, vs.indexOf(im) + 1);
+    return ver(im) && !/^v/i.test(s) && vs.some((x) => ver(x) !== ver(im)) ? "v" + ver(im) + "·" + s : s;
+  }
   // The open tab is kept in view along the tab row (the newest round's tab is often far along it): when the board opens,
   // when the selection moves to another tab, and whenever the row's layout changes under it (live rounds or closed tabs
   // arriving after the first draw, the web font replacing the fallback and changing the tabs' widths, the row shown after
@@ -146,7 +153,7 @@
     if (tabsR.hidden === r) tabsR.hidden = !r;
     // the thin bar: the thumb placed where the row is scrolled
     if (tabBar.hidden === on) tabBar.hidden = !on;
-    const shut = +$("#allBtn").dataset.closed || 0; $("#allBtn").hidden = !on && !shut; $("#allBtn").title = "All files" + (shut ? ", " + shut + " closed" : "");
+    const shut = +$("#allBtn").dataset.closed || 0; $("#allBtn").hidden = !on && !shut; $("#allBtn").title = "All tabs" + (shut ? ", " + shut + " closed" : "");
     if (!on) return;
     tabThumb.style.width = w + "px";
     tabThumb.style.transform = "translateX(" + (x / max * (tw - w)) + "px)";
@@ -205,7 +212,7 @@
   }
   // The messages of closed tabs stack above the page's foot, the newest at the bottom and three at most: a fourth pushes the
   // oldest out, and the others slide to their new places. Each goes by itself after a while, but not while the pointer or the
-  // focus is on the stack. All files still brings back any of them.
+  // focus is on the stack. All tabs still brings back any of them.
   const undoStack = $("#undoStack"), UNDO_MS = 6000, UNDO_MAX = 3, undos = [];      // [{ gid, el, timer }], oldest first
   const undoHeld = () => undoStack.matches(":hover") || undoStack.contains(document.activeElement);
   function undoRestack(change) {                               // run `change`, then slide the messages that stay from where they were
@@ -379,7 +386,7 @@
     for (const u of undos.filter((x) => x.gid != null && !isClosed(x.gid))) dropUndo(u);      // open again another way: nothing left to undo
     if (!cur || vis.includes(g)) { renderAll(); return; }
     const gs = groups(), i = gs.indexOf(g), next = vis.find((x) => gs.indexOf(x) > i) || vis[vis.length - 1];
-    if (remote) toast("“" + tabName(g) + "” is closed. Reopen it from All files.");
+    if (remote) toast("“" + tabName(g) + "” is closed. Reopen it from All tabs.");
     showImage(latestOf(next));
   }
 

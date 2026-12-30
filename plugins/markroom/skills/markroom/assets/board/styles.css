@@ -128,7 +128,7 @@ body { margin: 0; background: var(--bg); color: var(--fg); font: 14px/20px var(-
 .tabw:has([aria-current="true"])::after { right: -8px; background: radial-gradient(circle at 100% 0, transparent 7.5px, var(--tabon) 8px); }
 .tabw + .tabw:not(:has([aria-current="true"])) > .imgtab::before { content: ""; position: absolute; left: -1px; top: 9px; height: 14px; width: 1px; background: var(--muted); opacity: .35; }
 .tabw:has([aria-current="true"]) + .tabw > .imgtab::before, .tabw:hover > .imgtab::before, .tabw:hover + .tabw > .imgtab::before, .imgtabs.reordering .imgtab::before { opacity: 0 !important; }
-/* closing a tab hides it (with all its versions) for everyone; All files brings it back. Images and notes stay. */
+/* closing a tab hides it (with all its versions) for everyone; All tabs brings it back. Images and notes stay. */
 .tabw { flex: none; position: relative; display: flex; }
 .tabw .imgtab { padding-right: 28px; }
 .tabw.dragging { z-index: 2; }
@@ -156,11 +156,11 @@ html.drag-lock, html.drag-lock * { user-select: none !important; -webkit-user-se
 .tabpop p { margin: 0; color: var(--muted); }
 .tabpop .row { display: flex; justify-content: flex-end; gap: 8px; }
 
-/* what View, the rounds and All files open */
+/* what View, the rounds and All tabs open */
 .menu { position: fixed; z-index: 30; width: 288px; max-height: calc(100vh - 100px); box-sizing: border-box; overflow: hidden auto; scrollbar-width: thin; padding: 8px; border-radius: 14px; background: var(--surface); box-shadow: var(--shadow); outline: none; }
 .mi { appearance: none; width: 100%; box-sizing: border-box; display: flex; align-items: center; gap: 8px; min-height: 36px; padding: 0 8px; border: 0; border-radius: 8px; background: none; color: var(--fg); font: 14px var(--f-ui); text-align: left; cursor: pointer; }
 .mi:hover { background: var(--chip); }
-/* the one on screen, in the rounds and in All files */
+/* the one on screen, in the rounds and in All tabs */
 .mi[aria-current="true"] { position: relative; background: color-mix(in srgb, var(--accent) 20%, var(--surface)); font-weight: 600; } .mi[aria-current="true"] .dim { color: var(--fg); font-weight: 400; }
 .mi[aria-current="true"]::before { content: ""; position: absolute; left: 0; top: 7px; bottom: 7px; width: 3px; margin: 0; border-radius: 2px; background: var(--accent); }
 #versMenu .mi { padding-left: 14px; }
@@ -182,7 +182,7 @@ kbd { min-width: 24px; height: 24px; box-sizing: border-box; padding: 0 7px; bor
 .menu.all { width: 320px; } .menu.all ol { list-style: none; margin: 0; padding: 0; }
 .all .mi { min-height: 40px; gap: 12px; } .all .mi img { width: 48px; height: 28px; object-fit: cover; border-radius: 5px; flex: none; margin-right: 0; } .all .mi .nm { margin-right: auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .all .mi .dim { flex: none; }
-/* All files' open tabs are dragged into another order by their row; the grip shows that they can be */
+/* All tabs' open ones are dragged into another order by their row; the grip shows that they can be */
 .all .grip { flex: none; width: 14px; height: 20px; margin: 0 -4px 0 -2px !important; color: var(--muted); opacity: 0; cursor: grab; touch-action: none; } .all .grip svg { width: 14px; height: 20px; fill: currentColor; stroke: none; }
 .all li.can:hover .grip, .all li.can:focus-within .grip, .all .drag .grip { opacity: .8; } @media (hover: none) { .all li.can .grip { opacity: .8; } }
 .all li.drag { position: relative; z-index: 1; } .all li.drag .mi { cursor: grabbing; background: var(--chip); box-shadow: 0 4px 14px rgba(0,0,0,.28); }
@@ -368,6 +368,10 @@ textarea::placeholder { color: var(--muted); }
 .cards { list-style: none; margin: 0 -12px; padding: 0; }
 .card { position: relative; min-width: 0; padding: 14px 12px 18px 46px; border-radius: 10px; }
 .card + .card::after { content: ""; position: absolute; left: 12px; right: 12px; top: 0; height: 1px; background: var(--line); } .card.sel::after, .card.sel + .card::after, .app.under .card::after { display: none; }
+/* This tab: the notes of an older version stand under a dashed line that starts with its name */
+.versline { display: flex; align-items: center; gap: 8px; height: 20px; margin: 0 12px; color: var(--muted); font: 600 12px var(--f-mono); } .versline::after { content: ""; flex: 1; border-top: 1px dashed var(--muted); opacity: .6; } .app.under .versline { grid-column: 1 / -1; }
+.ovcard .num { --c: var(--chip); color: var(--muted); padding: 0; width: 24px; display: grid; place-items: center; } .ovcard .num svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+.ovwords { white-space: pre-wrap; overflow-wrap: anywhere; } .ovcard .card-foot { display: flex; }
 .card:hover { background: color-mix(in srgb, var(--chip) 45%, transparent); }
 .card.sel { background: var(--chip); }
 .card-head { display: flex; align-items: center; gap: 6px; min-height: 24px; min-width: 0; font-size: 13px; color: var(--muted); }

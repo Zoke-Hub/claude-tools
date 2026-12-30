@@ -56,11 +56,11 @@
       const cls = last ? " last" : (m.status === "done" ? " done" : "") + (m.id === activeId || m.id === focusId ? " sel" : "") + (noteColor(m) === COLORS.ink ? " ink" : ""), c = `--c:${noteColor(m)}`;
       const id = (t) => (last ? `data-at="${t}"` : `data-id="${esc(m.id)}"`), no = (last ? "Last round, #" : "#") + m.n, about = last ? esc(noteTip(m)) : m.text ? " · " + esc(m.text.slice(0, 80)) : "", inside = (t) => t >= a - 1e-6 && t <= b + 1e-6;
       if (m.t2 == null) {
-        if (inside(m.t)) p += `<span class="vpin${cls}" ${id(m.t)} data-end="t" title="${no} · ${esc(whereText(m, false))}${about}${how}" style="left:${at(m.t)}%;${c}"></span>`;
+        if (inside(m.t)) p += `<span class="vpin${cls}" ${id(m.t)} data-end="t" title="${no} · ${esc(whereText(m))}${about}${how}" style="left:${at(m.t)}%;${c}"></span>`;
         continue;
       }
       const x = Math.max(m.t, a), y = Math.min(m.t2, b), thin = (at(m.t2) - at(m.t)) / 100 * w < GRIPS ? " thin" : "";
-      if (y > x) r += `<span class="vrng${cls}${m.t < a ? " from" : ""}${m.t2 > b ? " on" : ""}" ${id(m.t)} title="${no} · ${esc(whereText(m, false))}${about}${how}" style="left:${at(x)}%;width:${at(y) - at(x)}%;${c}"></span>`;
+      if (y > x) r += `<span class="vrng${cls}${m.t < a ? " from" : ""}${m.t2 > b ? " on" : ""}" ${id(m.t)} title="${no} · ${esc(whereText(m))}${about}${how}" style="left:${at(x)}%;width:${at(y) - at(x)}%;${c}"></span>`;
       for (const [end, side, word] of [["t", "in", "starts"], ["t2", "out", "ends"]]) if (inside(m[end]))
         p += `<span class="vpin vend ${side}${thin}${cls}" ${id(m[end])} data-end="${end}" title="${no} ${word} at ${tcOf(m[end])}${about}${how ? " · drag to move this end" : ""}" style="left:${at(m[end])}%;${c}"></span>`;
     }

@@ -66,8 +66,8 @@
         <button class="tbtn" id="cmpSides" title="Side by side" aria-label="Side by side" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h7v12H4zM13 6h7v12h-7z"/></svg></button>
         <button class="tbtn" id="cmpDone" title="Stop comparing{compare}">Done</button>
       </div>
-      <!-- every file, the closed ones with them: shown while the tabs run past the row or a file is closed -->
-      <button class="tbtn" id="allBtn" aria-haspopup="dialog" aria-expanded="false" aria-label="All files" title="All files" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01"/></svg></button>
+      <!-- every tab, the closed ones with them: shown while the tabs run past the row or one is closed -->
+      <button class="tbtn" id="allBtn" aria-haspopup="dialog" aria-expanded="false" aria-label="All tabs" title="All tabs" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01"/></svg></button>
     </div>
    </div>
   </header>
@@ -100,7 +100,7 @@
     </div>
   </div>
   <div class="menu" id="versMenu" role="menu" aria-label="Rounds" tabindex="-1" hidden></div>
-  <div class="menu all" id="allMenu" role="dialog" aria-label="All files" tabindex="-1" hidden><label class="find"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 16l4.5 4.5M18 11a7 7 0 11-14 0 7 7 0 0114 0z"/></svg><input id="allFind" type="text" placeholder="Find a file" aria-label="Find a file"></label><ol id="allList"></ol></div>
+  <div class="menu all" id="allMenu" role="dialog" aria-label="All tabs" tabindex="-1" hidden><label class="find"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 16l4.5 4.5M18 11a7 7 0 11-14 0 7 7 0 0114 0z"/></svg><input id="allFind" type="text" placeholder="Find a tab" aria-label="Find a tab"></label><ol id="allList"></ol></div>
 
   <div class="work">
   <main class="mainc">
@@ -186,9 +186,9 @@
           <button class="tbtn" data-filter="done" aria-pressed="false">Done <span class="k" id="nDone">0</span></button>
           <button class="tbtn" data-filter="all" aria-pressed="true">All <span class="k" id="nAll">0</span></button>
         </div>
-        <div class="seg" role="group" aria-label="Which files" id="scopeSeg" hidden>
-          <button class="tbtn" data-scope="this" aria-pressed="true">This file</button>
-          <button class="tbtn" data-scope="all" aria-pressed="false">All files</button>
+        <div class="seg" role="group" aria-label="Which tabs" id="scopeSeg" hidden>
+          <button class="tbtn" data-scope="this" aria-pressed="true">This tab</button>
+          <button class="tbtn" data-scope="all" aria-pressed="false">All tabs</button>
         </div>
       </div>
       <div id="notesList">

@@ -10,7 +10,7 @@
   function cmpDefault() { const all = versionsOf(groupOf(cur)), o = cmpOthers(); return o.filter((im) => all.indexOf(im) < all.indexOf(cur)).pop() || o[0] || null; }
   function startCompare(im = cmpDefault(), how = cmp ? cmp.how : "slider") {
     if (!cur) return;
-    if (!im) { toast("This file has one round, so there is nothing to compare it with."); return; }
+    if (!im) { toast("This tab has one round, so there is nothing to compare it with."); return; }
     const fresh = !cmp || cmp.how !== how;                     // another round in the same layout keeps the zoom
     cmp = { im, how, of: cur };
     const v = isVid(im), sides = how === "sides";

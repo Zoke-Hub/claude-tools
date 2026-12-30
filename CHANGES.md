@@ -22,12 +22,14 @@ date: the entries after the date a tool's copy was installed on a computer are n
 - **Names.** An animation's file is named A19_r12; its tab reads "A19 Animation" or "A19 Storyboard" and its version r12. A storyboard and its animation share one tab, and one made again later
   closes by itself when the next render is posted. A second version of an animation has its own tabs (A19v2). Boards you have go on as they are.
 - **No missed notes.** Claude can't post a new version while an open note, Overall notes included, has no answer.
-- **A clearer window.** The tab you are on and everything under it are one colour, and only the picture's background is dark. All files lets you drag the files into another order.
+- **A clearer window.** The tab you are on and everything under it are one colour, and only the picture's background is dark. All tabs lets you drag them into another order.
 - **Claude's answers** are message bubbles under the note they belong to. Open a note again and the next answer comes under the last one.
 - **Sizes.** Drag the notes' edge to make them wider, and the timeline's top edge to make it taller; a double-click puts either back. The player stays at the foot of the notes.
 - **Timeline.** Zoomed in, a drag past its edge moves it along.
 - **Wide images** use the whole height of the window.
 - **Shortcuts** you changed stay yours after an update.
+- **All notes of a tab.** "This tab" lists the notes of all its versions, Overall notes too: those of the version on screen first, then each other version's under a dashed line with its name.
+  Send notes to Claude sends every open note in the panel. What was called a file and is a tab now says tab.
 
 ## 2026-12-30 (d) · Folio: a default that stays
 

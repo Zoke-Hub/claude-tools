@@ -107,7 +107,7 @@
   const ovOpen = (id) => ovHas(id) && (ovMeta.get(id) || {}).status !== "done";
   // a whole-file box changed (typed, pictures, done, a reply from Claude): the box and its tab's count. Opening a file
   // redraws the tabs anyway, so it uses renderOverallMeta alone.
-  function renderOv() { renderOverallMeta(); renderTabs(); }
+  function renderOv() { renderOverallMeta(); renderTabs(); renderCards(); }
 
   const imgById = (id) => IMAGES.find((i) => i.id === id) || IMAGES[0];
   const wide = () => W / H >= 4;             // a strip so long that it is worked on zoomed in: it gets the small overview under it
@@ -146,12 +146,10 @@
   const noteKey = (m) => okColor(COLORS[m.color] ? m.color : (m.items[0] || {}).color);
   const noteColor = (m) => COLORS[noteKey(m)];
   const textsOf = (m) => m.items.filter((it) => it.kind === "text").map((it) => it.label);
-  function whereText(m, withImage) {
-    const [x, y] = anchorI(m);
-    const im = imgById(m.img);
-    if (m.t == null && !m.items.length) return withImage && IMAGES.length > 1 ? fullName(im) : "";      // a note on an image without a mark
-    if (m.t != null) { const fr = fpsOf(im); return (withImage && IMAGES.length > 1 ? fullName(im) + " · " : "") + tcOf(m.t, fr) + (m.t2 != null ? " → " + tcOf(m.t2, fr) : ""); }
-    return (withImage && IMAGES.length > 1 ? fullName(im) + " · " : "") + "x " + Math.round(x) + ", y " + Math.round(y);
+  function whereText(m) {
+    if (m.t != null) { const fr = fpsOf(imgById(m.img)); return tcOf(m.t, fr) + (m.t2 != null ? " → " + tcOf(m.t2, fr) : ""); }
+    if (!m.items.length) return "";                            // a note on an image without a mark
+    const [x, y] = anchorI(m); return "x " + Math.round(x) + ", y " + Math.round(y);
   }
   const cloneItems = (m) => m.items.map((it) => Object.assign({}, it, it.p ? { p: it.p.slice() } : {}));
   function roundItem(it) {

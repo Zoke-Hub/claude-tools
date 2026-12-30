@@ -30,10 +30,10 @@ const send = async () => {
   return p.eval(`window.__sent[0].text`);
 };
 
-test("Send, this file: only its open notes, in one comment, after a yes", { skip }, async () => {
+test("Send, this tab: only its open notes, in one comment, after a yes", { skip }, async () => {
   await open(false);
   const t = await send();
-  assert.match(t, /^MarkRoom: please start working on the open notes on this file\./);
+  assert.match(t, /^MarkRoom: please start working on the open notes in this tab\./);
   assert.match(t, /#1 at .*: first/);
   assert.ok(!t.includes("finished") && !t.includes("other chat") && !t.includes("Chats on this board"), t);
   const line = `document.getElementById("sentMsg").hidden ? "" : document.getElementById("sentMsg").textContent`;
@@ -47,7 +47,7 @@ test("Send, this file: only its open notes, in one comment, after a yes", { skip
   assert.deepEqual(p.errors, []);
 });
 
-test("Send, all files, on a board of two chats: each file is named with its chat, and the chat reached is told to pass the rest on", { skip }, async () => {
+test("Send, all tabs, on a board of two chats: each file is named with its chat, and the chat reached is told to pass the rest on", { skip }, async () => {
   await open(true);
   await p.press('[data-scope="all"]');
   const t = await send();
@@ -68,4 +68,16 @@ test("with no Claude chat watching, Send says so and copies the same list instea
   assert.match(await p.until(`window.__copied`), /#1 at .*: first/);
   assert.equal(await p.eval(`window.__sent.length`), 0);
   assert.deepEqual(p.errors, []);
+});
+
+test("Send, this tab: every open note of all its versions, whatever is filtered, each under its version", { skip }, async () => {
+  const { board, home, dir } = makeBoard({ Two: [40, 30] }), docs = [note("a", 1, "r01", "old one"), note("b", 2, "r02", "new one"), note("c", 3, "r01", "finished", { status: "done" }), note("d", 4, "two", "another tab's"), ["overall/r01", { status: "open", text: "the whole of r01" }]];
+  for (const r of ["r01", "r02"]) { const f = path.join(dir, "src", r + ".png"); fs.writeFileSync(f, png(40, 30)); build(["--append", "--out", board, "--group", "Poster", f + "=" + r], home); }
+  await p.goto(mockPage(board, `window.__seed = ${JSON.stringify(docs)};`)); assert.ok(await p.until(CONNECTED));
+  await p.eval(`document.querySelector('.imgtab[data-group="Poster"]').click(); document.querySelector('[data-filter="done"]').click(); true`); await p.sleep(100);
+  assert.match(await p.eval(`document.getElementById("sendLbl").textContent`), /^Send 3 notes/);
+  const t = await send();
+  assert.match(t, /Tab: Poster · r02 \(id r02\), the version on screen\./); assert.match(t, /Open notes: 2, plus 1 overall note\n/);
+  assert.match(t, /— Poster · r02 \(id r02\)\n#2 at .*: new one\n— Poster · r01 \(id r01\)\nWhole image: the whole of r01\n#1 at .*: old one/);
+  assert.ok(!t.includes("finished") && !t.includes("another tab's"), t); assert.deepEqual(p.errors, []);
 });

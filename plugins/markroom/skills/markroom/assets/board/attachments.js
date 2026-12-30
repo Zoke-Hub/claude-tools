@@ -88,7 +88,7 @@
     } else {
       const r = ovMeta.get(ovId) || {};
       setOverallPics(ovId, (r.atts || []).concat(ids), (r.vids || []).concat(vids));
-      toast(what + " added to the whole-file notes." + more);
+      toast(what + " added to the overall notes." + more);
     }
   }
   function setOverallPics(id, atts, vids) {

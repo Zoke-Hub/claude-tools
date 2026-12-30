@@ -1,10 +1,10 @@
 /* PART cards.js · MarkRoom · by Zoke · Copyright 2026 Zoke. Free to use and to share unchanged; fixes only, no other changes (see LICENSE).
    Holds: The list of note cards and its filters.
-   Needs: core, keys, files, tabs, marks, notes, attachments, saving, input, send, video, wave, frame
+   Needs: core, keys, files, tabs, marks, notes, attachments, saving, live, input, send, video, wave, frame
    Gives: cardEls, names, paintReplies, renderCards, renderAll */
   // ---------- note cards ----------
   const cardEls = new Map();
-  const names = {};                            // user id -> profile, for the names on the cards and in All files
+  const names = {};                            // user id -> profile, for the names on the cards and in All tabs
   const askedNames = new Set();                // user ids whose profile has been asked for
   function makeCard(m) {
     const li = document.createElement("li");
@@ -65,24 +65,55 @@
       if (cb.top < top || cb.bottom > bottom) box.scrollBy({ top: cb.top - top - Math.max(0, bottom - top - cb.height) / 2, behavior: scrollMotion() });
     }
   }
+  // The Overall notes of a version that isn't on screen (the one on screen has its box over the list): a card to read, which opens its version
+  const ovEls = new Map(), versEls = new Map();              // image id -> its card; -> the dashed line over an older version's notes
+  function ovCard(im) {
+    let li = ovEls.get(im.id);
+    if (!li) {
+      li = document.createElement("li"); li.className = "card ovcard"; ovEls.set(im.id, li);
+      li.innerHTML = `<div class="card-head"><button class="num" title="Open this version" aria-label="Open this version"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 9h10M7 15h6"/></svg></button><span class="kind">Overall notes</span><span class="state"></span><span class="where"></span></div>
+      <div class="ovwords"></div><div class="pics" hidden></div><div class="replies" hidden></div>
+      <div class="card-foot"><button class="link show">Show</button><button class="link toggle"></button></div>`;
+      const show = () => { const x = IMAGES.find((i) => i.id === im.id); if (x) goTo(x); };
+      li.querySelector(".num").addEventListener("click", show); li.querySelector(".show").addEventListener("click", show);
+      li.querySelector(".toggle").addEventListener("click", () => ovToggle(im.id));
+    }
+    const m = ovRec(im.id), done = m.status === "done", st = li.querySelector(".state");
+    st.textContent = done ? "Done" : "Open"; st.classList.toggle("done", done); li.classList.toggle("is-done", done);
+    li.querySelector(".where").textContent = scope === "all" ? fullName(im) : "";
+    li.querySelector(".ovwords").textContent = (overall.get(im.id) || "").trim();
+    const tg = li.querySelector(".toggle"); tg.textContent = done ? "Reopen" : "Mark done"; tg.hidden = RO || mode !== "db";
+    paintReplies(li.querySelector(".replies"), m); paintPics(li.querySelector(".pics"), m, { ov: im.id });
+    return li;
+  }
+  function versLine(im) {
+    let li = versEls.get(im.id);
+    if (!li) { li = document.createElement("li"); li.className = "versline"; li.append(document.createElement("span")); versEls.set(im.id, li); }
+    const t = versTag(im); li.firstChild.textContent = t; li.setAttribute("aria-label", "Notes on " + t);
+    return li;
+  }
   let lastSelId = null;
   function renderCards() {
     for (const [id, el] of cardEls) if (!marks.has(id)) { el.remove(); cardEls.delete(id); }
-    const all = sorted().filter((m) => m.id !== draftId), inScope = all.filter((m) => scope === "all" ? tabShown(m.img) : IMAGES.length < 2 || (cur && m.img === cur.id));
+    // This tab: the notes of the version on screen, then those of its other versions, each under a dashed line that names the version.
+    // A note whose image isn't on the board (yet) is in no tab.
+    const every = scope === "all", vs = cur ? versionsFrom(cur) : [], rank = new Map(vs.map((im, i) => [im.id, i])), at = (m) => (every ? 0 : rank.get(m.img) ?? vs.length);
+    const all = sorted().filter((m) => m.id !== draftId).sort((a, b) => at(a) - at(b)), inScope = all.filter((m) => every ? tabShown(m.img) : IMAGES.length < 2 || rank.has(m.img));
+    const ovs = (every ? IMAGES.filter((im) => tabShown(im.id)) : vs).filter((im) => im !== cur && ovHas(im.id)), passes = (done) => filter === "all" || (filter === "done") === done;
     const authors = new Set(all.map((m) => m.by).filter(Boolean));
-    let prev = null, shown = 0;
+    let shown = 0; const byVers = new Map(vs.map((im) => [im.id, []])), first = [], rest = [];      // the list's elements, in order
+    for (const [id, el] of ovEls) if (!ovs.some((im) => im.id === id)) { el.remove(); ovEls.delete(id); }
+    for (const im of ovs) { const el = ovCard(im); el.hidden = !passes(ovRec(im.id).status === "done"); if (!el.hidden) shown++; (every ? first : byVers.get(im.id)).push(el); }
     for (const m of all) {
       let el = cardEls.get(m.id);
       if (!el) { el = makeCard(m); cardEls.set(m.id, el); }
-      const want = prev ? prev.nextSibling : cardsEl.firstChild;
-      if (want !== el) cardsEl.insertBefore(el, want);
-      prev = el;
+      (every ? first : byVers.get(m.img) || rest).push(el);
       const num = el.querySelector(".num"), done = m.status === "done";
       num.textContent = m.n; num.style.setProperty("--c", noteColor(m));
       el.querySelector(".kind").textContent = summary(m);
       el.querySelector(".who").textContent = authors.size > 1 && m.by ? "· " + ((names[m.by] && names[m.by].name) || "Someone") : "";
       const st = el.querySelector(".state"); st.textContent = done ? "Done" : "Open"; st.classList.toggle("done", done);
-      el.querySelector(".where").textContent = m.t != null ? whereText(m, scope === "all") : scope === "all" && IMAGES.length > 1 ? fullName(imgById(m.img)) : "";
+      el.querySelector(".where").textContent = [every && IMAGES.length > 1 && fullName(imgById(m.img)), m.t != null && whereText(m)].filter(Boolean).join(" · ");
       const words = textsOf(m), ot = el.querySelector(".ontext");
       ot.hidden = !words.length; ot.textContent = words.length ? "On the image: " + words.map((w) => "“" + w + "”").join(", ") : "";
       const ta = el.querySelector("textarea");
@@ -92,9 +123,13 @@
       el.classList.toggle("sel", m.id === activeId || m.id === focusId);
       el.classList.toggle("is-done", done);
       paintPics(el.querySelector(".pics"), m, { note: m.id });
-      const visible = inScope.includes(m) && (filter === "all" || (filter === "done") === done);
+      const visible = inScope.includes(m) && passes(done);
       el.hidden = !visible; if (visible) shown++;
     }
+    for (const [id, el] of versEls) if (every || !rank.get(id)) { el.remove(); versEls.delete(id); }
+    const seq = first.concat(every ? [] : vs.flatMap((im, i) => { const l = byVers.get(im.id); if (!i) return l; const line = versLine(im); line.hidden = !l.some((el) => !el.hidden); return [line, ...l]; }), rest);
+    let prev = null;
+    for (const el of seq) { const want = prev ? prev.nextSibling : cardsEl.firstChild; if (want !== el) cardsEl.insertBefore(el, want); prev = el; }
     // a note picked on the frame scrolls its card into view in the panel: its list, or in a short window the whole panel,
     // between the pinned note box and the foot; never the page
     const selId = activeId || focusId || null;
@@ -103,12 +138,12 @@
       // after the next frame: picking a note also changes the box above the list, and with it the list's height
       if (selId) requestAnimationFrame(() => { if (selId === lastSelId) showCard(cardEls.get(selId)); });
     }
-    const open = inScope.filter((m) => m.status !== "done").length;
-    $("#nAll").textContent = inScope.length; $("#nOpen").textContent = open; $("#nDone").textContent = inScope.length - open;
+    const count = inScope.length + ovs.length, open = inScope.filter((m) => m.status !== "done").length + ovs.filter((im) => ovOpen(im.id)).length;
+    $("#nAll").textContent = count; $("#nOpen").textContent = open; $("#nDone").textContent = count - open;
     renderSendBtn();
     const empty = $("#empty");
     empty.hidden = shown > 0;
-    if (!shown) empty.innerHTML = inScope.length
+    if (!shown) empty.innerHTML = count
       ? "Nothing here with this filter. Switch to <b>All</b> to see every note."
       : RO ? "<b>No notes on this image.</b>"
       : VID() ? "<b>No notes on this video yet.</b> Pause on a frame and write a note on the right" + esc(keyHint("writeNote")) + ", then press Enter. To point at something, mark the frame with <b>Marker</b>, <b>Arrow</b>, <b>Box</b>, <b>Draw</b> or <b>Text</b>: the marks join the note. <b>Set in</b>" + esc(keyHint("range")) + " makes a note that covers a range."

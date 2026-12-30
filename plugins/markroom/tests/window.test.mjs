@@ -218,7 +218,7 @@ test("no height is left empty in a wide window, with the wave on or off, and sid
   assert.deepEqual(p.errors, []);
 });
 
-test("a closed file is in All files with Reopen, Ctrl + C copies the image, and no plain key does", { skip }, async () => {
+test("a closed tab is in All tabs with Reopen, Ctrl + C copies the image, and no plain key does", { skip }, async () => {
   await open("one"); assert.equal(await hidden("allBtn"), true, "nothing to list, no button");
   await p.press('.tabx[data-close="Film"]'); await p.sleep(200); assert.equal(await hidden("allBtn"), false);
   await p.press("#allBtn"); await p.press('#allList [data-g="Film"]'); await p.sleep(400);

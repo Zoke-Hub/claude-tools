@@ -1,5 +1,5 @@
 /* PART menus.js · MarkRoom · by Zoke · Copyright 2026 Zoke. Free to use and to share unchanged; fixes only, no other changes (see LICENSE).
-   Holds: What View, the rounds and All files open.
+   Holds: What View, the rounds and All tabs open.
    Needs: core, keys, files, tabs, input, compare, guides, frame, panel
    Gives: menuEl, closeMenu, setSwitch, paintView */
   // ---------- menus ----------
@@ -62,17 +62,17 @@
     openMenu(el, $("#versBtn"));
   });
 
-  // All files, with the closed ones after them: shown while the tabs run past the row, or a file is closed
+  // All tabs, with the closed ones after them: shown while the tabs run past the row, or one is closed
   const GRIP = '<svg viewBox="0 0 14 20" aria-hidden="true"><circle cx="5" cy="5" r="1.4"/><circle cx="9.500" cy="5" r="1.4"/><circle cx="5" cy="10" r="1.4"/><circle cx="9.500" cy="10" r="1.4"/><circle cx="5" cy="15" r="1.4"/><circle cx="9.500" cy="15" r="1.4"/></svg>';
   function paintAll() {
     const q = $("#allFind").value.trim().toLowerCase(), can = !RO && !q && visGroups().length > 1, tip = can ? ' title="' + esc("Drag to move its tab" + (pairOf("tabMoveLeft", "tabMoveRight") ? ", or Alt/Option + Shift + ↑ / ↓" : "")) + '"' : "", found = (l) => l.filter((g) => !q || tabName(g).toLowerCase().includes(q));
     const row = (g, end, isOpen) => { const im = latestOf(g), moves = can && isOpen; return `<li${moves ? ' class="can"' : ""}><button class="mi" data-g="${esc(g)}"${moves ? tip : ""}${groupOf(cur) === g ? ' aria-current="true"' : ""}>${moves ? `<span class="grip">${GRIP}</span>` : ""}<img draggable="false" src="${esc(im.poster || im.src)}" alt=""><span class="nm">${esc(tabName(g))}</span>${end ? `<span class="dim">${end}</span>` : ""}</button></li>`; };
     const open = found(visGroups()), shut = RO ? [] : found(closedGroups());
-    $("#allList").innerHTML = open.map((g) => row(g, openIn(g) ? openIn(g) + " open" : "", true)).join("") + (shut.length ? `<li class="lbl2">Closed</li>` + shut.map((g) => row(g, "Reopen")).join("") : "") || `<li class="mi dim">No file with that name</li>`;
+    $("#allList").innerHTML = open.map((g) => row(g, openIn(g) ? openIn(g) + " open" : "", true)).join("") + (shut.length ? `<li class="lbl2">Closed</li>` + shut.map((g) => row(g, "Reopen")).join("") : "") || `<li class="mi dim">No tab with that name</li>`;
     $("#allList").querySelectorAll("[data-g]").forEach((b) => b.addEventListener("click", pick(() => { const g = b.dataset.g; if (shut.includes(g)) setTabClosed(g, false); if (groupOf(cur) !== g) showImage(latestOf(g)); })));
   }
-  // An open file's row dragged up or down moves its tab, the same order as dragging the tabs. With a mouse anywhere on the row;
-  // on touch by its grip, so a swipe still scrolls the list. A press that doesn't move opens the file.
+  // An open tab's row dragged up or down moves its tab, the same order as dragging the tabs. With a mouse anywhere on the row;
+  // on touch by its grip, so a swipe still scrolls the list. A press that doesn't move opens the tab.
   let rowDropped = false, rowDrag = null;                                          // { li, g, id, y0, y, on, rows: [{ li, top, h }], from, to, scroll0, raf }
   const allMenu = $("#allMenu");
   $("#allList").addEventListener("pointerdown", (e) => {

@@ -1,12 +1,12 @@
 // MarkRoom · by Zoke · Copyright 2026 Zoke. Free to use and to share unchanged; fixes only, no other changes (see LICENSE).
-// Used with a real mouse: files reordered from All files, a timeline drag that goes on past its edge, the notes' width; and the
+// Used with a real mouse: tabs reordered from All tabs, a timeline drag that goes on past its edge, the notes' width; and the
 // viewer's own shortcuts kept over an update.
 //   node --test tests/comfort.test.mjs
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "fs";
 import path from "path";
-import { BROWSER, CONNECTED, HAS_FFMPEG, build, makeBoard, mockPage, mp4, openBrowser, tmpDir } from "./helpers.mjs";
+import { BROWSER, CONNECTED, HAS_FFMPEG, build, makeBoard, mockPage, mp4, openBrowser, png, tmpDir } from "./helpers.mjs";
 import { shortcuts } from "../skills/markroom/scripts/shortcuts.mjs";
 
 const skip = !BROWSER ? "no browser found" : !HAS_FFMPEG ? "no ffmpeg found" : false;
@@ -20,7 +20,7 @@ test.after(async () => { if (b) await b.close(); });
 const open = async (board, keep) => { await p.goto("about:blank"); await p.goto(mockPage(board)); if (!keep) await p.eval(`localStorage.clear(); true`); if (!keep) await p.goto(mockPage(board)); assert.ok(await p.until(CONNECTED)); await p.sleep(300); };
 const tabs = () => p.eval(`[...document.querySelectorAll(".imgtab")].map((x) => x.dataset.group)`);
 
-test("a row dragged in All files moves its tab, the keys do too, and a click still opens the file", { skip }, async () => {
+test("a row dragged in All tabs moves its tab, the keys do too, and a click still opens the file", { skip }, async () => {
   await open(many); const was = await tabs(); await p.press("#allBtn"); await p.sleep(100);
   await p.eval(`document.getElementById("allMenu").scrollTop = 0; true`);
   const row = (i) => p.eval(`(() => { const r = document.querySelectorAll("#allList li.can")[${i}].getBoundingClientRect(); return [r.left + 120, r.top + r.height / 2]; })()`), a = await row(1), z = await row(4);
@@ -119,4 +119,35 @@ test("keys changed on a board are there on its newer page, also one the update g
   assert.match(await p.eval(`document.getElementById("fit").title`), /\(A\)/); assert.doesNotMatch(await p.eval(`document.querySelector("[data-tool=arrow]").title`), /\(A\)/, "the other action goes without it");
   await p.press("[data-tool=pin]"); await p.key("a"); assert.equal(await p.eval(`document.querySelector("[data-tool=arrow]").getAttribute("aria-pressed")`), "false", "A fits, it doesn't pick the arrow");
   assert.deepEqual(p.errors, []);
+});
+
+test("This tab: the notes of the version on screen, then each other version's under its own dashed line; Show opens that version", { skip }, async () => {
+  const { dir, home: h2, board } = makeBoard({ Other: [320, 180] }), add = (n) => { const f = path.join(dir, n + ".png"); fs.writeFileSync(f, png(320, 180)); return f; };
+  for (const r of ["r01", "r02", "r03"]) build(["--out", board, "--append", "--group", "Poster", add(r) + "=" + r], h2);
+  const other = JSON.parse(fs.readFileSync(path.join(board, "board.json"), "utf8")).images[0].id, at = "2026-01-01T00:00:00Z";
+  const note = (id, n, img, status, text) => ["marks/" + id, { v: 2, n, img, text, color: "green", status, at, by: "u_me", items: [{ kind: "pin", x: 40, y: 40 }] }];
+  const docs = [note("a", 1, "r01", "done", "one"), note("b", 2, "r01", "open", "two"), note("c", 3, "r02", "open", "three"), note("d", 4, "r03", "open", "four"), note("e", 5, other, "open", "other"), note("f", 6, "r09", "open", "not here yet"),
+    ["overall/r01", { status: "open", text: "all of r01" }], ["overall/r02", { status: "done", text: "all of r02" }], ["overall/r03", { status: "open", text: "all of r03" }]];
+  await p.goto("about:blank"); await p.goto(mockPage(board, `window.__seed=${JSON.stringify(docs)};`)); assert.ok(await p.until(CONNECTED));
+  await p.eval(`document.querySelector('.imgtab[data-group="Poster"]').click(); true`); await p.sleep(300);
+  const list = () => p.eval(`[...document.querySelectorAll("#cards > li")].filter((c) => !c.hidden).map((c) => c.className === "versline" ? "--" + c.textContent : (c.querySelector("textarea") ? c.querySelector("textarea").value : c.querySelector(".ovwords").textContent) + (c.querySelector(".where").textContent ? "/" + c.querySelector(".where").textContent : ""))`);
+  const nums = () => p.eval(`["nAll", "nOpen", "nDone"].map((i) => document.getElementById(i).textContent).join()`), pick = async (f) => { await p.eval(`document.querySelector('[data-filter="${f}"]').click(); true`); return list(); };
+  assert.equal(await nums(), "6,4,2"); assert.deepEqual(await pick("all"), ["four", "--r02", "all of r02", "three", "--r01", "all of r01", "one", "two"]);
+  assert.deepEqual(await pick("open"), ["four", "--r02", "three", "--r01", "all of r01", "two"]); assert.deepEqual(await pick("done"), ["--r02", "all of r02", "--r01", "one"]); await pick("open");
+  await p.eval(`[...document.querySelectorAll("#cards .card")].find((c) => c.querySelector("textarea")?.value === "two").querySelector(".show").click(); true`); await p.sleep(300);
+  assert.match(await p.eval(`document.getElementById("versShort").textContent`), /r01/); assert.deepEqual(await list(), ["two", "--r03", "all of r03", "four", "--r02", "three"], "the version on screen first, the newest of the others next");
+  await p.eval(`document.querySelector(".ovcard:not([hidden]) .toggle").click(); true`); await p.sleep(200); assert.equal(await p.eval(`window.__docs.get("overall/r03").status`), "done"); assert.deepEqual(await list(), ["two", "--r03", "four", "--r02", "three"]);
+  await p.eval(`document.querySelector('[data-scope="all"]').click(); true`); const every = await list(); assert.ok(every.includes("other/Other") && !every.some((x) => x.startsWith("--")), every.join());
+  await p.eval(`document.querySelector('.imgtab[data-group]:not([data-group="Poster"])').click(); document.querySelector('[data-scope="this"]').click(); true`); await p.sleep(300);
+  assert.deepEqual(await list(), ["other"], "a tab with one version: its own notes, no line");
+  assert.doesNotMatch(await p.eval(`document.body.innerText + [...document.body.querySelectorAll("[title], [aria-label], [placeholder]")].map((x) => x.title + "|" + x.getAttribute("aria-label") + "|" + x.placeholder).join()`), /This file|All files|Find a file/); assert.deepEqual(p.errors, []);
+});
+
+test("a second version that shares the first one's tab is named v2 at its line", { skip }, async () => {
+  const dir = tmpDir("v2"), h2 = tmpDir("home"), board = path.join(dir, "board"), put = (n, ...more) => { const f = path.join(dir, n + ".png"); fs.writeFileSync(f, png(320, 180)); build(["--out", board, "--title", "A", ...more, "--as", "animation", f], h2); };
+  put("A19_r01"); put("A19v2_r01", "--append", "--same-tab"); put("A19v2_r02", "--append"); put("A19v2_r03", "--append");
+  const ids = JSON.parse(fs.readFileSync(path.join(board, "board.json"), "utf8")).images.map((im) => im.id);
+  const docs = ids.map((img, i) => ["marks/n" + i, { v: 2, n: i + 1, img, text: "n" + (i + 1), color: "green", status: "open", at: "2026-01-01T00:00:00Z", by: "u_me", items: [{ kind: "pin", x: 40, y: 40 }] }]);
+  await p.goto("about:blank"); await p.goto(mockPage(board, `window.__seed=${JSON.stringify(docs)};`)); assert.ok(await p.until(CONNECTED)); await p.sleep(200);
+  assert.deepEqual(await p.eval(`[...document.querySelectorAll(".versline")].map((x) => x.textContent)`), ["v2·r02", "v2·r01", "r01"]); assert.deepEqual(p.errors, []);
 });
