@@ -63,10 +63,11 @@ original stays on your computer word for word, and Claude can bring any of it ba
   when you have seen Claude's last reply: the chat was on screen as it ended, you have opened it since, or you pressed
   something in Folio's panel. Otherwise the dot stays, as it may be that reply's own.
   Such a prompt also closes the question Claude had just asked, with its buttons and the suggested reply. Folio asks
-  the same one again right after the fold, word for word and without the model, so it costs nothing. In the chat that
-  message is one small line that says what the fold did ("Folio · Chat folded, about 200k tokens freed"), and the
-  fold's own `/compact` line reads `/fold`. If you write something first, it isn't asked again. The suggested reply
-  may come back worded differently: in the app that text is Claude Code's.
+  the same one again right after the fold, word for word and without the model, so it costs nothing. In the app, on
+  Windows and on a Mac, what a fold leaves in the chat is `/fold` and one small line under it ("Folio · Chat folded");
+  the one that brings a question back also says how much was freed ("about 200k tokens freed"). If you write something
+  first, it isn't asked again. The suggested reply may come back worded differently: in the app that text is Claude
+  Code's.
   On a model that takes a million tokens, Automatic also sets Claude Code's window: `/autocompact 750000` while the fold
   point is 500k or less, so a very long reply folds on its way, at about 717k; `/autocompact 1000000` above that.
   Pressing Watch puts back what was there before (`auto`, or the window you set). The command saves the window for the

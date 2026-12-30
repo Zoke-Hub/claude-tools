@@ -13,10 +13,11 @@ import { errorText, logEvent, note } from './debug'
 
 // The desktop app draws Claude's question (wrap_up's box, with its buttons)
 // only for the newest prompt in the chat. A fold there is a /compact prompt,
-// so the question from just before it goes away unanswered. Once the compaction is over, Folio sends one short prompt of its
-// own (AGAIN) and answers that turn itself: the same wrap_up call Claude made,
-// with the same words and buttons. No request goes to the model, so it costs
-// nothing and can't come back worded otherwise.
+// so the question from just before it goes away unanswered. Once the compaction
+// is over, Folio sends one short prompt of its own (AGAIN) and answers that turn
+// itself: the same wrap_up call Claude made, with the same words and buttons. No
+// request goes to the model, so it costs nothing and can't come back worded
+// otherwise.
 //
 // Another tool can tell the two are one question: the turn's prompt holds
 // AGAIN, the call's id starts with AGAIN_CALL, and its input is the same.

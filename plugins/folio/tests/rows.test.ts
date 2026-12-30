@@ -3,25 +3,39 @@
 
 import { expect } from 'claude-code/testing'
 
-import { AGAIN } from '../hooks/chunks'
+import { AGAIN, FOLD_LINE } from '../hooks/chunks'
 import { didWords } from '../hooks/foldrun'
-import { OWN_ROW, rowText } from '../hooks/rows'
+import { OWN_ROW, rowOf } from '../hooks/rows'
 import { seed, start, stubEngine, talk, test } from './engine'
 
 // What the chat shows of Folio's own messages (hooks/rows.ts), and /fold.
 
-test("Folio's /compact reads /fold, once, and the prompt for a question says what the fold did", () => {
-  expect(rowText('/compact folio: fold', false)).toBe('/fold')
-  expect(rowText('<command-name>/compact</command-name>\n  <command-message>compact</command-message>\n  <command-args>folio: fold</command-args>', true)).toBe('/fold')
+const note = (text: string) => ({ text, isNote: true })
+const said = (text: string) => ({ text, isNote: false })
+const RECORD = '<command-name>/compact</command-name>\n  <command-message>compact</command-message>\n  <command-args>folio: fold</command-args>'
+
+test("Folio's /compact reads /fold, once, and what a fold leaves is one small line", () => {
+  expect(rowOf('/compact folio: fold', false, true)).toEqual(said('/fold'))
+  expect(rowOf(RECORD, true, true)).toEqual(said('/fold'))
   // After a typed /fold.
-  expect(rowText('/compact folio: fold (typed)', false)).toBe('Folding with Folio')
-  expect(rowText(`${AGAIN}. [Chat folded, about 201k tokens freed] That closed it.`, true)).toBe('Chat folded, about 201k tokens freed')
+  expect(rowOf('/compact folio: fold (typed)', false, true)).toEqual(note('Fold started'))
+  expect(rowOf(`${AGAIN}. [Chat folded, about 201k tokens freed] That closed it.`, true, true)).toEqual(note('Chat folded, about 201k tokens freed'))
   // One sent before the words were in it.
-  expect(rowText(`${AGAIN}. A compaction closed it.`, true)).toBe('Chat folded')
+  expect(rowOf(`${AGAIN}. A compaction closed it.`, true, true)).toEqual(note('Chat folded'))
+  // The folded-history line, as folds write it now and as they did before.
+  expect(rowOf(FOLD_LINE, true, true)).toEqual(note('Chat folded'))
+  expect(rowOf(FOLD_LINE.replace('chunks', 'parts'), true, true)).toEqual(note('Chat folded'))
+  // A prompt that came in the same message is never hidden.
+  expect(rowOf(`${FOLD_LINE}\nNow the blue one.`, true, true)).toEqual(said('Now the blue one.'))
+})
+
+test('the terminal keeps the line a fold leaves', () => {
+  expect(rowOf(FOLD_LINE, true, false)).toBe(null)
+  expect(rowOf(`${AGAIN}. [Chat folded] That closed it.`, true, false)).toEqual(said('Chat folded'))
 })
 
 test("the person's own words stay as they are, those that name Folio's too", () => {
-  for (const said of [`why does "${AGAIN}" show?`, 'what does /compact folio: fold do?', '/compact folio: fold and then go on', '/compact keep the plan']) expect(rowText(said, false)).toBe(null)
+  for (const words of [`why does "${AGAIN}" show?`, 'what does /compact folio: fold do?', '/compact folio: fold and then go on', '/compact keep the plan', FOLD_LINE]) expect(rowOf(words, false, true)).toBe(null)
   expect(OWN_ROW.test('please fold it')).toBe(false)
 })
 
@@ -53,9 +67,11 @@ test('the chat draws the row that way, and leaves every other message alone', as
   // In the app the row is Folio's own, and the words handed on are empty: with any there, the app names the plugin on a line above.
   const row = await draw(`${AGAIN}. [Chat folded, about 201k tokens freed] That closed it.`, 'plugin')
   expect(JSON.stringify(row)).toContain('Folio · Chat folded, about 201k tokens freed')
+  expect(JSON.stringify(await draw(FOLD_LINE, 'plugin'))).toContain('Folio · Chat folded')
   await draw(`${AGAIN}. [Chat folded] That closed it.`, 'plugin', 'terminal')
+  await draw(FOLD_LINE, 'plugin', 'terminal')
   await draw('hello', 'composer')
-  expect(drawn).toEqual(['/fold', '', 'Chat folded', 'hello'])
+  expect(drawn).toEqual(['/fold', '', '', 'Chat folded', FOLD_LINE, 'hello'])
 })
 
 test('/fold folds as Fold now does, and says it was typed', async ($, on) => {

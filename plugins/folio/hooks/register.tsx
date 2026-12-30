@@ -36,7 +36,7 @@ import { mendFoldedChats } from './relink'
 import { backfillRereads, noteOtherCall, noteRecallRead, resetReplayNotes } from './rereads'
 import { backupsAsk, BIN_DESCRIPTION, BIN_SCHEMA, BIN_TOOL, BIN_TOOL_SEEN, binBackupsCall } from './backups'
 import { boundId, change, closeStore, openStore, storeFailure } from './store'
-import { OWN_ROW, rowText } from './rows'
+import { OWN_ROW, rowOf } from './rows'
 import { CUSTOM_MAX, CUSTOM_MIN, CUSTOM_STEP } from './settings'
 import { folioDir, homeDir, sessionsDir } from './storefiles'
 import { chunkOf } from './storeshape'
@@ -661,12 +661,11 @@ export const register: Register = (on, options) => {
     }
   })
 
-  // Folio's own messages in the chat: its /compact reads /fold, and the prompt that brings a question back says what the fold did.
+  // Folio's own messages in the chat: its /compact reads /fold, and what a fold leaves is one small line.
   on('ui.render', { component: 'UserMessage', props: { text: OWN_ROW } }, async ($, e, next) => {
-    const isFolio = e.props.origin.kind === 'plugin'
-    const text = rowText(e.props.text, isFolio)
-    if (text === null) return next(e)
-    if (!isFolio || !isAgain(e.props.text) || e.surface !== 'desktop') return next({ ...e, props: { ...e.props, text } })
+    const row = rowOf(e.props.text, e.props.origin.kind === 'plugin', e.surface === 'desktop')
+    if (row === null) return next(e)
+    if (!row.isNote) return next({ ...e, props: { ...e.props, text: row.text } })
     // The app puts "The folio plugin sent a message:" over a mod's words, in its
     // bubble or above a row of the mod's own, unless the words are empty. So the
     // words are emptied and the row drawn here says itself that it is Folio's.
@@ -676,7 +675,7 @@ export const register: Register = (on, options) => {
     return (
       <Box flexDirection="row" justifyContent="flex-end">
         <Text size="footnote" dimColor>
-          {`Folio · ${text}`}
+          {`Folio · ${row.text}`}
         </Text>
       </Box>
     )
