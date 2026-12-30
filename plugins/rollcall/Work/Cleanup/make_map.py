@@ -3,7 +3,7 @@
 python3 make_map.py (Windows: py -3 make_map.py)"""
 import re, pathlib
 T = pathlib.Path(__file__).resolve().parents[2] / 'Trial'
-ORDER = ['index.html', 'base.css', 'app.css', 'builder.css', 'core.js', 'cameras.js', 'sheets.js', 'projects.js', 'dialogs.js', 'shots.js', 'shootday.js', 'sets.js', 'app.js', 'sync.js', 'builder.js', 'props.js', 'people.js', 'motion.js', 'timeline.js', 'phone.js', 'track.js', 'live.js', 'sky.js', 'import3d.js', 'dev/mockdb.js', 'dev/smoke-test.js', 'dev/rehearsal.js', 'dev/big-shoot.js', 'dev/run-smoke.mjs', 'dev/prop-sheet.js', 'dev/sample-recipe.js']
+ORDER = ['index.html', 'base.css', 'app.css', 'builder.css', 'core.js', 'cameras.js', 'sheets.js', 'projects.js', 'dialogs.js', 'shots.js', 'shootday.js', 'sets.js', 'app.js', 'sync.js', 'builder.js', 'props.js', 'people.js', 'motion.js', 'timeline.js', 'phone.js', 'track.js', 'live.js', 'sky.js', 'import3d.js', 'dev/mockdb.js', 'dev/smoke-test.js', 'dev/rehearsal.js', 'dev/big-shoot.js', 'dev/run-smoke.mjs', 'dev/temp-browser.mjs', 'dev/prop-sheet.js', 'dev/sample-recipe.js']
 NOTES = {'index.html': 'the page; loads, in order: base.css, app.css, builder.css, the import map for three.js, vendor/qrcode.min.js, core.js, cameras.js, sheets.js, projects.js, dialogs.js, shots.js, shootday.js, sets.js, app.js, sync.js',
          }
 TESTS = {'app.js': 'dev/smoke-test.js (all screens, sheets, dialogs, takes, cameras, export / import)',

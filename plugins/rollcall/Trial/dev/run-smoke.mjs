@@ -1,5 +1,5 @@
 // Runs dev/smoke-test.js in headless Chrome and prints its PASS / FAIL lines and a total (test-only, never shipped).
-// Holds: the smoke test's runner: one Chrome per group of checks, as many at once as the free memory allows, and one total. Needs: node 18+, Python 3, Google Chrome, puppeteer-core (the copy npx keeps, or set PUPPETEER_CORE). Windows and Mac. Gives: PASS / FAIL lines, SMOKE passed/all; exit 1 on any failure.
+// Holds: the smoke test's runner: one Chrome per group of checks (dev/temp-browser.mjs starts it and clears up after it), as many at once as the free memory allows, and one total. Needs: node 18+, Python 3, Google Chrome, puppeteer-core (the copy npx keeps, or set PUPPETEER_CORE). Windows and Mac. Gives: PASS / FAIL lines, SMOKE passed/all; exit 1 on any failure.
 // Run: node Trial/dev/run-smoke.mjs            every group side by side (it serves the app itself, with Samples/open_sample.py on a free port)
 //      node Trial/dev/run-smoke.mjs sync set   only these groups
 //      node Trial/dev/run-smoke.mjs --shoot    the rehearsal instead (dev/rehearsal.js): a 150-shot shoot on several devices; groups can be named after it
@@ -8,9 +8,9 @@ import fs from 'node:fs';
 import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
-import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
+import { launch, end, serve } from './temp-browser.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url)), WIN = process.platform === 'win32', T0 = Date.now(), secs = () => ((Date.now() - T0) / 1000).toFixed(0) + ' s';
 const npx = WIN ? path.join(process.env.LOCALAPPDATA, 'npm-cache', '_npx') : path.join(os.homedir(), '.npm', '_npx');
@@ -25,8 +25,7 @@ const wrong = asked.filter(g => !all.includes(g)); if (wrong.length || !all.leng
 const groups = process.env.ONE ? [''] : asked.length ? asked : all;
 
 const port = await new Promise(r => { const s = net.createServer().listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => r(p)); }); });
-const srv = spawn(process.env.PYTHON || (WIN ? 'python' : 'python3'), [path.join(HERE, '..', '..', 'Samples', 'open_sample.py'), '--port', String(port)], { stdio: 'ignore' });
-const end = b => Promise.race([b.close(), new Promise(r => setTimeout(r, 2000))]).catch(() => {}).then(() => b.process()?.kill());       // Chrome can take half a minute to close by itself
+const srv = serve(path.join(HERE, '..', '..', 'Samples', 'open_sample.py'), port);
 const browsers = [], checks = new Map();                 // name -> its line; a check every group makes (the sample opens, no page errors) counts once, and fails if it failed anywhere
 function note(name, line, group) {
   const had = checks.get(name); if (had?.startsWith('FAIL')) return;
@@ -34,7 +33,7 @@ function note(name, line, group) {
 }
 async function run(group) {
   // Chrome's own graphics: drawn in software (SOFTWARE=1) the 3D is too slow for the four checks that time a moving camera
-  const b = await puppeteer.launch({ executablePath: chrome, headless: true, protocolTimeout: 480000, args: ['--no-first-run', '--disable-background-timer-throttling', '--disable-renderer-backgrounding', ...(process.env.SOFTWARE ? ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] : [])] }); browsers.push(b);
+  const b = await launch(puppeteer, { executablePath: chrome, protocolTimeout: 480000, args: ['--no-first-run', '--disable-background-timer-throttling', '--disable-renderer-backgrounding', ...(process.env.SOFTWARE ? ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] : [])] }); browsers.push(b);
   const page = await b.newPage(); await page.setViewport({ width: 1440, height: 900 });
   let n = 0; page.on('console', m => { const x = m.text(); if (x.startsWith('CHECK ')) { n++; note(...JSON.parse(x.slice(6)), group); } else if (process.env.TIMES && x.startsWith('-- ')) console.log(x); });
   await page.goto(SHOOT ? `http://127.0.0.1:${port}/dev/mockdb.js?group=${group}${process.env.SEED ? "&seed=" + process.env.SEED : ""}` : `http://127.0.0.1:${port}/?mock&faketrack&nosample&dev=smoke${group}${Date.now()}${group && '&group=' + group}`, { waitUntil: 'load' });

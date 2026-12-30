@@ -6,7 +6,7 @@
 
 It reads the app folder (Trial) as it is now and lays the sample over it, so the sample is never out of date. The app's files are never changed.
 """
-import argparse, functools, http.server, pathlib, shutil
+import argparse, functools, http.server, os, pathlib, shutil, sys, threading
 HERE = pathlib.Path(__file__).resolve().parent
 APP = HERE.parent / 'Trial'
 MARK, TAG = '</body>', '<script src="sample/sample.js"></script>\n'
@@ -47,8 +47,10 @@ def build(folder):
 if __name__ == '__main__':
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('--port', type=int, default=8787); ap.add_argument('--build', metavar='FOLDER')
+    ap.add_argument('--with-parent', action='store_true', help='stop when the program that started it ends (the tests)')
     a = ap.parse_args()
     if a.build: build(a.build)
     else:
+        if a.with_parent: threading.Thread(target=lambda: (sys.stdin.buffer.read(), os._exit(0)), daemon=True).start()
         page(); print('http://127.0.0.1:%d/' % a.port, flush=True)
         Server(('127.0.0.1', a.port), functools.partial(Handler, directory=str(APP))).serve_forever()
