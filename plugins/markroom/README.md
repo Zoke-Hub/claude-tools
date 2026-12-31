@@ -61,7 +61,7 @@ when an update keeps the version number; the repository's `UPDATE.md` reinstalls
   notes and live rounds go to its file store. What Claude reads back is saved under the board folder (`feedback/`,
   `feedback-render/`).
 - Shortcuts you change on a board are kept with that board. Your browser keeps a few conveniences (which round you last
-  saw, where you left off, your guides, the sound wave on or off, notes made where the board has no database) in its local storage.
+  saw, where you left off, your guides, the sound and its wave on or off, which notes the list shows, notes made where the board has no database) in its local storage.
 - **Save** puts the frame or image in your browser's Downloads folder.
 - **Send notes to Claude** posts one comment on the artifact for the Claude chat watching the board. The page's fonts
   are inside the page itself, so it loads nothing from elsewhere. Nothing else leaves your computer or claude.ai.

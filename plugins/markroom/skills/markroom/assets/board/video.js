@@ -204,7 +204,7 @@
     isByKey = false;
     speed = r; vid.defaultPlaybackRate = r; vid.playbackRate = r;
     for (const b of $("#speedMenu").children) { const on = +b.dataset.speed === r; b.setAttribute("aria-checked", String(on)); if (on) b.setAttribute("aria-current", "true"); else b.removeAttribute("aria-current"); }
-    $("#vspeedShort").textContent = r + "×";
+    $("#vspeedShort").textContent = r + "×"; $("#vspeed").setAttribute("aria-label", "Playback speed, " + r + "×");
   }
   function doubleSpeed() {
     const isStart = vid.paused, isFast = isStart || speed !== 2;

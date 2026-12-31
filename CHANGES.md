@@ -3,6 +3,16 @@
 Newest first, each entry dated. A version number can stay the same from one entry to the next, so an update goes by the
 date: the entries after the date a tool's copy was installed on a computer are new there.
 
+## 2026-12-31 · MarkRoom: a tidier player, Mute, and a notes panel that stays as you left it
+
+- **Player.** The buttons are in the middle with the time under them. Mute and the sound wave are on the left, speed and the full screen preview on the right.
+- **Mute.** A button, or Shift + M. It stays muted until you press it again.
+- **Speed** has its own menu, which always opens above the button.
+- **Notes panel.** Open / Done / All and This tab / All tabs stay as you set them. Before, they went back to All when the board loaded again.
+- **The last round's notes** (W) are listed in the notes panel too, not only drawn on the picture.
+- **All tabs** lists the newest notes first.
+- **Tab row.** Clearer version and All tabs buttons, and the scroll bar no longer sits under the tabs.
+
 ## 2026-12-30 (g) · Spine: its tests stay out of the way
 
 - **Spine:** the app is the same. Only its tests changed, for anyone who runs them:
