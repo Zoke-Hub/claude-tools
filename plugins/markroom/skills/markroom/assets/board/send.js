@@ -1,7 +1,7 @@
 /* PART send.js · MarkRoom · by Zoke · Copyright 2026 Zoke. Free to use and to share unchanged; fixes only, no other changes (see LICENSE).
    Holds: Copy all notes, and Send notes to Claude.
    Needs: core, tabs, marks, notes, saving, input, layout, frame, panel
-   Gives: commentsNs, commentsP, renderSendBtn, toast */
+   Gives: commentsNs, commentsP, allScope, renderSendBtn, toast */
   // ---------- copy all ----------
   function notesText() {
     const lines = [(CFG.title || "MarkRoom") + " · notes", ""];

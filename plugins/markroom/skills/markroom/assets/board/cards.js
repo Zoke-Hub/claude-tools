@@ -1,6 +1,6 @@
 /* PART cards.js · MarkRoom · by Zoke · Copyright 2026 Zoke. Free to use and to share unchanged; fixes only, no other changes (see LICENSE).
    Holds: The list of note cards and its filters.
-   Needs: core, keys, files, tabs, marks, notes, attachments, saving, live, input, send, video, wave, frame
+   Needs: core, keys, files, tabs, marks, notes, attachments, saving, live, input, send, video, wave, guides, frame
    Gives: cardEls, names, paintReplies, renderCards, renderAll */
   // ---------- note cards ----------
   const cardEls = new Map();
@@ -50,11 +50,11 @@
     return li;
   }
   // Claude's answers under a note, each a message of its own, the oldest first: those from before the note was opened again (past), then the
-  // last. The round an answer starts with ("r12: …") goes beside the name.
+  // last. The round an answer starts with ("r12: …", "Changed, in r12: …") goes beside the name.
   function paintReplies(el, m) {
     const l = (m.past || []).filter((t, i, a) => t && !(i === a.length - 1 && t === m.reply)).concat(m.reply || []), sig = JSON.stringify(l);
     el.hidden = !l.length; if (el._sig === sig) return; el._sig = sig;
-    el.innerHTML = l.map((t) => { const p = /^((?:v\d+\s*·\s*)?r\d+[a-z]?)\s*[:,–-]\s+(\S[\s\S]*)$/i.exec(t); return `<div class="reply"><b>Claude</b><i>${esc(p ? p[1] : "")}</i><span>${esc(p ? p[2][0].toUpperCase() + p[2].slice(1) : t)}</span></div>`; }).join("");
+    el.innerHTML = l.map((t) => { const p = /^(?:(?:changed|done|fixed),?\s+in\s+)?((?:v\d+\s*·\s*)?r\d+[a-z]?)\s*[:,–-]\s+(\S[\s\S]*)$/i.exec(t); return `<div class="reply"><b>Claude</b><i>${esc(p ? p[1] : "")}</i><span>${esc(p ? p[2][0].toUpperCase() + p[2].slice(1) : t)}</span></div>`; }).join("");
   }
   function showCard(el) {
     const list = $("#notesList");
@@ -80,16 +80,16 @@
     }
     const m = ovRec(im.id), done = m.status === "done", st = li.querySelector(".state");
     st.textContent = done ? "Done" : "Open"; st.classList.toggle("done", done); li.classList.toggle("is-done", done);
-    li.querySelector(".where").textContent = scope === "all" ? fullName(im) : "";
+    li.querySelector(".where").textContent = allScope() ? fullName(im) : "";
     li.querySelector(".ovwords").textContent = (overall.get(im.id) || "").trim();
     const tg = li.querySelector(".toggle"); tg.textContent = done ? "Reopen" : "Mark done"; tg.hidden = RO || mode !== "db";
     paintReplies(li.querySelector(".replies"), m); paintPics(li.querySelector(".pics"), m, { ov: im.id });
     return li;
   }
-  function versLine(im) {
+  function versLine(im, last) {
     let li = versEls.get(im.id);
     if (!li) { li = document.createElement("li"); li.className = "versline"; li.append(document.createElement("span")); versEls.set(im.id, li); }
-    const t = versTag(im); li.firstChild.textContent = t; li.setAttribute("aria-label", "Notes on " + t);
+    const t = versTag(im); li.firstChild.textContent = t + (last ? " · last round’s notes" : ""); li.classList.toggle("last", !!last); li.setAttribute("aria-label", "Notes on " + t);
     return li;
   }
   let lastSelId = null;
@@ -97,13 +97,15 @@
     for (const [id, el] of cardEls) if (!marks.has(id)) { el.remove(); cardEls.delete(id); }
     // This tab: the notes of the version on screen, then those of its other versions, each under a dashed line that names the version.
     // A note whose image isn't on the board (yet) is in no tab.
-    const every = scope === "all", vs = cur ? versionsFrom(cur) : [], rank = new Map(vs.map((im, i) => [im.id, i])), at = (m) => (every ? 0 : rank.get(m.img) ?? vs.length);
-    const all = sorted().filter((m) => m.id !== draftId).sort((a, b) => at(a) - at(b)), inScope = all.filter((m) => every ? tabShown(m.img) : IMAGES.length < 2 || rank.has(m.img));
+    // The last round's notes, while they are on (W): right under this version's, whatever the filter.
+    const every = allScope(), last = lastRound(), vs = (cur ? versionsFrom(cur) : []).sort((a, b) => (b === last) - (a === last)).sort((a, b) => (b === cur) - (a === cur)), rank = new Map(vs.map((im, i) => [im.id, i])), at = (m) => (every ? 0 : rank.get(m.img) ?? vs.length);
+    const all = sorted().filter((m) => m.id !== draftId).sort((a, b) => (every ? b.n - a.n : at(a) - at(b))), inScope = all.filter((m) => every ? tabShown(m.img) : IMAGES.length < 2 || rank.has(m.img));
     const ovs = (every ? IMAGES.filter((im) => tabShown(im.id)) : vs).filter((im) => im !== cur && ovHas(im.id)), passes = (done) => filter === "all" || (filter === "done") === done;
     const authors = new Set(all.map((m) => m.by).filter(Boolean));
-    let shown = 0; const byVers = new Map(vs.map((im) => [im.id, []])), first = [], rest = [];      // the list's elements, in order
+    const isLast = (id) => !!last && last.id === id;
+    let shown = 0; const byVers = new Map(vs.map((im) => [im.id, []])), first = [], rest = [], foot = [];      // the list's elements, in order: in All tabs the open Overall notes, the notes from the highest number down, the done Overall notes
     for (const [id, el] of ovEls) if (!ovs.some((im) => im.id === id)) { el.remove(); ovEls.delete(id); }
-    for (const im of ovs) { const el = ovCard(im); el.hidden = !passes(ovRec(im.id).status === "done"); if (!el.hidden) shown++; (every ? first : byVers.get(im.id)).push(el); }
+    for (const im of ovs) { const el = ovCard(im); const done = ovRec(im.id).status === "done"; el.hidden = !passes(done) && !isLast(im.id); if (!el.hidden) shown++; (every ? (done ? foot : first) : byVers.get(im.id)).push(el); }
     for (const m of all) {
       let el = cardEls.get(m.id);
       if (!el) { el = makeCard(m); cardEls.set(m.id, el); }
@@ -123,11 +125,11 @@
       el.classList.toggle("sel", m.id === activeId || m.id === focusId);
       el.classList.toggle("is-done", done);
       paintPics(el.querySelector(".pics"), m, { note: m.id });
-      const visible = inScope.includes(m) && passes(done);
+      const visible = inScope.includes(m) && (passes(done) || isLast(m.img));
       el.hidden = !visible; if (visible) shown++;
     }
     for (const [id, el] of versEls) if (every || !rank.get(id)) { el.remove(); versEls.delete(id); }
-    const seq = first.concat(every ? [] : vs.flatMap((im, i) => { const l = byVers.get(im.id); if (!i) return l; const line = versLine(im); line.hidden = !l.some((el) => !el.hidden); return [line, ...l]; }), rest);
+    const seq = first.concat(every ? [] : vs.flatMap((im, i) => { const l = byVers.get(im.id); if (!i) return l; const line = versLine(im, im === last); line.hidden = !l.some((el) => !el.hidden); return [line, ...l]; }), rest, foot);
     let prev = null;
     for (const el of seq) { const want = prev ? prev.nextSibling : cardsEl.firstChild; if (want !== el) cardsEl.insertBefore(el, want); prev = el; }
     // a note picked on the frame scrolls its card into view in the panel: its list, or in a short window the whole panel,
@@ -162,10 +164,15 @@
     }
   }
   function renderAll() { schedule(); renderCards(); renderMiniDots(); renderTabs(); if (VID()) { renderPins(); if (waveOn()) drawWave(); } }
-  document.querySelectorAll("[data-filter]").forEach((b) => b.addEventListener("click", () => {
-    filter = b.dataset.filter; document.querySelectorAll("[data-filter]").forEach((x) => x.setAttribute("aria-pressed", String(x === b))); renderCards();
-  }));
-  document.querySelectorAll("[data-scope]").forEach((b) => b.addEventListener("click", () => {
-    scope = b.dataset.scope; document.querySelectorAll("[data-scope]").forEach((x) => x.setAttribute("aria-pressed", String(x === b))); renderCards();
-  }));
+  // Open / Done / All, and This tab / All tabs: kept in this browser for this board, as the place is, since the Claude app loads the board anew by itself
+  const LIST_KEY = LOCAL_KEY + ":list";
+  function paintList() {
+    for (const b of document.querySelectorAll("[data-filter]")) b.setAttribute("aria-pressed", String(b.dataset.filter === filter));
+    for (const b of document.querySelectorAll("[data-scope]")) b.setAttribute("aria-pressed", String(b.dataset.scope === scope));
+  }
+  function pickList() { paintList(); try { localStorage.setItem(LIST_KEY, JSON.stringify({ filter, scope })); } catch (_) {} renderCards(); }
+  try { const l = JSON.parse(localStorage.getItem(LIST_KEY)) || {}; if (["open", "done", "all"].includes(l.filter)) filter = l.filter; if (["this", "all"].includes(l.scope)) scope = l.scope; } catch (_) {}
+  paintList();
+  for (const b of document.querySelectorAll("[data-filter]")) b.addEventListener("click", () => { filter = b.dataset.filter; pickList(); });
+  for (const b of document.querySelectorAll("[data-scope]")) b.addEventListener("click", () => { scope = b.dataset.scope; pickList(); });
 

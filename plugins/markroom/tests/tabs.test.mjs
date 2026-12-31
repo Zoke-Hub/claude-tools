@@ -94,6 +94,9 @@ test("a small drag and Esc leave the order as it was, and a full row scrolls whi
 
 test("the row's scroll bar is thick only while it is used: a pointer that leaves unseen, or a release outside the page, never leaves it so", async () => {
   await open(); await p.size(700, 700); await p.sleep(300); assert.equal(await p.eval(`document.getElementById("tabBar").hidden`), false, "the row runs over");
+  const row = await p.rect(".row2"), strip = await p.rect("#tabBar"), tab = await p.rect(".imgtab"); assert.ok(strip.y >= row.y && strip.y + strip.h <= tab.y + 1, "the bar lies in the row, over the tabs");
+  const all = await p.rect("#allBtn"), scroll = await p.rect("#imgtabs"), dark = await p.eval(`(() => { const t = document.querySelector(".tabsrow"), c = getComputedStyle(t, "::before"); return t.getBoundingClientRect().right - parseFloat(c.right); })()`);
+  assert.ok(dark >= scroll.x + scroll.w && dark <= all.x, "the dark ground ends where the tabs scroll, before All tabs");
   const high = () => p.eval(`document.getElementById("tabThumb").getBoundingClientRect().height`), t = await p.rect("#tabThumb"), at = [t.x + t.w / 2, t.y + 1];
   await p.move(...at); await p.sleep(250); assert.ok(await high() > 7, "under the pointer it grows"); await p.sleep(1600); assert.ok(await high() < 4, "the pointer gone without a word: thin again");
   await p.move(at[0] + 2, at[1]); await p.sleep(250); assert.ok(await high() > 7, "and it grows again"); await p.move(300, 400); await p.sleep(400); assert.ok(await high() < 4, "thin as soon as the pointer is elsewhere");

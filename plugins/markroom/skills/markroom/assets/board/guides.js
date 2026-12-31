@@ -1,7 +1,7 @@
 /* PART guides.js · MarkRoom · by Zoke · Copyright 2026 Zoke. Free to use and to share unchanged; fixes only, no other changes (see LICENSE).
    Holds: The guides over the picture, and the last round's marks.
    Needs: core, tabs, marks, cards, input, send, video, layout, menus
-   Gives: guides, claudeGuides, guidesSaid, toggleGuides, paintGuideMenu, renderGuides, lastOn, prevRound, lastNotes, toggleLast, noteTip, ghostMarks */
+   Gives: guides, claudeGuides, guidesSaid, toggleGuides, paintGuideMenu, renderGuides, lastOn, earlier, lastRound, lastNotes, toggleLast, noteTip, noteCard, ghostMarks */
   // ---------- guides ----------
   // Safe area, thirds, centre and a crop are each viewer's own (kept in this browser). Claude's own guides come with the
   // board, for everyone: layout/guides = { list: [{ label, v: 0..1 } | { label, h: 0..1 } | { label, box: [x, y, w, h] }, …] },
@@ -50,18 +50,30 @@
   }
 
   // ---------- the last round's marks ----------
-  // what was noted on the round before this one, faint, in its place on this one and on its timeline: to check that each was done
+  // what was noted on the round before this one, faint, in its place on this one and on its timeline, and in the notes panel whatever its
+  // filter (renderCards): to check that each was done. The round is the nearest earlier one that has notes, and of the same sort as this one:
+  // an animation shows an animation's notes, a storyboard or picture those of a storyboard or picture.
   let lastOn = false;
-  function prevRound() { const all = cur ? versionsOf(groupOf(cur)) : []; return all[all.indexOf(cur) - 1] || null; }
-  const lastNotes = () => { const p = lastOn && prevRound(); return p ? sorted().filter((m) => m.img === p.id) : []; };
+  const sortOf = (im) => im.kind || (isVid(im) ? "animation" : "storyboard");
+  function earlier() { const all = cur ? versionsOf(groupOf(cur)) : []; return all.slice(0, Math.max(0, all.indexOf(cur))).reverse().filter((im) => sortOf(im) === sortOf(cur)); }
+  const prevRound = () => earlier().find((im) => ovHas(im.id) || sorted().some((m) => m.img === im.id)) || null;
+  const lastRound = () => (lastOn ? prevRound() : null);
+  const lastNotes = () => { const p = lastRound(); return p ? sorted().filter((m) => m.img === p.id) : []; };
   function toggleLast() {
-    const p = prevRound(); if (!lastOn && !p) { toast("This is the tab's first round."); return; }
-    lastOn = !lastOn; renderPins(); schedule();
-    const n = lastNotes().length, name = p && roundShort(p, versionsOf(groupOf(cur)).indexOf(p) + 1);
-    toast(!lastOn ? "The last round’s notes are off" : n ? `Showing ${name}’s ${n} note${n > 1 ? "s" : ""}, faint${VID() ? ": on the timeline, and each mark on its frame" : ""}` : name + " has no notes");
+    if (!lastOn && !earlier().length) { toast("This is the tab's first " + (sortOf(cur) === "animation" ? "animation" : "picture") + "."); return; }
+    lastOn = !lastOn; renderPins(); renderCards(); schedule();
+    const p = lastRound(), n = p ? lastNotes().length + (ovHas(p.id) ? 1 : 0) : 0;
+    toast(!lastOn ? "The last round’s notes are off" : n ? `Showing ${versTag(p)}’s ${n} note${n > 1 ? "s" : ""}: in the notes, and faint ${VID() ? "on the timeline and the frames" : "on the image"}` : "No notes on the rounds before this one");
   }
   // a last round's note under the pointer: what it said, and what Claude answered
   const noteTip = (m) => { const cut = (s) => (s.length > 420 ? s.slice(0, 420) + "…" : s); return "\n" + (m.text ? "“" + cut(m.text) + "”" : "No text, marks only") + "\n" + (m.reply ? "Claude: " + cut(m.reply) : "No reply from Claude"); };
+  // the same as a small card, laid out as in the notes: the number and time, the words, then the answer in its bubble (showTip)
+  function noteCard(m) {
+    const p = prevRound(), name = p ? " · " + versTag(p) : "", box = document.createElement("div"), cut = (s) => (s.length > 700 ? s.slice(0, 700) + "…" : s);
+    box.className = "tipnote"; box.style.setProperty("--c", noteColor(m));
+    box.innerHTML = `<div class="tiphead"><span class="tipnum">${m.n}</span><span>${p && p !== earlier()[0] ? "Earlier round" : "Last round"}${esc(name)}</span>${m.t != null ? `<time>${esc(whereText(m))}</time>` : ""}</div><p${m.text ? "" : ' class="none"'}>${esc(m.text ? cut(m.text) : "No text, marks only")}</p><div class="replies"></div>${m.reply ? "" : '<p class="none">No reply from Claude</p>'}`;
+    paintReplies(box.querySelector(".replies"), { reply: cut(m.reply || ""), past: m.past }); return box;
+  }
   function ghostMarks() {
     const p = lastOn && prevRound(); if (!p) return ["", ""];
     const kx = W / p.w, ky = H / p.h, t = vid.currentTime || 0; let s = "", h = "";
@@ -71,7 +83,7 @@
         const it = Object.assign({}, o), c = COLORS[it.color] || COLORS.red;
         if (it.p) it.p = it.p.map((v, k) => v * (k % 2 ? ky : kx)); else { it.x *= kx; it.y *= ky; if (it.x2 != null) { it.x2 *= kx; it.y2 *= ky; } }
         s += `<g class="ghost" stroke-dasharray="8 7">${shapeSVG(it, c, false, "", 1)}</g>`;
-        h += labelHTML({ id: "", n: m.n, status: "open" }, it, i, c, false).replaceAll('data-id=""', "").replace(/^<\w+/, `$& title="${esc("Last round, #" + m.n + noteTip(m)).replaceAll("$", "$$$$")}"`);
+        h += labelHTML({ id: "", n: m.n, status: "open" }, it, i, c, false).replaceAll('data-id=""', "").replace(/^<\w+/, `$& data-was="${esc(m.id)}" title="${esc("Last round, #" + m.n + noteTip(m)).replaceAll("$", "$$$$")}"`);
       });
     }
     return [s, h && `<div class="lastmarks">${h}</div>`];

@@ -20,7 +20,7 @@ test.after(async () => { if (b) await b.close(); });
 const open = async (board, keep) => { await p.goto("about:blank"); await p.goto(mockPage(board)); if (!keep) await p.eval(`localStorage.clear(); true`); if (!keep) await p.goto(mockPage(board)); assert.ok(await p.until(CONNECTED)); await p.sleep(300); };
 const tabs = () => p.eval(`[...document.querySelectorAll(".imgtab")].map((x) => x.dataset.group)`);
 
-test("a row dragged in All tabs moves its tab, the keys do too, and a click still opens the file", { skip }, async () => {
+test("a row dragged in All tabs moves its tab, the keys do too, and a click still opens the tab", { skip }, async () => {
   await open(many); const was = await tabs(); await p.press("#allBtn"); await p.sleep(100);
   await p.eval(`document.getElementById("allMenu").scrollTop = 0; true`);
   const row = (i) => p.eval(`(() => { const r = document.querySelectorAll("#allList li.can")[${i}].getBoundingClientRect(); return [r.left + 120, r.top + r.height / 2]; })()`), a = await row(1), z = await row(4);
@@ -79,6 +79,30 @@ test("the notes and the player are a column of their own: the timeline's height 
   const bar = async () => p.eval(`(() => { const b = [...document.querySelectorAll(".listbar")].find((x) => !x.hidden), r = b.firstChild.getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height }; })()`), b = await bar();
   assert.ok(b.w < 4, "thin"); await p.move(b.x + 1, b.y + 10); await p.sleep(250); assert.ok((await bar()).w > 7, "thicker under the pointer"); await p.sleep(1600); assert.ok((await bar()).w < 4, "and thin again by itself");
   await p.drag([[b.x + 1, b.y + 10], [b.x + 1, b.y + 60]]); assert.ok(await p.eval(`document.getElementById("notesList").scrollTop`) > 100, "dragged, it scrolls the notes"); assert.deepEqual(p.errors, []);
+});
+
+test("the last round's notes in the panel: the nearest earlier round of the same sort that has any, whatever the filter; All tabs counts down", { skip }, async () => {
+  const dir = tmpDir("lastn"), home = tmpDir("lastnh"), B = path.join(dir, "board"), f = (n) => path.join(dir, n); fs.writeFileSync(f("A9_r01.png"), png(64, 36, [90, 90, 90])); fs.writeFileSync(f("Other.png"), png(64, 36, [40, 90, 90]));
+  for (const n of ["A9_r02.mp4", "A9_r03.mp4", "A9_r04.mp4"]) mp4(f(n), 4);
+  build(["--out", B, "--title", "T", "--as", "storyboard", f("A9_r01.png")], home); build(["--out", B, "--append", "--as", "animation", f("A9_r02.mp4"), f("A9_r03.mp4"), f("A9_r04.mp4")], home); build(["--out", B, "--append", f("Other.png")], home);
+  const note = (n, img, o) => ["marks/n" + n, { n, img, text: "note " + n, status: "open", items: [{ kind: "pin", color: "red", x: 9, y: 9 }], at: "2026-01-01", ...o }];
+  const seed = [note(1, "a9-r01", {}), note(2, "a9-r02", { t: 1, status: "done", reply: "r03: done." }), note(3, "a9-r04", { t: 2 }), note(4, "other", {})];
+  await p.goto("about:blank"); await p.size(1300, 800); await p.goto(mockPage(B, `window.__seed = ${JSON.stringify(seed)};`)); assert.ok(await p.until(CONNECTED)); await p.sleep(400);
+  await p.press('.imgtab[data-group="A9"]'); await p.sleep(400); await p.press('[data-filter="open"]'); await p.sleep(150);
+  const list = () => p.eval(`[...document.querySelectorAll("#cards > li")].filter((e) => !e.hidden).map((e) => (e.classList.contains("versline") ? e.textContent : e.querySelector(".num").textContent))`), pins = () => p.eval(`document.querySelectorAll("#vpins .last").length`);
+  assert.deepEqual(await list(), ["3", "r01", "1"]); await p.key("w"); await p.sleep(200);
+  assert.deepEqual(await list(), ["3", "r02 · last round’s notes", "2", "r01", "1"], "r03 has none, r01 is a storyboard: r02's, though done"); assert.equal(await pins(), 1);
+  await p.key("w"); await p.sleep(200); assert.deepEqual(await list(), ["3", "r01", "1"]); assert.equal(await pins(), 0);
+  await p.press('[data-filter="all"]'); await p.press('[data-scope="all"]'); await p.sleep(200); assert.deepEqual(await list(), ["4", "3", "2", "1"]); await p.press('[data-scope="this"]'); assert.deepEqual(p.errors, []);
+});
+
+test("the notes panel keeps Open / Done / All and This tab / All tabs over a reload; All tabs counts only while its switch shows", { skip }, async () => {
+  const picked = () => p.eval(`[...document.querySelectorAll("[data-filter], [data-scope]")].filter((x) => x.getAttribute("aria-pressed") === "true").map((x) => x.dataset.filter || x.dataset.scope).join()`), again = async () => { await p.eval(`location.reload(); true`); await p.sleep(400); assert.ok(await p.until(CONNECTED)); await p.sleep(300); };
+  const dir = tmpDir("list"), home = tmpDir("listh"), B = path.join(dir, "board"); for (const n of ["One", "Two"]) fs.writeFileSync(path.join(dir, n + ".png"), png(64, 36, [90, 90, 90])); build(["--out", B, "--title", "T", path.join(dir, "One.png"), path.join(dir, "Two.png")], home);
+  const seed = [1, 2].map((n) => ["marks/n" + n, { n, img: ["one", "two"][n - 1], text: "note " + n, status: "open", items: [{ kind: "pin", color: "red", x: 9, y: 9 }], at: "2026-01-01" }]), nums = () => p.eval(`[...document.querySelectorAll("#cards > li:not([hidden]) .num")].map((e) => e.textContent).join()`);
+  await p.goto("about:blank"); await p.goto(mockPage(B, `window.__seed = ${JSON.stringify(seed)};`)); await p.eval(`localStorage.clear(); true`); await again(); assert.equal(await picked(), "all,this"); assert.equal(await nums(), "2");
+  await p.press('[data-filter="open"]'); await p.press('[data-scope="all"]'); await again(); assert.equal(await picked(), "open,all"); assert.equal(await nums(), "2,1", "and the list is that one");
+  await p.eval(`[...document.querySelectorAll("[data-close]")].find((x) => x.dataset.close !== document.querySelector('.imgtab[aria-current="true"]').dataset.group).click(); true`); await p.sleep(300); assert.equal(await p.eval(`document.getElementById("scopeSeg").hidden`), true, "one tab left: no switch"); assert.equal(await nums(), "2"); assert.deepEqual(p.errors, []);
 });
 
 // ---------- Claude's answers ----------

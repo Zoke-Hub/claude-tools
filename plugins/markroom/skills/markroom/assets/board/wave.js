@@ -1,7 +1,7 @@
 /* PART wave.js · MarkRoom · by Zoke · Copyright 2026 Zoke. Free to use and to share unchanged; fixes only, no other changes (see LICENSE).
    Holds: The timeline's zoom, the sound wave under it, and the cuts.
    Needs: core, marks, input, send, video, layout
-   Gives: tA, tB, tdur, tpos, isZoomed, framePx, setSpan, resetSpan, zoomAtHead, toggleSpan, keepInView, waveOn, toggleWave, drawWave, paintPast, stepCut */
+   Gives: tA, tB, tdur, tpos, isZoomed, framePx, setSpan, resetSpan, zoomAtHead, toggleSpan, keepInView, waveOn, toggleWave, drawWave, paintPast, toggleMute, stepCut */
   // ---------- the stretch of the video the timeline shows ----------
   // tA to tB, the whole video unless zoomed in. The keys zoom around the playhead, Ctrl / ⌘ + scroll around the pointer; a
   // plain scroll moves along it. The bar under the timeline shows which stretch it is: drag it, or an end of it to zoom.
@@ -100,6 +100,15 @@
   }
   const paintPast = () => { $("#wavePast").style.clipPath = `inset(0 ${100 - clamp(tpos(shownT()), 0, 1) * 100}% 0 0)`; };
   $("#waveBtn").addEventListener("click", toggleWave);
+  // the sound, on or off, for every video; kept in this browser
+  const MUTE_KEY = "markroom:mute"; let isMute = (() => { try { return localStorage.getItem(MUTE_KEY) === "on"; } catch (_) { return false; } })();
+  const paintMute = () => $("#muteBtn").setAttribute("aria-pressed", String(isMute));
+  function toggleMute() {
+    isMute = !isMute; try { localStorage.setItem(MUTE_KEY, isMute ? "on" : "off"); } catch (_) {}
+    vid.muted = isMute; paintMute(); if (isSolo()) toast(isMute ? "Sound off" : "Sound on");
+  }
+  $("#muteBtn").addEventListener("click", toggleMute);
+  vid.muted = isMute; paintMute();
   const recolor = () => { if (cur && VID()) drawWave(); };        // the wave is painted, so it takes the new colours only when drawn again
   matchMedia("(prefers-color-scheme: dark)").addEventListener("change", recolor);
   new MutationObserver(recolor).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });

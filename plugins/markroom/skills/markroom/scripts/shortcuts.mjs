@@ -35,6 +35,7 @@ export const ACTIONS = {
   cutPrev: ["Previous cut", "video"], cutNext: ["Next cut", "video"],
   timelineIn: ["Zoom in on the timeline", "video"], timelineOut: ["Zoom out on the timeline", "video"], timelineWhole: ["The whole video on the timeline, and back", "video"],
   waveToggle: ["Sound wave on or off", "video"],
+  mute: ["Mute the sound", "video"],
   compare: ["Compare with the round before", "any"], guides: ["Guides on or off", "any"], lastMarks: ["The last round's notes on or off", "any"],
   copyFrame: ["Copy the image or frame", "any"], saveFrame: ["Save the image or frame", "any"], previewFull: ["The preview alone, full screen", "any"],
 };

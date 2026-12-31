@@ -1,6 +1,6 @@
 /* PART video.js · MarkRoom · by Zoke · Copyright 2026 Zoke. Free to use and to share unchanged; fixes only, no other changes (see LICENSE).
    Holds: The video's transport: playhead, timeline pins and ranges, speed, full screen.
-   Needs: core, keys, marks, notes, cards, saving, input, send, layout, wave, compare, guides, solo
+   Needs: core, keys, marks, notes, cards, saving, input, send, layout, wave, menus, compare, guides, solo
    Gives: vtrack, togglePlay, setVideoTime, seekTo, scrubTo, setRange, toggleRange, buildTrack, drawTrack, renderPins, tickVideo, vdrag, trackTime, pinDrag, timed, doubleSpeed, setFull, refit, screenFull */
   // ---------- video transport ----------
   const vtrack = $("#vtrack");
@@ -54,7 +54,7 @@
     for (const m of notes) {
       if (m.t == null) continue;
       const cls = last ? " last" : (m.status === "done" ? " done" : "") + (m.id === activeId || m.id === focusId ? " sel" : "") + (noteColor(m) === COLORS.ink ? " ink" : ""), c = `--c:${noteColor(m)}`;
-      const id = (t) => (last ? `data-at="${t}"` : `data-id="${esc(m.id)}"`), no = (last ? "Last round, #" : "#") + m.n, about = last ? esc(noteTip(m)) : m.text ? " · " + esc(m.text.slice(0, 80)) : "", inside = (t) => t >= a - 1e-6 && t <= b + 1e-6;
+      const id = (t) => (last ? `data-at="${t}" data-was="${esc(m.id)}"` : `data-id="${esc(m.id)}"`), no = (last ? "Last round, #" : "#") + m.n, about = last ? esc(noteTip(m)) : m.text ? " · " + esc(m.text.slice(0, 80)) : "", inside = (t) => t >= a - 1e-6 && t <= b + 1e-6;
       if (m.t2 == null) {
         if (inside(m.t)) p += `<span class="vpin${cls}" ${id(m.t)} data-end="t" title="${no} · ${esc(whereText(m))}${about}${how}" style="left:${at(m.t)}%;${c}"></span>`;
         continue;
@@ -203,7 +203,8 @@
     if (r !== 2) speedBack = r;
     isByKey = false;
     speed = r; vid.defaultPlaybackRate = r; vid.playbackRate = r;
-    $("#vspeedSel").value = String(r); $("#vspeedShort").textContent = r + "×";
+    for (const b of $("#speedMenu").children) { const on = +b.dataset.speed === r; b.setAttribute("aria-checked", String(on)); if (on) b.setAttribute("aria-current", "true"); else b.removeAttribute("aria-current"); }
+    $("#vspeedShort").textContent = r + "×";
   }
   function doubleSpeed() {
     const isStart = vid.paused, isFast = isStart || speed !== 2;
@@ -211,7 +212,9 @@
     if (isStart) togglePlay();
   }
   vid.addEventListener("pause", () => { if (isByKey && vid.paused) setSpeed(speedBack); });
-  $("#vspeedSel").addEventListener("change", (e) => { setSpeed(+e.target.value); e.target.blur(); });   // let go of the menu, so Space plays again
+  $("#vspeed").addEventListener("click", () => openMenu($("#speedMenu"), $("#vspeed"), true));
+  $("#speedMenu").addEventListener("click", (e) => { const b = e.target.closest("[data-speed]"); if (b) { closeMenu(); setSpeed(+b.dataset.speed); } });   // nothing keeps the focus, so Space plays again
+  setSpeed(1);
   // full screen, for image and video tabs: the frame and the notes panel take the whole screen (the status line steps aside;
   // the slim header stays, so the tabs still switch files without leaving full screen)
   function setFull(on) {

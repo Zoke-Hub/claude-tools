@@ -42,7 +42,8 @@
   function renderTabs() {
     const nav = $("#imgtabs"), gs = visGroups(), closed = closedGroups(), vers = cur ? versionsOf(groupOf(cur)) : [];
     nav.hidden = gs.length < 2 && vers.length < 2 && !closed.length;
-    $("#scopeSeg").hidden = IMAGES.filter((im) => gs.includes(groupOf(im))).length < 2;
+    const was = allScope(); $("#scopeSeg").hidden = IMAGES.filter((im) => gs.includes(groupOf(im))).length < 2;
+    if (allScope() !== was) renderCards();                          // All tabs goes with its switch, and comes back with it
     $("#versBtn").hidden = vers.length < 2; $("#allBtn").dataset.closed = RO ? 0 : closed.length;
     if (nav.hidden) { tabCue(); return; }
     const solo = gs.length < 2 || RO, sig = JSON.stringify([gs, gs.map((g) => [latestOf(g).id, tabName(g)]), closed.length, solo]);

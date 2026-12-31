@@ -39,6 +39,7 @@
   "timelineOut": [","],
   "timelineWhole": [";"],
   "waveToggle": ["R"],
+  "mute": ["Shift+M"],
   "compare": ["Q"],
   "guides": ["G"],
   "lastMarks": ["W"],

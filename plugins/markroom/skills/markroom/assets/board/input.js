@@ -137,10 +137,11 @@
   function showTip(el) {
     if (el.hasAttribute("title")) { el.dataset.tip = el.getAttribute("title"); el.removeAttribute("title"); }
     const text = el.dataset.tip; if (!text) return;
-    tipFor = el; tipEl.textContent = text; tipEl.hidden = false;
+    const was = el.dataset.was && marks.get(el.dataset.was);      // a note of the last round: a card, not a line of text
+    tipFor = el; tipEl.classList.toggle("card2", !!was); if (was) tipEl.replaceChildren(noteCard(was)); else tipEl.textContent = text; tipEl.hidden = false;
     const r = el.getBoundingClientRect(), w = tipEl.offsetWidth, h = tipEl.offsetHeight, cw = document.documentElement.clientWidth;
     tipEl.style.left = clamp(r.left + r.width / 2 - w / 2, 8, cw - w - 8) + "px";
-    tipEl.style.top = (r.bottom + 8 + h > window.innerHeight - 8 ? r.top - 8 - h : r.bottom + 8) + "px";
+    tipEl.style.top = (r.bottom + 8 + h > window.innerHeight - 8 ? Math.max(8, r.top - 8 - h) : r.bottom + 8) + "px";
   }
   function hideTip() { tipFor = null; tipEl.hidden = true; }
   document.addEventListener("pointerover", (e) => {
@@ -235,7 +236,7 @@
     versionNewer: () => cur && stepVersion(1), versionOlder: () => cur && stepVersion(-1),
     play: () => togglePlay(), frameBack: byTime(() => -1 / fps()), frameForward: byTime(() => 1 / fps()), secondBack: byTime(() => -1), secondForward: byTime(() => 1),
     range: () => toggleRange(), writeNote: () => { if (!RO) popText.focus(); }, doubleSpeed: () => doubleSpeed(),
-    cutPrev: () => stepCut(-1), cutNext: () => stepCut(1), timelineIn: () => zoomAtHead(1), timelineOut: () => zoomAtHead(-1), timelineWhole: () => toggleSpan(), waveToggle: () => toggleWave(),
+    cutPrev: () => stepCut(-1), cutNext: () => stepCut(1), timelineIn: () => zoomAtHead(1), timelineOut: () => zoomAtHead(-1), timelineWhole: () => toggleSpan(), waveToggle: () => toggleWave(), mute: () => toggleMute(),
     compare: () => toggleCompare(), guides: () => toggleGuides(), lastMarks: () => toggleLast(), copyFrame: (e) => { if (!e.repeat) copyFrame(); }, saveFrame: (e) => { if (!e.repeat) saveFrame(); }, previewFull: (e) => { if (!e.repeat) setSolo(!isSolo()); },
   };
   // what a saved copy leaves out: everything that marks, picks a tool or moves a tab

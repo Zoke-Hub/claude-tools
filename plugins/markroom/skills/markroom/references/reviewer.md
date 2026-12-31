@@ -9,8 +9,9 @@ its end the round on screen. The picture sets the layout: as large as the height
 beside it, and no height left empty. In a narrow window (the app's side panel) the picture runs edge to edge and the timeline, the
 player and the notes follow under it.
 
-**View** holds what is needed now and then: Fit (0), Fill (L) and actual size; the marks, on or off; the **last round's notes** (W), faint: hollow
-pins on the timeline (a click goes there) and each mark dashed in its place on its frame; **Guides** (G): safe area, thirds, centre, a 9:16, 4:5 or 1:1 crop, and any you added for the user (`data.md`,
+**View** holds what is needed now and then: Fit (0), Fill (L) and actual size; the marks, on or off; the **last round's notes** (W): in the notes panel under this round's, whatever the filter, and faint: hollow
+pins on the timeline (a click goes there) and each mark dashed in its place on its frame (the last round is the nearest earlier one that has notes, and of the same sort: an
+animation's for an animation, a storyboard's or picture's for one of those); **Guides** (G): safe area, thirds, centre, a 9:16, 4:5 or 1:1 crop, and any you added for the user (`data.md`,
 `layout/guides`); **Copy** (⌘/Ctrl + C) and **Save** (Shift + S) the image or frame at full size, without marks (saving goes to the browser's Downloads
 folder: a page can't choose another; the name says what it is, `Bridge film r04 00-41-12.png`); the preview alone, full screen.
 
@@ -56,7 +57,7 @@ on the same frame. The round on screen (the one selected) is always on the left;
 - Card actions, on the card in hand: **Show**, **Mark done / Reopen**, **Delete**.
 - Filters: All / Open / Done, plus This tab / All tabs when the board has several images or videos. This tab lists the notes of all the tab's versions:
   those of the version on screen first, then each other version's (the newest first) under a dashed line that starts with its name (r11, or v2·r02). **Show** opens that version at the note.
-  All tabs lists every open tab's, each with its version. The Overall notes of a version that isn't on screen are a card in the list, to read, open or mark done.
+  All tabs lists every open tab's, each with its version, the highest number first. The Overall notes of a version that isn't on screen are a card in the list, to read, open or mark done.
 - Editing a note that is marked Done, or adding a mark to it, reopens it.
 - There is also an "Overall notes" box per version. It stays in view near the top of the notes panel, under
   **New note** and above the list of notes, which scrolls on its own.
@@ -111,7 +112,7 @@ short notice says why.
 
 **Your place is kept in your browser.** The Claude app reloads the board whenever you come back to its chat, and that
 reload keeps neither the page's own `#<id>` anchor nor your zoom, so each viewer's browser (local storage) remembers the
-file they were on and, for each file, its zoom, its spot and a video's moment. A reload or a return to the chat opens
+file they were on, the notes panel's Open / Done / All and This tab / All tabs and, for each file, its zoom, its spot and a video's moment. A reload or a return to the chat opens
 where you left off (a video paused at that moment), on a live round too, once the rounds arrive. If a newer round came
 in meanwhile, it comes forward as when it arrives while the board is open (below): only when it belongs with the file you
 left off on.
@@ -159,6 +160,7 @@ Alt/Option + ←/→, the "All tabs" note filter and **Copy all** (which names t
 - Under the picture, as wide as it: an optional lane of the video's named parts (its beats: a click goes to where one starts, a double-click zooms the timeline to it, its open notes are counted on it), then the timeline with a pin for each note, and a range as one solid
   clip in its colour, from where it starts to where it ends. Click a pin or a clip to open its note. Drag a pin or an end of a clip to move that moment or end (an end never passes the
   other), and a clip by its middle to slide it whole (Shift + drag on an end does too). The playhead moves by its handle, or by a click or drag on the track beside or below the notes. The frame follows, ⌘Z / Ctrl+Z takes it back.
+- **Mute** (Shift + M, or the speaker beside the wave's button): the sound off, for every video, until it is pressed again. Kept in that browser.
 - **Sound wave** (R, or its button): the sound under the timeline, with the video's cuts. Off, its room goes to the picture. ↑ / ↓ go to
   the cut before or after.
 - A playhead, note or range end dragged past the edge of a zoomed-in timeline takes the timeline along, faster the further out.

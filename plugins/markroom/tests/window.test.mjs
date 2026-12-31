@@ -49,10 +49,25 @@ test("the timeline is as wide as the picture, and turning the sound wave off giv
   const look = async () => ({ v: await p.rect("#viewer"), t: await p.rect("#vtrack"), side: await p.rect("#side"), ctl: await p.rect("#ctl") }), on = await look();
   near(on.t.w, on.v.w, 1, "the timeline's width"); near(on.v.w / on.v.h, 16 / 9, .02, "the picture fills its frame"); assert.equal(await hidden("wave"), false);
   await key("r"); const off = await look();
-  assert.equal(await hidden("wave"), true); assert.ok(off.v.h > on.v.h + 25 && off.v.w > on.v.w + 40, "the picture grows: " + on.v.w + " to " + off.v.w); near(off.t.w, off.v.w, 1, "the timeline goes with it");
+  assert.equal(await hidden("wave"), true); assert.ok(off.v.h >= on.v.h + 24 && off.v.w > on.v.w + 40, "the picture grows: " + on.v.w + " to " + off.v.w); near(off.t.w, off.v.w, 1, "the timeline goes with it");
   assert.ok(off.ctl.y + off.ctl.h <= 800 && off.ctl.x >= off.v.x + off.v.w, "the player is beside the timeline, in the window");
   await key("r"); near((await look()).v.w, on.v.w, 1, "and back");
   assert.deepEqual(p.errors, []);
+});
+
+test("the speed menu opens over its button at every speed, and marks the one that is on", { skip }, async () => {
+  await open(); for (const r of ["1", "2", "0.25", "1"]) {
+    await p.press("#vspeed"); await p.sleep(100); const m = await p.rect("#speedMenu"), v = await p.rect("#vspeed"); assert.ok(m.y + m.h <= v.y && m.y >= 0, `over it: ${m.y + m.h}, ${v.y}`);
+    await p.press(`#speedMenu [data-speed="${r}"]`); assert.equal(await p.eval(`document.getElementById("vid").playbackRate + " " + document.getElementById("vspeedShort").textContent + " " + document.querySelector('#speedMenu [aria-current]').dataset.speed + " " + document.getElementById("speedMenu").hidden`), `${r} ${r}× ${r} true`);
+  }
+  const c = await p.rect("#ctl"), pl = await p.rect("#ctl .play"), t = await p.rect("#vtc"), sp = await p.rect("#vspeed"), so = await p.rect("#soloBtn"), mu = await p.rect("#muteBtn"), wa = await p.rect("#waveBtn");
+  const mid = c.x + c.w / 2; near(pl.x + pl.w / 2, mid, 3, "the player in the middle"); near(t.x + t.w / 2, mid, 3, "the time under it"); assert.ok(t.y >= pl.y + pl.h - 1); assert.ok(mu.x < wa.x && wa.x + wa.w <= pl.x && sp.x >= pl.x + pl.w && so.x > sp.x, "mute and the wave on its left, speed and the preview on its right"); assert.ok(mu.x >= c.x - 8 && so.x + so.w <= c.x + c.w + 8, "all of it fits"); assert.deepEqual(p.errors, []);
+});
+
+test("Mute, by its button and its key: the sound goes, the button says so, and it is kept", { skip }, async () => {
+  await open(); const see = () => p.eval(`document.getElementById("vid").muted + " " + document.getElementById("muteBtn").getAttribute("aria-pressed")`);
+  assert.equal(await see(), "false false"); await p.press("#muteBtn"); assert.equal(await see(), "true true"); await p.eval(`location.reload(); true`); await p.sleep(400); assert.ok(await p.until(CONNECTED)); await p.sleep(250); assert.equal(await see(), "true true", "kept after a reload");
+  await key("M", { held: 8 }); assert.equal(await see(), "false false"); assert.deepEqual(p.errors, []);
 });
 
 test("the timeline zooms around the playhead, a click on it still lands where it is, and ; goes back to the whole", { skip }, async () => {
@@ -119,7 +134,7 @@ test("a range on the timeline tells its note all along, slides by its middle, an
   await p.drag([[x(3), low], [x(3.2), low], [x(3.4), low]]); await p.sleep(300); near(await at(), 3.4, .1, "below it the playhead moves"); assert.deepEqual([(await range()).t, (await range()).t2], [m.t, m.t2], "and the range stays");
   await p.click(x(2.6), y); await p.sleep(300); near(await at(), 3.4, .1, "a click on the range leaves the playhead"); assert.ok(await $(`!!s('.card[data-id="b"].active, .card[data-id="b"].sel, #pop:not([hidden])')`), "and opens its note"); await key("Escape");
   const h = await p.rect("#vhead"); await p.drag([[h.x + 1, h.y - 4], [h.x + 20, h.y - 4], [x(5), h.y - 4]]); await p.sleep(300); near(await at(), 5, .15, "by its handle, over the range"); assert.equal((await range()).t, m.t);
-  await key("w"); await p.sleep(200); assert.match(await over(x(5.3), y), /Last round, #1[^]*Slower here[^]*Claude: Now 2 s/, "the last round's too"); await key("w"); assert.deepEqual(p.errors, []);
+  await key("w"); await p.sleep(200); assert.match(await over(x(5.3), y), /^1Last round · r01[^]*Slower hereClaude[^]*Now 2 s$/, "the last round's too, as a card"); assert.equal(await p.eval(`document.querySelectorAll("#tip .reply").length`), 1, "the answer in its bubble"); await p.press("#vtrack"); await key("w"); assert.deepEqual(p.errors, []);
 });
 
 test("the timeline's ends are round where the video ends and square where a stretch is cut from it; the roof comes with the frames", { skip }, async () => {

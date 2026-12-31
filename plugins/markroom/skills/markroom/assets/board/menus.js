@@ -1,16 +1,16 @@
 /* PART menus.js · MarkRoom · by Zoke · Copyright 2026 Zoke. Free to use and to share unchanged; fixes only, no other changes (see LICENSE).
    Holds: What View, the rounds and All tabs open.
    Needs: core, keys, files, tabs, input, compare, guides, frame, panel
-   Gives: menuEl, closeMenu, setSwitch, paintView */
+   Gives: menuEl, openMenu, closeMenu, setSwitch, paintView */
   // ---------- menus ----------
-  // One at a time, under its button, inside the window. Esc or a press elsewhere closes it; the arrows walk it.
+  // One at a time, under its button (up: over it), inside the window. Esc or a press elsewhere closes it; the arrows walk it.
   let menuEl = null, menuBtn = null;
-  function openMenu(el, btn) {
+  function openMenu(el, btn, up) {
     if (menuEl === el) { closeMenu(); return; }
     closeMenu(); closeTabPop(); hideTip();
     menuEl = el; menuBtn = btn; el.hidden = false; btn.setAttribute("aria-expanded", "true");
     const r = btn.getBoundingClientRect(), cw = document.documentElement.clientWidth;
-    el.style.left = clamp(r.right - el.offsetWidth, 8, cw - el.offsetWidth - 8) + "px"; el.style.top = r.bottom + 8 + "px";
+    el.style.left = clamp(r.right - el.offsetWidth, 8, cw - el.offsetWidth - 8) + "px"; el.style.top = (up ? Math.max(8, r.top - 8 - el.offsetHeight) : r.bottom + 8) + "px";
     (el.querySelector("input") || el).focus({ preventScroll: true });
   }
   function closeMenu(back) {
@@ -33,7 +33,7 @@
   // View: how the picture is shown, and what can be done with it
   function paintView() {
     const v = VID();
-    setSwitch("#swMarks", !isHidden()); setSwitch("#swLast", lastOn); $("#swLast").disabled = !prevRound();
+    setSwitch("#swMarks", !isHidden()); setSwitch("#swLast", lastOn); $("#swLast").disabled = !earlier().length;
     $("#guidesNow").textContent = guidesSaid();
     $("#soloMenu").hidden = $("#soloLine").hidden = v;           // a video has its button beside the timeline
     $("#copyFrameLbl").textContent = v ? "Copy the frame" : "Copy the image"; $("#saveFrameLbl").textContent = v ? "Save the frame" : "Save the image";

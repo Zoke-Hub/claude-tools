@@ -11,7 +11,7 @@
     ["Tools", { move: "Move", marker: "Marker", arrow: "Arrow", box: "Box", draw: "Draw", text: "Text", red: "Red", blue: "Blue", green: "Green", black: "Black", undo: "Undo" }],
     ["Notes", { writeNote: "Write a note", range: "Start a range", delete: "Delete a mark or note", hide: "Hide marks (hold: only while held)", lastMarks: "Last round’s notes" }],
     ["Playing", { play: "Play or pause", frameBack: "Back a frame", frameForward: "Forward a frame", secondBack: "Back a second", secondForward: "Forward a second", cutPrev: "Previous cut", cutNext: "Next cut", doubleSpeed: "Play at 2×" }],
-    ["Timeline", { timelineIn: "Zoom in on the timeline", timelineOut: "Zoom out on the timeline", timelineWhole: "Whole video, and back", waveToggle: "Sound wave on or off" }],
+    ["Timeline", { timelineIn: "Zoom in on the timeline", timelineOut: "Zoom out on the timeline", timelineWhole: "Whole video, and back", waveToggle: "Sound wave on or off", mute: "Mute the sound" }],
     ["Picture", { fit: "Fit", fill: "Fill", actualSize: "Actual size", zoomIn: "Zoom in", zoomOut: "Zoom out", compare: "Compare", guides: "Guides", copyFrame: "Copy the image or frame", saveFrame: "Save the image or frame", fullScreen: "Full screen", previewFull: "Preview full screen" }],
     ["Tabs", { tabLeft: "Previous tab", tabRight: "Next tab", versionNewer: "Newer round", versionOlder: "Older round", tabMoveLeft: "Move this tab left", tabMoveRight: "Move this tab right" }],
   ];

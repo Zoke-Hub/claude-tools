@@ -67,7 +67,7 @@
         <button class="tbtn" id="cmpDone" title="Stop comparing{compare}">Done</button>
       </div>
       <!-- every tab, the closed ones with them: shown while the tabs run past the row or one is closed -->
-      <button class="tbtn" id="allBtn" aria-haspopup="dialog" aria-expanded="false" aria-label="All tabs" title="All tabs" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01"/></svg></button>
+      <button class="tbtn" id="allBtn" aria-haspopup="dialog" aria-expanded="false" aria-label="All tabs" title="All tabs" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="8" height="8" rx="2"/><rect x="13" y="3" width="8" height="8" rx="2"/><rect x="3" y="13" width="8" height="8" rx="2"/><rect x="13" y="13" width="8" height="8" rx="2"/></svg></button>
     </div>
    </div>
   </header>
@@ -99,6 +99,7 @@
       <p class="tip">Ask Claude in the chat to add one.</p>
     </div>
   </div>
+  <div class="menu" id="speedMenu" role="menu" aria-label="Playback speed" tabindex="-1" hidden><button class="mi" role="menuitemradio" data-speed="2"><span>2×</span></button><button class="mi" role="menuitemradio" data-speed="1.5"><span>1.5×</span></button><button class="mi" role="menuitemradio" data-speed="1"><span>1×</span></button><button class="mi" role="menuitemradio" data-speed="0.5"><span>0.5×</span></button><button class="mi" role="menuitemradio" data-speed="0.25"><span>0.25×</span></button></div>
   <div class="menu" id="versMenu" role="menu" aria-label="Rounds" tabindex="-1" hidden></div>
   <div class="menu all" id="allMenu" role="dialog" aria-label="All tabs" tabindex="-1" hidden><label class="find"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 16l4.5 4.5M18 11a7 7 0 11-14 0 7 7 0 0114 0z"/></svg><input id="allFind" type="text" placeholder="Find a tab" aria-label="Find a tab"></label><ol id="allList"></ol></div>
 
@@ -139,7 +140,10 @@
       <div class="zbar" id="zbar" title="Drag an end to zoom the timeline, the middle to move along it. Double-click shows the whole video."><i id="zthumb"><b data-end="a"></b><b data-end="b"></b></i></div>
     </div>
     <div class="ctl" id="ctl">
-      <label class="vspeed" id="vspeed"><span id="vspeedShort" aria-hidden="true">1×</span><svg class="vchev" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5"/></svg><select id="vspeedSel" aria-label="Playback speed"><option value="0.25">0.25×</option><option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="1.5">1.5×</option><option value="2">2×</option></select></label>
+      <div class="seg first">
+        <button class="tbtn mutebtn" id="muteBtn" title="Mute the sound{mute}" aria-label="Mute the sound" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.500v5h3.500L12 18.500v-13L7.500 9.500z"/><path class="snd" d="M15.500 9a4 4 0 010 6M18 6.500a8 8 0 010 11"/><path class="mut" d="M16 9.500l5 5M21 9.500l-5 5"/></svg></button>
+        <button class="tbtn" id="waveBtn" title="Sound wave{waveToggle}" aria-label="Sound wave" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10v4M8 7v10M12 4v16M16 8v8M20 10v4"/></svg></button>
+      </div>
       <div class="seg play">
         <button class="tbtn" id="vprev" title="Previous note" aria-label="Previous note"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5v14M18 6l-9 6 9 6z"/></svg></button>
         <button class="tbtn" id="vback" title="Back one frame{frameBack}">−1f</button>
@@ -148,7 +152,7 @@
         <button class="tbtn" id="vnext" title="Next note" aria-label="Next note"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 5v14M6 6l9 6-9 6z"/></svg></button>
       </div>
       <div class="seg last">
-        <button class="tbtn" id="waveBtn" title="Sound wave{waveToggle}" aria-label="Sound wave" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10v4M8 7v10M12 4v16M16 8v8M20 10v4"/></svg></button>
+        <button class="tbtn" id="vspeed" aria-haspopup="menu" aria-expanded="false" aria-label="Playback speed"><span id="vspeedShort">1×</span></button>
         <button class="tbtn" id="soloBtn" title="Preview full screen{previewFull}" aria-label="Preview full screen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16v12H4zM13.5 9.5h3V12M10.5 14.5h-3V12"/></svg></button>
       </div>
       <span class="vtc" id="vtc">00:00:00</span>

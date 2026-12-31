@@ -157,7 +157,7 @@ test("video: Space plays and pauses, N doubles the speed, and marking pauses it"
 test("video: N is 2× only while it plays: pausing goes back, N on a paused video plays it at 2×, a chosen 2× stays", { skip }, async () => {
   await open("clip");
   const rate = () => p.eval(`document.getElementById("vid").playbackRate`), paused = (is) => p.until(`document.getElementById("vid").paused === ${is}`);
-  const choose = (r) => p.eval(`(() => { const s = document.getElementById("vspeedSel"); s.value = "${r}"; s.dispatchEvent(new Event("change")); })()`);
+  const choose = (r) => p.press("#vspeed").then(() => p.press(`#speedMenu [data-speed="${r}"]`));
   await p.key("n"); assert.ok(await paused(false), "N on a paused video plays it"); assert.equal(await rate(), 2);
   await p.key(" "); assert.ok(await paused(true)); assert.ok(await p.until(`document.getElementById("vid").playbackRate === 1`), "pausing goes back to normal");
   await p.key(" "); assert.ok(await paused(false)); assert.equal(await rate(), 1, "Space plays at the normal speed");
@@ -173,7 +173,7 @@ test("a video at 23.976 or 29.97 fps shows whole-number timecodes that keep to t
     await p.goto(u); assert.ok(await p.until(CONNECTED));
     await p.eval(`document.querySelector('.imgtab[data-group="clip"]').click(); true`);
     assert.ok(await p.until(`document.getElementById("vid").readyState >= 2`));
-    await p.press("#vprev"); await p.sleep(100);                             // to the start (a place kept from the last board may open it further in)
+    for (let i = 0; i < 2; i++) { await p.press("#vprev"); await p.sleep(100); }      // to the start, by way of the note where it is past it (a place kept from the last board may open it further in)
     for (let i = 0; i < 3; i++) { await p.key("ArrowRight"); await p.until(`!document.getElementById("vid").seeking`); await p.sleep(60); }
     assert.equal((await p.eval(`document.getElementById("vtc").textContent`)).split(" ")[0], "00:00:03", rate);
     assert.equal(await p.until(`document.querySelector(".card .where")?.textContent.trim()`), "00:02:00", rate + ": " + base + " frames to a second");

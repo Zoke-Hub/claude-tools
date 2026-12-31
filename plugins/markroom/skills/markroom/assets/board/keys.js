@@ -5,7 +5,7 @@
   // CFG.keys: { action: [key ids] }, put in at the build by scripts/shortcuts.mjs from assets/shortcuts.json and the user's own
   // file. The shortcuts are free to change (LICENSE, section 9): change them there, not in this code.
   const KEYS = CFG.keys || {};
-  const VIDEO_KEYS = new Set(["play", "frameBack", "frameForward", "secondBack", "secondForward", "range", "writeNote", "doubleSpeed", "cutPrev", "cutNext", "timelineIn", "timelineOut", "timelineWhole", "waveToggle"]);
+  const VIDEO_KEYS = new Set(["play", "frameBack", "frameForward", "secondBack", "secondForward", "range", "writeNote", "doubleSpeed", "cutPrev", "cutNext", "timelineIn", "timelineOut", "timelineWhole", "waveToggle", "mute"]);
   const KEY_NAMES = { " ": "space", arrowleft: "left", arrowright: "right", arrowup: "up", arrowdown: "down", "=": "+", _: "-", backspace: "delete" };      // Backspace is a Mac's Delete
   // The ids a key press can stand for, the closest first. A sign goes by itself, with or without Shift, since keyboards differ
   // in where it sits; for a letter or a named key Shift counts, and where no action has it with Shift, the plain key's does it.
@@ -54,7 +54,7 @@
     const key = keysOf("hide");
     $("#hide").title = "Hide marks to see the image clean" + (key ? ". Tap " + key + " to switch, hold it to hide them only while held" : "");
     $("#hide").setAttribute("aria-keyshortcuts", ariaKeys(["hide"]));
-    $("#vspeedSel").setAttribute("aria-keyshortcuts", ariaKeys(["doubleSpeed"]));
+    $("#vspeed").setAttribute("aria-keyshortcuts", ariaKeys(["doubleSpeed"]));
     $("#vspeed").title = "Speed" + (keysOf("doubleSpeed") ? " (" + keysOf("doubleSpeed") + " toggles 2×)" : "");
     const rounds = pairOf("versionNewer", "versionOlder");
     $("#versBtn").title = "Rounds" + (rounds ? ". " + rounds + " opens the newer or older one" : "");

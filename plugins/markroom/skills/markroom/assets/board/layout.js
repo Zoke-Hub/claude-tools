@@ -13,7 +13,7 @@
   const TRACK_H = 26, WAVE_H = 22, TWO_ROWS = 57, NOTES_H = 150;      // the track's and the wave's height at rest, the player's in two rows; the least for notes under two frames
   const SIDE = 12, GAP = 20, OVER_TL = 11, NOTES_W = 320, NOTES_OFF = 300;       // px, as in styles.css: beside and under everything, picture to notes, picture to timeline; the notes' least width, with the wave and without
   // the notes' width as this viewer set it (0: none, the layout's own), kept in this browser for this board
-  const SIDE_KEY = "markroom:notes-width", SIDE_MIN = 240, sideMost = () => Math.max(SIDE_MIN, work.clientWidth * .6);
+  const SIDE_KEY = "markroom:notes-width", SIDE_MIN = 280, sideMost = () => Math.max(SIDE_MIN, work.clientWidth * .6);
   let sideW = (() => { try { return +localStorage.getItem(SIDE_KEY) || 0; } catch (_) { return 0; } })();
   function setSide(w, keep) {
     sideW = w ? clamp(Math.round(w), SIDE_MIN, sideMost()) : 0; layoutWindow(); refit();
@@ -42,7 +42,7 @@
       if (v) ph -= tlh + OVER_TL; else if (!sides && !$("#mini").hidden) ph -= Math.min(pw, 940) / r + 14;      // the overview as tall as it is (.mini)
       if (v && !sides && !own) pw = clamp((ph + pulled) * r, Math.min(640, pw), pw);      // the notes' side never moves with the timeline
       let over = v || sides ? Math.max(0, ph - pw / r) : 0; ph = Math.max(120, ph - over);
-      if (v) { if (!wave && !pulled) { more = Math.min(over, 8); over -= more; } one = tlh < TWO_ROWS; }
+      if (v) { if (!wave && !pulled) { more = Math.min(over, 8); over -= more; } one = sides && tlh < TWO_ROWS; }
       under = sides && over >= NOTES_H;
       if (!under) ph += over;
       if (v && !sides) ctl = room - GAP - pw;
