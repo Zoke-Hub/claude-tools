@@ -64,7 +64,7 @@ const cases = {
     // The page thinks 10 minutes went by while the phone slept.
     await run('(() => { const real = Date.now; Date.now = () => real() + 600000; document.dispatchEvent(new Event("visibilitychange")); window.words = document.getElementById("page").innerText; })()');
     // (Read in the same moment: the answer can be there before a second look.)
-    const words = await run('words'); if (!words.includes('Updating') || words.includes('· Live') || words.includes('min left')) throw new Error('old numbers still look live: ' + words);
+    const words = await run('words'); if (!words.includes('Updating') || words.includes('Studio PC') || words.includes('· Live') || words.includes('min left')) throw new Error('old numbers still look live: ' + words);
     await until(has('· Live'), 2000);
   },
   async 'a line cut in passing is mended without a word'() {
@@ -129,6 +129,18 @@ const cases = {
     await say('macidle'); await go(keys().key); await until(has('Studio PC · Live')); await until(has('Coffee')); await run('document.querySelector(".up").click()'); await until(has('No chat is working'));
     await run('document.querySelector("[aria-label^=MacBook]").click()'); await until(has('MacBook · Live')); await run('history.back()'); await until(has('1 waiting for you'));
   },
+  async 'back from the computer the app opened with is all of them, by the phone\'s own gesture too'() {
+    const steps = async () => { const { result: { entries, currentIndex } } = await cdp('Page.getNavigationHistory'); return entries.slice(0, currentIndex + 1).filter(e => e.url.includes(`:${PORT}`)).length; };
+    const isAll = async () => { await until(has('Your computers')); same(await run('history.state'), { at: null }); };
+    const fresh = async () => { await until(has('Studio PC · Live')); await until('!!history.state?.at'); };
+    await say('macidle'); await go(keys().key); await fresh(); await cdp('Page.resetNavigationHistory'); await go(keys().key); await fresh();
+    // Nothing was pressed; then the settings and a chat between; then a page loaded anew: always one step.
+    const first = await steps(); await run('history.back()'); await isAll(); same(await steps(), first - 1);
+    await run('history.forward()'); await until(has('Studio PC · Live'));
+    for (const press of ['.gear', '[aria-label^=Coffee]']) { await run(`document.querySelector("${press}").click()`); await until('!!history.state.open'); await run('history.back()'); await until(has('Studio PC · Live')); }
+    await run('window.isOld = true; location.reload()'); await until('!window.isOld'); await fresh(); same(await steps(), first); await run('history.back()'); await isAll();
+    await run('history.forward()'); await until(has('Studio PC · Live')); await run('document.querySelector(".up").click()'); await isAll(); await say('alone');
+  },
   async 'the computer the page came from is off: the app opens all the same, with the other'() {
     await say('mac'); await go(keys().key); await until(has('1 working')); await until(`caches.open('page').then(c => c.match('/all.js')).then(x => !!x)`);
     // What was last seen shows at once, and then that it is off. (Kept from here on: what each said.)
@@ -147,7 +159,7 @@ const cases = {
     same([at < 1500, words.includes('1 waiting for you'), words.includes('1 working'), words.includes('Looking'), await run('document.querySelectorAll(".tile .dot, .is-off").length')], [true, true, true, false, 0]);
     await until('document.querySelectorAll(".tile .dot").length === 2');
     // One has nothing to see any more: it goes to the other by itself, unless the person has touched the page.
-    await run('window.isOld = true'); await say('macidle'); await go(keys().key); await until(has('Studio PC · Updating'), 9000).catch(() => {}); await until(has('Studio PC · Live')); await say('mac'); await sleep(600);
+    await run('window.isOld = true'); await say('macidle'); await go(keys().key); await until(has('Updating'), 9000).catch(() => {}); await until(has('Studio PC · Live')); await say('mac'); await sleep(600);
     await go(keys().key); await until(has('1 working')); await until('document.querySelectorAll(".tile .dot").length === 2'); await sleep(300); await say('macidle'); await go(keys().key); await until(has('Your computers'), 1200);
     await run('document.getElementById("page").dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }))'); await until(has('No chat is working')); await sleep(400); same((await text()).includes('Your computers'), true);
     await cdp('Page.removeScriptToEvaluateOnNewDocument', { identifier }); await say('alone'); await go(keys().key); await until(has('Studio PC · Live'));

@@ -39,8 +39,9 @@ const looks = {
 
 // ---- around them ----
 
-/// The computer's name and whether its numbers are live.
-const link = (name, how) => el(`p.link${how === 'Live' ? '.live' : ''}`, how ? el('i') : null, el('span.words', el('span.who', { dir: 'auto' }, name), how ? el('span.how', ` · ${how}`) : null));
+/// The computer's name and that its numbers are live, or in place of both that they are being updated. (The name is only hidden then: `fit` measures it.)
+const UPDATING = 'Updating\u2026';
+const link = (name, how) => el(`p.link${how === 'Live' ? '.live' : how ? '.is-updating' : ''}`, how ? el('i') : null, el('span.words', el('span.who', { dir: 'auto' }, name), how ? el('span.how', how === UPDATING ? how : ` · ${how}`) : null));
 /// The top bar stays on one line: where it is too narrow, first its gaps and then the logo and the name get smaller together, as far as
 /// they can still be read; a longer name is cut. Measured as "Live" also while it updates, so the logo keeps its size when that ends.
 let fitted = '';
@@ -75,7 +76,7 @@ function head(v, isInside) {
   const isLive = v.phase === 'live' && v.news.on, name = v.news?.name ?? v.name;
   return el('header.head', el('div.bar',
     isInside ? el('button.back', { type: 'button', 'data-do': 'back' }, icon('back'), v.phase === 'all' ? 'All computers' : 'All chats') : el('div.start', !['all', 'looking', 'nokey'].includes(v.phase) ? el('button.up', { type: 'button', 'data-do': 'all', 'aria-label': 'All computers' }, icon('back')) : null, el('h1.brand', { 'aria-label': 'PulseWise Go' }, el('svg.mark', { viewBox: '12 36 232 184', 'aria-hidden': 'true' }, el('path', { d: MARK })), el('svg.name', { viewBox: '0 -12 71 16', 'aria-hidden': 'true' }, el('path', { d: NAME })), el('span', { 'aria-hidden': 'true' }, 'Go'))),
-    name && v.open !== 'settings' ? link(name, isLive ? 'Live' : v.phase === 'updating' ? 'Updating\u2026' : '') : null,
+    name && v.open !== 'settings' ? link(name, isLive ? 'Live' : v.phase === 'updating' ? UPDATING : '') : null,
     isInside || v.phase === 'nokey' ? null : el('button.gear', { type: 'button', 'data-do': 'open', 'data-to': 'settings', 'aria-label': 'Settings' }, icon('gear'))),
   v.phase === 'lost' ? el('div.lost', { role: 'status' }, icon('off'), el('div', el('strong', 'Not connected'),
     el('p', `From ${new Date(v.heardTime).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}, ${agoText(v.ago)}. Trying again.`))) : null);

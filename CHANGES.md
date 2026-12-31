@@ -3,6 +3,11 @@
 Newest first, each entry dated. A version number can stay the same from one entry to the next, so an update goes by the
 date: the entries after the date a tool's copy was installed on a computer are new there.
 
+## 2026-12-31 (b) · PulseWise Go 0.9.8: swipe back to all computers
+
+- **Swipe back.** When the app opens straight on one computer, a swipe from the edge now goes to all computers, as the chevron does. It did nothing before.
+- **"Updating…"** stands alone while the numbers are being updated, in place of the computer's name and "Live".
+
 ## 2026-12-31 · MarkRoom: a tidier player, Mute, and a notes panel that stays as you left it
 
 - **Player.** The buttons are in the middle with the time under them. Mute and the sound wave are on the left, speed and the full screen preview on the right.

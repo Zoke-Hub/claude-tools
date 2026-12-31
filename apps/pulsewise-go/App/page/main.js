@@ -78,8 +78,9 @@ function settle() {
   const busy = all.length === 1 ? all : all.filter(c => ['live', 'updating'].includes(c.phase) && c.news.on && c.news.chats.length);
   startAt = busy.length === 1 ? busy[0].address : null;
   state.at = startAt;
+  if (isSettled) laySteps();
 }
-addEventListener('pointerdown', () => { isSettled ||= startAt !== undefined; }, true);
+addEventListener('pointerdown', () => { isSettled ||= startAt !== undefined; if (isSettled) laySteps(); }, true);
 function show() {
   settle();
   // (One can leave the person's computers.)
@@ -183,8 +184,16 @@ function go(at, open) {
   scrollTo(0, open ? 0 : places.get(placeOf()) ?? 0);
 }
 /// (Side by side, going from one chat to another is no step of its own: back leaves them all.)
-function goOn(at, open) { history[wide.matches && open && history.state?.open && open !== 'settings' ? 'replaceState' : 'pushState']({ at, open }, ''); go(at, open); }
-if (history.state) history.replaceState(null, '');   // (after a reload it starts anew)
+function goOn(at, open) { laySteps(); history[wide.matches && open && history.state?.open && open !== 'settings' ? 'replaceState' : 'pushState']({ at, open }, ''); go(at, open); }
+// (After a reload it starts anew, and what was laid before is still behind it.)
+const isLaid = !!history.state?.at;
+if (history.state) history.replaceState(null, '');
+/// Lays all computers one step behind the one the app starts with, once that is settled: a phone's back gesture only goes where a step is.
+function laySteps() {
+  if (startAt === undefined || history.state) return;
+  if (!(isLaid && startAt)) history.replaceState({ at: null }, '');
+  if (startAt) history[isLaid ? 'replaceState' : 'pushState']({ at: startAt }, '');
+}
 // (Going to a notification's link comes as one of these, too, before its hashchange: `follow` sees to that.)
 addEventListener('popstate', e => { if (!read(location.href).chat) go(e.state && 'at' in e.state ? e.state.at : startAt === undefined ? HERE : startAt, e.state?.open); });
 

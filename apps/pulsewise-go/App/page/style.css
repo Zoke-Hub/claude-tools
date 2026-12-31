@@ -47,9 +47,9 @@ ul { list-style: none; }
 .is-cut .link .who:not(:last-child) { max-width: calc(100% - 3em); }
 /* One line, also on a small phone (draw.js measures it and says how much smaller). */
 .is-tight .bar { gap: var(--s2); }
-.is-cut .link:not(.live) .who:not(:last-child) { max-width: calc(100% - 5.75em); }
 .is-measured > * { flex: none; }
 .is-measured .link .who.who.who { max-width: none; }
+.bar:not(.is-measured) .is-updating .who { display: none; }
 .bar .back { white-space: nowrap; }
 
 .lost { display: flex; align-items: center; gap: var(--s3); margin: 0 var(--edge) var(--s3); padding: var(--s3) var(--s4); border-radius: 1.125rem; background: var(--t1); color: var(--bg); font-size: .9375rem; }
