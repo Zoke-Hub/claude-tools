@@ -77,9 +77,10 @@ export const AGAIN = 'folio: the question again'
 const ENGINE_TEXT = /^\s*(<(system-reminder|local-command|command-name|command-message|task-notification)|\[Request interrupted by user|(The \S+ plugin sent a message:\s*)?folio: the question again)/
 
 // Recall reads an older original's messages by their words: one the engine
-// wrote is not the person's.
+// wrote, or a helper or another chat sent, is not the person's.
+const PEER_TEXT = /^\s*(Another Claude session sent a message:\s*)?<(agent-message|cross-session-message)\b/
 export function isEngineText(text: string): boolean {
-  return ENGINE_TEXT.test(text)
+  return ENGINE_TEXT.test(text) || PEER_TEXT.test(text)
 }
 
 function isFoldedBlock(m: SessionMessage): boolean {

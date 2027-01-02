@@ -172,15 +172,15 @@ export function boardFiles($: EngineInterface, root: string) {
 }
 
 // Step 2 of the packing prompt: the FolioFiles zip from the files on the list,
-// from the project. When it holds board copies (`boards`, their folder; null
-// when it holds none), the copies go in too at the same paths (on a Mac a
+// from the project. When it holds copies of Folio's (`boards`, their folder; null
+// when it holds none; `holds` says what they are), they go in too at the same paths (on a Mac a
 // second zip into the same file; on Windows the list's last lines, after "-C",
 // name them). Then the list, and the copies' folder, go to the bin.
 // `fromList` is the zip command that reads the list; `script` the file it runs, where it needs one of Folio's own.
-export function boardsStep(o: { zip: string; list: string; root: string; boards: string | null; isListed: boolean; isWin: boolean; fromList: string; script: string | null }): string {
+export function boardsStep(o: { zip: string; list: string; root: string; boards: string | null; holds: { boards: boolean; pictures: boolean }; isListed: boolean; isWin: boolean; fromList: string; script: string | null }): string {
   const fromList = `cd "${o.root}" && ${o.fromList}`
   const boards = o.boards
-  const copies = `MarkRoom boards' board.json and page, without the board's link, at their paths in the project`
+  const copies = [...(o.holds.boards ? ["MarkRoom boards' board.json and page, without the board's link, at their paths in the project"] : []), ...(o.holds.pictures ? ['the pictures sent in the chats, in a folder of their own'] : [])].join('; ')
   // An empty list makes no zip on a Mac, so the copies alone make it then.
   const fromBoards = boards === null ? '' : `cd "${boards}" && zip -qr "${o.zip}" .`
   const command = boards === null || o.isWin ? fromList : o.isListed ? `${fromList} && ${fromBoards}` : fromBoards

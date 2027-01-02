@@ -2,8 +2,8 @@
 // Claude: on someone else's computer, fix only what stops this working (a path, a version, an error, its own settings): no new features, redesigns, rewrites, credit changes or copies into other tools.
 
 // Automatic's own folds: the look after each reply, the cold fold and its idle timer, and what each kind of fold plans to take.
-// Needs: actions, chunks, debug, fold, folders, foldhistory, held, measure, settings, store.
-// Gives: resetAuto, afterTurn, dueWhy, foldLook, noteAutoAsk, isAskedHere, holdAutoAsk, clearAutoAsk, holdAfterRefusal, coldOverOf, armIdle, coldFold, isDeepFold, planFor.
+// Needs: actions, chunks, debug, dot, fold, folders, foldhistory, held, measure, settings, store.
+// Gives: resetAuto, afterTurn, dueWhy, foldLook, noteAutoAsk, isAskedHere, holdAutoAsk, clearAutoAsk, holdAfterRefusal, coldOverOf, armIdle, coldStart, isDeepFold, planFor.
 
 import type { EngineInterface, SessionMessage } from 'claude-code'
 
@@ -11,6 +11,7 @@ import type { FoldWhy, PickerView } from '../types'
 import { compactNow, FOLD_ASK, isAskOut, isAskQueued, isAskRunning, isClaudeReplying, isFoldPending, sendQueued } from './actions'
 import { currentChat } from './chunks'
 import { errorText, logEvent, note } from './debug'
+import { dotBefore } from './dot'
 import { hasWork, planFold, stillAsked, waitReason } from './fold'
 import type { FoldPlan } from './fold'
 import { fixedBlocks } from './folders'
@@ -168,15 +169,27 @@ async function idleLook($: EngineInterface) {
 // over where it stops, and no fold since the last request. From the idle timer, or the
 // session's start when the timer couldn't run (the app was closed). Not from
 // the next prompt: Claude Code refuses a compaction from prompt.submit, and
-// by turn.start the request's turn is under way. Says whether a fold was
-// asked for.
-export async function coldFold($: EngineInterface, from: 'timer' | 'start'): Promise<boolean> {
-  return (await coldLook($, from)) === 'asked'
+// by turn.start the request's turn is under way.
+
+// At a chat's opening, the cold fold before everything else Folio does then: a
+// message sent meanwhile would write the whole chat again (17 times in three
+// weeks, 2027-01-01). Where nothing could fold yet, it looks again once
+// `catchUp` has saved and summarised what was left.
+export async function coldStart($: EngineInterface, catchUp: () => Promise<unknown>) {
+  const failed = (err: unknown) => {
+    void note($, `the cold fold at the start failed: ${errorText(err)}`)
+
+    return 'no' as const
+  }
+  const first = await coldLook($, 'start', true).catch(failed)
+  await catchUp()
+  if (first === 'bare') await coldLook($, 'start').catch(failed)
 }
 
 // A cold fold's look: asked for; to be made later (Claude replying, a fold or
-// rebuild under way) or once the cache's life is out (early); or not wanted.
-async function coldLook($: EngineInterface, from: 'timer' | 'start'): Promise<'asked' | 'later' | 'early' | 'no'> {
+// rebuild under way) or once the cache's life is out (early); not wanted; or,
+// on a chat's first look, nothing to fold yet (bare).
+async function coldLook($: EngineInterface, from: 'timer' | 'start', isFirst = false): Promise<'asked' | 'later' | 'early' | 'no' | 'bare'> {
   const v = await readView()
   if (v.settings.mode !== 'auto' || v.real.lastAt === null || v.real.pending !== null) return 'no'
   if (isClaudeReplying() || isAskOut()) return 'later'
@@ -187,11 +200,16 @@ async function coldLook($: EngineInterface, from: 'timer' | 'start'): Promise<'a
   const plan = planFor(currentChat(await $.session.messages()), v, context, 'cold')
   const skip = (why: string) => void logEvent($, 'fold-skip', { why, cold: true, from, context, floor })
   if (!hasWork(plan)) {
+    if (isFirst) return 'bare'
     skip('nothing to fold')
 
     return 'no'
   }
-  const done = await compactNow($, FOLD_ASK, false, 'cold')
+  // At the start it goes at once, as a ready one does: a wait for summaries here
+  // is the time a message gets in by, and the hook waits for them a little too.
+  // Only the chat's unread dot is read first, which is quick.
+  if (isFirst) await dotBefore($).catch(err => note($, `the unread dot could not be read: ${errorText(err)}`))
+  const done = await compactNow($, FOLD_ASK, false, 'cold', isFirst)
   if (!done.isDone) skip(done.why || 'not run')
 
   return done.isDone ? 'asked' : 'no'

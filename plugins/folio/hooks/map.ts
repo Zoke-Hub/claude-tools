@@ -7,7 +7,7 @@ import type { ChunkRecord, LedgerItem, MapRebuild, MapState, PickerView, Task } 
 import { cappedBrief, topicBrief, WISHES_CHARS, wishesOf } from './brief'
 import type { Elsewhere } from './brief'
 import { FOLD_MARK } from './chunks'
-import { NAME_NOTE, OTHER_CHATS, partNo, RECALL_TOOL, runs, sectionLetter } from './fold'
+import { NAME_NOTE, OTHER_CHATS, KEPT_PICTURES, partNo, RECALL_TOOL, runs, sectionLetter } from './fold'
 import { hasHistory, isInHistory } from './measure'
 import { readOriginal } from './store'
 import { isSmallWindow, SMALL_PART_SHARE } from './settings'
@@ -181,6 +181,7 @@ function headerText(): string {
     `- By chunk or task: chunks are numbered in chat order (1 is the oldest). chunk "32" gives chunk 32's card (summary, outline, values, what it ran, its files); "31-33", "32.B" and "T9" (a task) likewise. Add depth "full" for the words themselves, or a query for the best passages inside. Each task below lists its chunks' numbers. (Older notes say "part": the same thing, and recall still takes it.)`,
     `- By kind: kind "command" finds what was run, "said" the person's own words, "reply", "output" or "file" that type alone; "rule", "decision", "term", "value" and "todo" list the brief's items, and "task" the tasks with their status and chunks (and the to-dos).`,
     `- By words: a query returns the best passages word for word, whole messages; amount "small", "medium" or "large" sets how much; ask: true has a light model answer (slow); asks: [...] takes several at once. Where chunks disagree, the higher number is the current state.`,
+    `- ${KEPT_PICTURES}`,
     `- ${OTHER_CHATS}`,
     NAME_NOTE,
   ].join('\n')

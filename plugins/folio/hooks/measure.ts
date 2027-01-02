@@ -3,7 +3,7 @@
 
 // The chat in real tokens: what Claude Code reports against Folio's own estimate, where a fold is due, and what each fold really saved.
 // Needs: brief, chunks, debug, held, rereads, saving, settings, store, trims.
-// Gives: setDueTokens, refreshContext, ownCompactPoint, contextAt, compactPoint, customTopOf, foldTopOf, smallFoldTopOf, ratioOf, realOf, Reading, readingOf, realContext, IDLE_MS, setWarmAt, cacheUsedAt, noteRequest, measureRatio, summaryTokens, workChunks, tokensOf, keptAndFolded, isInHistory, newestSummarised, BriefLists, hasHistory, keptParts, workTokens, EARLY_FOLD, earlyFoldOf, needsFold, contextAtFold.
+// Gives: setDueTokens, refreshContext, ownCompactPoint, contextAt, compactPoint, customTopOf, foldTopOf, smallFoldTopOf, ratioOf, realOf, Reading, readingOf, realContext, IDLE_MS, cacheUsedAt, noteRequest, measureRatio, summaryTokens, workChunks, tokensOf, keptAndFolded, isInHistory, newestSummarised, BriefLists, hasHistory, keptParts, workTokens, EARLY_FOLD, earlyFoldOf, needsFold, contextAtFold.
 
 import type { EngineInterface, ModelUsage, SessionContextBreakdown, SessionMessage } from 'claude-code'
 
@@ -209,19 +209,12 @@ export function realContext(v: PickerView): number {
 // long finds it cold.
 export const IDLE_MS = HOUR_TTL
 
-// When a keep-warm check-in last read the cache (keepwarm.ts), so the cache's
-// life runs from it as from a request; null with none since the last request.
-let warmAt: number | null = null
-export function setWarmAt(at: number | null) {
-  warmAt = at
-}
-
 // When the chat's prompt cache was last used: its last request, or a later
-// check-in that read it. Null before the first request.
+// keep-warm check-in that read it (keepwarm.ts). Null before the first request.
 export function cacheUsedAt(v: PickerView): number | null {
   if (v.real.lastAt === null) return null
 
-  return warmAt !== null && warmAt > v.real.lastAt ? warmAt : v.real.lastAt
+  return Math.max(v.real.lastAt, v.real.warmAt ?? v.real.lastAt)
 }
 
 // One request of the main chat, as its response reported it: the real context

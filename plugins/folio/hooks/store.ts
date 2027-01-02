@@ -3,7 +3,7 @@
 
 // The chat's saved state, open and saved: which session the store is for, its load, each change's write, and the originals beside it.
 // Needs: copies, debug, held, house, ledger, pieces, private, settings, storefiles, storeread, storeshape, strip, upgrade.
-// Gives: boundId, storeFailure, sessionEpoch, openStore, closeStore, savesDone, change, setWorking, privateVault, savePrivate, writesOf, writeOriginal, writeOutput, readOutput, readOriginal, originalToKeep, pickSettings.
+// Gives: boundId, storeFailure, sessionEpoch, openDir, openStore, closeStore, savesDone, change, setWorking, privateVault, savePrivate, writesOf, originalText, writeOriginal, writeOutput, readOutput, readOriginal, originalToKeep, pickSettings.
 
 import type { EngineInterface } from 'claude-code'
 
@@ -81,7 +81,7 @@ export function sessionEpoch(): number {
 }
 
 // The open store's folder; '' while none is open, so nothing is read or written.
-function openDir(): string {
+export function openDir(): string {
   return store.kind === 'open' ? store.dir : ''
 }
 
@@ -361,7 +361,7 @@ export const writesOf = (id: string) => writes.get(id) ?? 0
 // An original as its file holds it. One past what a file takes leaves out what
 // it says twice: first its text (its messages joined: readOriginal joins them
 // again), then its biggest results by call, whose words its messages hold.
-function originalText(original: Original): string {
+export function originalText(original: Original): string {
   const whole = JSON.stringify({ ...original, version: ORIGINAL_VERSION })
   if (original.messages.length === 0 || fitsFile(whole)) return whole
   const { text: _, ...rest } = original

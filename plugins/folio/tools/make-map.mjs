@@ -29,6 +29,8 @@ const CHANGE = [
   ['a strategy\'s numbers, Custom\'s range, small-window mode, what a new chat starts with', 'settings.ts'],
   ['a new field in the saved state', 'storeshape.ts (and types/index.d.ts); reading older or damaged files: storeread.ts, upgrade.ts'],
   ['when the state is saved, the originals', 'store.ts'],
+  ['messages sent while Claude works, or by helpers and other chats, in the saved chat', 'midway.ts; what a saved chat lacks: tools/check-archive.mjs'],
+  ['the pictures the person sends: their size, folder and name', 'picturefiles.ts; the shrinking on a Mac: sips, on Windows: PowerShell'],
   ['the panel\'s boxes, the meter, the bars, the list of tasks', 'panelbody.tsx; its pictures: pictures.ts, bars.tsx'],
   ['a row\'s words in the panel', 'panelwords.ts'],
   ['the saving\'s box, the fold list', 'panelboxes.ts (opening and shutting), panelwords.ts (rows), saving.ts and rereads.ts (numbers)'],

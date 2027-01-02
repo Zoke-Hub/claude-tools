@@ -111,7 +111,7 @@ test("each message of a part's original is saved with its types and the time it 
   await turnEnds($, clock)
   const newest = saved(files).chunks.sort((a, b) => a.order - b.order).at(-1)!
   const rows = (JSON.parse(files.get(`${DIR}/originals/${newest.id}.json`)!) as Original).rows!
-  expect(rows[0]!.at).toBeLessThan(rows.at(-1)!.at)
+  expect(rows[0]!.at!).toBeLessThan(rows.at(-1)!.at!)
 })
 
 test('a new part never takes a number given before', async ($, on) => {

@@ -77,6 +77,10 @@ type StubOptions = {
   files?: Map<string, string>
   // What each folder lists.
   tree?: Record<string, FsEntry[]>
+  // A folder whose files can be measured, as the chats' own files are (relink.ts linesOf).
+  measured?: string
+  // The program that makes pictures smaller, as it is run.
+  pictures?: (argv: readonly string[]) => void
   // The environment, HOME alone unless given.
   env?: Record<string, string>
   // An answer of its own to whether a path is there.
@@ -162,10 +166,38 @@ export function stubEngine(on: On, o: StubOptions = {}) {
     if (!files.has(key)) throw new Error(`no file ${e.path}`)
     if (o.locked?.has(key) === true) throw new Error(`${e.path} is locked`)
 
-    return { value: files.get(key)! }
+    const text = files.get(key)!
+    // A test's own disk can hand over the bytes itself.
+    if (e.as !== 'bytes' || typeof text !== 'string') return { value: text }
+    const at = e.offset ?? 0
+
+    return { value: { base64: btoa(String.fromCharCode(...new TextEncoder().encode(text).slice(at, at + (e.length ?? text.length * 4)))) } as never }
   })
+  if (o.pictures !== undefined) {
+    const { pictures } = o
+    on('session.info', () => ({ value: { platform: 'windows' } as never }))
+    on('process.run', (_, e) => {
+      pictures(e.argv)
+
+      return { value: { exitCode: 0, stdout: '', stderr: '' } as never }
+    })
+    on('fs.remove', (_, e) => {
+      files.delete(keyOf(e.path))
+
+      return { value: undefined }
+    })
+  }
+  if (o.measured !== undefined) {
+    const folder = o.measured
+    on('fs.stat', (_, e) => {
+      const path = keyOf(e.path)
+      if (!path.startsWith(folder) || !files.has(path)) throw new Error(`no file ${e.path}`)
+
+      return { value: { kind: 'file', size: new TextEncoder().encode(files.get(path)!).length, mtimeMs: 0, isLink: false } }
+    })
+  }
   on('fs.write', (_, e) => {
-    files.set(keyOf(e.path), e.text)
+    files.set(keyOf(e.path), e.base64 ?? e.text)
 
     return { value: undefined }
   })

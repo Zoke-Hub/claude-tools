@@ -29,12 +29,14 @@ original stays on your computer word for word, and Claude can bring any of it ba
 - **How full a chat gets.** Sizes are real tokens, as Claude's requests count them, of the work a fold can take: the
   context less what never folds (Claude Code's own part, Folio's folded history and kept chunks, and the newest work: the
   open turn and, before it, 4% of the model's window, at least 10k and at most 40k, which always stays word for word).
-  Light folds at 400k, Balanced at 300k, Lean at 200k; Custom sets where a fold starts, from 450k to 700k, in chats
+  Light folds at 400k, Balanced at 300k, Lean at 200k; Custom sets where a fold starts, from 100k to 700k, in chats
   whose context is big enough. On a smaller window each comes down to stay under the point where Claude Code would
   compact, so Folio folds first. Every fold goes as deep as it can: down to the newest work. A fold runs only between
   replies, and one long reply can add 100k, so in Automatic it comes up to 50k early: at the end of a reply that leaves
-  the chat that close to the ceiling (less on a small one). In Automatic a fold at the ceiling waits until it frees at least a third of what it keeps, and never comes within 30 requests of the last
-  one. After an hour or more idle, when the prompt cache has gone, Automatic folds before the next request.
+  the chat that close to the ceiling (less on a small one). On three weeks of real chats a Custom ceiling of 150k to 200k
+  cost the least; lower saved no more, and the panel says so when a number is that low. In Automatic a fold at the ceiling waits until it frees at least a third of what it keeps, and never comes within 30 requests of the last
+  one. After an hour or more idle, when the prompt cache has gone, Automatic folds before the next request. A chat that was
+  closed meanwhile folds as it opens: give it a few seconds before you send, or your message goes first.
 - **Quiet connectors.** Once a chat has 20 chunks, each fold moves the connectors its newest 20 chunks didn't use behind
   ToolSearch, for that chat alone: their tools' schemas leave the context, their names stay listed, and Claude can
   load one when it needs it. One used again comes back at the next fold.
@@ -42,7 +44,8 @@ original stays on your computer word for word, and Claude can bring any of it ba
   size: each fold starts just under the point where Claude Code would compact and goes deep, and Folio's own part
   (the brief and the folded history) stays small.
 - **Keeping the cache warm.** While you're away, Folio sends a tiny check-in 55 minutes after the last reply, so the
-  next message reads the prompt cache instead of writing the whole chat again (see `keepWarm` below).
+  next message reads the prompt cache instead of writing the whole chat again (see `keepWarm` below). It needs the chat
+  open: once the app closes it (a restart, or to free memory), no check-in can go until Claude has answered there again.
 - **Stripped, then folded.** A fold first strips the oldest chunks: your words and Claude's stay exactly as they were,
   and each big tool input (a script written, a long command, a long edit) and each big output becomes a one-line note
   that names the chunk to recall. Short commands and small edits stay whole. A stripped chunk folds at a later fold.
@@ -185,6 +188,16 @@ keeps the copy you have when an update keeps the version number; the repository'
   `~/.claude/folio/sessions/<chat id>/` (on Windows, the same path under your user folder). In a project with a `Work`
   folder at its top, a copy of the same files goes in `Work/Folio/<chat id>/` and `Work/Backup/Folio/<chat id>/`; the
   private file is never copied.
+- A chat's copy holds all of its words: yours, also those you send while Claude is still working, Claude's, every call
+  and its result, and what helpers and other chats sent. Messages Claude Code doesn't hand to Folio are read from the
+  chat's own file (`~/.claude/projects/`) after each reply; older chats get theirs at the next start, while that file is
+  still there. Left out: the pictures in tool results, Claude's notes between steps, and the steps helpers took. `node tools/check-archive.mjs` compares every chat with its copy.
+- The pictures you send are kept once each in that chat's `pictures/` folder, made small: at most 1280 pixels on the
+  longest side, as a light JPEG (on Linux, and where that can't be done, as you sent them). Their message names the file,
+  and recall gives Claude its full path. They are never copied to the project. When a
+  FolioPack comes with a FolioFiles zip, they go in the zip, in `Folio pictures/`, and the pack names each by that path;
+  opened elsewhere, they go into Folio's own folder there. They go as they are: a private item you can see in a picture
+  is not hidden.
 - Private items (keys, tokens, passwords, card and phone numbers, email addresses) are swapped for placeholders before
   anything is saved. Summaries, recall's answers and packs hold the placeholders. The real values stay in that chat's
   private file on this computer: recall reads email addresses and phone numbers back from it, but never a key, token,
@@ -215,7 +228,7 @@ are what a new chat starts with until another is picked. FolioPack's **Saves to*
 with it, whatever you pick in another chat; chats you already have keep their own setting. For Claude: add
 `"default": {"mode": "auto", "strategy": "balanced"}` to `~/.claude/folio/prefs.json` and leave the rest of the file as it
 is (make the file if there is none). `mode` is `watch` or `auto`; `strategy` is `light`, `balanced`, `lean` or `custom`, and
-`custom` takes `customFold`, from 450000 to 700000. Take `default` out again and the last pick counts as before. This is
+`custom` takes `customFold`, from 100000 to 700000 in steps of 50000. Take `default` out again and the last pick counts as before. This is
 one of the person's own settings, so it may be changed on any computer.
 
 Plugin settings:
@@ -235,7 +248,7 @@ Plugin settings:
   map's State now, and can hold a chunk back from that fold. It costs about one ordinary request a fold, and a fold waits
   at most 30 seconds for it. Never on a cold fold or Claude Code's own compaction.
 - **Keep the prompt cache warm while you're away** (`keepWarm`), on by default: a check-in 55 minutes after the last
-  reply, at most 3 in a row, never during a reply, after a fold, on a chat under 20k or one already cold. Each costs
+  request, at most 3 in a row, never while Claude works (a reply that waits on a question or a long tool gets one), after a fold, on a chat under 20k or one already cold. Each costs
   one cache read of the chat and counts as Folio's own cost.
 - **Where the list of tasks sits** (`tasksPlace`): under the chat strip (the default), or in a box of their own.
 - **Where FolioPack sits** (`footerPlace`): pinned at the bottom of the panel under a thin rule (the default), or right

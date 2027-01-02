@@ -175,8 +175,8 @@ test('the Custom slider shows only while Custom is chosen, and its value sets th
   expect(await ui.find({ type: 'Text', text: /^Automatic folds at 700k, down to 40k$/ })).toBeTruthy()
   // From 550k up the fill turns light amber; below it stays the bars' blue.
   expect(JSON.stringify(await ui.drawn({ in: 'folio-custom-slider' }))).toContain('#e3b063')
-  await ui.pointer({ type: 'down', x: 20, y: 0, button: 'left', in: 'folio-custom-slider' })
-  await ui.pointer({ type: 'up', x: 20, y: 0, button: 'left', in: 'folio-custom-slider' })
+  await ui.pointer({ type: 'down', x: 66, y: 0, button: 'left', in: 'folio-custom-slider' })
+  await ui.pointer({ type: 'up', x: 66, y: 0, button: 'left', in: 'folio-custom-slider' })
   expect(await ui.find({ type: 'Text', text: /^Automatic folds at 500k, down to 40k$/ })).toBeTruthy()
   expect(JSON.stringify(await ui.drawn({ in: 'folio-custom-slider' }))).not.toContain('#e3b063')
   // Any other strategy takes the slider away.
@@ -281,29 +281,29 @@ test('an entry in Recent activity names its parts as runs, as recall does', asyn
 
 test('a context too small for Custom: pressing it says why', async ($, on) => {
   // Claude Code compacts this chat near 290k, and the strategy's numbers stand on Claude Code's own
-  // 20k (the newest work counts in them): room for a 200k ceiling, too little for Custom. (A 200k
+  // 170k (the newest work counts in them): room for a 50k ceiling, too little for Custom. (A 200k
   // window is small-window mode, with no strategies to press: small-window.test.tsx.)
-  const usage = { tokens: 100_000, fixed: 20_000, window: 300_000 }
+  const usage = { tokens: 200_000, fixed: 170_000, window: 300_000 }
   const { clock, toasts } = stub(on, { files: savedView({ chunks: [chunk(0)] }), model: () => '{"found": false}', usage })
   await start($)
   await clock.advance(1000)
   const ui = await panel($)
   await ui.press({ key: 'strategy-custom' })
-  expect(toasts).toEqual(["Custom needs room for a 450k ceiling, and this chat's context has room for 200k."])
+  expect(toasts).toEqual(["Custom needs room for a 100k ceiling, and this chat's context has room for 50k."])
   expect(await ui.find({ type: 'Text', text: /too small for Custom/ })).toBeFalsy()
   await ui.unmount()
 })
 
 test('a chat set to Custom whose context is too small for it says it is using Balanced', async ($, on) => {
-  const usage = { tokens: 100_000, fixed: 20_000, window: 300_000 }
+  const usage = { tokens: 200_000, fixed: 170_000, window: 300_000 }
   const { clock } = stub(on, { files: savedView({ chunks: [chunk(0)], settings: { mode: 'watch', strategy: 'custom' } }), model: () => '{"found": false}', usage })
   await start($)
   await clock.advance(1000)
   const ui = await panel($)
   expect(await ui.find({ type: 'Text', text: "This chat's context is too small for Custom, so it's using Balanced." })).toBeTruthy()
   expect(await ui.find({ key: 'folio-custom-slider' })).toBeFalsy()
-  // Balanced's numbers, under what this chat can hold (to the nearest 10k), with Claude Code's own 20k on top; down to the newest 12k (4% of 300k).
-  expect(await ui.find({ type: 'Text', text: /^Automatic folds at 210k, down to 12k · about 230k in context$/ })).toBeTruthy()
+  // Balanced's numbers, under what this chat can hold (to the nearest 10k), with Claude Code's own 170k on top; down to the newest 12k (4% of 300k).
+  expect(await ui.find({ type: 'Text', text: /^Automatic folds at 60k, down to 12k · about 230k in context$/ })).toBeTruthy()
   await ui.unmount()
 })
 
@@ -484,13 +484,16 @@ test('Custom on the terminal: − and + step the ceiling and say where they stop
   expect(await ui.find({ type: 'Text', text: /^500k$/ })).toBeTruthy()
   await ui.press({ key: 'custom-more' })
   expect(await ui.find({ type: 'Text', text: /^Automatic folds at 550k, down to \S+$/ })).toBeTruthy()
-  // Two steps down reach 450k; a third says it is the lowest.
-  for (let i = 0; i < 2; i++) await ui.press({ key: 'custom-less' })
-  expect(await ui.find({ type: 'Text', text: /^Automatic folds at 450k, down to \S+$/ })).toBeTruthy()
+  // Nine steps down reach 100k; a tenth says it is the lowest.
+  for (let i = 0; i < 8; i++) await ui.press({ key: 'custom-less' })
+  expect(await ui.find({ type: 'Text', text: /Folds very often|Too low to pay back/ })).toBeFalsy()
+  await ui.press({ key: 'custom-less' })
+  expect(await ui.find({ type: 'Text', text: /^Automatic folds at 100k, down to \S+$/ })).toBeTruthy()
+  expect(await ui.find({ type: 'Text', text: 'Folds very often, and saves no more than 150k does.' })).toBeTruthy()
   expect(toasts).toEqual([])
   await ui.press({ key: 'custom-less' })
-  expect(toasts).toEqual(['450k is the lowest Custom ceiling.'])
-  for (let i = 0; i < 10; i++) await ui.press({ key: 'custom-more' })
+  expect(toasts).toEqual(['100k is the lowest Custom ceiling.'])
+  for (let i = 0; i < 14; i++) await ui.press({ key: 'custom-more' })
   expect(await ui.find({ type: 'Text', text: /^Automatic folds at 700k, down to \S+$/ })).toBeTruthy()
   expect(toasts.at(-1)).toBe('700k is the highest this chat can take.')
   await ui.unmount()
@@ -518,5 +521,16 @@ test('Custom on the desktop: the slider, with no − and +', async ($, on) => {
   expect(await ui.find({ key: 'folio-slider-ends' })).toBeTruthy()
   expect(await ui.find({ key: 'custom-less' })).toBeFalsy()
   expect(await ui.find({ key: 'custom-more' })).toBeFalsy()
+  await ui.unmount()
+})
+
+test('a Custom ceiling too low to pay back in a chat says where Folio folds instead', async ($, on) => {
+  // 250k that never folds under it: a fold frees a third of what it keeps from about 137k.
+  const usage = { tokens: 400_000, fixed: 250_000, window: 1_000_000 }
+  const { clock } = stub(on, { files: savedView({ chunks: [chunk(0)], settings: { mode: 'auto', strategy: 'custom', customFold: 100_000 } }), model: () => '{"found": false}', usage })
+  await start($)
+  await clock.advance(1000)
+  const ui = await panel($)
+  expect(await ui.find({ type: 'Text', text: /^Too low to pay back in this chat: Folio waits until about 137k\.$/ })).toBeTruthy()
   await ui.unmount()
 })

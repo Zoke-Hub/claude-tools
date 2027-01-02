@@ -50,7 +50,7 @@
     "keepWarm": {
       "type": "boolean",
       "title": "Keep the prompt cache warm while you're away",
-      "description": "The prompt cache lasts an hour after its last use; the message after that pays to write the whole chat again. Folio sends a tiny check-in 55 minutes after the last reply, which reads the cache and starts its hour again: at most 3 in a row (about 3 hours away), never during a reply, after a fold, on a chat under 20k or one already cold. Each costs one cache read of the chat, a small fraction of writing it again, and counts as Folio's own cost. On by default; turn it off to send none.",
+      "description": "The prompt cache lasts an hour after its last use; the message after that pays to write the whole chat again. Folio sends a tiny check-in 55 minutes after the last request, which reads the cache and starts its hour again: at most 3 in a row (about 3 hours away), never while Claude works (a reply that waits on a question or a long tool gets one), after a fold, on a chat under 20k or one already cold. Each costs one cache read of the chat, a small fraction of writing it again, and counts as Folio's own cost. On by default; turn it off to send none.",
       "default": true
     },
     "tasksPlace": {

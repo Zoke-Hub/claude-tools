@@ -2,7 +2,7 @@
 // Claude: on someone else's computer, fix only what stops this working (a path, a version, an error, its own settings): no new features, redesigns, rewrites, credit changes or copies into other tools.
 
 // Opening a FolioPack made elsewhere: its chats, record and files brought into this project and this chat.
-// Needs: boards, debug, fold, held, house, ledger, pack, packnames, packscan, paths, pieces, place, record, store, storefiles, storeshape, tasks, upgrade, zipwin.
+// Needs: boards, debug, fold, held, house, ledger, pack, packnames, packscan, paths, picturefiles, pieces, place, record, store, storefiles, storeshape, tasks, upgrade, zipwin.
 // Gives: importPack, IMPORT_DESCRIPTION, IMPORT_SCHEMA.
 
 import type { EngineInterface } from 'claude-code'
@@ -18,10 +18,11 @@ import { isWindows } from './packnames'
 import { projectFolder } from './packscan'
 import type { SavedChat } from './packscan'
 import { base, expandHome, isFullPath, slash } from './paths'
+import { bringPictures, unzipMarks } from './picturefiles'
 import { placedText, placeFiles } from './place'
 import { filesIn, isInside, itemsOf, joinGone, joinHistory, knows, packKey, partsOf, readRecord, writeRecord } from './record'
 import type { PackRecord, RecordedFile } from './record'
-import { change, writeOriginal } from './store'
+import { change, openDir, writeOriginal } from './store'
 import { homeDir, readJson } from './storefiles'
 import { addActivity, cardName, cardOf, fromCard, normaliseChunk } from './storeshape'
 import type { CardFile } from './storeshape'
@@ -247,7 +248,7 @@ export async function importPack($: EngineInterface, folder: string, o: { files?
   const bringOriginal = async (c: ChunkRecord) => {
     try {
       const text = (await $.fs.read(`${dir}/originals/${c.id}.md`)).replace(/^# .*\n\n/, '')
-      await writeOriginal($, c.id, { text, messages: [], toolResults: {} })
+      await writeOriginal($, c.id, { text: unzipMarks(text), messages: [], toolResults: {} })
     } catch {
       // A part without its original keeps its summary only.
     }
@@ -304,10 +305,13 @@ async function bringFiles($: EngineInterface, o: { dir: string; files: string; h
   const filesDir = given === '' || given.toLowerCase() === 'none' ? null : given
   if (filesDir !== null && !(await $.fs.exists(filesDir))) return `No folder ${filesDir}: unzip the FolioFiles zip into a new empty folder and give it as \`files\`.`
   if (filesDir !== null && (filesDir === project || project.startsWith(`${filesDir}/`))) return 'The FolioFiles was unzipped over the project itself. Unzip it into a new empty folder outside the project and give that as `files`.'
+  // The pictures sent in its chats go to this chat's own, whatever becomes of the files.
+  const pictures = filesDir === null ? 0 : await bringPictures($, filesDir, openDir())
+  const withPictures = pictures === 0 ? '' : ` ${pictures === 1 ? '1 picture' : `${pictures} pictures`} sent in the pack's chats went into Folio's own folder, ${openDir()}/pictures, by the names the chunks give.`
   const placed = await placeFiles($, { home, project, dir: o.dir, filesDir, isWin: await isWindows($, home), record: o.record })
-  if (typeof placed === 'string') return placed
+  if (typeof placed === 'string') return `${placed}${withPictures}`
 
-  return `${placedText(placed, project, filesDir !== null)}\n\n${filesDir === null ? '' : placed.missing.length > 0 ? `Keep ${filesDir} until the person has said what to do about the missing files. ` : `Then move ${filesDir} to the bin: its files are copied. `}Keep the pack's folder.`
+  return `${placedText(placed, project, filesDir !== null)}\n\n${filesDir === null ? '' : placed.missing.length > 0 ? `Keep ${filesDir} until the person has said what to do about the missing files. ` : `Then move ${filesDir} to the bin: its files are copied. `}Keep the pack's folder.${withPictures}`
 }
 
 export const IMPORT_DESCRIPTION =

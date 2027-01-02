@@ -106,11 +106,12 @@ export const WRITE_LIMIT = 4 * 1024 * 1024
 // decoded up to its last line end (one byte in UTF-8, so never inside a
 // character); the rest goes with the next range. The lines are the file's
 // split at each line end, as `split('\n')` gives them: the last is what
-// follows the last line end ('' when the file ends with one).
-export async function* linesOf($: EngineInterface, path: string, size: number): AsyncGenerator<string> {
+// follows the last line end ('' when the file ends with one). `from`: where
+// to start, a line's first byte.
+export async function* linesOf($: EngineInterface, path: string, size: number, from = 0): AsyncGenerator<string> {
   const decoder = new TextDecoder()
   let rest: Uint8Array = new Uint8Array(0)
-  for (let at = 0; at < size; at += RANGE) {
+  for (let at = from; at < size; at += RANGE) {
     const got = (await $.fs.read(path, { as: 'bytes', offset: at, length: Math.min(RANGE, size - at) })) as { base64: string }
     const range = bytesOf(got.base64)
     let bytes: Uint8Array = range
@@ -133,7 +134,7 @@ export async function* linesOf($: EngineInterface, path: string, size: number): 
 
 // The chats open now, in any Claude Code on this computer: each running
 // session names its id in ~/.claude/sessions/<process>.json.
-async function openChats($: EngineInterface, home: string): Promise<Set<string>> {
+export async function openChats($: EngineInterface, home: string): Promise<Set<string>> {
   const dir = `${home}/.claude/sessions`
   const entries = await $.fs.list(dir).catch(() => [])
   const ids = await Promise.all(entries.filter(e => e.kind === 'file' && e.name.endsWith('.json')).map(e => readJson<{ sessionId?: unknown }>($, `${dir}/${e.name}`)))

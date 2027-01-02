@@ -326,7 +326,7 @@ test('opening a pack gives the board rule in its text and keeps it in the ledger
 
 test("on Windows, a list with a name tar can't read (accents, another alphabet) is zipped by Folio's own script", async () => {
   const step = (script: string | null, boards: string | null) =>
-    boardsStep({ zip: 'D:/o/F.zip', list: 'D:/o/F.txt', root: 'D:/w', boards, isListed: true, isWin: true, fromList: 'zip it', script })
+    boardsStep({ zip: 'D:/o/F.zip', list: 'D:/o/F.txt', root: 'D:/w', boards, holds: { boards: true, pictures: false }, isListed: true, isWin: true, fromList: 'zip it', script })
   expect(isBeyondTar(['src/plain (1).txt', '-C', 'D:/o/boards'])).toBe(false)
   expect(isBeyondTar(['src/plain.txt', 'src/caf\u00e9.mp4'])).toBe(true)
   expect(isBeyondTar(['\u6620\u753b.mp4'])).toBe(true)

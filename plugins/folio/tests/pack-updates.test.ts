@@ -615,3 +615,55 @@ test('a pack made with its items in pieces opens whole', async ($, on) => {
   const kept = [...files].filter(([p]) => p.includes('/folio/packs/') && p.endsWith('.json')).flatMap(([, text]) => (JSON.parse(text) as { items: unknown[] }).items)
   expect(kept).toHaveLength(5001)
 })
+
+const PICTURE = 'picture-1abc23-9z.jpg'
+
+test('the pictures the person sent go in the FolioFiles zip, and the pack names each by its path there', async ($, on) => {
+  noteAsks(on)
+  const files = project()
+  seedChat(files, [chunk('a', 0)], emptyLedger())
+  files.set(`${DIR}/originals/a.json`, JSON.stringify({ version: 2, text: `User: like in this one\nUser: [Image: pictures/${PICTURE}]`, messages: [], toolResults: {} }))
+  files.set(`${DIR}/pictures/${PICTURE}`, 'a small picture')
+  const engine = disk(on, files)
+  await start($)
+  await engine.clock.advance(1000)
+  const { dir } = await pack($, engine, 'z1')
+  expect(files.get(`${dir}/originals/a.md`)).toContain(`[Image: Folio pictures/${PICTURE}]`)
+  const copies = /copies in `([^`]+)`/.exec(asks.at(-1)!)![1]!
+  expect(files.get(`${copies}/Folio pictures/${PICTURE}`)).toBe('a small picture')
+  expect(asks.at(-1)).toContain('the pictures sent in the chats')
+  expect(asks.at(-1)).not.toContain('MarkRoom')
+  const told = JSON.parse(files.get(`${dir}/folio.json`)!) as { files: { pictures: number; bytes: number; paths: string[] } }
+  expect(told.files.pictures).toBe(1)
+  expect(told.files.bytes).toBe('clip a'.length + 'clip b'.length + 'clip old'.length + 'plan one'.length + 'a small picture'.length)
+  expect(files.get(`${dir}/START-HERE.md`)).toContain('that file is in the FolioFiles zip, at that path')
+
+  // Opened elsewhere: the picture goes to Folio's own folder, never into the project.
+  files.delete(`${DIR}/pictures/${PICTURE}`)
+  files.set(`/unzipped/1/Folio pictures/${PICTURE}`, 'a small picture')
+  files.set('/unzipped/1/Folio pictures/notes.txt', 'not one of Folio’s')
+  files.set('/unzipped/1/clips/a.mp4', 'clip a')
+  const text = await opened($, { path: dir, files: '/unzipped/1', project: '/b' })
+  expect(text).toContain('1 picture sent in the pack')
+  expect(files.get(`${DIR}/pictures/${PICTURE}`)).toBe('a small picture')
+  expect([...files.keys()].filter(p => p.startsWith('/b/') && p.includes('Folio pictures'))).toEqual([])
+  expect(files.has(`${DIR}/pictures/notes.txt`)).toBe(false)
+})
+
+test('recall in a chat that opened a pack gives a picture its full path once FolioFiles came, and its name alone without it', async ($, on) => {
+  const files = new Map<string, string>()
+  const chat = { id: 'this', version: 3, chunks: [chunk('p1', 0), chunk('p2', 1)], tasks: null, ledger: null, briefDigest: null }
+  files.set('/one/folio.json', JSON.stringify({ folio: 3, name: 'Maps', made: '2026-01-02T10:00:00.000Z', chats: [{ id: 'this', dir: 'chats/1', parts: 1 }] }))
+  for (const [path, text] of chatFiles([chat], '/w', x => x)) files.set(`/one/${path}`, text)
+  for (const id of ['p1', 'p2']) files.set(`/one/originals/${id}.md`, `# part ${id}\n\nUser: ${id}, like in this one\nUser: [Image: Folio pictures/${PICTURE}]`)
+  const engine = disk(on, files)
+  await start($)
+  await engine.clock.advance(1000)
+  await opened($, { path: '/one' })
+  await engine.clock.advance(1000)
+  const ask = async () => JSON.stringify(await callTool($, { tool: 'mcp__folio__recall', chunk: '1', depth: 'full' }))
+  expect(await ask()).toContain(`[Image ${PICTURE}: its file isn't here]`)
+  files.set(`/unzipped/1/Folio pictures/${PICTURE}`, 'a small picture')
+  expect(await opened($, { path: '/one', files: '/unzipped/1', project: '/b' })).toContain(`${DIR}/pictures, by the names the chunks give`)
+  expect(JSON.stringify(await callTool($, { tool: 'mcp__folio__recall', chunk: '2', depth: 'full' }))).toContain(`[Image: ${DIR}/pictures/${PICTURE}]`)
+})

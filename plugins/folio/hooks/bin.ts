@@ -10,7 +10,7 @@ import type { EngineInterface } from 'claude-code'
 
 type Platform = 'windows' | 'macos' | 'linux' | 'unknown'
 
-async function platformOf($: EngineInterface): Promise<Platform> {
+export async function platformOf($: EngineInterface): Promise<Platform> {
   try {
     const p = (await $.session.info()).platform
     if (p === 'windows' || p === 'macos' || p === 'linux') return p
@@ -64,7 +64,7 @@ function windowsScript(paths: readonly string[]): string {
 }
 
 // PowerShell's -EncodedCommand: the script as UTF-16LE, in base64.
-function encoded(script: string): string {
+export function encoded(script: string): string {
   let bytes = ''
   for (let i = 0; i < script.length; i++) {
     const c = script.charCodeAt(i)

@@ -13,6 +13,7 @@ import type { Applied } from './ledger'
 import { stillAsked } from './fold'
 import { cardLinks } from './links'
 import { newestSummarised, ratioOf, realContext } from './measure'
+import { carrySent, fillOthers, fillOwn } from './midway'
 import { redact } from './private'
 import type { Vault } from './private'
 import { change, originalToKeep, privateVault, readOriginal, savePrivate, sessionEpoch, setWorking, writeOriginal } from './store'
@@ -60,10 +61,30 @@ export function resetSync() {
 // they were read in.
 function saveInTurn($: EngineInterface, messages: readonly SessionMessage[]): Promise<ReturnType<typeof chunksOf>> {
   const epoch = sessionEpoch()
-  const run = saves.then(() => saveChunks($, messages, epoch))
+  const run = saves.then(async () => {
+    const slices = await saveChunks($, messages, epoch)
+    // What came while Claude worked, or from elsewhere, goes in from the chat's own file (midway.ts), before a summary reads it.
+    await fillOwn($, savedChunks).catch(err => note($, `messages sent while Claude worked could not be added: ${errorText(err)}`))
+
+    return slices
+  })
   saves = run.catch(() => {})
 
   return run
+}
+
+const savedChunks = async () => (await readView()).chunks
+
+// The messages Folio isn't handed, filled in once a start: this chat's first
+// read, then the other chats'.
+export async function fillMidway($: EngineInterface, own: string): Promise<void> {
+  await fillOwn($, savedChunks, put => {
+    const run = saves.then(put)
+    saves = run.catch(() => {})
+
+    return run
+  })
+  await fillOthers($, own)
 }
 
 // What a save writes over a chunk already saved: the chat as it stands, except
@@ -80,10 +101,11 @@ function keepWords(saved: Original | null, now: Original): Original {
   if (saved.messages.length === 0 && saved.text !== '' && notes(now.text) > notes(saved.text)) {
     return { ...saved, toolResults: { ...now.toolResults, ...saved.toolResults }, toolInputs: saved.toolInputs, rows: now.rows }
   }
-  const messages = now.messages.map((t, i) => keep(t, saved.messages[i]))
+  const kept = now.messages.map((t, i) => carrySent.onto(keep(t, carrySent.base(saved.messages[i], saved.rows?.[i])), saved.messages[i], saved.rows?.[i]))
+  const messages = kept.map(k => k.text)
   const toolResults = Object.fromEntries(Object.entries(now.toolResults).map(([id, t]) => [id, keep(t, saved.toolResults[id])]))
   // A message saved before keeps the time it was first saved at.
-  const rows = now.rows?.map((r, i) => saved.rows?.[i] ?? r)
+  const rows = now.rows?.map((r, i) => kept[i]!.row ?? r)
 
   return { ...saved, text: messages.filter(Boolean).join('\n'), messages, toolResults, toolInputs: saved.toolInputs, rows }
 }
@@ -359,7 +381,13 @@ async function summarisePending($: EngineInterface, messages: readonly SessionMe
     // of its big inputs and results.
     let facts: CallFacts = {}
     if (slice && chunk.status !== 'trimmed') {
-      numbered = messageTexts(part).map((t, i) => ({ n: i, text: redact(t, vault), tokens: estimateTokens(part[i]!) }))
+      const original = await readOriginal($, chunk.id)
+      // With what the person sent meanwhile, which only the original holds (midway.ts).
+      numbered = messageTexts(part).map((t, i) => {
+        const { text } = carrySent.onto(redact(t, vault), original?.messages[i], original?.rows?.[i])
+
+        return { n: i, text, tokens: estimateTokens(part[i]!) + textTokens(text.slice(t.length)) }
+      })
     } else {
       const original = await readOriginal($, chunk.id)
       if (original === null) continue

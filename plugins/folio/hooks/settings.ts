@@ -3,7 +3,7 @@
 
 // The settings in numbers: each strategy's ceiling and floor, Custom's stops, small-window mode, and the settings picked last, kept for new chats.
 // Needs: storefiles.
-// Gives: CUSTOM_MIN, CUSTOM_MAX, CUSTOM_STEP, REPLY_WINDOW, keepRecentOf, SMALL_PART_SHARE, isSmallWindow, SMALL_LABEL, STRATEGIES, settingsOf, baseOf, foldableOf, readPrefs, writePrefs, startSettings, newChatSettings.
+// Gives: CUSTOM_MIN, OFTEN_UNDER, CUSTOM_MAX, CUSTOM_STEP, REPLY_WINDOW, keepRecentOf, SMALL_PART_SHARE, isSmallWindow, SMALL_LABEL, STRATEGIES, settingsOf, baseOf, foldableOf, readPrefs, writePrefs, startSettings, newChatSettings.
 
 import type { EngineInterface } from 'claude-code'
 
@@ -17,8 +17,15 @@ import { folioDir, homeDir, readJson } from './storefiles'
 // `ceiling` and goes down to `floor`, every fold as deep as it can go: what
 // never folds, the newest `keepRecent` left as the strategy's floor. Summaries
 // and kept parts aim to stay under `keptAim`.
-// The Custom slider's range. The floor follows from its ceiling.
-export const CUSTOM_MIN = 450_000
+// The Custom slider's range. The floor follows from its ceiling. The lowest is
+// where a fold still pays back in a usual chat: replayed on three weeks of real
+// chats (2027-01-01), 150k to 200k cost the least, about a tenth under 450k, and
+// lower saved no more, as folds then come as often as they may (fold.ts FOLD_GAP).
+export const CUSTOM_MIN = 100_000
+// Under this, the panel says so.
+export const OFTEN_UNDER = 150_000
+// The lowest there was while the older scales below were in use: a ceiling saved on one stays where it stood.
+const OLD_CUSTOM_MIN = 450_000
 export const CUSTOM_MAX = 700_000
 export const CUSTOM_STEP = 50_000
 const CUSTOM_DEFAULT = 500_000
@@ -68,8 +75,8 @@ export const STRATEGIES: Record<Strategy, Numbers> = {
 }
 
 // A Custom ceiling as a stop of the slider.
-function customStop(ceiling: number): number {
-  return Math.min(CUSTOM_MAX, Math.max(CUSTOM_MIN, Math.round(ceiling / CUSTOM_STEP) * CUSTOM_STEP))
+function customStop(ceiling: number, least = CUSTOM_MIN): number {
+  return Math.min(CUSTOM_MAX, Math.max(least, Math.round(ceiling / CUSTOM_STEP) * CUSTOM_STEP))
 }
 
 // Older Custom ceilings, on the scales they were saved on: the oldest on the
@@ -91,8 +98,8 @@ type Sizes = Settings & Numbers & { foldCeiling: number; foldFloor: number; neve
 // saved by an older version is moved onto that scale.
 function customCeilingOf(s: Settings): number {
   if (s.customFold !== undefined) return customStop(s.customFold)
-  if (s.customReal !== undefined) return customStop(s.customReal - OLD_NEVER_FOLDS)
-  if (s.customCeiling !== undefined) return customStop(s.customCeiling + OLD_CUSTOM_SHIFT - OLD_NEVER_FOLDS)
+  if (s.customReal !== undefined) return customStop(s.customReal - OLD_NEVER_FOLDS, OLD_CUSTOM_MIN)
+  if (s.customCeiling !== undefined) return customStop(s.customCeiling + OLD_CUSTOM_SHIFT - OLD_NEVER_FOLDS, OLD_CUSTOM_MIN)
 
   return CUSTOM_DEFAULT
 }
@@ -198,7 +205,7 @@ export function startSettings(saved: unknown): Partial<Settings> {
   const strategy = typeof s.strategy === 'string' && Object.hasOwn(STRATEGIES, s.strategy) ? { strategy: s.strategy as Strategy } : {}
   const isSize = (n: unknown): n is number => typeof n === 'number' && Number.isFinite(n) && n > 0
   // A last pick saved on the whole context's scale moves onto the work's, as a chat's does.
-  const custom = isSize(s.customFold) ? { customFold: customStop(s.customFold) } : isSize(s.customReal) ? { customFold: customStop(s.customReal - OLD_NEVER_FOLDS) } : {}
+  const custom = isSize(s.customFold) ? { customFold: customStop(s.customFold) } : isSize(s.customReal) ? { customFold: customStop(s.customReal - OLD_NEVER_FOLDS, OLD_CUSTOM_MIN) } : {}
 
   return { ...mode, ...strategy, ...custom }
 }

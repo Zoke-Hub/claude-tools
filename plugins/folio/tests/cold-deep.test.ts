@@ -59,3 +59,14 @@ test('a warm fold at the ceiling goes to the floor, as deep as a cold one: the n
   // Whole parts fold and leave their summaries, so it ends at about the deep point.
   expect(fold.kept as number).toBeLessThan(deepTo + 10_000)
 })
+
+test('at the chat\'s start the cold fold goes first, with a summary still to be written', async ($, on) => {
+  const messages = talk(80)
+  const files = seed(messages, 'auto')
+  const v = saved(files)
+  const chunks = v.chunks.map((c, i) => (i === 40 ? { ...c, isSummarised: false, summary: '' } : c))
+  savedView({ ...v, chunks, real: { ratio: 1, requests: 40, lastFold: null, lastAt: -2 * HOUR, tokens: 400_000, pending: null } }, files)
+  // Haiku never answers: what waits on it must not hold the fold's ask back.
+  const o = await openChat($, on, files, messages, new Promise<void>(() => {}))
+  expect([...o.pluginAsks, ...o.asked].some(x => x.includes(FOLD_ASK))).toBe(true)
+})

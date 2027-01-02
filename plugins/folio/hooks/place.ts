@@ -4,6 +4,7 @@
 import type { EngineInterface } from 'claude-code'
 
 import { logEvent } from './debug'
+import { ZIP_FOLDER } from './picturefiles'
 import { byFolder, hashFiles, joinGone, joinHistory, knows, packKey, readRecord, standing, whenText, writeRecord } from './record'
 import type { GoneFile, PackRecord, RecordedFile } from './record'
 
@@ -79,7 +80,8 @@ export async function placeFiles(
   const came = new Map<string, Came>()
   for (const folder of [`${o.dir}/files`, ...(o.filesDir === null ? [] : [o.filesDir])]) {
     if (!(await $.fs.exists(folder).catch(() => false))) continue
-    for (const f of await filesUnder($, folder)) came.set(f.path, f)
+    // The pictures sent in the chats are Folio's, not the project's (packopen.ts).
+    for (const f of await filesUnder($, folder)) if (!f.path.startsWith(`${ZIP_FOLDER}/`)) came.set(f.path, f)
   }
   // Only a pack made on top of the last one here can say a copy is out of date.
   const isNext = last !== null && last.filesOf !== '' && knows(record, last.filesOf)

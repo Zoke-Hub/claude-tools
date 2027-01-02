@@ -5,7 +5,7 @@
 // Needs: fold.
 // Gives: RECALL_DESCRIPTION, LISTED, AMOUNTS, Kind, RECALL_SCHEMA, Ask, asksOf, RECALL_BLOCK, AGENT_LINE.
 
-import { NAME_NOTE, OTHER_CHATS, RECALL_TOOL } from './fold'
+import { NAME_NOTE, OTHER_CHATS, KEPT_PICTURES, RECALL_TOOL } from './fold'
 
 export const RECALL_DESCRIPTION = [
   'Looks up earlier chunks of this chat that were folded, stripped or compacted out of your context. No model runs unless you ask, so it answers at once.',
@@ -17,6 +17,7 @@ export const RECALL_DESCRIPTION = [
   '- `asks`: several of these in one call, as a list. They are answered together, in labelled sections, with no passage given twice.',
   'A passage already given and still in your context is not given again; the answer says in one line what it skipped. Every answer names its chunk numbers (a higher number came later: where chunks disagree, the higher one is the current state) and ends with the chunks linked to it.',
   'Older forms still work: `part` in place of `chunk`; a query of just a chunk number ("32", "chunk 32", "part 32", "31–33", "32.B", "32.B2") returns it word for word; `exact: true` is the same as a plain query; "output <id>" (all of it), "output <id> lines 200-260" (a stretch) or "output <id>: <words>" (the lines that hold them) reads back a shell output Folio shortened.',
+  KEPT_PICTURES,
   OTHER_CHATS,
   NAME_NOTE,
 ].join('\n')

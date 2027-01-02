@@ -3,11 +3,26 @@
 Newest first, each entry dated. A version number can stay the same from one entry to the next, so an update goes by the
 date: the entries after the date a tool's copy was installed on a computer are new there.
 
+## 2027-01-02 (b) · Folio: the saved chat holds the whole chat
+
+- **Messages you send while Claude is still working are saved too,** in their place in time, and recall finds them as yours. Claude Code doesn't hand them to Folio, so they were missing; they now come from the chat's own file after each reply.
+- **So are the messages helpers, other chats and background jobs send,** kept apart from yours.
+- **The pictures you send are kept,** once each and made small (at most 1280 pixels wide or high), in Folio's own folder. Their message names the file and recall tells Claude where it is, so "like in this one" can still be looked at after a fold. Packed with a FolioFiles zip, they go along in it and the FolioPack names each one.
+- **Older chats get theirs at the next start,** while the chat's own file is still there. No chunk changes its number. Summaries made before stay as they are.
+- `node tools/check-archive.mjs` compares every chat with its saved copy and lists what is missing, by kind.
+
 ## 2027-01-02 · MarkRoom: a bigger picture in the side panel
 
 - In a narrow window the picture's lower edge can be dragged to make the picture bigger or smaller. Double-click puts it back.
 - Scrolling up over the notes, when they are at their top, does the same; scrolling down takes it back first.
 - The height is kept in that browser, for images and videos apart.
+
+## 2027-01-01 · Folio: pick a lower fold point, and fewer chats written again
+
+- **Custom starts at 100k** (it was 450k), up to 700k. On three weeks of real chats 150k to 200k cost the least, about a tenth under 450k. Lower saves no more, and the panel says so beside the slider. A Custom number you already have stays as it is.
+- **A chat you come back to folds first.** Opening a chat after the prompt cache has gone, Folio now folds before anything else. Before, a message sent in the first seconds could go first and write the whole chat again. Such a message may now wait a few seconds for the fold.
+- **Keep-warm also works while a question waits for you,** or a long tool runs. Before, a check-in only went after a finished reply.
+- **After a restart Folio knows the cache is still warm** from its last check-in, and no longer folds such a chat as cold.
 
 ## 2026-12-31 (b) · PulseWise Go 0.9.8: swipe back to all computers
 

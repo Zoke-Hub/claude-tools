@@ -3,14 +3,14 @@
 
 import type { EngineInterface } from 'claude-code'
 
-import { isAskOut, isClaudeReplying } from './actions'
+import { isAskOut, isClaudeReplying, REPLY_QUIET_MS } from './actions'
 import { armIdle } from './foldauto'
 import { errorText, logEvent, note } from './debug'
-import { cacheUsedAt, IDLE_MS, realContext, setWarmAt } from './measure'
+import { cacheUsedAt, IDLE_MS, realContext } from './measure'
 import { noteOwnCall } from './rereads'
 import { addOwnCall, EMPTY_SAVING, ownCallOf, pointTokens, shortTokens, worthOf } from './saving'
 import type { OwnCall } from './saving'
-import { sessionEpoch } from './store'
+import { change, sessionEpoch } from './store'
 import { readView } from './held'
 
 // Keep warm: the prompt cache lives an hour after its last use, and the
@@ -61,15 +61,15 @@ export function cancelWarm() {
 export function resetWarm() {
   cancelWarm()
   streak = 0
-  setWarmAt(null)
 }
 
-// After every answered request: a check-in WARM_AFTER_MS after the cache's
-// last use, the run of check-ins counted afresh.
+// After every answered request and at each reply's end: a check-in
+// WARM_AFTER_MS after the cache's last use, the run of check-ins counted
+// afresh. Not at a chat's opening: until a reply has ended in this process,
+// Claude Code has nothing to fork (tried 2027-01-01).
 export async function armWarm($: EngineInterface, isOn: boolean) {
   cancelWarm()
   streak = 0
-  setWarmAt(null)
   if (isOn) await armNext($)
 }
 
@@ -94,13 +94,17 @@ async function skipReason($: EngineInterface, from: 'timer' | 'asked'): Promise<
   const v = await readView()
   const context = realContext(v)
   const usedAt = cacheUsedAt(v)
+  const now = await $.clock.now()
+  // A reply with no request for REPLY_QUIET_MS waits on something (a question
+  // card, a permission, a long tool): a check-in may go beside it.
+  const isWorking = isClaudeReplying() && now - (v.real.lastAt ?? now) < REPLY_QUIET_MS
   const why =
     isSending ? 'one is out'
-    : isClaudeReplying() ? 'Claude is replying'
+    : isWorking ? 'Claude is replying'
     : isAskOut() || v.real.pending !== null ? 'a fold since the last request'
     : usedAt === null ? 'no request yet'
     : context < WARM_LEAST ? `context under ${shortTokens(WARM_LEAST)}`
-    : (await $.clock.now()) - usedAt >= IDLE_MS ? 'the cache is already cold'
+    : now - usedAt >= IDLE_MS ? 'the cache is already cold'
     : from === 'timer' && streak >= WARM_MOST ? `${WARM_MOST} in a row already`
     : ''
 
@@ -162,7 +166,7 @@ export async function checkIn($: EngineInterface, from: 'timer' | 'asked'): Prom
     // A check-in that wrote more than it read found the cache gone: the run stops.
     const isWarm = usage !== undefined && usage.cacheRead > usage.cacheWrite
     if (from === 'timer') streak += 1
-    if (isWarm) setWarmAt(at)
+    if (isWarm) await change($, x => ({ ...x, real: { ...x.real, warmAt: at } }))
     void logEvent($, 'keep-warm', { from, sent: true, warm: isWarm, streak, context, cacheRead: usage?.cacheRead ?? 0, cacheWrite: usage?.cacheWrite ?? 0, tokensIn: usage?.input ?? 0, tokensOut: usage?.output ?? 0, worth })
     if (isWarm) {
       await armIdle($)

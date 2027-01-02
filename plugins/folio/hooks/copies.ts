@@ -29,6 +29,8 @@ export function copiesIn(folders: { folio: string; backup: string }, chat: strin
 function copyPath(c: Copies, rel: string): string | null {
   // Under any folder: a damaged one is kept aside under its own name.
   if (rel.slice(rel.lastIndexOf('/') + 1) === 'private.json') return null
+  // A picture is kept once, in the store.
+  if (rel.startsWith('pictures/')) return null
 
   return /^(originals|outputs|log)\//.test(rel) ? `${c.backup}/${rel}` : `${c.work}/${rel}`
 }

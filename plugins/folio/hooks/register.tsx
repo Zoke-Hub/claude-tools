@@ -10,7 +10,7 @@ import type { EngineInterface, Register } from 'claude-code'
 
 import { compactNow, FOLD_ASK, foldTyped, isClaudeReplying, isFoldPending, noteCard, REBUILD_ASK, sendQueued, setReplying, showFolding } from './actions'
 import { AGAIN_CALL, answerAgain, askAgainAfter, dropQuestion, endAgain, isAgain, isAgainTurn, noteAgainCall, startAgain } from './again'
-import { afterTurn, armIdle, coldFold } from './foldauto'
+import { afterTurn, armIdle, coldStart } from './foldauto'
 import { currentHistory } from './foldhistory'
 import { didWords, isSameChat, onCompact, onRefused, resetActions } from './foldrun'
 import { carryOn } from './carry'
@@ -49,7 +49,7 @@ import { followWindow, matchWindow, pickFold } from './window'
 import { UNZIP_WINDOWS } from './zipwin'
 import { resetHouse } from './house'
 import { armWarm, cancelWarm, checkIn, resetWarm, warmText } from './keepwarm'
-import { noteTurnGrowth, noteTurnStart, resetSync, syncChunks } from './sync'
+import { fillMidway, noteTurnGrowth, noteTurnStart, resetSync, syncChunks } from './sync'
 import { errorText, later, logEvent, note } from './debug'
 import { dotAfter, noteHere, noteMove } from './dot'
 import { HELD, readView } from './held'
@@ -250,22 +250,26 @@ export const register: Register = (on, options) => {
     if (options.projectPlaces !== false) readLayout($, e.cwd)
     later($, async () => {
       await ensureSession($)
-      await bindCopies($).catch(err => note($, `the project's copy could not be set up: ${errorText(err)}`))
-      // The fold list's older folds from the log at once, not only after the next request.
-      void backfillRereads($).catch(() => {})
       await refreshContext($).catch(() => {})
-      // A chat in Automatic: Claude Code's own window at the size it needs
-      // (window.ts), unless it is already. Not waited for: the command waits until the chat is idle, and
-      // the cold fold below must not.
-      if ((await readView()).settings.mode === 'auto') void matchWindow($, 'auto')
-      await syncChunks($)
-      // The folded parts' names, read once, so the first prompt that names one waits for nothing.
-      if (options.promptPointers !== false) await warmPointers($, await readView()).catch(() => {})
-      // Back after the cache has gone cold: a fold first, in Automatic.
-      await coldFold($, 'start').catch(err => note($, `the cold fold at the start failed: ${errorText(err)}`))
+      // Back after the cache has gone cold: a fold first, in Automatic, before the rest.
+      await coldStart($, async () => {
+        await bindCopies($).catch(err => note($, `the project's copy could not be set up: ${errorText(err)}`))
+        // The fold list's older folds from the log at once, not only after the next request.
+        void backfillRereads($).catch(() => {})
+        // A chat in Automatic: Claude Code's own window at the size it needs
+        // (window.ts), unless it is already. Not waited for: the command waits until the chat is idle.
+        if ((await readView()).settings.mode === 'auto') void matchWindow($, 'auto')
+        await syncChunks($)
+        // The folded parts' names, read once, so the first prompt that names one waits for nothing.
+        if (options.promptPointers !== false) await warmPointers($, await readView()).catch(() => {})
+      })
       await armIdle($)
       // Closed chats folded before fold.ts kept results linked to their calls are mended, once each.
-      void mendFoldedChats($, boundId() ?? '').catch(err => note($, `mending folded chats failed: ${errorText(err)}`))
+      void mendFoldedChats($, boundId() ?? '')
+        .catch(err => note($, `mending folded chats failed: ${errorText(err)}`))
+        // Then the messages Claude Code doesn't hand to Folio go into the saved chunks (midway.ts).
+        .then(() => fillMidway($, boundId() ?? ''))
+        .catch(err => note($, `messages sent while Claude worked could not be added: ${errorText(err)}`))
     })
 
     return started
@@ -388,6 +392,9 @@ export const register: Register = (on, options) => {
       const u = result.usage
       void noteRequest($, u)
         .catch(err => note($, `a request's size wasn't kept: ${errorText(err)}`))
+        // Its cache is good for an hour from here, also while the reply waits on a card or a tool.
+        .then(() => armWarm($, options.keepWarm !== false))
+        .catch(err => note($, `the keep-warm check-in could not be set: ${errorText(err)}`))
         .then(() => getReady($))
         .catch(err => note($, `the fold could not be made ready: ${errorText(err)}`))
       void noteTurnGrowth($, u.input_tokens + u.cache_read_input_tokens + u.cache_creation_input_tokens).catch(err => note($, `the summaries in a long reply failed: ${errorText(err)}`))

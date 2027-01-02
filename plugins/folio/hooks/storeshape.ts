@@ -3,7 +3,7 @@
 
 // The shape of a chat's state and its saved files: the empty view, older saves made whole, cards and the index, and small changes to a view.
 // Needs: ledger, paths, pieces, tasks.
-// Gives: INDEX_VERSION, PIECED_VERSION, EMPTY_REAL, EMPTY_VIEW, ACTIVITY_KEPT, Original, isEmptyOriginal, markEmpty, isShown, normaliseChunk, normaliseView, CardFile, cardOf, fromCard, indexPart, cardName, filesOf, emptyBrief, chunkOf, addActivity, patchChunk.
+// Gives: INDEX_VERSION, PIECED_VERSION, EMPTY_REAL, EMPTY_VIEW, ACTIVITY_KEPT, OriginalRow, Original, isEmptyOriginal, markEmpty, isShown, normaliseChunk, normaliseView, CardFile, cardOf, fromCard, indexPart, cardName, filesOf, emptyBrief, chunkOf, addActivity, patchChunk.
 
 import type { Activity, Brief, ChunkRecord, Ledger, PickerView, RealSizes, RowType, Section } from '../types'
 import { emptyLedger } from './ledger'
@@ -63,13 +63,16 @@ export const ACTIVITY_KEPT = 50
 // the time Folio first saved it (`rows`, beside `messages`; empty in an
 // original saved before they were kept). What an older Folio kept in it
 // besides (a tidied message's words) stays as saved.
+// `sent`: the messages put in after it from the chat's own file (midway.ts):
+// where each starts in the message's text, whose it is, and when it was sent.
+export type OriginalRow = { types: RowType[]; at: number | null; sent?: Array<{ start: number; type: 'said' | 'output'; at: number }> }
 export type Original = {
   version?: number
   text: string
   messages: string[]
   toolResults: Record<string, string>
   toolInputs?: Record<string, Record<string, unknown>>
-  rows?: Array<{ types: RowType[]; at: number }>
+  rows?: OriginalRow[]
 }
 
 // An empty chunk: its original holds no message with words and no tool input

@@ -3,7 +3,7 @@
 
 // A fold worked out and built: which chunks may go, which stay, how much that frees, and the chat's messages with them folded or stripped.
 // Needs: chunks, images, measure, private, settings, store, strip.
-// Gives: RECALL_TOOL, NAME_NOTE, OTHER_CHATS, FoldPlan, noPlan, chunksIn, protectedIds, freedOf, hasWork, stillAsked, planFold, FOLD_GAP, waitReason, partNo, partRef, sectionLetter, outlineText, runs, partNos, HISTORY_BLOCK, PICTURE_NOTE, buildFolded, isPaired.
+// Gives: RECALL_TOOL, NAME_NOTE, KEPT_PICTURES, OTHER_CHATS, FoldPlan, noPlan, chunksIn, protectedIds, freedOf, hasWork, stillAsked, planFold, FOLD_GAP, waitReason, payBackFrom, partNo, partRef, sectionLetter, outlineText, runs, partNos, HISTORY_BLOCK, PICTURE_NOTE, buildFolded, isPaired.
 
 import type { EngineInterface, SessionMessage } from 'claude-code'
 
@@ -25,6 +25,10 @@ export { RECALL_TOOL }
 // the folded history), never in the panel or a reply.
 export const NAME_NOTE =
   'Call this mod plain "Folio", with no "the", the same way every time ("Folio\'s panel", "open Folio", "Folio folded three chunks"). If the person says the compaction panel, the context panel, the side panel or the ring, they mean Folio: answer with "Folio" and don\'t remark on the wording.'
+
+// What Claude is told of the pictures Folio keeps (picturefiles.ts), in the same two places as OTHER_CHATS.
+export const KEPT_PICTURES =
+  "A picture the person sent is kept once, made small, in Folio's own folder, and their message names the file ([Image: <path>]): open that with Read when you need to see it, and don't save a copy of your own."
 
 // How to ask for another chat's history, and how to answer another chat's
 // ask (section 7): Folio never reads another chat's store. Said in recall's
@@ -240,6 +244,12 @@ export function waitReason(v: PickerView, plan: FoldPlan, context: number): { co
   if (freed < kept * PAY_SHARE) return { code: 'pay-back', freed, kept, since }
 
   return null
+}
+
+// The lowest fold point that pays back in a chat with these sizes, on the
+// scale the panel shows: under it a fold waits for the context to grow.
+export function payBackFrom(s: { floor: number; foldFloor: number }): number {
+  return s.foldFloor + s.floor * PAY_SHARE
 }
 
 // Each chunk's number: its place in the chat, 1 the oldest. It never changes,

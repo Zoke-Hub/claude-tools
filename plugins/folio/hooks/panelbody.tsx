@@ -16,7 +16,7 @@ import type { BriefLines } from './brief'
 import { decide, isUndoable, snooze, summariseNow, undo, undoChoice, undoEntry, undoSnooze } from './choices'
 import { shortTokens } from './chunks'
 import { DIM, LIGHT } from './colors'
-import { partNo, runs } from './fold'
+import { partNo, payBackFrom, runs } from './fold'
 import { LOCKUP } from './logo'
 import { contextAtFold, earlyFoldOf, keptAndFolded, keptParts, realContext, realOf, tokensOf, workChunks, workTokens } from './measure'
 import { BOX_LOOK, FLOATING_BOX, FOLDS_BOX, FOLDS_PAGE_KEY, isFoldsKey, isSavingKey, SAVING_BOX, SAVING_TOKENS, withoutBoxes } from './panelboxes'
@@ -27,7 +27,7 @@ import { ago, breakdownRows, entryRef, foldRows, foldState, oldWords, recallLine
 import type { TaskGroup } from './panelwords'
 import { ACTIVITY_ICONS, chunkState, chunkTitle, contextParts, drawsOf, FIXED, FULL, heavyTextSvg, HIGH, insetSvg, KEPT, miniSvg, OVER, stripKey, stripParts, TRIMMED, WARN } from './pictures'
 import { paybackOf } from './rereads'
-import { baseOf, CUSTOM_MAX, CUSTOM_MIN, CUSTOM_STEP, foldableOf, isSmallWindow, settingsOf, STRATEGIES } from './settings'
+import { baseOf, CUSTOM_MAX, CUSTOM_MIN, CUSTOM_STEP, foldableOf, isSmallWindow, OFTEN_UNDER, settingsOf, STRATEGIES } from './settings'
 import { change, pickSettings } from './store'
 import { chunkOf, isShown } from './storeshape'
 import { isSnoozed, suggestionsFor } from './suggest'
@@ -190,6 +190,13 @@ export async function drawPanelBody($: EngineInterface, e: Parameters<EngineInte
   // The slider's far rounded end: closed past what this chat can take, else
   // open. (Its start is the bars' blue, where the fill's gradient starts.)
   const sliderEnd = customTop < CUSTOM_MAX ? SLIDER_CLOSED : SLIDER_EMPTY
+  // A fold point set so low that it pays back late, or folds too often to save more.
+  const payBack = payBackFrom(settings)
+  const lowNote =
+    !isCustom || !canCustom ? null
+    : settings.foldCeiling < payBack ? `Too low to pay back in this chat: Folio waits until about ${shortTokens(payBack)}.`
+    : settings.foldCeiling < OFTEN_UNDER ? `Folds very often, and saves no more than ${shortTokens(OFTEN_UNDER)} does.`
+    : null
   const ceilingText = (
     <Text size="footnote" tabular>
       {shortTokens(settings.foldCeiling)}
@@ -553,6 +560,11 @@ export async function drawPanelBody($: EngineInterface, e: Parameters<EngineInte
               {v.settings.mode === 'auto' ? 'Folds' : 'Automatic folds'} at {shortTokens(settings.foldCeiling)}, down to {shortTokens(settings.foldFloor)}
               {atFold !== null && ` · about ${shortTokens(atFold)} in context`}
             </Text>,
+            lowNote !== null && (
+              <Text size="caption" color={WARN} wrap="wrap">
+                {lowNote}
+              </Text>
+            ),
             isCustom && canCustom && customTop < CUSTOM_MAX && (
               <Text size="caption" dimColor wrap="truncate-end">
                 This chat goes up to {shortTokens(customTop)}, so Claude doesn't compact it first.

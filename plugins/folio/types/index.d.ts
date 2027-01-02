@@ -410,6 +410,9 @@ export type RealSizes = {
   lastAt: number | null
   tokens: number | null
   pending: PendingFold | null
+  // When a keep-warm check-in last found the cache warm: kept with the chat, so
+  // a restart knows the cache is still good.
+  warmAt?: number
 }
 
 // Everything the panel draws, kept in one value so a change redraws it once.
@@ -524,6 +527,8 @@ export type PackDraft = {
   groups: PackGroup[]
   chatGroups: PackGroup[]
   chats: PackChat[]
+  // What the pictures sent in this chat, and in all the project's chats, take: they go along in a FolioFiles zip.
+  pictureBytes?: { chat: number; project: number }
   rules: Array<{ path: string; label: string; uses: number; isChecked: boolean; about: string }>
   skills: string[]
   // Where Pack up saves, as typed: '' is defaultFolder. Kept for every chat in

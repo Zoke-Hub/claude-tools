@@ -5,7 +5,7 @@ import { expect } from 'claude-code/testing'
 import type { ModelForkResult } from 'claude-code'
 
 import { WARM_AFTER_MS, WARM_ASK, WARM_MOST, WARM_WAIT_MS } from '../hooks/keepwarm'
-import { HOME, openChat, request, saved, seed, talk, test } from './engine'
+import { HOME, openChat, request, saved, savedView, seed, talk, test } from './engine'
 import type { Engine, On } from './engine'
 
 // Keep warm: a tiny check-in (a fork of the chat) 55 minutes after the last
@@ -154,4 +154,37 @@ test('a check-in that times out still counts its cost once its answer lands (cle
   expect(warmLines(o.files).at(-1)).toMatchObject({ sent: false, why: 'answered after the time-out', cacheRead: 449_000, tokensOut: 2 })
   await turn($, o, 't2')
   expect(saved(o.files).saving!.lightCalls).toBe(before.lightCalls + 1)
+})
+
+test('a reply that waits on a card or a tool keeps the cache warm too', async ($, on) => {
+  const o = await warmChat($, on)
+  await $.turn.start({ text: 'go on', turnId: 't1' })
+  await request($, o.engine, 450_000, 449_000, 't1')
+  // No end comes: a question card stands open.
+  await o.clock.advance(WARM_AFTER_MS + 1000)
+  expect(o.engine.forks).toHaveLength(1)
+  expect(warmLines(o.files).at(-1)).toMatchObject({ sent: true, warm: true, streak: 1 })
+  // And again 55 minutes on, as long as it waits.
+  await o.clock.advance(WARM_AFTER_MS + 1000)
+  expect(o.engine.forks).toHaveLength(2)
+})
+
+test('after a restart, a cache a check-in kept warm is not folded as cold', async ($, on) => {
+  const messages = talk(80)
+  const files = seed(messages, 'auto')
+  // The last request 80 minutes ago, the last check-in 25.
+  savedView({ ...saved(files), real: { ratio: 1, requests: 40, lastFold: null, lastAt: -80 * MIN, tokens: 400_000, pending: null, warmAt: -25 * MIN } }, files)
+  const o = await openChat($, on, files, messages)
+  expect(o.pluginAsks.length + o.asked.length).toBe(0)
+  // Its hour runs from the check-in: 35 minutes on, the cache has gone.
+  await o.clock.advance(36 * MIN)
+  expect(o.pluginAsks.length + o.asked.length).toBeGreaterThan(0)
+})
+
+test('a warm check-in is saved with the chat', async ($, on) => {
+  const o = await warmChat($, on)
+  await turn($, o)
+  await o.clock.advance(WARM_AFTER_MS + 5000)
+  const { lastAt, warmAt } = saved(o.files).real
+  expect(warmAt! - lastAt!).toBeGreaterThanOrEqual(WARM_AFTER_MS - 1000)
 })

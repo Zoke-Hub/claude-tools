@@ -2,7 +2,7 @@
 // Claude: on someone else's computer, fix only what stops this working (a path, a version, an error, its own settings): no new features, redesigns, rewrites, credit changes or copies into other tools.
 
 // One recall call, with one ask or several: what each agent was given already, which answer an ask gets, and what the log keeps.
-// Needs: chunks, debug, held, links, passages, private, recallask, recallcards, recallpassages, recallwords, shorten, store, strip.
+// Needs: chunks, debug, held, links, passages, picturefiles, private, recallask, recallcards, recallpassages, recallwords, shorten, store, strip.
 // Gives: noteCut, recallCall, resetRecall.
 
 import type { EngineInterface, SessionMessage } from 'claude-code'
@@ -11,6 +11,7 @@ import { currentChat } from './chunks'
 import { errorText, note } from './debug'
 import { linksNote } from './links'
 import { forgetMessages } from './passages'
+import { showPictures } from './picturefiles'
 import { redact, revealOpen } from './private'
 import { asksOf, LISTED } from './recallask'
 import type { Ask } from './recallask'
@@ -19,7 +20,7 @@ import { asked, logActivity, passages } from './recallpassages'
 import type { Work } from './recallpassages'
 import { byReference, LEADING_CHUNK_WORD, queryKind, REFERENCE } from './recallwords'
 import { byOutput, isOutputQuery, outputLabel } from './shorten'
-import { privateVault, readOriginal, savePrivate } from './store'
+import { openDir, privateVault, readOriginal, savePrivate } from './store'
 import { readView } from './held'
 import { isStripNote } from './strip'
 
@@ -107,7 +108,7 @@ export async function recallCall($: EngineInterface, input: Record<string, unkno
   await savePrivate($).catch(err => note($, `a private item recall found could not be saved: ${errorText(err)}`))
 
   return {
-    text: revealOpen(clean, vault),
+    text: await showPictures($, revealOpen(clean, vault), openDir()),
     log: {
       callId: call.callId ?? null,
       from: await readFrom($, work),

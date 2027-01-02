@@ -2,12 +2,13 @@
 // Claude: on someone else's computer, fix only what stops this working (a path, a version, an error, its own settings): no new features, redesigns, rewrites, credit changes or copies into other tools.
 
 // The look through the project that fills the FolioPack form: its files, those shell commands made, the rules used and the chats Folio kept.
-// Needs: categories, chunks, debug, held, packgroups, packnames, paths, pool, record, shell, store, storefiles, storeread.
+// Needs: categories, chunks, debug, held, packgroups, packnames, paths, picturefiles, pool, record, shell, store, storefiles, storeread.
 // Gives: LINK_DEPTH, walk, projectRoot, projectFolder, SavedChat, projectChats, summaryBytes, originalBytes, chatTitle, stage, scanProject.
 
 import type { EngineInterface } from 'claude-code'
 
 import type { BriefDigest, ChunkRecord, Ledger, PackChat, PackDraft, PackGroup, PickerView, ScanStep, ScanStepName, ScanSteps, TaskList } from '../types'
+import { picturesOf } from './picturefiles'
 import { categorise, JUNK } from './categories'
 import { currentChat } from './chunks'
 import { errorText, logEvent } from './debug'
@@ -457,6 +458,8 @@ export async function scanProject(
   goOn()
   const saveTo = await readSaveTo($)
   const packs = await defaultFolder($, root, home)
+  const self = await picturesOf($, `${sessionsDir(home)}/${await $.session.id()}`)
+  const all = new Map([...self, ...(await Promise.all(chats.map(c => picturesOf($, `${sessionsDir(home)}/${c.id}`)))).flat()].map(p => [p.name, p.bytes]))
   const last = await lastPack($, { home, root, folder: packFolder(saveTo, home, packs), name: base(root), isWin: await isWindows($, home) }).catch(() => null)
 
   return {
@@ -476,6 +479,7 @@ export async function scanProject(
       root,
     ),
     chats: chats.map((c): PackChat => ({ id: c.id, chunks: c.chunks.length, title: chatTitle(c.chunks), bytes: chatBytes(c.chunks) })),
+    ...(all.size === 0 ? {} : { pictureBytes: { chat: self.reduce((s, p) => s + p.bytes, 0), project: [...all.values()].reduce((s, b) => s + b, 0) } }),
     rules,
     skills,
     saveTo,

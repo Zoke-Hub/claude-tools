@@ -322,5 +322,9 @@ export const bytesOf = (files: readonly PackFile[]) => files.reduce((s, f) => s 
 export function tickedBytes(draft: PackDraft, into: PackGroup['into']): number {
   const ticked = tickedFiles(groupsOf(draft), into)
 
-  return bytesOf(into === 'files' ? zippedByPath(ticked, filesOf([...draft.groups, ...draft.chatGroups]).map(f => f.path)) : ticked)
+  if (into !== 'files') return bytesOf(ticked)
+  const zipped = zippedByPath(ticked, filesOf([...draft.groups, ...draft.chatGroups]).map(f => f.path))
+
+  // The pictures sent in the chats go along once there is a zip.
+  return zipped.length === 0 ? 0 : bytesOf(zipped) + (draft.pictureBytes?.[draft.scope] ?? 0)
 }

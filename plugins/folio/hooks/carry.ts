@@ -225,7 +225,7 @@ export async function carryOn($: EngineInterface, id: string, messages: readonly
       }
     }
   }
-  for (const sub of ['originals', 'outputs']) await copyTree($, `${dirOf(home, other.id)}/${sub}`, `${dirOf(home, id)}/${sub}`)
+  for (const sub of ['originals', 'outputs', 'pictures']) await copyTree($, `${dirOf(home, other.id)}/${sub}`, `${dirOf(home, id)}/${sub}`)
   for (const [path, text] of filesOf(dirOf(home, id), joined)) await $.fs.write(path, text)
   await $.fs.write(`${dirOf(home, id)}/private.json`, JSON.stringify(vault))
   for (const name of ['map.txt', 'map.json']) await $.fs.remove(`${dirOf(home, id)}/${name}`).catch(() => {})

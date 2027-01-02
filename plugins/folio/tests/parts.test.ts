@@ -310,6 +310,9 @@ test('a Custom ceiling saved by an older version moves onto the work a fold can 
   // Each moves to a stop of the slider, and the newest scale wins.
   expect(custom({ customReal: 300_000 })).toBe(450_000)
   expect(custom({ customCeiling: 700_000, customReal: 450_000, customFold: 650_000 })).toBe(650_000)
+  // Only a ceiling picked on today's scale goes under 450k, down to 100k.
+  expect(custom({ customFold: 150_000 })).toBe(150_000)
+  expect(custom({ customFold: 20_000 })).toBe(100_000)
 })
 
 test('quiet connectors: loaded or already quiet, unused by the newest parts, never Folio or PulseWise, none in a short chat', () => {

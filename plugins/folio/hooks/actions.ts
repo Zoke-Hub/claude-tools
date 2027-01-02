@@ -3,7 +3,7 @@
 
 // Folio's fold or rebuild from the ask to Claude Code's answer: whether Claude is replying, the ask that waits or runs, and how it is sent.
 // Needs: debug, dot, held, sync.
-// Gives: FOLD_ASK, REBUILD_ASK, Ask, TYPED, setReplying, noteCard, isClaudeReplying, isFoldPending, isAskOut, isAskQueued, isAskRunning, sendQueued, dropWaitingFold, askUnderWay, showFolding, resetAsks, isPromptOnlySession, compactNow, foldTyped, settle, takeAsks.
+// Gives: FOLD_ASK, REBUILD_ASK, Ask, TYPED, REPLY_QUIET_MS, setReplying, noteCard, isClaudeReplying, isFoldPending, isAskOut, isAskQueued, isAskRunning, sendQueued, dropWaitingFold, askUnderWay, showFolding, resetAsks, isPromptOnlySession, compactNow, foldTyped, settle, takeAsks.
 
 import { atom, update } from 'claude-code'
 import type { EngineInterface } from 'claude-code'
@@ -33,7 +33,7 @@ let isTyped = false
 // comes (its turn.complete lost) is taken as over once no request has come
 // for REPLY_QUIET_MS, so asks don't wait on it for good and cold folds come
 // back.
-const REPLY_QUIET_MS = 30 * 60_000
+export const REPLY_QUIET_MS = 30 * 60_000
 let isReplying = false
 // Each setting of the flag, so a look from before it changes nothing.
 let replySet = 0
