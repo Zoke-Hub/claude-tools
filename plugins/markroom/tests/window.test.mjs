@@ -242,3 +242,23 @@ test("a closed tab is in All tabs with Reopen, Ctrl + C copies the image, and no
   await key("s"); assert.equal(await p.eval(`window.__n`), 0); await key("c", { held: 2 }); assert.equal(await p.eval(`window.__n`), 1);
   assert.deepEqual(p.errors, []);
 });
+
+test("in a narrow window the picture grows by its lower edge and by scrolling up over the notes, and goes back", { skip }, async () => {
+  const tall = () => p.eval(`document.getElementById("viewer").offsetHeight`), rest = () => p.sleep(350);
+  for (const tab of ["one", "Film"]) {
+    await open(tab, [], 850, 950); const own = await tall(), g = await p.rect("#tallGrip"), y = g.y + 3;
+    await p.drag([[300, y], [300, y + 90]]); await rest(); near(await tall(), own + 90, 3, tab + ", dragged");
+    await p.eval(`location.reload(); true`); await p.sleep(400); assert.ok(await p.until(CONNECTED)); await rest(); near(await tall(), own + 90, 3, tab + ", kept after a reload");
+    await p.eval(`document.getElementById("tallGrip").dispatchEvent(new MouseEvent("dblclick", { bubbles: true })); true`); await rest(); near(await tall(), own, 1, tab + ", its own height again");
+    const n = await p.rect("#notesList"), under = [n.x + 100, n.y + 10];
+    for (let i = 0; i < 12; i++) { await p.wheel(...under, -100); await p.sleep(30); } await rest();
+    const most = await tall(); assert.ok(most > own + 90, `${tab}, scrolled up: ${own} to ${most}`);
+    assert.ok((await p.rect(".filters")).y < 950, "the note boxes still show");
+    const s = await p.rect("#notesList"); for (let i = 0; i < 14; i++) { await p.wheel(s.x + 100, Math.min(s.y + 10, 940), 100); await p.sleep(30); } await rest();
+    near(await tall(), own, 1, tab + ", scrolled down again");
+  }
+  await open("one", Array.from({ length: 14 }, (_, i) => note("n" + i, i + 1, "one", {})), 850, 950); const own = await tall(), top = () => p.eval(`document.querySelector(".work").scrollTop`);
+  for (let i = 0; i < 4; i++) { await p.wheel(400, 900, 100); await p.sleep(30); } await rest(); assert.ok(await top() > 100, "the notes scroll"); assert.equal(await tall(), own);
+  for (let i = 0; i < 12; i++) { await p.wheel(400, 900, -100); await p.sleep(30); } assert.equal(await top(), 0); assert.equal(await tall(), own, "a scroll that arrives at the top stops there");
+  assert.deepEqual(p.errors, []);
+});

@@ -3,6 +3,12 @@
 Newest first, each entry dated. A version number can stay the same from one entry to the next, so an update goes by the
 date: the entries after the date a tool's copy was installed on a computer are new there.
 
+## 2027-01-02 · MarkRoom: a bigger picture in the side panel
+
+- In a narrow window the picture's lower edge can be dragged to make the picture bigger or smaller. Double-click puts it back.
+- Scrolling up over the notes, when they are at their top, does the same; scrolling down takes it back first.
+- The height is kept in that browser, for images and videos apart.
+
 ## 2026-12-31 (b) · PulseWise Go 0.9.8: swipe back to all computers
 
 - **Swipe back.** When the app opens straight on one computer, a swipe from the edge now goes to all computers, as the chevron does. It did nothing before.

@@ -172,6 +172,8 @@ Alt/Option + ←/→, the "All tabs" note filter and **Copy all** (which names t
   full screen, Esc always leaves that one first (no page can stop it), so there Shift + F comes back.
 - The notes' width: drag the edge between the picture and the notes; a double-click puts it back. Kept in that browser for that board.
 - The timeline's height: drag its top edge, at the picture's foot; a double-click puts it back. Kept the same way.
+- In a narrow window (the side panel), the picture's height: drag its lower edge, or scroll up over the notes when they are at their top (scrolling down takes
+  it back first); a double-click on the edge puts it back. Kept the same way, images and videos apart.
 - The notes panel on the right holds the cards, the same as images (**Show** seeks to the note).
 - A note's marks show on its frame (or across its range, and 0.4 s after a single frame), and whenever the note is selected.
   Moving the playhead and marking again starts a new note.

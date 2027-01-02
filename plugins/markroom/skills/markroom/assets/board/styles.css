@@ -223,7 +223,7 @@ kbd { min-width: 24px; height: 24px; box-sizing: border-box; padding: 0 7px; bor
 .tallgrip { position: absolute; z-index: 3; top: calc(var(--ph, 50vh) - 2px); left: 12px; width: var(--pw, 70%); height: 10px; cursor: row-resize; touch-action: none; outline: none; }
 .tallgrip::after { content: ""; position: absolute; left: 0; right: 0; top: 2px; height: 2px; border-radius: 1px; background: var(--accent); opacity: 0; transition: opacity .12s; }
 .tallgrip:hover::after, .tallgrip.drag::after, .tallgrip:focus-visible::after { opacity: 1; }
-.app.is-image .tallgrip, .app.sides .tallgrip, .app.solo .tallgrip { display: none; } @media (max-width: 1000px) { .tallgrip { display: none; } }
+.app.is-image .tallgrip, .app.sides .tallgrip, .app.solo .tallgrip { display: none; } @media (max-width: 1000px) { .tallgrip { left: 0; width: 100%; } .app.is-image:not(.sides, .solo) .tallgrip { display: block; } }
 .tl { grid-column: 1; grid-row: 2; align-self: start; position: relative; margin-top: 11px; min-width: 0; }
 .ctl { grid-column: 2; grid-row: 2; align-self: center; margin-top: 11px; min-width: 0; }
 .mini { grid-column: 1; grid-row: 2; margin-top: 12px; }

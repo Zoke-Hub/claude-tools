@@ -41,7 +41,7 @@ All of it is tested together, on the built page: `tests/board`, `tests/input`, `
 | input.js | 276 | Mouse, touch and wheel on the viewer, hover hints, the tool bar and the keys. | core, keys, files, tabs, marks, notes, cards, saving, send, video, layout, wave, menus, compare, guides, frame, solo |
 | send.js | 193 | Copy all notes, and Send notes to Claude. | core, tabs, marks, notes, saving, input, layout, frame, panel |
 | video.js | 247 | The video's transport: playhead, timeline pins and ranges, speed, full screen. | core, keys, marks, notes, cards, saving, input, send, layout, wave, menus, compare, guides, solo |
-| layout.js | 78 | How the window is shared out: the picture's size, the notes beside it, the player's rows. | core, marks, input, video, wave, compare |
+| layout.js | 105 | How the window is shared out: the picture's size, the notes beside it, the player's rows. | core, marks, input, video, wave, compare |
 | scrollbar.js | 51 | The thin scroll bars, of the tab row and of the notes: how one grows, is held and is dragged. | core, files, layout, start |
 | wave.js | 125 | The timeline's zoom, the sound wave under it, and the cuts. | core, marks, input, send, video, layout |
 | menus.js | 117 | What View, the rounds and All tabs open. | core, keys, files, tabs, input, compare, guides, frame, panel |
